@@ -2,35 +2,38 @@
 // small chain on loopback that the spec holds, releases and changes by what it mines (test/support/series-chain-fixture.ts). A batch with no demand for atomicity runs as a series: one
 // question for the group and one sheet for every call, the calls sent in order each after the one before is in a block, the status read back by the id the browser gave for the origin
 // that asked and no other, and what EIP-5792 lists as refused (an atomic batch, another chain, a capability it lacks, more than eight calls, an address the site was not given) refused
-// with the EIP's own codes before anything is asked. The Account holds the published BIP-39 test phrase.
+// with the EIP's own codes before anything is asked. The Account is the fixture Account of test/apps/integrations/test-account/, which signs a series in one call and holds no key: the
+// spec plays its device, which gives the Account its public key and each signature (third-party-account-series-support.ts).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-calls.test.ts
-import { createWalletClient, custom } from 'viem'
+import { createWalletClient, custom, getAddress } from 'viem'
 import type { Address, BaseError, WalletClient } from 'viem'
 import { mainnet } from 'viem/chains'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { answerAndRead, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
+import { answerAndRead, answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { startSeriesChain } from '../support/series-chain-fixture.js'
 import type { RunningSeriesChain, SentTransaction } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { allowOnThisSite, refused, request } from './ethereum-support.js'
+import { refused, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
-import { WALLET_ADDRESS } from './ethfs-support.js'
 import { readSeries } from './series-sheet-support.js'
+import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { DEVICE_ADDRESS, answerMany, answerOne, askedMany, askedOne, deviceSigns, giveDeviceKey, waitAskedMany } from './third-party-account-series-support.js'
 import { startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const ADDRESS = WALLET_ADDRESS as Address
-const WALLET = WALLET_ADDRESS.toLowerCase()
+const ADDRESS = getAddress(DEVICE_ADDRESS)
+const WALLET = DEVICE_ADDRESS
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const PAYEE = '0x00000000000000000000000000000000000000c2'
 const FINNEY = 1_000_000_000_000_000n
 
+let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 let chain: RunningSeriesChain
@@ -38,11 +41,15 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
-  app = launched.app
-  chrome = launched.chrome
+  run = await launchAccountRig({ signMany: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  app = run.app
+  chrome = run.chrome
   await stubNativeDialogs(app)
-}, 120_000)
+  const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
+  await giveDeviceKey(app, MANY_PRINCIPAL)
+}, 180_000)
 
 afterEach(() => {
   chain.hold = false
@@ -50,8 +57,8 @@ afterEach(() => {
 })
 
 afterAll(async () => {
-  await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
+  await run?.close().catch(() => {})
   await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -59,15 +66,40 @@ afterAll(async () => {
 /** Four bytes that tell the calls of one case from the calls of every other, since the chain is one for the whole run. */
 const dataOf = (scene: number, call: number): `0x${string}` => `0x${scene.toString(16).padStart(2, '0')}${call.toString(16).padStart(2, '0')}beef`
 
+/** Answers the question of a wallet code with the installed Account, picked among those that could answer, and Allow on this site. */
+async function allowWithTheAccount (): Promise<void> {
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).first().click()
+  await answerQuestion(app, 'Allow on this site')
+}
+
 /** A page of its own origin, connected through the ordinary question as a dApp's `eth_requestAccounts` asks it. */
 async function dapp (): Promise<Dapp> {
   const server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>dapp</title><body>dapp</body>' } })
   servers.push(server)
   const where: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
   const connecting = request(where, 'eth_requestAccounts')
-  await allowOnThisSite(app)
+  await allowWithTheAccount()
   expect(await connecting).toEqual({ ok: true, result: [ADDRESS] })
   return where
+}
+
+/** How many times the Account was asked for signatures, in one call for several and one request at a time. */
+const askedOf = async (): Promise<{ many: number, one: number }> => ({ many: (await askedMany(app, MANY_PRINCIPAL)).length, one: (await askedOne(app, MANY_PRINCIPAL)).length })
+
+/** Plays the Account's device for the call the Account is asked next after `since`: signs each request it was sent, in one answer for the several of a call and one at a time otherwise. Returns the payload types asked. */
+async function deviceSignsNext (since: { many: number, one: number }): Promise<string[]> {
+  expect(await waitFor(async () => { const now = await askedOf(); return now.many > since.many || now.one > since.one }, 30_000), 'the Account was never asked for a signature').toBe(true)
+  if ((await askedMany(app, MANY_PRINCIPAL)).length > since.many) {
+    const requests = await waitAskedMany(app, MANY_PRINCIPAL, since.many + 1)
+    await answerMany(app, MANY_PRINCIPAL, requests.map(deviceSigns))
+    return requests.map((request) => request.payloadType)
+  }
+  const [asked] = (await askedOne(app, MANY_PRINCIPAL)).slice(since.one)
+  if (asked === undefined) throw new Error('the Account was asked for no signature')
+  await answerOne(app, MANY_PRINCIPAL, deviceSigns(asked))
+  return [asked.payloadType]
 }
 
 /** viem's wallet client over the page's own `window.ethereum.request`: its requests are the ones viem builds, and an error is read from its code as viem reads it. */
@@ -160,6 +192,7 @@ it('[app:ethereum-send-calls-runs-as-a-series] asks once and shows one sheet for
   ]
 
   chain.hold = true
+  const asked = await askedOf()
   const sending = viem.sendCalls({ calls })
   const said = await answerAndRead(app, 'Allow on this site')
   expect([said.message, ...said.choices].join(' ')).toMatch(/series of Ethereum transactions/i)
@@ -172,7 +205,11 @@ it('[app:ethereum-send-calls-runs-as-a-series] asks once and shows one sheet for
   expect(read.steps.every((step) => step.site === null && step.checks.length === 0)).toBe(true)
   expect(chain.sent.length).toBe(before)
   await pressConfirm(sheet)
+  // The Account is asked once for the three transactions, as one call, and signs nothing before it is.
+  expect(await deviceSignsNext(asked)).toEqual(['eth-transaction', 'eth-transaction', 'eth-transaction'])
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
+  // Once as one call for the three, and never a request for each transaction.
+  expect(await askedOf(), 'the Account was asked once for the series, not once for each transaction').toEqual({ many: asked.many + 1, one: asked.one })
 
   const { id } = await sending
   expect(id).toMatch(/^0x[0-9a-f]+$/)
@@ -217,6 +254,7 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a Reject as 4001 and send
   const viem = viemOf(where)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
+  const unasked = await askedOf()
 
   const rejected = codeOf(viem.sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(3, 1) }, { to: TARGET as Address, data: dataOf(3, 2) }] }))
   await answerAndRead(app, 'Allow on this site')
@@ -225,12 +263,16 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a Reject as 4001 and send
   expect(await rejected).toBe(4001)
   expect(chain.sent.length).toBe(before)
   expect(chain.nonceOf(WALLET)).toBe(first)
+  // The Account was never asked for a signature of what the person rejected.
+  expect(await askedOf()).toEqual(unasked)
 
   // The second call reverts: the series stops there, the third is never sent, and the batch is a partial failure (600) whose receipts hold both transactions that reached a block.
   chain.reverts.add(dataOf(3, 4))
+  const asked = await askedOf()
   const reverting = viem.sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(3, 3) }, { to: TARGET as Address, data: dataOf(3, 4) }, { to: TARGET as Address, data: dataOf(3, 5) }] })
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
+  await deviceSignsNext(asked)
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   const { id } = await reverting
   const ended = await viem.waitForCallsStatus({ id, pollingInterval: 1000, timeout: 90_000 })
@@ -245,9 +287,11 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a status only to the orig
   const viem = viemOf(where)
   const before = chain.sent.length
 
+  const asked = await askedOf()
   const sending = viem.sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(4, 1) }], id: 'order-7' })
   await answerAndRead(app, 'Allow on this site')
   await pressConfirm(await waitConfirm(app))
+  await deviceSignsNext(asked)
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect(await sending).toEqual({ id: 'order-7' })
   expect(await request(where, 'wallet_sendCalls', [{ version: '2.0.0', id: 'order-7', from: ADDRESS, chainId: '0x1', atomicRequired: false, calls: [{ to: TARGET, data: dataOf(4, 2) }] }])).toEqual(refused(5720))
@@ -256,8 +300,10 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a status only to the orig
   expect(chain.sent.length).toBe(before + 1)
 
   // The browser's own id is read back by the origin that was given it, and the wallet has no place a page can open to show a batch.
+  const askedSecond = await askedOf()
   const second = viem.sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(4, 3) }] })
   await pressConfirm(await waitConfirm(app))
+  await deviceSignsNext(askedSecond)
   const { id: given } = await second
   expect(await viem.waitForCallsStatus({ id: given, pollingInterval: 1000, timeout: 90_000 })).toMatchObject({ statusCode: 200 })
   expect(await request(where, 'wallet_showCallsStatus', [given])).toEqual(refused(4200))
@@ -266,9 +312,11 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a status only to the orig
   // Another origin that holds the series group itself, having sent a batch of its own, is told the batch is not known, whether it asks by the site's id or by the one the
   // browser gave: the browser's own record answers its owner alone.
   const other = await dapp()
+  const askedOther = await askedOf()
   const sendingOther = viemOf(other).sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(4, 4) }] })
   await answerAndRead(app, 'Allow on this site')
   await pressConfirm(await waitConfirm(app))
+  await deviceSignsNext(askedOther)
   const { id: foreign } = await sendingOther
   expect(await viemOf(other).waitForCallsStatus({ id: foreign, pollingInterval: 1000, timeout: 90_000 })).toMatchObject({ statusCode: 200 })
   for (const id of ['order-7', given]) expect(await request(other, 'wallet_getCallsStatus', [id]), id).toEqual(refused(5730))

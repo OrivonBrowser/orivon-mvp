@@ -1,5 +1,5 @@
 // An installed multi-page site (a static export, or folders written by hand) is opened at a folder's address and shows
-// that folder's own index.html, as its first visit over IPFS did: `/about/` answers with `about/index.html`, and `/about`
+// that folder's own index.html: `/about/` answers with `about/index.html`, and `/about`
 // is sent to `/about/` so the page's relative URLs resolve against its folder. A single-page site, which pins no such
 // file, still gets its entry for a navigation to an unknown route and a denial for a request that is not a navigation.
 // Only pinned files are answered: a folder with no pinned index.html and a file on disk that is not pinned stay 404.
@@ -10,7 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
 import { serveApp } from '../node-runtime/pinned-app.js'
 import type { Manifest } from '../../src/contracts/index.js'
@@ -44,7 +44,7 @@ async function openAt (app: ElectronApplication, typed: string, landed: string, 
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, typed)
-  const tab = await waitForTab(chrome, { address: shownOnIpfs(landed), title })
+  const tab = await waitForTab(chrome, { address: landed, title })
   if (!tab.ok) throw new Error(`typing ${typed} did not land on ${landed} titled "${title}": ${JSON.stringify(tab.info)}`)
   expect(await waitFor(() => findViewShowing(app, chrome, landed) !== undefined)).toBe(true)
   return findViewShowing(app, chrome, landed) as ReturnType<typeof findChrome>

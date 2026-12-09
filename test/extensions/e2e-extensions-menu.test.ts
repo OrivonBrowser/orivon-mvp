@@ -1,15 +1,17 @@
 // The Extensions button and its menu end to end: the button shows by setting, the menu lists every enabled
 // extension, pinning moves an extension on and off the toolbar (and what chrome.action.getUserSettings
 // answers), a row runs the extension from the menu, the keyboard operates all of it, the right-click menu of
-// a toolbar icon is Orivon's, the extension the build ships has no Remove in either menu, and the choice survives a restart.
+// a toolbar icon is Orivon's, an extension a site carries has Remove in both menus as any other has, and the choice survives a restart.
 //
 // Set ORIVON_SHOTS_DIR to also write screenshots of each surface in both colour schemes.
 import { afterAll, expect, it } from 'vitest'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { BUNDLED_UBLOCK_ORIGIN, seedPackedExtension } from '../support/extensions-fixtures.js'
+import type { InstalledExtension } from '../../src/main/extensions/registry.js'
+import { serializeRegistry } from '../../src/main/extensions/registry.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture } from '../support/extensions-fixtures.js'
@@ -19,7 +21,7 @@ const SHOTS = process.env['ORIVON_SHOTS_DIR']
 const TEST_TIMEOUT_MS = 240_000
 const POPUP_NAME = 'Orivon E2E Action Popup'
 const SWEEP_NAME = 'Orivon E2E API Sweep'
-const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
+const CARRIER_ORIGIN = 'https://carrier.example'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -36,6 +38,16 @@ async function shoot (pages: Page[], name: string, clip?: { x: number, y: number
 
 const overlayOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('overlay=extensions-menu'))
 const menuShown = async (app: ElectronApplication): Promise<boolean> => await popoverShown(app, 'overlay=extensions-menu')
+
+/** Seeds the fixture `slot` as a profile holds an extension a Web3site carried to it: the same files, recorded with the site that carries it and its way of updating. Returns the extension's id. */
+function seedCarried (userDataDir: string, slot: string): string {
+  const id = seedFixture(userDataDir, slot)
+  const entries = readRegistry(userDataDir).map((entry): InstalledExtension => entry.id !== id
+    ? entry
+    : { ...entry, source: { kind: 'site', origin: CARRIER_ORIGIN, declarationId: slot, crxPath: `${slot}.crx`, hash: 'c'.repeat(64) }, updater: { kind: 'site' } })
+  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry(entries))
+  return id
+}
 
 async function launched (options: { seed?: (dir: string) => void | Promise<void>, args?: string[], reuseProfile?: string }): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
@@ -194,9 +206,10 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
   }
 }, TEST_TIMEOUT_MS)
 
-it('draws Remove for uBlock Origin, the extension the build carries, as for any other extension, in the menu and in the right-click menu of its icon', async () => {
+it('draws Remove for an extension a site carries, as for any other extension, in the menu and in the right-click menu of its icon', async () => {
   let popupId = ''
-  const { app, chrome } = await launched({ seed: (dir) => { popupId = seedFixture(dir, 'action-popup'); seedPackedExtension(dir, BUNDLED_UBLOCK_ORIGIN, 'ublock') } })
+  let carriedId = ''
+  const { app, chrome } = await launched({ seed: (dir) => { popupId = seedFixture(dir, 'action-popup'); carriedId = seedCarried(dir, 'api-sweep') } })
   try {
     expect(await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 2)).toBe(true)
     expect(await waitFor(async () => (await toolbarIds(chrome)).length === 2)).toBe(true)
@@ -207,7 +220,7 @@ it('draws Remove for uBlock Origin, the extension the build carries, as for any 
     await menu.click(`[data-key="more:${popupId}"]`)
     expect(await menu.locator('.em-more-item .item-title').allTextContents()).toContain('Remove from Orivon')
     await menu.keyboard.press('Escape')
-    await menu.click(`[data-key="more:${UBLOCK_ORIGIN_ID}"]`)
+    await menu.click(`[data-key="more:${carriedId}"]`)
     const carried = await menu.locator('.em-more-item .item-title').allTextContents()
     expect(carried).toContain('Manage extension')
     expect(carried).toContain('Remove from Orivon')
@@ -228,7 +241,7 @@ it('draws Remove for uBlock Origin, the extension the build carries, as for any 
       return await app.evaluate((_electron, index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
     }
     expect(await labelsOfIcon(popupId, 0)).toContain('Remove from Orivon…')
-    const carriedIcon = await labelsOfIcon(UBLOCK_ORIGIN_ID, 1)
+    const carriedIcon = await labelsOfIcon(carriedId, 1)
     expect(carriedIcon).toContain('Manage Extension')
     expect(carriedIcon).toContain('Remove from Orivon…')
   } finally {

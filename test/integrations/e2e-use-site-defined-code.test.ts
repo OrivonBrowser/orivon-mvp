@@ -162,7 +162,7 @@ it('[app:use-asks-again-for-a-code-defined-after-the-answer] a site that is allo
   const given = await settled(OWN)
   expect(given?.handle, 'the page is given the handle of the code').toEqual({ code, functions: ['price'] })
 
-  const price = await priceOf(OWN, 'shop.og')
+  const price = await priceOf(OWN, 'first-item')
   expect(price?.value?.usd, `and the node answers its call (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
@@ -206,7 +206,7 @@ it('[app:use-own-code-on-the-fly-after-its-standard-is-added] once the site\'s s
   const held = await settled(FLY)
   expect(held?.handle, 'the next ask is given the handle with no new question').toEqual({ code, functions: ['price'] })
   expect(await questionGone(app)).toBe(true)
-  const price = await priceOf(FLY, 'shop.og')
+  const price = await priceOf(FLY, 'first-item')
   expect(price?.value?.usd, `and the site's own node answers (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${FLY}`)), 'from a host that runs for the site alone').toEqual([principal])
   expect(await noNativeDialogs(app)).toEqual([])
@@ -242,7 +242,7 @@ const failedCallsOf = (host: string): string[] => mainOutput(app).split('\n').fi
 it('[app:use-call-waits-for-the-page-of-the-node-it-starts] the first call to the site\'s own node, which the call starts, waits for the node\'s page to call provide and is answered by it, with nothing in the log', async () => {
   await holdHandleOfOwnNode(LATE)
   await sleepOwnNode(LATE, LATE_PAUSE_MS)
-  const price = await priceOf(LATE, 'shop.og')
+  const price = await priceOf(LATE, 'first-item')
   expect(price?.value?.usd, `the first call is answered after the node's page provided (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect(failedCallsOf(LATE), 'and no failed call is in the log').toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
@@ -252,7 +252,7 @@ it('[app:use-call-past-its-deadline-while-a-node-starts-is-a-timeout] a call who
   const principal = principalOf(SLOW)
   await holdHandleOfOwnNode(SLOW)
   await sleepOwnNode(SLOW, SLOW_PAUSE_MS)
-  const first = await priceOf(SLOW, 'shop.og')
+  const first = await priceOf(SLOW, 'first-item')
   expect(first?.error, `the first call is told timeout (the page was left with ${JSON.stringify(first)})`).toBe('timeout')
   expect(await waitFor(async () => failedCallsOf(SLOW).length > 0, 10_000), 'and the log says it failed').toBe(true)
   const lines = failedCallsOf(SLOW)
@@ -261,7 +261,7 @@ it('[app:use-call-past-its-deadline-while-a-node-starts-is-a-timeout] a call who
 
   expect(await waitFor(async () => (await seam<string[]>(app, 'live')).includes(principal), 30_000), 'the node\'s host went on starting after the call ended').toBe(true)
   await pause(SLOW_PAUSE_MS + 2_500)
-  const later = await priceOf(SLOW, 'shop.og')
+  const later = await priceOf(SLOW, 'first-item')
   expect(later?.value?.usd, `a call made once the page provided is answered (the page was left with ${JSON.stringify(later)})`).toBe('12.50')
   expect(failedCallsOf(SLOW), 'and adds no line').toEqual(lines)
   expect(await noNativeDialogs(app)).toEqual([])
@@ -275,7 +275,7 @@ it('[app:use-on-the-fly-node-starts-when-chosen] Continue on the sheet starts th
   const live = Date.now()
   // The page provides WARM_PAUSE_MS after its document loads; a first call made once it has is answered, though its deadline is shorter than that pause.
   await pause(WARM_PAUSE_MS - WARM_DEADLINE_MS + 2_500)
-  const price = await priceOf(WARM, 'shop.og')
+  const price = await priceOf(WARM, 'first-item')
   const answered = Date.now()
   expect(price?.value?.usd, `the first call is answered (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   console.log(`[use-site-defined-code] warm start: the host was live ${String(live - continued)} ms after the handle was held; the first call was made ${String(answered - live)} ms after that, with a deadline of ${String(WARM_DEADLINE_MS)} ms and a page that provides ${String(WARM_PAUSE_MS)} ms after it loads`)

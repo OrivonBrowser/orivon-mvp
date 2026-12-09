@@ -22,12 +22,12 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { ATTILA_DECLARATION } from '../../src/packages/attila/integration/declaration.js'
-import { EXTENSIONS_PACKET } from '../../src/packages/extensions/main/index.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
-import { listFixtureSite, packageNameOf, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
+import { listFixtureSite, packageNameOf, packetDeclarations, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+import type { PacketDeclaration } from './preinstalled-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -42,38 +42,48 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEO
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/**
- * The packets that list only an extension: the default-profile switch decides whether a packet's extensions are added, and every launch of the suite starts with it off
- * (`test/support/launch-electron.mjs`), so such a packet is skipped at the first start. Nothing of it is tried or written down; `e2e-default-profile` holds the case with the switch on.
- */
-const SKIPPED_WHILE_OFF: ReadonlySet<string> = new Set([EXTENSIONS_PACKET.name])
+/** What the build's packets declare, read from the manifests the build embedded for them (`out/main/packets/<name>/`), by packet name. */
+async function declarationsOfPackets (): Promise<ReadonlyMap<string, readonly PacketDeclaration[]>> {
+  return new Map(await Promise.all(PREINSTALLED_PACKETS.map(async (packet) => [packet.name, await packetDeclarations(packet)] as const)))
+}
 
 /**
- * The Web3 Score provider a listed packet declares, served as a published site: an install reads the provider's files before it adds the row, as a person's install does,
- * and a test build reaches no network, so the files are answered here by the name the declaration gives. The packet's own check is the one that runs.
+ * The packets that list only extensions: the default-profile switch decides whether a packet's extensions are added, and every launch of the suite starts with it off
+ * (`test/support/launch-electron.mjs`), so such a packet is skipped at the first start. Nothing of it is tried or written down; `e2e-default-profile` holds the case with the switch on.
  */
-function providerSite (): { readonly sites: Record<string, Record<string, string>>, readonly names: Record<string, string> } {
-  const address = new URL(ATTILA_DECLARATION.address)
-  const folder = address.pathname.replace(/^\/+|\/+$/g, '')
-  return {
-    sites: { 'listed-provider': { [`${folder}/provider.json`]: JSON.stringify({ standard: 'orivon-web3-score/1', name: ATTILA_DECLARATION.name, bucketHexChars: 2 }) } },
-    names: { [address.hostname]: 'listed-provider' }
+const listsOnlyExtensions = (declared: readonly PacketDeclaration[]): boolean => declared.length > 0 && declared.every((declaration) => declaration.type === 'extension')
+
+/**
+ * The packets that declare a Web3 Score provider: its check reads the network through another packet (a provider is read over `ipfs://`, through the reader a packet adds), and the first pass checks the
+ * packets before the verifier is configured and the standards are installed, so such a packet is refused for a passing reason and is added by the retry after the first window (`RETRY_WAITS_MS`). A spec waits
+ * for its outcome before it reads its rows.
+ */
+const declaresProvider = (declared: readonly PacketDeclaration[]): boolean => declared.some((declaration) => declaration.type === 'web3-score')
+const RETRY_ADDS_WITHIN_MS = 120_000
+
+/**
+ * The Web3 Score providers the listed packets declare, served as published sites: an install reads a provider's files before it adds the row, as a person's install does, and a test build
+ * reaches no network, so the files are answered here by the name each declaration gives. The packet's own check is the one that runs.
+ */
+function providerSites (declared: ReadonlyMap<string, readonly PacketDeclaration[]>): { readonly sites: Record<string, Record<string, string>>, readonly names: Record<string, string> } {
+  const sites: Record<string, Record<string, string>> = {}
+  const names: Record<string, string> = {}
+  for (const declaration of [...declared.values()].flat().filter((each) => each.type === 'web3-score' && each.address !== undefined)) {
+    const address = new URL(declaration.address!)
+    const folder = address.pathname.replace(/^\/+|\/+$/g, '')
+    const site = `listed-provider-${address.hostname}`
+    sites[site] = { ...sites[site], [`${folder}/provider.json`]: JSON.stringify({ standard: 'orivon-web3-score/1', name: declaration.name, bucketHexChars: 2 }) }
+    names[address.hostname] = site
   }
+  return { sites, names }
 }
 
 /** The check of a packet the switch skips: nothing is tried, and no row or record is written. */
-const skippedWhileOff = (packet: typeof EXTENSIONS_PACKET, userData: string): { readonly held: boolean, readonly detail: string } => {
+const skippedWhileOff = (packet: PacketListing, userData: string): { readonly held: boolean, readonly detail: string } => {
   const origin = originOf(packet)
   const found = [recordedOutcome(userData, origin), siteRows(userData, origin).length, siteRecords(userData, origin).length, recordedTries(userData, origin)]
   return { held: found[0] === undefined && found[1] === 0 && found[2] === 0 && found[3] === 0, detail: JSON.stringify(found) }
 }
-
-/**
- * The packets whose check reads the network through another packet (the Web3 Score provider is read over `ipfs://`, through the IPFS reader): the first pass checks the packets before the verifier is configured
- * and the standards are installed, so such a packet is refused for a passing reason and is added by the retry after the first window (`RETRY_WAITS_MS`). A spec waits for its outcome before it reads its rows.
- */
-const ADDED_BY_THE_RETRY: ReadonlySet<string> = new Set(['attila'])
-const RETRY_ADDS_WITHIN_MS = 120_000
 
 interface Hook {
   readonly outcomes: Array<{ outcome: string }>
@@ -239,11 +249,13 @@ it('a pre-installed row follows its name to a new version as an added copy does,
 it('the packets and sites the build lists are added at a first start, the rows for every id each lists, one for each key (the packets before the first window), and a second start adds nothing again', async () => {
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
-    check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
-    check('the build lists the nodes package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'nodes' && packet.address === 'nodes.orivon.eth'))
-    const listed = PREINSTALLED_PACKETS.map((packet) => packet.name)
-    check('the build lists the Swarm package after IPFS and before web3', listed.indexOf('ipfs') < listed.indexOf('swarm') && listed.indexOf('swarm') < listed.indexOf('web3') && PREINSTALLED_PACKETS.some((packet) => packet.name === 'swarm' && packet.address === 'swarm.orivon.eth'))
-    const provider = providerSite()
+    const declared = await declarationsOfPackets()
+    check('the build lists at least one packet, each by a name and an address of its own', PREINSTALLED_PACKETS.length > 0 && new Set(PREINSTALLED_PACKETS.map((packet) => packet.name)).size === PREINSTALLED_PACKETS.length && new Set(PREINSTALLED_PACKETS.map((packet) => packet.address)).size === PREINSTALLED_PACKETS.length)
+    check('the build lists a packet that carries only extensions, which the default-profile switch being off skips', PREINSTALLED_PACKETS.some((packet) => listsOnlyExtensions(declared.get(packet.name) ?? [])))
+    // A packet whose integrations score the others is listed after every packet that does not, so no install waits on asking one.
+    const scoring = PREINSTALLED_PACKETS.map((packet, index) => declaresProvider(declared.get(packet.name) ?? []) ? index : -1).filter((index) => index >= 0)
+    check('the packets that declare a Web3 Score provider are the last the build lists', scoring.length > 0 && scoring.every((index, position) => index === PREINSTALLED_PACKETS.length - scoring.length + position), JSON.stringify(scoring))
+    const provider = providerSites(declared)
     const rig = await startRig(provider.sites, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
@@ -255,12 +267,12 @@ it('the packets and sites the build lists are added at a first start, the rows f
       // A packet is added before the first window is drawn, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
-        if (SKIPPED_WHILE_OFF.has(packet.name)) {
+        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
           const skipped = skippedWhileOff(packet, userData)
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        if (ADDED_BY_THE_RETRY.has(packet.name)) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
+        if (declaresProvider(declared.get(packet.name) ?? [])) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
         check(`${packet.name}: the packet is added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
         // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
@@ -299,9 +311,8 @@ it('the packets and sites the build lists are added at a first start, the rows f
 it('the packets the build carries are added before the first window is drawn, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
   await runPhase('preinstalled-built-packets', async (check) => {
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
-    const nodes = PREINSTALLED_PACKETS.find((packet) => packet.name === 'nodes')
-    check('the build lists the nodes package', nodes !== undefined)
-    const provider = providerSite()
+    const declared = await declarationsOfPackets()
+    const provider = providerSites(declared)
     const rig = await startRig(provider.sites, {})
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_PACKETS.map((packet) => [packet.name, { rows: siteRows(userData, originOf(packet)), records: siteRecords(userData, originOf(packet)), tries: recordedTries(userData, originOf(packet)) }]))
     let app: ElectronApplication | undefined
@@ -313,20 +324,24 @@ it('the packets the build carries are added before the first window is drawn, ea
       // No wait here: a first window that opened before the packets were added would find neither the records nor the rows.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
-        if (SKIPPED_WHILE_OFF.has(packet.name)) {
+        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
           const skipped = skippedWhileOff(packet, userData)
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        if (ADDED_BY_THE_RETRY.has(packet.name)) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
+        if (declaresProvider(declared.get(packet.name) ?? [])) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
         check(`${packet.name}: added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const ids = new Set(siteRows(userData, origin).map((row) => row.id))
         for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
         check(`${packet.name}: it holds the package name the listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
       }
-      // The nodes package is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
-      if (nodes !== undefined) check('the nodes package is added by the first start, with one counted try and no refusal of its hosts', recordedOutcome(userData, originOf(nodes)) === 'installed' && recordedTries(userData, originOf(nodes)) === 1, `${String(recordedOutcome(userData, originOf(nodes)))} ${String(recordedTries(userData, originOf(nodes)))}`)
+      // A packet that is not one the retry adds is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
+      for (const packet of PREINSTALLED_PACKETS) {
+        const own = declared.get(packet.name) ?? []
+        if (listsOnlyExtensions(own) || declaresProvider(own)) continue
+        check(`${packet.name}: it is added by the first start, with one counted try and no refusal of its hosts`, recordedOutcome(userData, originOf(packet)) === 'installed' && recordedTries(userData, originOf(packet)) === 1, `${String(recordedOutcome(userData, originOf(packet)))} ${String(recordedTries(userData, originOf(packet)))}`)
+      }
       check('no question was asked', await questionGone(app))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       const first = held(userData)
@@ -391,7 +406,7 @@ it('a listed packet is in the registry when the first window is drawn, holds its
 it('a removed packet stays removed across a restart, and \'Add from a site...\' adds it again under its package name', async () => {
   await runPhase('preinstalled-packet-lifecycle', async (check) => {
     const v1 = await packetFiles()
-    // Beside the packets the build carries: the site is read at a `.eth` name, which the ENS package answers.
+    // Beside the packets the build carries: the site is read at a `.eth` name, which a name resolver of the build answers.
     const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)], undefined, true)
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined

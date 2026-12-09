@@ -1,0 +1,49 @@
+// The Available networks popup in the running shell: the IPFS switch moves the IPFS rows of the load order Integrations uses (the node
+// Off, the gateways On, the rest as they were), and Settings and Integrations show them where the popup left them.
+//
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-networks-popup-ipfs-switch.test.ts
+import type { Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../integration/tests/ipfs-rows.test-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
+import { loadRowMode, savedLoadOrder } from '../../../../test/support/load-order-support.js'
+import { cardOf, openPopup } from '../../../../test/support/networks-popup-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+it('moves the IPFS switch by the rows of the load order Integrations uses, and Settings and Integrations show it moved', async () => {
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
+  try {
+    const popup = await openPopup(app, chrome)
+    expect((await cardOf(popup, 'ipfs'))?.on).toBe(true)
+
+    await popup.locator('.card[data-id="ipfs"] .switch').click()
+    expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.on === false)).toBe(true)
+    expect(await cardOf(popup, 'ipfs')).toMatchObject({ status: 'Off', note: expect.stringContaining('public gateways') as string })
+    // The switch moves the IPFS rows of the load order: the node Off, the gateways On, the rest as they were.
+    expect(await waitFor(async () => {
+      const order = await savedLoadOrder(app) ?? ''
+      return order.includes(`${IPFS_NODE}:off`) && order.includes(`${IPFS_GATEWAYS}:on`)
+    })).toBe(true)
+
+    // Settings and Integrations are the other doors to the same switch: they show it where the popup left it.
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings') && !w.isClosed()))).toBe(true)
+    const settings = app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
+    await settings.waitForSelector('#row-web3-load-order')
+    expect(await settings.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/integrations/loading') })
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()))).toBe(true)
+    const loading = app.windows().find((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()) as Page
+    await loading.waitForSelector('.load-order .lo-row')
+    expect(await loadRowMode(loading, IPFS_NODE)).toBe('off')
+    expect(await loadRowMode(loading, IPFS_GATEWAYS)).toBe('on')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

@@ -10,12 +10,13 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration, Manifest } from '../../src/contracts/index.js'
-import { SEARCH_ENGINES, SEARCH_SITE } from '../../src/packages/search/main/tests/engine-rows.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { shippedEngines } from './shipped-engines-support.js'
+import type { ShippedEngine } from './shipped-engines-support.js'
 import { writeListing } from './preinstalled-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -39,9 +40,9 @@ const ENGINE_ID = `${ORIGIN}#engine`
 const ABSENCE_SETTLE_MS = 1_500
 
 const principalOf = (declaration: Integration): string => integrationPrincipal(ORIGIN, declaration.id) ?? ''
-/** The engines the browser comes with are added at a profile's first start as the rows and records of one site, off in a private window as any added integration is: they are no part of what this profile seeds. */
-const PACKET_ENGINES = SEARCH_ENGINES.map((engine) => ({ id: `${SEARCH_SITE}#${engine.id}`, principal: integrationPrincipal(SEARCH_SITE, engine.id) ?? '' }))
-const isPacketEngine = (id: string): boolean => PACKET_ENGINES.some((engine) => engine.id === id)
+/** The engines the browser comes with are added at a profile's first start as the rows and records of the sites its packets are, off in a private window as any added integration is: they are no part of what this profile seeds. */
+let shipped: readonly ShippedEngine[] = []
+const isPacketEngine = (id: string): boolean => shipped.some((engine) => engine.id === id)
 
 function seed (dir: string): void {
   seedInstalled(dir, [installedRow(PROVIDER, 'web3-score', ORIGIN), installedRow(SECOND, 'web3-score', ORIGIN), installedRow(ENGINE, 'search', ORIGIN)], [PROVIDER_ID, SECOND_ID], [])
@@ -62,6 +63,11 @@ const peerPids: number[] = []
 const leftBehind: string[] = []
 /** The launches add none of the packets the build lists. */
 const noPackets = writeListing([], [])
+
+beforeAll(async () => {
+  shipped = await shippedEngines()
+  expect(shipped.length, 'the build lists search engines of its own').toBeGreaterThan(0)
+})
 
 afterAll(async () => {
   noPackets.dispose()
@@ -108,7 +114,7 @@ it('lists the providers the person allowed in private windows and not the engine
     const engineNames = await engines.names()
     expect(engineNames).not.toContain('Site search')
     // The engines the browser comes with are added integrations too, and the person allowed none of them here.
-    for (const engine of SEARCH_ENGINES) expect(engineNames, engine.name).not.toContain(engine.name)
+    for (const engine of shipped) expect(engineNames, engine.name).not.toContain(engine.name)
 
     // A reorder made here is made for this window.
     const page = (await listed(second.app, second.chrome, 'web3-score')).page
@@ -180,7 +186,7 @@ it('[app:private-window-copy-opens-and-never-seals] the copy of an integration t
     let sealed: number[] = []
     try {
       home = profileDirOf(normal) ?? ''
-      await devGrant(normal, grantRequest(SECRETS_ORIGIN, manifestOf('app.orivon.integrations.private-secrets-site', 'Bitcoin node site')))
+      await devGrant(normal, grantRequest(SECRETS_ORIGIN, manifestOf('app.orivon.integrations.private-secrets-site', 'Node page site')))
       const installed = await seam<{ outcome: string }>(normal, 'install', `${SECRETS_ORIGIN}/`, ['node'])
       expect(installed.outcome).toBe('installed')
       await grantSecrets(normal)

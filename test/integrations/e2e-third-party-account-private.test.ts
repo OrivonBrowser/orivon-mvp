@@ -13,6 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { runCode } from './code-support.js'
@@ -23,12 +24,11 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const ROW = `${KEYS_ORIGIN}#keys`
-/** The row of the ENS package the build carries. */
-const ENS_ROW = 'https://ens.orivon.eth#ens'
-/** The row of the wallet package's Nostr Crypto, which builds the request an Account signs: off in a private window until it is turned on. */
-const NOSTR_CRYPTO_ROW = 'https://wallet.orivon.eth#crypto-nostr'
-/** The row of the wallet package's Nostr list, which gives a site the address the Account answers for: off in a private window until it is turned on. */
-const NOSTR_LIST_ROW = 'https://wallet.orivon.eth#nostr-nip06'
+/**
+ * The types of the rows the build adds that a call to an Account passes through: the resolver that opens the Account's site at its name, the Crypto that builds the request an Account signs
+ * and the list that gives a site the address the Account answers for. A private window runs each of them only when the person turns it on.
+ */
+const NEEDED_IN_PRIVATE = ['name-resolution', 'crypto', 'address-list']
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed in a private window' }
 
 let rig: Rig | undefined
@@ -87,16 +87,24 @@ async function connect (launched: Launched, steps: Parameters<typeof runCode>[3]
 
 const keyOf = (done: CodeRun): string => ((done.steps[0] as { value: { hex: string } }).value).hex
 
-/** Turns 'Allow in private windows' on for the rows `ids` in a profile that is not running, as the person does it in a normal window. */
-function allowInPrivate (profile: string, ids: readonly string[]): void {
+/** Turns 'Allow in private windows' on for the rows `ids`, and for every row the build added of the types `packetTypes`, in a profile that is not running, as the person does it in a normal window. */
+function allowInPrivate (profile: string, ids: readonly string[], packetTypes: readonly string[] = []): void {
   const file = join(profile, 'integrations', 'installed.json')
   expect(existsSync(file)).toBe(true)
-  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, type: string, privateWindows?: boolean }> }
   for (const id of ids) {
     const row = record.entries.find((entry) => entry.id === id)
     expect(row, `${id} is installed in the profile`).toBeDefined()
     if (row !== undefined) row.privateWindows = true
   }
+  const allowed = new Set<string>()
+  for (const entry of record.entries) {
+    if (packetTypes.includes(entry.type) && isPacketRow(entry)) {
+      entry.privateWindows = true
+      allowed.add(entry.type)
+    }
+  }
+  expect([...allowed].sort(), 'the build added a row of each type the call passes through').toEqual([...packetTypes].sort())
   writeFileSync(file, JSON.stringify(record))
 }
 
@@ -115,8 +123,8 @@ it('answers in a private window only with its switch on, with the key it has in 
   })()
 
   // ---- 2. a private window with the Account's switch off: no Account answers ----
-  // The site is opened at a `.eth` name and the key is asked through Nostr's Crypto and list, which the build carries and a private window runs only when the person turns each on: all three are on, so the Account's own switch is the one that is tested.
-  allowInPrivate(home.dir, [ENS_ROW, NOSTR_CRYPTO_ROW, NOSTR_LIST_ROW])
+  // The site is opened at a `.eth` name and the key is asked through a Crypto and a list of addresses, rows the build carries and a private window runs only when the person turns each on: every one of them is on, so the Account's own switch is the one that is tested.
+  allowInPrivate(home.dir, [], NEEDED_IN_PRIVATE)
   const off = await launch(home.dir, ['--orivon-private'])
   const refused = await connect(off, [{ fn: 'getPublicKey' }])
   expect(refused).toEqual({ functions: null, steps: [] })

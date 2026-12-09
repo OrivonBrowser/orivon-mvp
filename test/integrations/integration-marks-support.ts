@@ -13,10 +13,10 @@ import { expect } from 'vitest'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
-import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
-import { IPFS_NODE_DECLARATION_ID } from '../../src/packages/ipfs/node/declaration.js'
-import { packetIntegrationId } from '../support/preinstalled-packets.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
+import { FRESH_ROW_IDS } from '../support/load-order-support.js'
+import { isPacketRow, packetIntegrationId } from '../support/preinstalled-packets.js'
 import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
@@ -51,25 +51,44 @@ export const VERDICTS: Readonly<Record<string, Verdict>> = {
   [`integration:${DESK_BUNDLE}#desk`]: { level: 2, warnings: [{ kind: 'malware' }] }
 }
 
-/** The id a provider files the IPFS package's reader under: its node row and its gateways row are rows of this one integration, which the packet holds. */
-const ipfsReaderId = async (): Promise<string> => await packetIntegrationId(IPFS_PACKET, IPFS_DECLARATION_ID)
+/** The rows of a fresh profile's Loading table that a packet of the build brought, in the table's order. */
+const PACKET_ROWS: readonly string[] = FRESH_ROW_IDS.filter((id) => isPacketRow({ id }))
+/** Two packet rows the Loading specs tell apart: the first of the table, which the provider judges, and the last, which it leaves unjudged. They are rows of two integrations. */
+export const JUDGED_ROW = PACKET_ROWS[0] ?? ''
+export const UNJUDGED_ROW = PACKET_ROWS.at(-1) ?? ''
 
-/** The sources of the Loading table the provider judges; the rest of the table (the owner's record, Swarm, EthFS) is left unjudged. */
-export const loadVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => ({
-  [await ipfsReaderId()]: { level: 4 },
-  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('https') }) ?? '']: { level: 3 },
-  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('http') }) ?? '']: { level: 1, warnings: [{ kind: 'malware' }] }
-})
+/** The id a provider files the integration a packet row belongs to under: `integration:<bundle hash>#<declaration id>`, the bundle hash read from the files the build embedded for the packet. */
+async function integrationOfRow (row: string): Promise<string> {
+  const packet = PREINSTALLED_PACKETS.find((each) => row.startsWith(`${originOf(each)}#`))
+  if (packet === undefined) throw new Error(`no packet of the build brings the row ${row}`)
+  return await packetIntegrationId(packet, row.slice(originOf(packet).length + 1).split('@')[0] ?? '')
+}
+
+/** The sources of the Loading table the provider judges: the engine rows and the integration of `JUDGED_ROW`; `UNJUDGED_ROW` and the owner's record are left unjudged. */
+export const loadVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => {
+  const judged = await integrationOfRow(JUDGED_ROW)
+  if (PACKET_ROWS.length < 2 || judged === await integrationOfRow(UNJUDGED_ROW)) throw new Error(`the build's fresh Loading table holds no two packet rows of different integrations (${JSON.stringify(PACKET_ROWS)})`)
+  return {
+    [judged]: { level: 4 },
+    [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('https') }) ?? '']: { level: 3 },
+    [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('http') }) ?? '']: { level: 1, warnings: [{ kind: 'malware' }] }
+  }
+}
 
 /** An installed node that calls a code nothing answers, so the Health view has a card for it; its site's bundle was pinned, and the provider judges it with a warning. */
 export const NEEDY: Integration = { type: 'network-node', id: 'needy', name: 'Needy desk', codes: [CODE], uses: [{ code: 'XMR_0_1', why: 'Pays in Monero' }] }
 export const NEEDY_ID = `${SITE}#needy`
 const NEEDY_BUNDLE = 'cd'.repeat(32)
 
-/** What the provider says of the cards the Health view draws: the installed node that cannot answer, and the IPFS node once it is switched off. */
+/** A second installed node that calls the same code nothing answers, so the Health view has a card of the other grade for it too; its site's bundle was pinned, and the provider judges it without a warning. */
+export const OTHER: Integration = { type: 'network-node', id: 'other', name: 'Other desk', codes: [CODE], uses: [{ code: 'XMR_0_1', why: 'Pays in Monero' }] }
+export const OTHER_ID = `${SITE}#other`
+const OTHER_BUNDLE = 'ef'.repeat(32)
+
+/** What the provider says of the cards the Health view draws: the first installed node that cannot answer, with a warning, and the second one, without. */
 export const healthVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => ({
   [`integration:${NEEDY_BUNDLE}#needy`]: { level: 2, warnings: [{ kind: 'malware' }] },
-  [await packetIntegrationId(IPFS_PACKET, IPFS_NODE_DECLARATION_ID)]: { level: 4 }
+  [`integration:${OTHER_BUNDLE}#other`]: { level: 4 }
 })
 
 /** A provider that names itself `name`, is served over TLS with `tls` (an installed provider's address must be https) and, with `hold`, answers no request for the file of the bucket `hold.bucket` until `hold.until` settles. */
@@ -130,11 +149,12 @@ export function seedMarkedProfile (address: string): (dir: string) => Promise<vo
   }
 }
 
-/** The profile of the Health view's cards: the provider as the one the person chose, and `NEEDY` installed under its site's pinned bundle. */
+/** The profile of the Health view's cards: the provider as the one the person chose, and `NEEDY` and `OTHER` installed under their site's pinned bundles. */
 export function seedNeedyProfile (address: string): (dir: string) => Promise<void> {
   return seedProviderProfile(address, (dir) => {
-    seedInstalled(dir, [installedRow(NEEDY, CODE)], [], BUILT_INS)
+    seedInstalled(dir, [installedRow(NEEDY, CODE), installedRow(OTHER, CODE)], [], BUILT_INS)
     seedGrant(dir, NEEDY, { bundleHash: `sha256:${NEEDY_BUNDLE}` })
+    seedGrant(dir, OTHER, { bundleHash: `sha256:${OTHER_BUNDLE}` })
   })
 }
 

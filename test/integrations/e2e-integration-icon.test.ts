@@ -1,28 +1,36 @@
 // The icon a site gives an integration, in the real shell: the question that adds one engine draws a picture the browser vetted and
 // the Integrations page draws it beside the installed row, while a picture with a script in it, a copy of one of the browser's own
 // marks, a picture beside the name of a built-in, a changed copy of a mark beside a name that only looks like a built-in's, a picture
-// that nests its own shapes into billions, a built-in's name with a trade mark sign or a second word joined to it and no picture at all
-// are each left out of the question and drawn as the letter tile on the page. The site is the fixture of test/apps/integrations/icon-site/, the install is the real one driven through the test hook,
-// and the question is read in the panel.
+// that nests its own shapes into billions, the name of the service a built-in's mark stands for with a trade mark sign or a second word joined to it and no picture at all
+// are each left out of the question and drawn as the letter tile on the page. The site is the fixture of test/apps/integrations/icon-site/, whose names are made from a built-in row this
+// spec describes to the browser and the mark that row names; the install is the real one driven through the test hook, and the question is read in the panel.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-icon.test.ts
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { INTEGRATION_LIMITS } from '../../src/contracts/index.js'
+import { vetIcon } from '../../src/main/integrations/icon-vetting.js'
+import { BUILTIN_MARK_FILES } from '../../src/main/integrations/builtins/mark-digests.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { builtIn, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ICON_SITE_NAMES, iconSiteFiles } from '../apps/integrations/icon-site/site.mjs'
+import { iconSiteFiles, iconSiteNames } from '../apps/integrations/icon-site/site.mjs'
 import { outcome } from './install-seam-support.js'
 
 const SITE = 'iconsite.eth'
 const ORIGIN = `https://${SITE}`
+/** A built-in row the browser is told of, with the id of a mark it names: the names an installed integration may not carry beside an icon of its own. */
+const BUILT_IN = { ...builtIn('Quartz feed', 'network-node', 'BTC_PRICE_0_1'), icon: 'quartzmark' }
+const ICON_SITE_NAMES = iconSiteNames({ builtInName: BUILT_IN.name, markWord: BUILT_IN.icon })
+/** One of the SVG marks the build bundles, as the browser lists them (`BUILTIN_MARK_FILES`). */
+const BUNDLED_SVG = Object.keys(BUILTIN_MARK_FILES).find((file) => file.endsWith('.svg'))
 const IDS = ['good', 'scripted', 'copied', 'named', 'plain', 'lookalike', 'fanout', 'marked', 'joined'] as const
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 2 + 240_000
 const PNG_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/
@@ -56,13 +64,16 @@ async function tileOfRow (page: Page, name: string): Promise<Drawn | undefined> 
 
 it('[app:integration-own-icon-vetted] a site\'s icon is drawn beside its integration when the browser vets it, and every other icon is the letter tile', async () => {
   await runPhase('integration-icon', async (check) => {
-    const builtInMark = readFileSync(new URL('../../src/renderer/assets/integrations/ens.svg', import.meta.url), 'utf8')
+    expect(BUNDLED_SVG, 'the build bundles an SVG mark').toBeDefined()
+    const builtInMark = readFileSync(new URL(`../../src/renderer/assets/integrations/${BUNDLED_SVG ?? ''}`, import.meta.url), 'utf8')
+    check('the bundled mark is a picture the browser would otherwise draw, so only its being the browser\'s own keeps it out', vetIcon(new TextEncoder().encode(builtInMark), INTEGRATION_LIMITS.iconBytes).ok)
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ site: await withDeclaredTree(iconSiteFiles({ builtInMark })) }, {})
+      rig = await startRig({ site: await withDeclaredTree(iconSiteFiles({ builtInMark, names: ICON_SITE_NAMES })) }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'site' } })
       await stubNativeDialogs(app)
+      await describeBuiltIns(app, [BUILT_IN])
       const userData = profileOf(app)
 
       const asked: Record<string, { title: string, icon: Drawn | undefined }> = {}

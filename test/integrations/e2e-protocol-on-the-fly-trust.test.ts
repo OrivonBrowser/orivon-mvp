@@ -23,18 +23,15 @@ import { findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-help
 import { launchPhase, ownedByPublisher, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
-import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF } from './protocol-support.js'
+import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF, siteWordsInBar } from './protocol-support.js'
 import { readPage } from './protocol-serving-support.js'
 import { FILES_KEPT_MS, installedIntegrationId, startTrustProvider } from './protocol-trust-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 8 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + 600_000
 const PROVIDER_NAME = 'On the fly trust provider'
-// How a page names an integration that runs on the fly for a site: its name and the address the site was reached by, beside it.
-const SERVED_OTF = `${NAME_A} from ipfs://${SITE_OTF}`
 const LINKS = `${ORIGIN_OTF}/links.html`
 const HELLO = 'https://hello.fixproto.orivon'
 const ADDRESS = 'address:fixproto://hello'
-const ONLY_FROM = 'fixproto:// opens only from ipfs://fixotf.eth'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -98,6 +95,12 @@ it('files the integration a site runs on the fly under the same identifier as th
       check('the site\'s page is open', links !== undefined)
       if (links === undefined) return
       await links.waitForLoadState('load')
+      // A page names an integration that runs on the fly for a site by its name and the address the site was reached by, written as the address bar writes it.
+      const siteWords = await siteWordsInBar(chrome, SITE_OTF)
+      check(`the address bar writes the site by its name (${siteWords})`, siteWords.endsWith(SITE_OTF))
+      if (!siteWords.endsWith(SITE_OTF)) return
+      const servedOtf = `${NAME_A} from ${siteWords}`
+      const onlyFrom = `fixproto:// opens only from ${siteWords}`
       await links.click('#hello', { noWaitAfter: true })
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Open')
@@ -110,9 +113,9 @@ it('files the integration a site runs on the fly under the same identifier as th
       // ---- 2. no provider rates the integration ----
       const unrated = await readUntil(running, '2', 'Capped at Level 2')
       check(`the page shows Level 2 though its address was judged Level 4 (${unrated.level})`, unrated.level === '2' && unrated.heading === 'Website level 2')
-      const note = `Capped at Level 2: loaded through ${SERVED_OTF}, which is not rated by any Web3 Score provider.`
+      const note = `Capped at Level 2: loaded through ${servedOtf}, which is not rated by any Web3 Score provider.`
       check(`the Web3 Score page says why, as for an integration that was added (${unrated.text.slice(0, 500).replaceAll('\n', ' | ')})`, unrated.text.includes(note))
-      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${SERVED_OTF})`))
+      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${servedOtf})`))
 
       // ---- 3. the provider rates it Level 4, by the bundle the site's files were pinned as ----
       provider.judge('integration', integration, NAME_A, 4)
@@ -125,7 +128,7 @@ it('files the integration a site runs on the fly under the same identifier as th
       // ---- 4. the person adds the protocol: the same page is served by the row, and the same verdict stands ----
       await runCommand(chrome, 'tab.new')
       await clickAddressBarRetrying(chrome, 'fixproto://hello/')
-      const only = await viewTitled(running, chrome, ONLY_FROM)
+      const only = await viewTitled(running, chrome, onlyFrom)
       check('a tab the site did not open is told the scheme opens only from the site', only !== undefined)
       await only?.click('#add-to-browser', { noWaitAfter: true })
       await waitQuestion(running, 90_000)

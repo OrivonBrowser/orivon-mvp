@@ -1,6 +1,6 @@
 // A hidden document given a site's origin reaches the browser storage that site's own tab wrote: its local storage,
 // IndexedDB and cookies, in the shared default session (a loopback site that holds a grant) and for a site kept offline
-// (an IPFS app whose pin is on disk), which runs in the session websites run in as well. A key the hidden document writes is read by the reopened
+// (an app whose pin is on disk at a site a protocol serves), which runs in the session websites run in as well. A key the hidden document writes is read by the reopened
 // site. The document opens no tab, leaves no web contents behind, and has no `window.orivon` in its main world.
 // Driven through the test seam, which is the only caller of the document in this build.
 import { afterAll, expect, it } from 'vitest'
@@ -11,9 +11,9 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
-import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
+import { seedFixtureProtocol } from '../integrations/seed-support.js'
+import { keepSiteOffline } from '../support/web3sites-kept-support.js'
+import { pageValue, pinPath } from '../web3/first-visit-support.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { SiteStorageSeam, StoragePeek } from '../../src/main/site-storage/site-storage-test-seam.js'
@@ -213,44 +213,32 @@ it('reads and writes the storage of a site in the shared default session', async
 
 it('reads and writes the storage of a site kept offline, in the session websites run in', async () => {
   await runPhase('site-storage-reach-kept-offline', async (check) => {
-    const gateway = await startNamedGateway({
-      kept: await withDeclaredTree({
+    // A site a protocol serves: an app kept there runs where websites run.
+    const origin = 'https://reach.fixproto.orivon'
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], seedProfile: seedFixtureProtocol })
+      const running = app
+      const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+      await waitFor(async () => await shellWindowCount(running) === 2)
+      await waitForAddressBarStable(findChrome(running))
+      await keepSiteOffline(running, origin, {
         'index.html': PAGE.replace('<title>loading</title>', '<title>loading</title><link rel="orivon-manifest" href="/.well-known/orivon.json">'),
         'site.js': SITE_SCRIPT,
         '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'site.storage.reach', name: 'Kept storage app', version: '1.0.0', entry: 'index.html', assets: ['site.js'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
       })
-    })
-    let app: ElectronApplication | undefined
-    try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)} })
-      const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(async () => await shellWindowCount(running) === 2)
-      const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
-      const root = gateway.roots['kept']!
-      const origin = `https://${root}.ipfs.orivon`
-      // The site gets a tab of its own, so that closing it leaves the one before it.
-      await runCommand(chrome, 'tab.new')
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
-      await waitQuestion(running, 60_000)
-      await answerQuestion(running, 'Grant all')
-      check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
-      await proveReach(running, check, origin, `ipfs://${root}/`, async () => {
-        // The first page runs as an ordinary website while the question is open, and the app the tab reloads as runs in the same
-        // session, so what the page wrote is the app's.
-        const inDefaultSession = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, prefix: string) => {
+      check('the app is pinned', existsSync(pinPath(userData, origin)))
+      await proveReach(running, check, origin, `${origin}/`, async (chrome) => {
+        const title = await visitAndRead(running, chrome, `${origin}/`, `${origin}/`)
+        const inDefaultSession = await running.evaluate(({ webContents, session }, prefix: string) => {
           const tab = webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix))
           return tab?.session === session.defaultSession
         }, origin)
-        check('the site\'s tab is in the shared default session, where websites run', await waitFor(inDefaultSession, 60_000))
-        return await readStoredTitle(running, `${origin}/`)
+        check('the site\'s tab is in the shared default session, where websites run', inDefaultSession)
+        return title
       })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
     }
   })
 }, TEST_TIMEOUT_MS)

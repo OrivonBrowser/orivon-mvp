@@ -68,7 +68,10 @@ it('draws the package a site offers as one card with its members, loads its pict
       check(`the list asked without pictures says the package has one and carries none (${JSON.stringify(own)})`, own?.hasPicture === true && own.picture === undefined)
       const asked = await request(page, { type: 'packagePicture', name: PACKAGE_NAME }) as Picture
       check('the picture is asked for by the package\'s name and comes back as an image the page can draw', asked.ok && /^data:image\/png;base64,/.test(asked.picture ?? ''))
-      const none = await request(page, { type: 'packagePicture', name: 'orivon.ens' }) as Picture
+      // A package the build holds that names no picture, read from the list the page was given: the list must hold one, or the check below would prove nothing.
+      const bare = listed.packages.find((each) => each.name !== PACKAGE_NAME && each.hasPicture !== true)
+      check(`the list holds a package that names no picture besides the one the site offers (${JSON.stringify(listed.packages.map((each) => each.name))})`, bare !== undefined)
+      const none = await request(page, { type: 'packagePicture', name: bare?.name ?? '' }) as Picture
       check('a package with no picture answers ok and no picture', none.ok && none.picture === undefined)
 
       const card = page.locator(`.pwo-cap[data-package="${PACKAGE_NAME}"]`)

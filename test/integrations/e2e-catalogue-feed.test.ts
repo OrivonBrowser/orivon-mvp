@@ -2,8 +2,10 @@
 // profile, and a page that is allowed a code nothing provides is offered the entries that provide it, best score first, from
 // that file alone. The catalogue is named by the row the person added, never by the feed's own name; an entry the browser
 // cannot add from a name, and an entry that does not provide the code, are not offered; Continue opens the install question of
-// the entry's site; and a Health card's 'Find one' lists the same entries. The offering site, the entries' sites and the feed
-// are served by the fixture gateway, and the scores by the rig's provider.
+// the entry's site; and a Health card's 'Find one' lists the same entries, for a code a row of the list needs and nothing answers
+// (a fixture name resolver, listed as a packet beside the build's own, that declares it uses a read-only code). The offering site,
+// the entries' sites and the feed are served by the fixture gateway, and the scores by the rig's provider. The entries' addresses
+// are `.eth` names because the catalogue format adds an entry from a name of that form only.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-catalogue-feed.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -18,6 +20,8 @@ import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { listFixtureSite, writeListing } from './preinstalled-support.js'
 import { feedCid, feedText } from './catalogue-support.js'
 import type { FixtureEntry } from './catalogue-support.js'
 import { askUseTracked, leaveBitcoinUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
@@ -29,8 +33,11 @@ const OTHER = 'othernode.eth'
 const CODE = 'BTC_NET_0_1'
 const READ_CODE = 'ETH_NET_0_1_READONLY'
 const INSTALL_TIMEOUT_MS = 90_000
-/** The row of the ENS package the build carries: the resolver whose card asks for an Ethereum node. */
-const ENS_ROW = 'https://ens.orivon.eth#ens'
+/** The fixture packet whose card asks for a node nobody provides: a name resolver listed beside the build's own that declares it uses `READ_CODE`. */
+const NEEDY_SITE = 'needy-names.eth'
+const NEEDY_FOLDER = 'needy-names'
+const NEEDY_ROW = `https://${NEEDY_SITE}#fixturens`
+const NEEDY_PUBLISHER = { kind: 'owner' as const, owner: `0x${'a1'.repeat(20)}` }
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -94,13 +101,15 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     [OTHER]: { 'index.html': '<!doctype html><title>Second node</title>' },
     feed
   }
+  const needy = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${NEEDY_FOLDER}`, uses: [{ code: READ_CODE, why: 'To read the chain for the names it answers.' }] })) as Record<string, string>
+  const listing = writeListing([], [await listFixtureSite(NEEDY_SITE, ['fixturens'], needy, NEEDY_PUBLISHER, NEEDY_FOLDER)], undefined, true)
   let rig: Rig | undefined
   let app: ElectronApplication | undefined
   const servers: AppServer[] = []
   try {
     rig = await startRig(sites, { [BEST]: 4, [OTHER]: 2 }, { [BEST]: [BEST], [OTHER]: [OTHER] })
     expect(rig.gateway.roots['feed'], 'the feed is served at the identifier the site names').toBe(cid)
-    app = await launchPhase(rig, { names: { [OFFERING]: OFFERING, [BEST]: BEST, [OTHER]: OTHER }, owners: ownedByPublisher(OFFERING, BEST, OTHER) })
+    app = await launchPhase(rig, { names: { [OFFERING]: OFFERING, [BEST]: BEST, [OTHER]: OTHER }, owners: ownedByPublisher(OFFERING, BEST, OTHER), env: listing.env })
     await stubNativeDialogs(app)
     await leaveBitcoinUnprovided(app)
     const chrome = findChrome(app)
@@ -165,8 +174,8 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await found
 
-    // The Ethereum read-only card of the Health list is unmet in this build: the resolver of `.eth` the build carries needs a node to read from, and the code it names finds the entries that provide it.
-    const cardCode = await app.evaluate((_, id) => (globalThis as unknown as { __orivonDevCatalogue: { cardCode: (id: string) => string | undefined } }).__orivonDevCatalogue.cardCode(id as string), ENS_ROW)
+    // The card of the fixture resolver is unmet in this build: it needs a read-only node nobody provides, and the code it names finds the entries that provide it.
+    const cardCode = await app.evaluate((_, id) => (globalThis as unknown as { __orivonDevCatalogue: { cardCode: (id: string) => string | undefined } }).__orivonDevCatalogue.cardCode(id as string), NEEDY_ROW)
     expect(cardCode).toBe(READ_CODE)
     const foundRead = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, cardCode as string)
     const readSheet = await waitFindOneSheet(app, READ_CODE)
@@ -179,5 +188,6 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     await Promise.all(servers.map(async (server) => { await server.close() }))
     if (app !== undefined) await closeElectron(app)
     await rig?.close()
+    listing.dispose()
   }
 }, QA_TEST_TIMEOUT_MS * 4)

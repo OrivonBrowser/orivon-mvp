@@ -1,10 +1,23 @@
 // What the specs of link schemes share: the programs on PATH that stand in for the system's openers, the recorder a page's own
-// `window.open` of a link ends in, and a read of the links an app's page was sent.
+// `window.open` of a link ends in, a read of the links an app's page was sent, and the routes that serve the fixture app which opens a scheme's links.
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
+import type { Route } from '../app-behaviours/app-behaviour-support.js'
+import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+
+/** The name and the declaration id of the fixture app that opens the links of a scheme in the specs that serve it from a loopback server. */
+export const LINK_APP_NAME = 'Link app'
+export const LINK_APP_ID = 'fixlink-app'
+
+/** The routes of the fixture app (`test/apps/integrations/fixture-link-scheme/`) declared for `scheme`: its page keeps every link the browser sends it in `window.__links`. */
+export function linkAppRoutes (scheme: string): Record<string, Route> {
+  const files = fixtureLinkSchemeSiteFiles({ scheme, name: LINK_APP_NAME, integrationId: LINK_APP_ID })
+  return { '/': { type: 'text/html; charset=utf-8', body: files['index.html'] ?? '' }, '/app.js': { type: 'text/javascript', body: files['app.js'] ?? '' } }
+}
 
 /** Whether a link launched through Chromium's opener can be observed: only Linux runs a program found on PATH. */
 export const OPENERS_ON_PATH = process.platform !== 'win32' && process.platform !== 'darwin'
@@ -111,6 +124,26 @@ export async function linkChoiceOf (page: Page, scheme: string): Promise<{ curre
   const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as Snapshot
   const choice = list.groups.find((group) => group.type === 'link-scheme' && group.key === scheme)?.linkChoice
   return choice === undefined ? undefined : { current: choice.current, openers: choice.openers.map((opener) => ({ id: opener.id, name: list.rows.find((row) => row.id === opener.id)?.name ?? '' })) }
+}
+
+/** The Link schemes page after a load of its own, drawn again from what main holds. */
+export async function reloaded (page: Page): Promise<void> {
+  await page.reload()
+  await page.waitForLoadState('load')
+  await page.waitForSelector('#scheme-detail')
+}
+
+/** Every line of the page's list of schemes as the person reads it, the scheme and its choice in words (`magnet: Ask each time`), sorted. */
+export async function schemeLines (page: Page): Promise<string[]> {
+  const lines = await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))
+  return lines.sort()
+}
+
+/** The schemes a link-scheme row the build adds at a profile's first start declares, each once and but `except`, read from the list main sends the page, so a row added to the build is expected with no change in a spec. */
+export async function packetSchemes (page: Page, except: readonly string[]): Promise<string[]> {
+  const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as { rows: Array<{ id: string, key: string, type: string, builtIn: boolean }> }
+  const declared = list.rows.filter((row) => row.type === 'link-scheme' && !row.builtIn && isPacketRow(row)).map((row) => row.key)
+  return [...new Set(declared)].filter((scheme) => !except.includes(scheme)).sort()
 }
 
 /** The words of the PATH strip over the Link schemes page: what is clicked, the choice, and what happens. */

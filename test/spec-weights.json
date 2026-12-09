@@ -148,7 +148,7 @@
   "test/web3/e2e-eth-framing.test.ts": 11,
   "test/web3/e2e-eth-installed-worker-start.test.ts": 520,
   "test/web3/e2e-eth-install.test.ts": 3,
-  "test/web3/e2e-eth-light-client-status.test.ts": 8,
+  "src/packages/helios/e2e/e2e-eth-light-client-status.test.ts": 8,
   "test/web3/e2e-eth-partition.test.ts": 19,
   "test/web3/e2e-eth-secure-context.test.ts": 2,
   "test/web3/e2e-eth-verified.test.ts": 36,

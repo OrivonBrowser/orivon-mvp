@@ -148,10 +148,10 @@ it('keeps a question for a tab that is not in front until its tab comes back', a
 const RISK_ROWS: QuestionSpec = {
   kind: 'consent',
   origin: 'bisq.eth',
-  badge: { level: 4, by: 'Attila' },
+  badge: { level: 4, by: 'Fixture provider' },
   message: 'bisq.eth wants to use things from your browser',
   choices: [
-    { id: 'read', icon: 'fs', message: 'Read your Ethereum balances and contract state', tag: 'ETH_NET_0_1_READONLY', detail: 'Answered by Helios (on this computer) \u00b7 Integration L2 \u00b7 Orivon', risk: 'low', on: true },
+    { id: 'read', icon: 'fs', message: 'Read what the fixture node holds', tag: 'FIXTURE_READ_0_1', detail: 'Answered by the fixture node (on this computer) \u00b7 Integration L2 \u00b7 Orivon', risk: 'low', on: true },
     { id: 'send', icon: 'fs', message: 'Send transactions you have signed', risk: 'high' },
     { id: 'wipe', icon: 'fs', message: 'Erase everything this site keeps', risk: 'severe' }
   ],
@@ -177,7 +177,7 @@ it('shows each row\'s risk and the asker\'s score, and turns Allow into a double
 
     const said = await readQuestion(panel)
     expect(said.risks).toEqual(['Low', 'High', 'Severe'])
-    expect(said.badge).toBe('L4 \u00b7 Attila')
+    expect(said.badge).toBe('L4 \u00b7 Fixture provider')
     expect(said.facts).toEqual(['What it learns: the addresses and contracts this site asks about'])
     expect(said.doubleNote).toBe('')
     expect(await panel.locator('.q-chip[data-risk="severe"] .icon').count()).toBe(1)

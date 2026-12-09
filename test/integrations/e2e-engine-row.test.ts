@@ -18,7 +18,6 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 
 const ENGINE = 'Orivon'
-const ENS = "Orivon's ENS resolver"
 const TEST_TIMEOUT_MS = DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + 360_000
 
 afterAll(async () => {
@@ -65,17 +64,24 @@ const placedOf = (userData: string, key: string): boolean | undefined => readIns
 
 it('[app:integration-engine-row] every group of name resolvers shows Orivon, the built-in engine, as a row with the tag Built in engine and no page of its own, and Every other name is always listed with its engine row kept on', async () => {
   await runPhase('engine-row-listed', async (check) => {
-    const rig = await startRig({}, {})
+    const own = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.own.example', title: 'Own names' }))
+    const rig = await startRig({ own }, {})
     try {
-      const app = await launchPhase(rig, { names: {} })
+      const app = await launchPhase(rig, { names: { 'fixturens-own.eth': 'own' }, owners: ownedByPublisher('fixturens-own.eth') })
       await stubNativeDialogs(app)
+      await install(app, 'fixturens-own.eth', 1)
       const chrome = findChrome(app)
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
 
-      check('the .eth names list Orivon\'s ENS resolver first, with a grip, and Orivon after it', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .eth')) === JSON.stringify([ENS, ENGINE])))
-      check('no row pins the ENS resolver: it has a grip and no pin', await rowOf(page, 'Names ending .eth', ENS).locator('.drag-grip').count() === 1 && await page.locator('.pin-mark').count() === 0)
-      const engine = rowOf(page, 'Names ending .eth', ENGINE)
+      check('the names of an installed resolver\'s top-level domain list that resolver first, with a grip, and Orivon after it', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify(['Own names', ENGINE])))
+      check('no row pins the resolver: it has a grip and no pin', await rowOf(page, 'Names ending .fixturens', 'Own names').locator('.drag-grip').count() === 1 && await page.locator('.pin-mark').count() === 0)
+      const engine = rowOf(page, 'Names ending .fixturens', ENGINE)
       check('the Orivon row is tagged Built in engine, and its name is not a link to a page', (await engine.locator('.row-origin').textContent()) === 'Built in engine' && await engine.locator('a.row-name').count() === 0)
+      const headings = await page.locator('h3.group-head').allTextContents()
+      check(`every group the page lists has one Orivon row, tagged Built in engine and no link (${JSON.stringify(headings)})`, headings.length >= 2 && (await Promise.all(headings.map(async (heading) => {
+        const rows = rowOf(page, heading, ENGINE)
+        return await rows.count() === 1 && (await rows.locator('.row-origin').textContent()) === 'Built in engine' && await rows.locator('a.row-name').count() === 0
+      }))).every(Boolean))
 
       check('Every other name is listed with Orivon alone', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify([ENGINE])))
       const other = rowOf(page, 'Every other name', ENGINE).locator('.switch input')

@@ -52,15 +52,15 @@ export async function startCryptoSites (): Promise<Rig> {
   return await startRig(await cryptoSites(), {})
 }
 
-/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them. */
-export async function launchCryptoApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
+/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them; `env` adds to the launch's environment (the listing of a fixture packet among them). */
+export async function launchCryptoApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[], readonly env?: Readonly<Record<string, string>> } = {}): Promise<ElectronApplication> {
   const app = await launchPhase(rig, {
     names: { [NOSTR_SITE]: 'nostr', [BAD_SITE]: 'bad', [LISTS_SITE]: 'lists', [KEYS_SITE]: 'keys' },
     owners: ownedByPublisher(NOSTR_SITE, BAD_SITE, LISTS_SITE, KEYS_SITE),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
   })
   try {
     for (const [origin, id] of [[NOSTR_ORIGIN, 'nostr'], [BAD_ORIGIN, 'bad'], [LISTS_ORIGIN, 'lists'], [KEYS_ORIGIN, 'keys']] as const) {

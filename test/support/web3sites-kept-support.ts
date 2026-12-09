@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
+import { installFiles } from '../app-loading/built-site-support.js'
 import { pinPath } from '../web3/first-visit-support.js'
 import { runCommand } from './auth-support.js'
 import { clickAddressBarRetrying } from './e2e-helpers.js'
@@ -36,6 +37,16 @@ export async function keepOffline (app: ElectronApplication, chrome: Page, userD
   }
   expect(await waitFor(() => existsSync(pinPath(userData, `https://${root}.ipfs.orivon`)), 60_000)).toBe(true)
   if (!asks) expect(app.windows().filter((page) => page.url().includes('overlay=question') && !page.isClosed())).toEqual([])
+}
+
+/**
+ * Keeps a Web3site offline with no network and no question, as a first visit that is allowed leaves it: its files are pinned under `origin` from their own bytes and the record says when,
+ * the origin is registered for serving, and each capability its manifest declares is granted (a site that declares none is kept with no grant). `files` are named as `keptSiteFiles` names them.
+ */
+export async function keepSiteOffline (app: ElectronApplication, origin: string, files: Record<string, string>): Promise<void> {
+  const bytes = new Map(Object.entries(files).map(([path, text]) => [`/${path}`, new TextEncoder().encode(text)] as const))
+  const kept = await installFiles(app, origin, bytes, Date.now())
+  if (!kept.pinned || !kept.registered || !kept.granted) throw new Error(`${origin} was not kept offline: ${JSON.stringify(kept)} (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)`)
 }
 
 /** The environment of a launch that reaches the fixture gateway (started with `startNamedGateway`) as the reader does, under the names its declaration lists. */

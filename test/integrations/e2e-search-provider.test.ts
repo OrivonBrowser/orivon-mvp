@@ -8,7 +8,9 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { SITE_SEEDS } from '../../src/main/browsing/tests/shipped-engines.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { shippedEngines } from './shipped-engines-support.js'
 import { delay, findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -79,6 +81,12 @@ async function openSettings (app: ElectronApplication): Promise<Page> {
 const itemNamed = (page: Page, name: string): ReturnType<Page['locator']> => page.locator('.engine-item', { has: page.locator('.engine-name', { hasText: new RegExp(`^${name}$`) }) })
 
 it('adds a search engine from a site, lists it with its site, searches with it as the default, keeps it across a restart and drops it when removed', async () => {
+  // The engines the build adds at a profile's first start, read from its packets: the last one the list ends with, and the first that searches the web, which is the default until the person picks another.
+  const shipped = await shippedEngines()
+  const lastShipped = shipped.at(-1)
+  const webShipped = shipped.filter((engine) => engine.mode === 'web2')
+  const webDefault = webShipped[0]
+  if (lastShipped === undefined || webDefault === undefined) throw new Error('the build lists no search engine of the web')
   await runPhase('search-provider', async (check) => {
     const site = await withDeclaredTree(scoreSiteFiles({
       scoreAddress: 'ipfs://unused', feedUrl: 'ipfs://unused', declare: ['search'],
@@ -101,11 +109,12 @@ it('adds a search engine from a site, lists it with its site, searches with it a
       // Listed in Settings with the site it came from, and with neither a keyword nor a way to edit or remove it there.
       let settings = await openSettings(app)
       const names = await settings.locator('.engine-item .engine-name').allInnerTexts()
-      check(`it joins the engines Orivon ships, before the person's own (${JSON.stringify(names)})`, names.indexOf('Site search') === names.indexOf('Google') + 1 && names.includes('Wikipedia'))
+      const joined = names.indexOf('Site search')
+      check(`it joins the engines Orivon ships, before the person's own (${JSON.stringify(names)})`, joined === names.indexOf(lastShipped.name) + 1 && webShipped.every((engine) => names.includes(engine.name)) && JSON.stringify(names.slice(joined + 1)) === JSON.stringify(SITE_SEEDS.map((seed) => seed.name)))
       const row = itemNamed(settings, 'Site search')
       check('it says which site it is from', (await row.locator('.engine-origin').innerText()) === `from ${ORIGIN}`)
       check('it has no keyword, no Edit and no Remove', (await row.locator('kbd, .engine-edit, .engine-remove').count()) === 0)
-      check('the engines Orivon ships are still the default', (await itemNamed(settings, 'DuckDuckGo').locator('.badge.ok').count()) === 1)
+      check('the engines Orivon ships are still the default', (await itemNamed(settings, webDefault.name).locator('.badge.ok').count()) === 1)
 
       // Make default moves the badge, names the engine in the Web2 setting and the suggestions line, and the registry follows.
       await row.locator('.engine-default').click()
@@ -137,11 +146,11 @@ it('adds a search engine from a site, lists it with its site, searches with it a
       await startRemoval(app)
       check('the removal succeeds', await waitFor(async () => (await hookState(app!)).removals[0]?.ok === true, 30_000))
       check('it leaves the list', await waitFor(async () => (await itemNamed(settings, 'Site search').count()) === 0))
-      check('the first engine Orivon ships is the default again', await waitFor(async () => (await itemNamed(settings, 'DuckDuckGo').locator('.badge.ok').count()) === 1))
-      check('the select shows it', (await settings.locator('#row-search-engine select').inputValue()) === 'https://search-engines.orivon.eth#duckduckgo')
+      check('the first engine Orivon ships is the default again', await waitFor(async () => (await itemNamed(settings, webDefault.name).locator('.badge.ok').count()) === 1))
+      check('the select shows it', (await settings.locator('#row-search-engine select').inputValue()) === webDefault.id)
       await typeInBar(findChrome(app), 'once more')
       await delay(300)
-      check('the address bar searches it', (await firstRow(app)).includes('DuckDuckGo'))
+      check('the address bar searches it', (await firstRow(app)).includes(webDefault.name))
       check('the files hold nothing of the engine', !readInstalledEntries(userData).some((entry) => entry.id === ENGINE_ID))
       check('no native box was asked', (await noNativeDialogs(app)).length === 0)
     } finally {

@@ -3,12 +3,15 @@
 // tried, the names of the packages, and the rows and records an add wrote). A fixture packet's `folder` is its package name without the `orivon.` in front.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
+import { MANIFEST_PATH } from '../../src/broker/policy/canonical-path.js'
 import type { Publisher } from '../../src/integrations/publisher.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { checkSnapshot } from '../../src/main/preinstalled/snapshot.js'
+import { PACKETS_DIR, readPacketFolder } from '../../src/main/preinstalled/store.js'
+import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
 import type { PreinstalledSite } from '../../src/main/preinstalled/sites.js'
 
 const DDOC = '.well-known/orivon-ddoc.json'
@@ -91,3 +94,20 @@ export const siteRows = (userData: string, origin: string) => readInstalledEntri
 
 /** The records of the sites' integrations, without the times each was granted and tested and the publisher read. */
 export const siteRecords = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin).map(({ grantedAt: _grantedAt, conformance, publisher: _publisher, ...rest }) => ({ ...rest, conformance: conformance === undefined ? undefined : { ...conformance, at: 0 } }))
+
+/** One integration a packet adds, as its manifest declares it: the fields a spec reads to tell the packets of a build apart by what they are. */
+export interface PacketDeclaration { readonly id: string, readonly type: string, readonly name: string, readonly address?: string }
+
+/**
+ * The integrations a packet's listing adds (`ids`), read from the manifest the build embedded for the packet (`out/main/packets/<name>/`), so a spec tells a packet that carries an
+ * extension, or a Web3 Score provider, from the others by what its manifest declares and never by its name.
+ */
+export async function packetDeclarations (packet: Pick<PacketListing, 'name' | 'ids'>): Promise<readonly PacketDeclaration[]> {
+  const files = await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name))
+  const bytes = files.get(MANIFEST_PATH)
+  if (bytes === undefined) throw new Error(`${packet.name}: the embedded files hold no ${MANIFEST_PATH}`)
+  const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { integrations?: ReadonlyArray<Record<string, unknown>> }
+  return (manifest.integrations ?? [])
+    .filter((declaration) => packet.ids.includes(String(declaration['id'])))
+    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}) }))
+}

@@ -124,7 +124,7 @@ it('draws every line of the head in the band main gave it: whom the asker works 
   holdsAll(await bandOf(message('"hello"', { onBehalfOf: 'https://shop.eth' })))
   holdsAll(await bandOf(message('"hello"', { asker: { kind: 'internal', label: 'A payment in progress' } })))
   holdsAll(await bandOf(message('"hello"', { step: 'Step 1 of 2: sign the swap' })))
-  holdsAll(await bandOf(message('"hello"', { asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'A provider that names itself with a long name' } })))
+  holdsAll(await bandOf(message('"hello"', { asker: { kind: 'site', origin: 'https://fixture-site.eth', scoreLevel: 4, provider: 'A provider that names itself with a long name' } })))
   const headline = 'Sign a message that has a headline long enough to take a second line in the facts strip of the sheet'
   holdsAll(await bandOf(message('"hello"', { facts: { headline, rows: [{ label: 'Message', value: '"hello"', payload: true }], chips: [] } })))
 }, QA_TEST_TIMEOUT_MS * 3)
@@ -142,7 +142,7 @@ it('draws the note about a page nothing checked and the words of an AI agent in 
 }, QA_TEST_TIMEOUT_MS * 4)
 
 it('draws a provider\'s block of one line, then with its parameters and tags, with its items and with its note, in the band main gave it', async () => {
-  const explained = { by: 'Attila', signature: 'deposit(amount)', sentence: [{ text: 'Move ' }, { value: '1,000 USDC' }, { text: ' from your account into the exchange' }], params: [], more: 0, movesValue: false, grantsPower: false }
+  const explained = { by: 'Fixture provider', signature: 'deposit(amount)', sentence: [{ text: 'Move ' }, { value: '1,000 USDC' }, { text: ' from your account into the exchange' }], params: [], more: 0, movesValue: false, grantsPower: false }
   const params = [{ name: 'label', value: 'alice' }, { name: 'owner', value: '0x12ab...90ef' }, { name: 'duration', value: '31,536,000' }, { name: 'resolver', value: '0x4976fb03C32e5B8cfe2b6cCB31c09Ba78EBaBa41' }]
   const items = { sentences: [[{ text: 'Call ' }, { value: 'commit(bytes32)' }, { text: ' on the controller' }]], more: 2 }
   const note = 'A longer note from the provider that says the name is registered through the controller and the fee is taken at once.'
@@ -156,7 +156,7 @@ it('draws a provider\'s block of one line, then with its parameters and tags, wi
 it('makes the band the cap and lets it scroll when a message or typed data is longer than the room', async () => {
   scrollsAtCap(await bandOf(message(`"${'a long message that goes on and on, '.repeat(40)}"`)))
   scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, WRAPPING_VALUE), chips: [] } }))
-  const long = { by: 'Attila', signature: 'register(label, owner)', sentence: [{ text: 'Register the name for a year, which moves the fee in ETH from your account to the registrar' }], params: [], more: 0, movesValue: true, grantsPower: false, items: { sentences: [1, 2, 3, 4, 5].map((at) => [{ text: `Call step${String(at)}() on the controller, which takes the fee and keeps the name for the person who asked` }]), more: 4 }, note: 'The note.' }
+  const long = { by: 'Fixture provider', signature: 'register(label, owner)', sentence: [{ text: 'Register the name for a year, which moves the fee in ETH from your account to the registrar' }], params: [], more: 0, movesValue: true, grantsPower: false, items: { sentences: [1, 2, 3, 4, 5].map((at) => [{ text: `Call step${String(at)}() on the controller, which takes the fee and keeps the name for the person who asked` }]), more: 4 }, note: 'The note.' }
   scrollsAtCap(await bandOf(message('"hello"', { explained: long })))
 }, QA_TEST_TIMEOUT_MS * 3)
 

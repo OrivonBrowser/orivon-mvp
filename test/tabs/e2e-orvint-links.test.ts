@@ -18,60 +18,61 @@ import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/que
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, evaluateRetrying, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { PKG_GUI, PKG_PLAIN } from '../support/package-gui-support.js'
 
 /** The address a tab of the shell is first told to load for the GUI page of `name`: the one `orvint://GUI/<name>` stands for. */
 const GUI_PAGE = (name: string): RegExp => new RegExp(`^orivon://(?:settings/)?integrations/GUI/${name.replace(/\./g, '\\.')}$`)
 
 const PAGES: Record<string, string> = {
   '/': `<!doctype html><title>links</title><body style="font:16px sans-serif">
-<a id="gui" href="orvint://GUI/orivon.ipfs">gui</a>
-<a id="folded" href="ORVINT://gui/orivon.swarm/">folded</a>
+<a id="gui" href="orvint://GUI/${PKG_GUI}">gui</a>
+<a id="folded" href="ORVINT://gui/${PKG_PLAIN}/">folded</a>
 <a id="settings" href="orvint://settings">settings</a>
 <a id="history" href="orvint://history">history</a>
 <a id="up" href="orvint://GUI/../x">up</a>
 <a id="query" href="orvint://GUI/a.b?x=1">query</a>
-<a id="slashless" href="orvint:GUI/orivon.ipfs">slashless</a>
-<a id="encoded" href="orvint://GUI/%6Frivon.ipfs">encoded</a>
-<a id="deeper" href="orvint://GUI/orivon.ipfs/install">deeper</a>
-<a id="upper" href="orvint://GUI/Orivon.Ipfs">upper</a>
+<a id="slashless" href="orvint:GUI/${PKG_GUI}">slashless</a>
+<a id="encoded" href="orvint://GUI/%63${PKG_GUI.slice(1)}">encoded</a>
+<a id="deeper" href="orvint://GUI/${PKG_GUI}/install">deeper</a>
+<a id="upper" href="orvint://GUI/${PKG_GUI.toUpperCase()}">upper</a>
 <button id="open">open</button> <button id="twice">twice</button>
 <script>
 window.__alive = 'yes'
-document.getElementById('open').onclick = () => { window.open('orvint://GUI/orivon.ipfs', '_blank', 'noopener,noreferrer') }
+document.getElementById('open').onclick = () => { window.open('orvint://GUI/${PKG_GUI}', '_blank', 'noopener,noreferrer') }
 document.getElementById('twice').onclick = () => {
-  window.open('orvint://GUI/orivon.ipfs')
-  setTimeout(() => { window.open('orvint://GUI/orivon.swarm') }, 700)
+  window.open('orvint://GUI/${PKG_GUI}')
+  setTimeout(() => { window.open('orvint://GUI/${PKG_PLAIN}') }, 700)
 }
 </script>`,
-  '/auto': `<!doctype html><title>auto</title><body><a id="link" href="orvint://GUI/orivon.ipfs">gui</a>
+  '/auto': `<!doctype html><title>auto</title><body><a id="link" href="orvint://GUI/${PKG_GUI}">gui</a>
 <script>
 window.__alive = 'yes'
 setTimeout(() => {
-  window.open('orvint://GUI/orivon.ipfs')
+  window.open('orvint://GUI/${PKG_GUI}')
   document.getElementById('link').click()
   document.getElementById('link').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-  location.href = 'orvint://GUI/orivon.ipfs'
+  location.href = 'orvint://GUI/${PKG_GUI}'
 }, 300)
 </script>`
 }
 
 /** A page of another site, as an ad is embedded: links, a window.open and a message from the page around it that makes it open one. */
 const AD_PAGE = `<!doctype html><title>ad</title><body style="font:16px sans-serif">
-<a id="adlink" href="orvint://GUI/orivon.swarm">ad link</a>
-<a id="adblank" target="_blank" href="orvint://GUI/orivon.swarm">ad blank</a>
+<a id="adlink" href="orvint://GUI/${PKG_PLAIN}">ad link</a>
+<a id="adblank" target="_blank" href="orvint://GUI/${PKG_PLAIN}">ad blank</a>
 <button id="adopen">ad open</button>
 <script>
-document.getElementById('adopen').onclick = () => { window.open('orvint://GUI/orivon.swarm') }
-window.addEventListener('message', () => { window.open('orvint://GUI/orivon.swarm'); location.href = 'orvint://GUI/orivon.swarm' })
+document.getElementById('adopen').onclick = () => { window.open('orvint://GUI/${PKG_PLAIN}') }
+window.addEventListener('message', () => { window.open('orvint://GUI/${PKG_PLAIN}'); location.href = 'orvint://GUI/${PKG_PLAIN}' })
 </script>`
 
 /** A page with its own links and the frame of another site (`ad`): the page's own link and window.open, and a button that tells the frame to open the link with the press the person made in the page. */
 const framedPage = (ad: string): string => `<!doctype html><title>framed</title><body style="font:16px sans-serif">
-<a id="own" href="orvint://GUI/orivon.ipfs">own</a> <button id="ownopen">own open</button> <button id="relay">relay</button><br>
+<a id="own" href="orvint://GUI/${PKG_GUI}">own</a> <button id="ownopen">own open</button> <button id="relay">relay</button><br>
 <iframe id="ad" src="${ad}/ad" width="420" height="110"></iframe>
 <script>
 window.__alive = 'yes'
-document.getElementById('ownopen').onclick = () => { window.open('orvint://GUI/orivon.ipfs') }
+document.getElementById('ownopen').onclick = () => { window.open('orvint://GUI/${PKG_GUI}') }
 document.getElementById('relay').onclick = () => { document.getElementById('ad').contentWindow.postMessage('go', '*') }
 </script>`
 
@@ -171,7 +172,7 @@ it('[app:orvint-link-opens-package-gui] a link or window.open to orvint://GUI/<p
 
       // A pressed link: one page of the shell opens in front, named for the package, and the opener does not move.
       await view.click('#gui')
-      check('a pressed link opens the GUI page of the package it names', await waitGui(app, 1) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[0] ?? ''), JSON.stringify(await navigations(app)))
+      check('a pressed link opens the GUI page of the package it names', await waitGui(app, 1) && GUI_PAGE(PKG_GUI).test((await guiNavigations(app))[0] ?? ''), JSON.stringify(await navigations(app)))
       const guiTab = await frontTab(chrome)
       check('the page is in front, in a tab of its own beside the opener', guiTab !== opener && (await tabIds(chrome)).length === 2)
       check('the page that gave the link has not moved and kept its state', (await addresses(app)).includes(`${site.origin}/`) && await aliveIn(view) === 'yes')
@@ -182,7 +183,7 @@ it('[app:orvint-link-opens-package-gui] a link or window.open to orvint://GUI/<p
       await closeTab(chrome, guiTab)
       await selectTab(chrome, opener)
       await view.click('#folded')
-      check('the scheme and GUI in capitals, and a trailing slash, name the same package', await waitGui(app, 2) && GUI_PAGE('orivon.swarm').test((await guiNavigations(app))[1] ?? ''), JSON.stringify(await navigations(app)))
+      check('the scheme and GUI in capitals, and a trailing slash, name the same package', await waitGui(app, 2) && GUI_PAGE(PKG_PLAIN).test((await guiNavigations(app))[1] ?? ''), JSON.stringify(await navigations(app)))
       const foldedTab = await frontTab(chrome)
       check('and it is the only page of the shell', await waitFor(async () => (await shellPages(app)).length === 1), JSON.stringify(await shellPages(app)))
       await closeTab(chrome, foldedTab)
@@ -190,7 +191,7 @@ it('[app:orvint-link-opens-package-gui] a link or window.open to orvint://GUI/<p
 
       // window.open with a press, as shell.openExternal makes it: the same door. A second open from the same press is refused.
       await view.click('#twice')
-      check('a window.open after a press opens the page', await waitGui(app, 3) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[2] ?? ''), JSON.stringify(await navigations(app)))
+      check('a window.open after a press opens the page', await waitGui(app, 3) && GUI_PAGE(PKG_GUI).test((await guiNavigations(app))[2] ?? ''), JSON.stringify(await navigations(app)))
       await delay(ABSENCE_SETTLE_MS)
       check('the second window.open, from the same press, loaded nothing and opened no tab', (await guiNavigations(app)).length === 3 && (await tabIds(chrome)).length === 2, JSON.stringify(await navigations(app)))
       check('no window or tab was made for a window.open of an orvint address', (await addresses(app)).every((address) => !address.startsWith('orvint')))
@@ -199,13 +200,13 @@ it('[app:orvint-link-opens-package-gui] a link or window.open to orvint://GUI/<p
 
       // A new press, with the features shell.openExternal gives, opens the next page: each press is spent once.
       await view.click('#open')
-      check('a new press opens a page again, whatever features the open names', await waitGui(app, 4) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[3] ?? ''), JSON.stringify(await navigations(app)))
+      check('a new press opens a page again, whatever features the open names', await waitGui(app, 4) && GUI_PAGE(PKG_GUI).test((await guiNavigations(app))[3] ?? ''), JSON.stringify(await navigations(app)))
       await closeTab(chrome, await frontTab(chrome))
       await selectTab(chrome, opener)
 
       // Typed in the address bar: the person asks for the page, and it is shown as an address of the shell is.
-      await clickAddressBarRetrying(chrome, 'orvint://GUI/orivon.swarm')
-      check('typed in the address bar, the address opens the same page', await waitGui(app, 5) && GUI_PAGE('orivon.swarm').test((await guiNavigations(app))[4] ?? ''), JSON.stringify(await navigations(app)))
+      await clickAddressBarRetrying(chrome, `orvint://GUI/${PKG_PLAIN}`)
+      check('typed in the address bar, the address opens the same page', await waitGui(app, 5) && GUI_PAGE(PKG_PLAIN).test((await guiNavigations(app))[4] ?? ''), JSON.stringify(await navigations(app)))
       await delay(ABSENCE_SETTLE_MS)
       check('and nothing else was loaded or launched', (await guiNavigations(app)).length === 5 && launched() === '' && (await noNativeDialogs(app)).length === 0)
       check('the page that gave the link is still where it was', (await addresses(app)).includes(`${site.origin}/`) && await aliveIn(view) === 'yes')
@@ -245,7 +246,7 @@ it('[app:orvint-link-refuses-everything-else] any other orvint address, a link f
       // One press opens one page; a link the same page fires moments later has no press of its own.
       const again = await visit(app, chrome, `${site.origin}/`)
       await again.click('#twice')
-      check('the first link of a press opens the page', await waitGui(app, 1) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[0] ?? ''), JSON.stringify(await navigations(app)))
+      check('the first link of a press opens the page', await waitGui(app, 1) && GUI_PAGE(PKG_GUI).test((await guiNavigations(app))[0] ?? ''), JSON.stringify(await navigations(app)))
       await delay(ABSENCE_SETTLE_MS)
       check('the second, fired by the page 700 ms later, loaded nothing', (await guiNavigations(app)).length === 1, JSON.stringify(await navigations(app)))
       check('no native dialog and no system opener at the end', launched() === '' && (await noNativeDialogs(app)).length === 0)
@@ -281,7 +282,7 @@ it('[app:orvint-link-refuses-everything-else] any other orvint address, a link f
 
       // The page's own link, in the same page and with the frame still in it, opens the page of the package.
       await framed.click('#own')
-      check('a click on the page\'s own link opens the page of the package, though a frame of another site is in the page', await waitGui(app, opened + 1) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[opened] ?? ''), JSON.stringify(await navigations(app)))
+      check('a click on the page\'s own link opens the page of the package, though a frame of another site is in the page', await waitGui(app, opened + 1) && GUI_PAGE(PKG_GUI).test((await guiNavigations(app))[opened] ?? ''), JSON.stringify(await navigations(app)))
       await closeTab(chrome, await frontTab(chrome))
       await selectTab(chrome, framedTab)
 

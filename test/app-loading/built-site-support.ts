@@ -371,17 +371,27 @@ export async function settledPage (app: ElectronApplication, url: string, quietM
 }
 
 /** The folder `dir` held as an installed site: its files pinned from their own bytes, the origin registered for serving, and each capability its manifest asks for granted. */
-export async function installFolder (app: ElectronApplication, origin: string, dir: string): Promise<{ readonly pinned: boolean, readonly registered: boolean, readonly granted: boolean, readonly refused?: string }> {
+export async function installFolder (app: ElectronApplication, origin: string, dir: string): Promise<InstalledFiles> {
   const read = await readFolderFiles(dir)
   if ('refused' in read) return { pinned: false, registered: false, granted: false, refused: read.refused }
-  const listed = await listedFiles(origin, read.files)
+  return await installFiles(app, origin, read.files)
+}
+
+export interface InstalledFiles { readonly pinned: boolean, readonly registered: boolean, readonly granted: boolean, readonly refused?: string }
+
+/**
+ * Files (by canonical path) held as an installed site, as `installFolder` holds a folder: pinned from their own bytes, the origin registered for serving, and each capability
+ * the manifest asks for granted. `pinnedAt` is the time the record says the bundle was kept, which Settings words as "Kept offline since"; none (0) leaves it unsaid.
+ */
+export async function installFiles (app: ElectronApplication, origin: string, files: ReadonlyMap<string, Uint8Array>, pinnedAt = 0): Promise<InstalledFiles> {
+  const listed = await listedFiles(origin, files)
   if (!listed.ok) return { pinned: false, registered: false, granted: false, refused: listed.reason }
   const userDataDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
   const storage = nodeLoaderStorage(userDataDir)
   const entries = [...listed.listed].map(([path, content]) => ({ path, content }))
   for (const entry of entries) await storage.writeAsset(origin, entry.path, entry.content)
   const tree = await bundleTree(entries)
-  await storage.writePin(origin, fromBundleTree(origin, tree.root, tree.assets, listed.manifest.version, 0))
+  await storage.writePin(origin, fromBundleTree(origin, tree.root, tree.assets, listed.manifest.version, pinnedAt))
   let granted = true
   for (const capability of Object.keys(listed.manifest.capabilities) as CapabilityKind[]) {
     granted &&= await app.evaluate(async (_electron, request: DevGrantRequest) => {
