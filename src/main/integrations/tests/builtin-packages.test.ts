@@ -64,8 +64,8 @@ describe('the packages this build ships', () => {
     expect([...standing].sort()).toEqual(BUILTIN_PROTOCOLS.map((protocol) => protocol.id).sort())
   })
 
-  it('give a page of their own to Swarm and the wallet, and to no other: IPFS\'s is the page its own manifest names', () => {
-    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.swarm', 'orivon.wallet'])
+  it('give a page of their own to the wallet and to no other: the IPFS and Swarm packages\' pages are the ones their own manifests name', () => {
+    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.wallet'])
   })
 
   it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {
@@ -87,11 +87,10 @@ describe('the packages this build ships', () => {
 
   it('put the rows the brief names where it says', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    // The IPFS package's reader brings its rows as installed rows, so the table keeps no built-in row under it.
-    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.ipfs')?.rows).toEqual([])
+    // The IPFS and Swarm packages bring their rows, their schemes and their cards as the integrations of their packets, so the table keeps no line under either name.
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ipfs')).toBe(false)
     expect(of('builtin:load-ipfs-gateways')).toBeUndefined()
-    // The Swarm package's reader brings its row as an installed row, so the table keeps no built-in row under it.
-    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.swarm')?.rows).toEqual([])
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.swarm')).toBe(false)
     expect(of('builtin:load-swarm-node')).toBeUndefined()
     // The Ethereum light client is a packet's row, and the web3:// and EthFS load-order rows are the packets' own: no card is left for them here.
     expect(of('builtin:helios')).toBeUndefined()

@@ -7,7 +7,7 @@
 // grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Integration } from '../../contracts/index.js'
+import type { Integration, PackageInfo } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
@@ -115,12 +115,21 @@ function unreadPacket (folder: string, why: string, say: Say): void {
   noteProblem({ area: 'integration', code: 'packet-unread', summary: UNREAD_SUMMARY, detail: `${folder}: ${why}` })
 }
 
-/** What the packets the build lists say of themselves: their declarations, read from their files, and their look, as the build embedded it. */
+/** What the packets the build lists say of themselves: their declarations and `package` blocks, read from their files, and their look, as the build embedded it. */
 export interface ListedReading {
   /** The declarations of the integrations the listings name by id. */
   readonly declarations: readonly Integration[]
   /** The names, marks and own-mark words of every integration and package the manifests declare, the ones a listing leaves for the person to add as well. */
   readonly look: ShippedLook
+  /** The `package` block of each read packet's manifest, with the package name and origin the list pairs it with: none for a packet whose files were not read or whose manifest has no block. */
+  readonly blocks: readonly CarriedBlock[]
+}
+
+/** What the build's own manifest says of a package it carries (`Manifest.package`), under the name and origin its list pairs. */
+export interface CarriedBlock {
+  readonly name: string
+  readonly origin: string
+  readonly info: PackageInfo
 }
 
 /** What one packet's files gave: the integrations its listing names by id, its look, and whether the files could be read. */
@@ -129,6 +138,8 @@ interface PacketReading {
   readonly origin: string | undefined
   readonly declarations: readonly Integration[]
   readonly look: PacketLook
+  /** The manifest's `package` block, when the files were read and the manifest has one. */
+  readonly info?: PackageInfo
   /** `read` when the files checked and were read; `unread` when they did not (the packet is still one the build ships); `absent` when the build embedded none for it. */
   readonly state: 'read' | 'unread' | 'absent'
 }
@@ -151,7 +162,7 @@ async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<
       return { ...without, origin, state: 'unread' }
     }
     const { manifest, listed } = found
-    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), state: 'read' }
+    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), state: 'read' }
   } catch (error) {
     unreadPacket(site.folder, String(error), say)
     return { ...without, origin, state: 'unread' }
@@ -165,7 +176,11 @@ async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<
  */
 export async function readListed (packets: readonly ListedSite[], say: Say = toLog): Promise<ListedReading> {
   const each = await Promise.all(packets.map(async (one) => await readPacket(one, say)))
-  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) } }
+  const blocks = packets.flatMap(({ site }, at): CarriedBlock[] => {
+    const { origin, info } = each[at] ?? {}
+    return origin === undefined || info === undefined ? [] : [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin, info }]
+  })
+  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) }, blocks }
 }
 
 /** The declarations of the integrations the packets' listings name by id, read from the checked files. */

@@ -183,7 +183,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
   }
 }
 
-interface LoadingView { choice: string | null }
+interface LoadingView { choice: string | null, candidates?: ReadonlyArray<{ row: string, checks: string, off: boolean }> }
 interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null>, setLoadFrom: (row: string | null) => Promise<boolean> }
 
 /** The most characters a path can have on Windows: Electron's binary declares no long-path support, so Chromium's cache code is refused a longer one. */
@@ -244,11 +244,14 @@ export function tracing (check: (name: string, pass: boolean, detail?: string) =
   }
 }
 
+/** What `chooseLoadFrom` is asked for when it means the source that checks the bytes: the first row on the site's list that the person's order has on and that verifies what it loads. The list is the page's own, so no row is named here; a site with no such row is a choice that fails. */
+export const CHECKED_SOURCE = { firstVerified: true } as const
+
 /**
  * Chooses `row` for the site in the tab, as the site info's Load from does; the tab then loads again. The reload closes the popover
  * as it answers, so an attempt that loses the answer opens it again and finds the choice stored.
  */
-export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, row: string): Promise<boolean> {
+export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, row: string | typeof CHECKED_SOURCE): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
     try {
       await chrome.waitForTimeout(600)
@@ -258,8 +261,11 @@ export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, ro
       await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
       const chosen = await popup.evaluate(async (wanted) => {
         const bridge = (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo
-        if ((await bridge.trust())?.loading?.choice === wanted) return true
-        return await bridge.setLoadFrom(wanted)
+        const loading = (await bridge.trust())?.loading
+        const target = typeof wanted === 'string' ? wanted : loading?.candidates?.find((candidate) => candidate.checks === 'verified' && !candidate.off)?.row
+        if (target === undefined) return false
+        if (loading?.choice === target) return true
+        return await bridge.setLoadFrom(target)
       }, row)
       return chosen
     } catch (error) {

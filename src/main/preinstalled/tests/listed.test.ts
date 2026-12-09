@@ -329,15 +329,26 @@ describe('what the packets declare', () => {
     expect(read.declarations.map((declaration) => declaration.id)).toEqual(['score'])
   })
 
+  it('say the `package` block of each packet\'s manifest under the name and origin the list pairs, and none for a manifest with no block or for files that could not be read', async () => {
+    const block = { summary: 'Reads the fixture.', gui: 'page.html' }
+    const made = createRig({ site: { integrations: [scoreDeclaration()], files: { 'page.html': '<p>page</p>' }, manifest: { package: block } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['score'])
+    expect(await readListed([listed])).toMatchObject({ blocks: [{ name: 'orivon.fixture', origin: ORIGIN, info: block }] })
+    expect((await readListed([await listedFrom(served(), ['score'])])).blocks).toEqual([])
+    const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
+    expect((await readListed([changed, { site: listed.site, read: undefined }])).blocks).toEqual([])
+  })
+
   it('keep the look the build embedded for a packet whose files differ from the hash the build embedded, are missing or cannot be read, and declare nothing', async () => {
     const listed = await listedFrom(served(), ['score'])
     const embedded = { names: ['Example App', 'Site score'], marks: ['sha256:mark'], words: ['example'] }
     const kept = { names: embedded.names, marks: embedded.marks, words: embedded.words }
     const changed = { ...listed, look: embedded, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
-    expect(await readListed([changed])).toEqual({ declarations: [], look: kept })
-    expect(await readListed([{ site: listed.site, read: undefined, look: embedded }])).toEqual({ declarations: [], look: kept })
-    expect(await readListed([{ site: listed.site, read: async () => { throw new Error('unreadable') }, look: embedded }])).toEqual({ declarations: [], look: kept })
-    expect(await readListed([{ site: listed.site, read: async () => new Map(), look: embedded }])).toEqual({ declarations: [], look: kept })
+    expect(await readListed([changed])).toEqual({ declarations: [], look: kept, blocks: [] })
+    expect(await readListed([{ site: listed.site, read: undefined, look: embedded }])).toEqual({ declarations: [], look: kept, blocks: [] })
+    expect(await readListed([{ site: listed.site, read: async () => { throw new Error('unreadable') }, look: embedded }])).toEqual({ declarations: [], look: kept, blocks: [] })
+    expect(await readListed([{ site: listed.site, read: async () => new Map(), look: embedded }])).toEqual({ declarations: [], look: kept, blocks: [] })
   })
 
   it('give the look the build embedded and never the one the files say: a packet whose files are fine has its embedded look', async () => {

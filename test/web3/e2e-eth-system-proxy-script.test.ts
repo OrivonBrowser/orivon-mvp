@@ -11,7 +11,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -29,20 +30,20 @@ const SETUP_TIMEOUT_MS = 240_000
 const OTHER = 'http://other.test:8080/'
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-proxy-script-'))
-  gateway = await startNamedGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(gateway, env)
+const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(rig, env)
 
 /** A script that sends `other.test` to the second proxy and every other host, the names the verifier serves among them, to the first. */
 const splitScript = (first: number, second: number): string =>

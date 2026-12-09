@@ -5,7 +5,7 @@ import { entriesOfType } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
-import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useNodeCardSource, watchLoadOrder } from '../builtins/loading.js'
+import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, watchLoadOrder } from '../builtins/loading.js'
 import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swarm/integration/declaration.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -79,19 +79,6 @@ describe('putting the table in a given order', () => {
     const refused = made.change(applyLoadOrder([{ id: 'owner', mode: 'ask' }]))
     expect(refused.ok).toBe(false)
     expect(loadOrderOf(made.entries()).find((row) => row.id === 'owner')?.mode).toBe('on')
-  })
-
-  it('moves the IPFS rows as the one-choice source means them, and nothing else', () => {
-    const made = withPackage()
-    const reordered = moveRow(loadOrderOf(made.entries()), 'https', 1)
-    const modes = (node: LoadRow['mode'], gateways: LoadRow['mode']): LoadRow[] => reordered.map((row) => row.id === NODE ? { id: NODE, mode: node } : row.id === GATEWAYS ? { id: GATEWAYS, mode: gateways } : row)
-    expect(made.change(applyLoadOrder(reordered)).ok).toBe(true)
-    expect(made.change(useNodeCardSource('ipfs', 'gateways', CARRIES)).ok).toBe(true)
-    expect(loadOrderOf(made.entries())).toEqual(modes('off', 'on'))
-    expect(made.change(useNodeCardSource('ipfs', 'node', CARRIES)).ok).toBe(true)
-    expect(loadOrderOf(made.entries())).toEqual(modes('on', 'ask'))
-    expect(made.change(useNodeCardSource('ipfs', 'gateways', [])).ok, 'no row took over, so there is no source to set').toBe(true)
-    expect(loadOrderOf(made.entries())).toEqual(modes('on', 'ask'))
   })
 })
 

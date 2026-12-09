@@ -20,8 +20,12 @@ describe('shortTitle', () => {
 })
 
 describe('tintOf', () => {
-  it('gives a built-in the colour of its service, and any other name one colour it keeps', () => {
-    expect(tintOf('orivon.ipfs')).toBe('#0d9488')
+  it('gives every name, the browser\'s own packages included, one colour it keeps, drawn from the name alone', () => {
+    for (const name of ['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nym', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap']) {
+      expect(tintOf(name), name).toMatch(/^hsl\(\d{1,3} 48% 34%\)$/)
+      expect(tintOf(name), name).toBe(tintOf(name))
+    }
+    expect(tintOf('orivon.ipfs')).not.toBe(tintOf('orivon.swarm'))
     expect(tintOf('com.example.prices')).toBe(tintOf('com.example.prices'))
     expect(tintOf('com.example.prices')).toMatch(/^hsl\(\d{1,3} 48% 34%\)$/)
     expect(tintOf('com.example.prices')).not.toBe(tintOf('com.example.other'))

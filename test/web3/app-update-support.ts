@@ -102,7 +102,7 @@ export async function startRig (sites: Record<string, Record<string, string | Ui
 }
 
 export interface PhaseOptions {
-  /** Name -> where it points: a site of the rig, `dnslink://<domain>`, `ar://<transaction id>` or `eth://<pointer>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
+  /** Name -> where it points: a site of the rig, `dnslink://<domain>`, `ar://<transaction id>`, `eth://<pointer>` or the address of a web server (`https://`, `http://`); or the name's records, each key (`contenthash`, `content.ipfs`, `content.http`) with the same. */
   readonly names: Record<string, string | Record<string, string>>
   /** Name -> the account that controls it (a 0x address), which the verifier answers an owner read with as proven. A name without one is controlled by a fixed account. */
   readonly owners?: Record<string, string>
@@ -133,9 +133,12 @@ export const ownedByPublisher = (...names: readonly string[]): Record<string, st
 /** The address the bar shows for `url` once a page the rig serves has loaded: the rig's content store is read as IPFS, so a name shows under `ipfs://`. */
 export const shownOnRig = (url: string): string => shownOnIpfs(url)
 
+/** What a pin's `via` holds for a site the rig serves: `launchPhase` points each of its names at `ipfs://<root>`, so the record names the content identifier itself. */
+export const RIG_READ_KIND = 'ipfs'
+
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers, startDelayMs }: PhaseOptions): Promise<ElectronApplication> {
-  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
     return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }

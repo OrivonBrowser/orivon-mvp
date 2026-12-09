@@ -1,23 +1,11 @@
-// What the Settings section and the main process's log say about the Swarm node and the IPFS node, in words. Read-only: nothing here changes an endpoint.
-// The light clients' own state is the Helios package's page, not this view.
-
-import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
-import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
-import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+// What the Settings section says of the addresses Orivon reads from, in words. Read-only: nothing here changes an endpoint.
+// A node's own state is its card in Available networks and its package's page; the light clients' state is the Helios package's page, not this view.
 
 export interface LightClientView {
-  /** The Swarm node Orivon runs, when this run uses it. */
-  readonly swarmNode?: SwarmNodeView
-  /** Orivon's IPFS node, when the person reads IPFS from it. */
-  /** The node's state in words, and how many IPNS names pages read that it keeps findable now. */
-  readonly ipfsNode?: IpfsNodeView & { readonly keptNames: number }
   readonly endpoints: ReadonlyArray<{ readonly label: string, readonly urls: readonly string[] }>
 }
 
 export interface VerifierFacts {
-  readonly swarmNode?: SwarmNodeState
-  /** Present when the person reads IPFS from the node: what it is doing, and whether it may ask a lookup service. */
-  readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean, readonly keptNames: number }
   readonly endpoints: {
     readonly gateways: readonly string[]
     readonly swarmEndpoints: readonly string[]
@@ -38,65 +26,14 @@ export function ago (ms: number): string {
 
 export function lightClientView (facts: VerifierFacts): LightClientView {
   return {
-    ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
-    ...(facts.ipfsNode !== undefined && { ipfsNode: { ...ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService), keptNames: facts.ipfsNode.keptNames } }),
     endpoints: [
-      ...(facts.ipfsNode === undefined
+      ...(facts.endpoints.ipfsNodeEndpoints === undefined
         ? [{ label: 'IPFS gateways', urls: facts.endpoints.gateways }]
         : [{ label: 'IPFS node, on this computer', urls: facts.endpoints.ipfsNodeEndpoints ?? [] }, { label: 'IPFS gateways, only for a site you load through them', urls: facts.endpoints.gateways }]),
       { label: 'Swarm node, on this computer', urls: facts.endpoints.swarmEndpoints },
       { label: 'IPNS name services', urls: facts.endpoints.ipnsNameServices },
       { label: 'DNS-over-HTTPS, for DNSLink', urls: facts.endpoints.dnsOverHttps }
     ]
-  }
-}
-
-export interface SwarmNodeView {
-  /** One word for the badge. */
-  readonly state: SwarmNodeState['state']
-  /** The sentence under it. */
-  readonly summary: string
-}
-
-/** What Settings says about the Swarm node Orivon runs on this computer. */
-export function swarmNodeView (node: SwarmNodeState): SwarmNodeView {
-  switch (node.state) {
-    case 'off': return {
-      state: 'off',
-      summary: node.reason === undefined
-        ? 'Off. It starts when a Swarm address is opened, and stops again after ten minutes without one.'
-        : `Off: ${node.reason}.`
-    }
-    case 'starting': return {
-      state: 'starting',
-      summary: node.peers === undefined || node.peers === 0 ? 'Starting, and finding peers.' : `Starting: ${String(node.peers)} peer${node.peers === 1 ? '' : 's'} found so far.`
-    }
-    case 'ready': return { state: 'ready', summary: `Running, with ${String(node.peers)} peer${node.peers === 1 ? '' : 's'}.` }
-    case 'failed': return { state: 'failed', summary: `Not running: ${node.reason}. It tries again shortly.` }
-  }
-}
-
-export interface IpfsNodeView {
-  /** One word for the badge. */
-  readonly state: IpfsNodeState['state']
-  /** The sentence under it. */
-  readonly summary: string
-}
-
-const NO_GATEWAYS = `IPFS pages do not load meanwhile, unless you say yes to another source on a page's error or turn one on in ${LOAD_ORDER_PLACE.words}`
-
-/** What Settings says about the IPFS node Orivon runs on this computer, while the person reads IPFS from it. */
-export function ipfsNodeView (node: IpfsNodeState, lookupService: boolean): IpfsNodeView {
-  switch (node.state) {
-    case 'off': return {
-      state: 'off',
-      summary: node.reason === undefined
-        ? 'Off. It starts when an IPFS address is opened, and stops again after ten minutes without one.'
-        : `Not in use: ${node.reason}. ${NO_GATEWAYS}.`
-    }
-    case 'starting': return { state: 'starting', summary: 'Starting.' }
-    case 'ready': return { state: 'ready', summary: `Running, and IPFS content loads from it. It asks ${lookupService ? 'its lookup services and the IPFS network' : 'the IPFS network only'}.` }
-    case 'failed': return { state: 'failed', summary: `Not running: ${node.reason}. ${NO_GATEWAYS}. The node tries again shortly.` }
   }
 }
 

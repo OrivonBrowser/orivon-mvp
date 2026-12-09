@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -39,21 +40,21 @@ const WINDOWS_EXCEPTIONS = '<local>;*.lan.test'
 const MACOS_EXCEPTIONS = ['*.local', '169.254/16', '*.lan.test']
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-proxy-mirror-'))
-  gateway = await startNamedGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 /** Under a resolver that hides every name but the root-dot spelling, so a lookup of it would show in the net log. */
-const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(gateway, env, undefined, ALL_BUT_ROOT_DOT_RESOLVER)
+const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(rig, env, undefined, ALL_BUT_ROOT_DOT_RESOLVER)
 
 /** The desktop's proxy settings for a launch of its own, pointing at `port`. */
 const desktopProxy = (port: number): ReturnType<typeof gnomeProxy> => gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), port, EXCEPTIONS)

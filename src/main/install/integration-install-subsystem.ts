@@ -25,6 +25,7 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
+import { completeCarried } from '../preinstalled/carried-block.js'
 import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf, shippedListensOf } from '../preinstalled/listed.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
@@ -254,6 +255,9 @@ export const integrationInstallSubsystem: Subsystem = {
     await marked
     void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
     markStartup('packetsAdded')
+    // A package the build carries that an earlier build added keeps the summary and the page its record then had: one that lacks either takes it from the build's own manifest of the packet, here, after the pass so a packet it added
+    // has its record whole and before anything draws the shelf or opens the package's page, which read the record at each ask. The files are the ones `reading` checked against the build's hashes.
+    completeCarried((await reading).blocks, installDeps.packageNames, (line) => { console.log(line) })
     // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf() })

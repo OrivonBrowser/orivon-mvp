@@ -33,6 +33,8 @@ const MAX_TITLE = 200
 /** The longest manifest `version` a record keeps. */
 const MAX_VERSION = 64
 const AREA = 'package-names'
+/** The members of a `package` block that `complete` fills: what a card says of the package and the page it opens. */
+const COMPLETED = ['summary', 'gui'] as const
 
 /** What one origin offers as a package, as the manifest it served said so when the person added it or updated it. */
 export interface PackageRecord {
@@ -73,6 +75,11 @@ export interface PackageNames {
    * not one a package may have, or another origin that holds something has its name.
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
+  /**
+   * Gives the record of `origin` the summary and the page (`gui`) that `block` has and the record's own block lacks, and nothing else: a member the record holds stays as it is, the
+   * name, title, version and the page that asked for it stay, and no other record changes. A private session holds the change in memory and writes nothing. Returns whether the record changed.
+   */
+  readonly complete: (origin: string, block: PackageInfo) => boolean
 }
 
 export interface PackageNamesOptions {
@@ -206,6 +213,18 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
       const before = held
       if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined
       return () => { save(before) }
+    },
+    complete: (origin, block) => {
+      const record = held.find((other) => other.origin === origin)
+      if (!usable || record === undefined) return false
+      const taken = COMPLETED.filter((key) => record.info?.[key] === undefined && block[key] !== undefined)
+      if (taken.length === 0) return false
+      const completed = readRecord({ ...record, info: { ...record.info, ...Object.fromEntries(taken.map((key) => [key, block[key]])) } }, paired)
+      if (completed === undefined) return false
+      const next = held.map((other) => other === record ? completed : other)
+      if (!writable) held = next
+      else if (!save(next)) return false
+      return true
     }
   }
 }

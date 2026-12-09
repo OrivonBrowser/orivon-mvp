@@ -1,6 +1,5 @@
-import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { describe, expect, it } from 'vitest'
-import { ipfsNodeView, lightClientView, swarmNodeView } from '../status-view.js'
+import { lightClientView } from '../status-view.js'
 import type { VerifierFacts } from '../status-view.js'
 
 const ENDPOINTS = { gateways: ['https://gw'], swarmEndpoints: ['https://bzz'], ipnsNameServices: ['https://names'], dnsOverHttps: ['https://doh'] }
@@ -19,11 +18,6 @@ describe('lightClientView', () => {
     ])
   })
 
-  it('carries the Swarm node as its words, when this run uses it', () => {
-    expect(lightClientView(facts({})).swarmNode).toBeUndefined()
-    expect(lightClientView(facts({ swarmNode: { state: 'ready', peers: 3 } })).swarmNode).toEqual(swarmNodeView({ state: 'ready', peers: 3 }))
-  })
-
   it('carries no state, summary, checkpoint or block of a light client, whose state is its package\'s page', () => {
     expect(Object.keys(lightClientView(facts({}))).sort()).toEqual(['endpoints'])
   })
@@ -31,37 +25,13 @@ describe('lightClientView', () => {
 
 describe('the IPFS node in the view', () => {
   it('lists the gateways as they were, and no node, while IPFS is read from gateways', () => {
-    const view = lightClientView(facts({}))
-    expect(view.ipfsNode).toBeUndefined()
-    expect(view.endpoints).toContainEqual({ label: 'IPFS gateways', urls: ['https://gw'] })
-  })
-
-  it('says how many names the node keeps findable beside its state, and none when it is not in use', () => {
-    const shown = lightClientView(facts({ ipfsNode: { state: { state: 'ready', peers: 2 }, lookupService: true, keptNames: 3 } }))
-    expect(shown.ipfsNode).toMatchObject({ state: 'ready', keptNames: 3 })
-    expect(lightClientView(facts({})).ipfsNode).toBeUndefined()
+    expect(lightClientView(facts({})).endpoints).toContainEqual({ label: 'IPFS gateways', urls: ['https://gw'] })
   })
 
   it('lists the node, and the gateways only as what is used while the node cannot run, while IPFS is read from the node', () => {
-    const view = lightClientView(facts({ ipfsNode: { state: { state: 'off' }, lookupService: true, keptNames: 0 }, endpoints: { ...ENDPOINTS, ipfsNodeEndpoints: ['http://127.0.0.1:20123'] } }))
+    const view = lightClientView(facts({ endpoints: { ...ENDPOINTS, ipfsNodeEndpoints: ['http://127.0.0.1:20123'] } }))
     expect(view.endpoints).toContainEqual({ label: 'IPFS node, on this computer', urls: ['http://127.0.0.1:20123'] })
     expect(view.endpoints).toContainEqual({ label: 'IPFS gateways, only for a site you load through them', urls: ['https://gw'] })
     expect(view.endpoints.map((group) => group.label)).not.toContain('IPFS gateways')
-    expect(view.ipfsNode?.state).toBe('off')
-  })
-})
-
-describe('ipfsNodeView', () => {
-  it('says each state in plain words', () => {
-    expect(ipfsNodeView({ state: 'off' }, true)).toEqual({ state: 'off', summary: 'Off. It starts when an IPFS address is opened, and stops again after ten minutes without one.' })
-    expect(ipfsNodeView({ state: 'starting' }, true).summary).toBe('Starting.')
-    expect(ipfsNodeView({ state: 'ready', peers: 0 }, true).summary).toBe('Running, and IPFS content loads from it. It asks its lookup services and the IPFS network.')
-    expect(ipfsNodeView({ state: 'ready', peers: 0 }, false).summary).toBe('Running, and IPFS content loads from it. It asks the IPFS network only.')
-  })
-
-  it('says why the node is not in use, and that no gateway is used unless the person chooses one', () => {
-    const none = `IPFS pages do not load meanwhile, unless you say yes to another source on a page's error or turn one on in ${LOAD_ORDER_PLACE.words}`
-    expect(ipfsNodeView({ state: 'off', reason: 'a proxy is configured' }, true).summary).toBe(`Not in use: a proxy is configured. ${none}.`)
-    expect(ipfsNodeView({ state: 'failed', reason: 'it trapped' }, true).summary).toBe(`Not running: it trapped. ${none}. The node tries again shortly.`)
   })
 })

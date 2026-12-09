@@ -2,13 +2,14 @@
 // need real rows where an earlier build had two built-in ones.
 import { expect } from 'vitest'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
-import { IPFS_GUI } from '../../../packages/ipfs/gui/paths.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
+import { ipfsManifest } from '../../../packages/ipfs/manifest.js'
 import { IPFS_APP_ID } from '../../../packages/ipfs/node/declaration.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../install-entry-points.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import type { PackageInfo } from '../../../contracts/index.js'
 import { createPackageNames } from '../package-names.js'
 import type { PackageNames } from '../package-names.js'
 import { installed } from './support.js'
@@ -25,9 +26,12 @@ export function installIpfsPacket (service: Pick<IntegrationsService, 'install'>
   for (const input of [installed(IPFS_DECLARATION, 'ipfs', IPFS_PACKET_ORIGIN), ...rows]) expect(service.install(input).ok).toBe(true)
 }
 
-/** The package names of a build that pairs `orivon.ipfs` with the packet's origin, holding the record the first start keeps for it (with the page its manifest names): with the packet's rows in the registry, they make the one card of the name. */
+/** What the packet's manifest says of the package: its name and its `package` block, as the first start keeps them in the record. */
+export const IPFS_MANIFEST = JSON.parse(ipfsManifest([])) as { readonly name: string, readonly package: PackageInfo }
+
+/** The package names of a build that pairs `orivon.ipfs` with the packet's origin, holding the record the first start keeps for it (what its manifest says: the summary and the page): with the packet's rows in the registry, they make the one card of the name. */
 export function ipfsPackageNames (): PackageNames {
   const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === IPFS_APP_ID && origin === IPFS_PACKET_ORIGIN })
-  expect(names.keep({ origin: IPFS_PACKET_ORIGIN, name: IPFS_APP_ID, title: 'IPFS', info: { gui: IPFS_GUI } }, () => true)).toBeDefined()
+  expect(names.keep({ origin: IPFS_PACKET_ORIGIN, name: IPFS_APP_ID, title: IPFS_MANIFEST.name, info: IPFS_MANIFEST.package }, () => true)).toBeDefined()
   return names
 }

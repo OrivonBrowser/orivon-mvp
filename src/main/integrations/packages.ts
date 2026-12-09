@@ -2,7 +2,7 @@
 // the descriptors of the protocols that are no row come in, and nothing is read or written. A built-in package is a line of `builtins/packages.ts`; an
 // installed one is the rows of one offering origin, named as the origin was added (`package-names.ts`), with what its manifest said of it. What a
 // person is shown is a name, the origin it came from beside it, and whether the name says that origin (`isVerifiedName`). A name that both a line of the table
-// and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows, or only its summary, mark and page) is one card.
+// and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows) is one card.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
@@ -198,11 +198,14 @@ function installedPackages (input: PackagesInput): Held[] {
     if (origin !== undefined) byOrigin.set(origin, [...byOrigin.get(origin) ?? [], row])
   }
   const named = new Set<string>()
+  // The packages the build's list pairs with an origin stand in the list's order, before the ones a person added, which stand in the order their origins were added.
+  const place = new Map((input.listed ?? []).map((pair, at) => [pair.origin, at]))
+  const placeOf = (origin: string): number => place.get(origin) ?? Number.MAX_SAFE_INTEGER
   const held = [...byOrigin]
-    .sort(([, a], [, b]) => Math.min(...a.map((row) => row.installedAt)) - Math.min(...b.map((row) => row.installedAt)))
+    .sort(([originA, a], [originB, b]) => placeOf(originA) - placeOf(originB) || Math.min(...a.map((row) => row.installedAt)) - Math.min(...b.map((row) => row.installedAt)))
     .flatMap(([origin, rows]): Held[] => {
       const name = nameOfOrigin(input.names, origin)
-      // An origin whose address gives no name offers no package, and a name two origins could hold is shown once, for the first to hold it.
+      // An origin whose address gives no name offers no package, and a name two origins could hold is shown once, for the origin that comes first in the order above.
       if (name === undefined || named.has(name)) return []
       named.add(name)
       const record = input.names.of(origin)
@@ -255,7 +258,7 @@ function joinedCard (table: Held, installed: Held, input: PackagesInput): Packag
   }
 }
 
-/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones in the order their origins were added; a name both hold is one card, at the built-in's place. */
+/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones (the build's own packets in its list's order, then the ones a person added in the order their origins were added, then the build's listed packages whose origin holds nothing); a name both a built-in and an installed package hold is one card, at the built-in's place. */
 export function packagesOf (input: PackagesInput): readonly PackageDetail[] {
   const installed = installedPackages(input)
   const joined = new Set<string>()
