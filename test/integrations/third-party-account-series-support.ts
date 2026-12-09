@@ -7,7 +7,7 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { derivePrivateKey, derivePublicKey } from '../../src/wallet/keys/hd.js'
 import { seedFromPhrase } from '../../src/wallet/keys/mnemonic.js'
 import { signEthPayload } from '../../src/wallet/sign-payloads/eth-sign.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from './channel-support.js'
 
 /** The phrase of the Account's device: a BIP-39 test vector that no other spec holds a key of. */
@@ -85,4 +85,48 @@ export async function deviceSignsOne (app: ElectronApplication, principal: strin
   if (!seen || asked === undefined) throw new Error('the Account was never asked for a signature')
   await answerOne(app, principal, deviceSigns(asked))
   return asked
+}
+
+/** How often the device that is played in the background looks for a request it was not asked before. */
+const DEVICE_POLL_MS = 150
+
+/** A device played in the background (`playDevice`): `signed` counts the requests it answered; `stop` ends it, and waits for the look it was making. */
+export interface PlayedDevice {
+  readonly signed: () => number
+  readonly stop: () => Promise<void>
+}
+
+/**
+ * Plays the device of the Account for every request it is asked from now on, one call at a time: a call for several signatures and a request for one are each answered with
+ * the signatures the device's key gives, as soon as the host reports them, so a spec that walks a flow meets no pause for the device. A spec that wants the device to lie,
+ * be slow or answer after the call is over plays it by hand (`answerOne`, `answerMany`) instead; two calls asked at once are not told apart here.
+ */
+export async function playDevice (app: ElectronApplication, principal: string): Promise<PlayedDevice> {
+  const start = await reported(app, principal)
+  let doneOne = start.asked.length
+  let doneMany = start.askedMany.length
+  let signed = 0
+  let running = true
+  const loop = (async () => {
+    while (running) {
+      try {
+        const now = await reported(app, principal)
+        const many = now.askedMany[doneMany]
+        const one = now.asked[doneOne]
+        if (many !== undefined) {
+          doneMany += 1
+          await answerMany(app, principal, many.map(deviceSigns))
+          signed += many.length
+        } else if (one !== undefined) {
+          doneOne += 1
+          await answerOne(app, principal, deviceSigns(one))
+          signed += 1
+        }
+      } catch {
+        // The browser is closing, or the host is not up yet: the next look tells.
+      }
+      await delay(DEVICE_POLL_MS)
+    }
+  })()
+  return { signed: () => signed, stop: async () => { running = false; await loop } }
 }

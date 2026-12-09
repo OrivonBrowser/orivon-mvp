@@ -2,48 +2,63 @@
 // changes by what it mines (test/support/series-chain-fixture.ts): one sheet for every step, each step sent after the receipt of the one before, a condition that
 // stops the series where it no longer holds and gives the unsent nonces back, a Reject that sends nothing, a step that reverts, a stop the site asks for, a series that
 // goes on when its tab closes, and what the person's own grant does to it: "Only this time" ends with the site's last page without stopping a series, and a permission
-// the person removes with the page open stops it at the next step. The Account holds the published BIP-39 test phrase.
+// the person removes with the page open stops it at the next step. The transactions are built, read and finished by the fixture Ethereum Crypto of a site
+// (test/apps/integrations/eth-crypto-fixture/), and signed by the fixture Account (test/apps/integrations/test-account/), which lists `sign-many` and holds no key: the
+// spec plays its device in the background (`playDevice`), which signs each call the browser asks of it with a key of its own. The series is therefore the one an installed
+// Crypto and an installed Account make of the browser's own wallet code, and the sender is the address of the device's key.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { seriesRoutes } from '../apps/integrations/series-site/site.mjs'
 import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { startSeriesChain } from '../support/series-chain-fixture.js'
 import type { RunningSeriesChain, SentTransaction } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
 import { grantCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { WALLET_ADDRESS } from './ethfs-support.js'
 import { readSeries } from './series-sheet-support.js'
+import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
+import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { DEVICE_ADDRESS, askedMany, askedOne, giveDeviceKey, playDevice } from './third-party-account-series-support.js'
+import type { PlayedDevice } from './third-party-account-series-support.js'
 import { closeSiteInfo, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 
 const CODE = 'ETH_0_1'
-const WALLET = WALLET_ADDRESS.toLowerCase()
+/** The one account of every case: the address of the Account's device, which the chain names as the sender. */
+const WALLET = DEVICE_ADDRESS
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const GATE = '0x00000000000000000000000000000000000000c2'
 const OPEN = `0x${'00'.repeat(31)}01`
 const CLOSED = `0x${'00'.repeat(32)}`
 const FINNEY = 1_000_000_000_000_000n
 
+let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 let chain: RunningSeriesChain
+let device: PlayedDevice
 const servers: AppServer[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
-  app = launched.app
-  chrome = launched.chrome
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  app = run.app
+  chrome = run.chrome
   await stubNativeDialogs(app)
   expect(await verifierListening(app)).toBe(true)
-}, 120_000)
+  const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
+  await giveDeviceKey(app, MANY_PRINCIPAL)
+  await installEthCrypto(app, chrome)
+  device = await playDevice(app, MANY_PRINCIPAL)
+}, 180_000)
 
 afterEach(() => {
   chain.hold = false
@@ -51,8 +66,9 @@ afterEach(() => {
 })
 
 afterAll(async () => {
-  await closeElectron(app).catch(() => {})
+  await device?.stop()
   await Promise.all(servers.map(async (server) => { await server.close() }))
+  await run?.close().catch(() => {})
   await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -64,13 +80,27 @@ type Answer = { ok: true, value: any } | { ok: false, code: string } // eslint-d
 /** Four bytes that tell the steps of one case from the steps of every other, since the chain is one for the whole run. */
 const dataOf = (scene: number, step: number): string => `0x${scene.toString(16).padStart(2, '0')}${step.toString(16).padStart(2, '0')}beef`
 
-/** A site on its own origin, registered as a Web3site that holds the `series` group already, or nothing, so the page asks the person. */
-async function newSite (id: string, granted: boolean): Promise<AppServer> {
+/**
+ * A site on its own origin, registered as a Web3site that holds nothing: its first call draws the question that names the Account which answers (`chooseTheAccount`). With `granted`, the
+ * site holds the `series` group already and no Account is chosen for it, which only a site that signs nothing may do.
+ */
+async function newSite (id: string, granted = false): Promise<AppServer> {
   const server = await startAppServer(seriesRoutes())
   servers.push(server)
   await registerBareSite(app, server.origin, id)
   if (granted) expect(await grantCode(app, server.origin, CODE, ['series'])).toEqual(['series'])
   return server
+}
+
+/** Answers the question a site's first call draws with the installed Account, whose device signs the series, and `answer` for the site. */
+async function chooseTheAccount (answer: 'Allow on this site' | 'Only this time' = 'Allow on this site'): Promise<void> {
+  const panel = await waitQuestion(app)
+  await panel.waitForSelector('.q:not(.arming)')
+  const names = await panel.locator('.q .q-option .q-option-message').allTextContents()
+  const at = names.indexOf('Fixture Keys')
+  expect(at, `the Account that holds the Ethereum key is among those that could answer: ${JSON.stringify(names)}`).toBeGreaterThanOrEqual(0)
+  await panel.locator('.q .q-option').nth(at).click()
+  await answerQuestion(app, answer)
 }
 
 const lines = async (view: Page): Promise<number> => await view.locator('#answers li').count()
@@ -153,7 +183,7 @@ const minedOf = (transaction: SentTransaction): { block: number, status: number,
 }
 
 it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every step on one sheet, signs all at one press, sends each only after the receipt of the one before, and answers no byte of a transaction', async () => {
-  const server = await newSite('series-all', true)
+  const server = await newSite('series-all')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -170,8 +200,11 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
     ]
   }
 
+  const askedOfDevice = (await askedMany(app, MANY_PRINCIPAL)).length
+  const preparedBefore = (await ethCryptoState(app)).prepared.length
   chain.hold = true
   const asked = await pressSend(view, series)
+  await chooseTheAccount()
   const sheet = await waitConfirm(app)
   const read = await readSeries(sheet)
   // One sheet reads the whole series: the shell's totals, then each step with the site's words apart from the shell's and its condition in the shell's.
@@ -222,6 +255,10 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(sent.map((transaction) => transaction.value)).toEqual([FINNEY, 0n, 0n])
   expect(sent.slice(1).map((transaction) => transaction.gas)).toEqual([90_000n, 70_000n])
   expect(sent.every((transaction) => chain.sendCounts.get(transaction.raw) === 1)).toBe(true)
+  // The installed Crypto built each step, and the installed Account was asked once for the three of them and for none one at a time.
+  expect((await ethCryptoState(app)).prepared.slice(preparedBefore), 'the installed Crypto built each step of the series').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
+  expect((await askedMany(app, MANY_PRINCIPAL)).slice(askedOfDevice).map((list) => list.length), 'the Account was asked once for the whole series').toEqual([3])
+  expect(await askedOne(app, MANY_PRINCIPAL), 'the Account was asked for no signature one at a time').toEqual([])
 
   // No answer the page received holds a signed transaction: every string is a hash's length or less, and none is a raw the node was handed.
   const answers = await view.locator('#answers li').allTextContents()
@@ -238,7 +275,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips the step whose condition the first one changed, sends nothing after it, and gives its nonce to the address\'s next transaction', async () => {
-  const server = await newSite('series-check', true)
+  const server = await newSite('series-check')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -252,6 +289,7 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
     { to: TARGET, data: dataOf(2, 2), gas: 60_000, label: 'Use the funds', checks: [condition] },
     { to: TARGET, data: dataOf(2, 3), gas: 60_000, label: 'Tell everyone' }
   ] })
+  await chooseTheAccount()
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -285,18 +323,22 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person rejects, answers denied, and signs the next series at the first nonce', async () => {
-  const server = await newSite('series-rejected', true)
+  const server = await newSite('series-rejected')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
 
   const asked = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(3, 1), gas: 60_000 }, { to: TARGET, data: dataOf(3, 2), gas: 60_000 }] })
+  await chooseTheAccount()
+  const signedBefore = device.signed()
   await pressReject(await waitConfirm(app))
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'denied' })
   expect(await view.inputValue('#series-id')).toBe('')
   expect(chain.sent.length).toBe(before)
   expect(chain.nonceOf(WALLET)).toBe(first)
+  // The Account was never asked to sign what the person declined.
+  expect(device.signed()).toBe(signedBefore)
 
   // Nothing was held for the declined series: the address is free and its first place is the next one's.
   const next = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(3, 3), gas: 60_000 }] })
@@ -308,7 +350,7 @@ it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person re
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the step that reverted, tells what it cost, and sends no step after it', async () => {
-  const server = await newSite('series-reverted', true)
+  const server = await newSite('series-reverted')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -319,6 +361,7 @@ it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the ste
     { to: TARGET, data: dataOf(4, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(4, 3), gas: 60_000 }
   ] })
+  await chooseTheAccount()
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -336,7 +379,7 @@ it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the ste
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that is out is waited for, then cancelled with nothing after it sent', async () => {
-  const server = await newSite('series-cancel', true)
+  const server = await newSite('series-cancel')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -348,6 +391,7 @@ it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that
     { to: TARGET, data: dataOf(5, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(5, 3), gas: 60_000 }
   ] })
+  await chooseTheAccount()
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -372,7 +416,7 @@ it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the site opened again reads it done by the id it kept, which no other site can read', async () => {
-  const server = await newSite('series-outlives', true)
+  const server = await newSite('series-outlives')
   const opened = await visitInNewTab(app, chrome, `${server.origin}/`)
   const before = chain.sent.length
   const minedBefore = chain.mined.length
@@ -383,6 +427,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
     { to: TARGET, data: dataOf(6, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(6, 3), gas: 60_000 }
   ] })
+  await chooseTheAccount()
   await confirmSheet()
   const answer = await answerAfter(opened.view, asked)
   expect(answer.ok).toBe(true)
@@ -403,7 +448,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
   expect(read?.state).toBe('done')
   expect(read?.steps.map((step) => step.state)).toEqual(['mined', 'mined', 'mined'])
 
-  // Another site, given the same group, is told the id is unknown to it, and cannot stop it.
+  // Another site, given the same group (it signs nothing, so no Account is chosen for it), is told the id is unknown to it, and cannot stop it.
   const other = await newSite('series-outlives-other', true)
   const stranger = await visit(app, chrome, `${other.origin}/`)
   expect(await ask(stranger, 'status', id)).toEqual({ ok: true, value: null })
@@ -411,7 +456,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a grant given for this time only, which ended with the visit', async () => {
-  const server = await newSite('series-this-time', false)
+  const server = await newSite('series-this-time')
   const opened = await visitInNewTab(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -422,7 +467,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
     { to: TARGET, data: dataOf(7, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(7, 3), gas: 60_000 }
   ] })
-  await answerQuestion(app, 'Only this time')
+  await chooseTheAccount('Only this time')
   chain.hold = true
   await confirmSheet()
   const answer = await answerAfter(opened.view, asked)
@@ -448,7 +493,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
 }, QA_TEST_TIMEOUT_MS * 3)
 
 it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next step, with the words for a removed permission, when the person removes it with the site\'s page open', async () => {
-  const server = await newSite('series-removed', false)
+  const server = await newSite('series-removed')
   const view = await visit(app, chrome, `${server.origin}/`)
   const first = chain.nonceOf(WALLET)
   const before = chain.sent.length
@@ -458,7 +503,7 @@ it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next 
     { to: TARGET, data: dataOf(8, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(8, 3), gas: 60_000 }
   ] })
-  await answerQuestion(app, 'Only this time')
+  await chooseTheAccount('Only this time')
   chain.hold = true
   await confirmSheet()
   const answer = await answerAfter(view, asked)

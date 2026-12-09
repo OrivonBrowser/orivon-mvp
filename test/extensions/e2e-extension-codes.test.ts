@@ -5,25 +5,30 @@
 // has no `window.orivon`, and a service worker has none either. Removing the extension removes what it held, and a private
 // window starts with the same codes as a copy.
 //
-// Fixture: test/apps/extensions/codes-extension/ asks for ETH_NET_0_1_READONLY, against the fixture JSON-RPC endpoint
-// standing in for the light client.
+// Fixture: test/apps/extensions/codes-extension/ asks for ETH_NET_0_1_READONLY, which the network node of a site answers
+// (test/apps/integrations/node-pages/eth/: a page that holds one static chain), installed from a site and placed first among the
+// providers of the code; a private window gets it as a copy, as one allowed there.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-codes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answerAndRead, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
 import type { AppServer } from '../integrations/code-support.js'
+import { seam } from '../integrations/channel-support.js'
+import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { extensionPrincipal } from '../../src/broker/policy/principal.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { extensionPrincipal, integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { openExtensionPage, openExtensionsPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 import { loadedExtensionCount } from '../support/preinstalled-packets.js'
 
@@ -48,20 +53,25 @@ interface PageReport {
   readonly worker: { readonly orivon: string }
 }
 
-let fixture: RunningEthRpcFixture
+let rig: Rig
+/** The address the node's site is read from: a node of Ethereum cannot be served from a `.eth` name, which is read through a node. */
+let nodeOrigin = ''
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  fixture = await startEthRpcFixture()
+  rig = await startRig({ node: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
+  nodeOrigin = `https://${rig.gateway.roots['node'] as string}.ipfs.orivon`
 }, 60_000)
 
 afterAll(async () => {
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await fixture.close()
+  await rig?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const env = (): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: fixture.url })
+const env = (): Record<string, string> => rigLaunchEnv(rig, {})
+const nodeRow = (): string => `${nodeOrigin}#node`
+const nodePrincipal = (): string => integrationPrincipal(nodeOrigin, 'node') ?? ''
 
 async function launched (options: { args?: string[], reuseProfile?: string } = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
@@ -73,6 +83,23 @@ async function launched (options: { args?: string[], reuseProfile?: string } = {
   })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   return { app, chrome: findChrome(app) }
+}
+
+/** Installs the network node of the rig's site and puts it first among the providers of its code, as a person who added a node does. */
+async function installNode (app: ElectronApplication): Promise<void> {
+  const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  const row = readInstalledEntries(profileDirOf(app) as string).find((entry) => entry.id === nodeRow())
+  const placed = await seam<{ ok: boolean, reason?: string }>(app, 'place', nodeRow(), row?.key ?? '', 0)
+  expect(placed, JSON.stringify(placed)).toMatchObject({ ok: true })
+}
+
+/** Turns 'Allow in private windows' on for the node in a profile that is not running, as the person does it in a normal window. */
+function allowNodeInPrivate (profile: string): void {
+  const file = join(profile, 'integrations', 'installed.json')
+  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+  for (const entry of record.entries) if (entry.id === nodeRow()) entry.privateWindows = true
+  writeFileSync(file, JSON.stringify(record))
 }
 
 /** Installs the fixture as the person's own "Add extension" would, returning what the question said and the extension's id. */
@@ -105,6 +132,7 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
     await stubNativeDialogs(app)
     expect(await verifierListening(app)).toBe(true)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    await installNode(app)
 
     // The question says what the extension will use, in the words of the standard, and the install grants it.
     const { id, said } = await install(app)
@@ -135,7 +163,7 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
     expect(report.mutate.ok).toBe(false)
     expect(report.worker).toEqual({ orivon: 'undefined' })
     expect(await questionGone(app)).toBe(true)
-    expect(fixture.calls.length).toBeGreaterThan(0)
+    expect(await seam<string[]>(app, 'live'), 'the call of the extension reached the node that was installed').toContain(nodePrincipal())
 
     // On a website that holds the code, the extension's scripts get nothing the page's own code does not: the main-world content
     // script is refused, the isolated one has no `window.orivon`, and the page's own call is answered.
@@ -188,6 +216,7 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
   try {
     await stubNativeDialogs(first.app)
     profile = profileDirOf(first.app) as string
+    await installNode(first.app)
     id = (await install(first.app)).id
     expect(existsSync(grantsFile(profile, id))).toBe(true)
 
@@ -200,6 +229,8 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
+  // The node is let into private windows too, as the person does it in a normal one: the window's copy of the registry holds what is allowed there.
+  allowNodeInPrivate(profile)
 
   const second = await launched({ args: ['--orivon-private'], reuseProfile: profile })
   try {
@@ -211,6 +242,7 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
     expect(report.chainId).toEqual({ ok: true, value: 1 })
     expect(report.notRequestedNull).toBe(true)
     expect(await questionGone(second.app)).toBe(true)
+    expect(await seam<string[]>(second.app, 'live'), 'the copy of the node answered in the private window').toContain(nodePrincipal())
   } finally {
     await closeElectron(second.app)
   }

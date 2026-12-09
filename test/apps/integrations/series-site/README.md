@@ -6,9 +6,11 @@ buttons that call `seriesStatus` and `seriesCancel` with the id the page kept. E
 answer as JSON, or the code of the error it was refused with. The id of the last series is kept in the page's own storage, so a page opened
 again after its tab closed reads the series it began. `site.mjs` returns the routes of a loopback server that serves it.
 
-**What a spec does with it.** `test/integrations/e2e-eth-series.test.ts` serves `seriesRoutes()`, registers the origin as a Web3site granted
-the `series` group (or leaves it to the grant question), and drives the page against a small Ethereum chain on loopback
-(`test/support/series-chain-fixture.ts`) that a spec holds, releases and changes by the transactions it mines.
+**What a spec does with it.** `test/integrations/e2e-eth-series.test.ts` serves `seriesRoutes()`, registers the origin as a Web3site that holds
+nothing, so its first call draws the question that names the Account which answers (the spec picks the fixture Account, whose device it plays in the
+background, and Allow on this site or Only this time), and drives the page against a small Ethereum chain on loopback
+(`test/support/series-chain-fixture.ts`) that a spec holds, releases and changes by the transactions it mines. A site that only reads a series
+(`seriesStatus`, `seriesCancel`) may instead be granted the `series` group directly.
 
 **What it depends on.** Nothing at runtime beyond its own files.
 
