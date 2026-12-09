@@ -16,9 +16,9 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { SealRequest, SealSeam } from '../../src/main/integration-host/seal-test-seam.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { hostTunnelName } from '../support/host-tunnel-name.js'
 import { ABSENCE_SETTLE_MS } from '../support/smoke-helpers.mjs'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 import { KINDS, netLogNames, PROBED, pinSealProbe, SPELLCHECK, startProbes } from './seal-probe-support.js'
 import type { Kind, PinnedProbe, ProbedKind } from './seal-probe-support.js'
 
@@ -240,23 +240,20 @@ describe('the seal of an integration host', () => {
   })
 })
 
-// The whole browser is on the tunnel, so the tunnel's log must hold nothing at all while the sealed host is open. The browser's own first-start check of the pre-installed score provider is
-// made with no page to ask the person on, so it never reads through the public gateways, which a fresh profile has on Ask. A test build with no node stand-in serves IPFS from the gateways it
-// declares whatever the person's order says (`effectiveLoadOrder`), which would make that check read through the tunnel; this launch stands a node in for the host (`ORIVON_TEST_IPFS_NODE`,
-// one that holds nothing), so the order is the person's, the gateways stay on Ask, and nothing is read through them. The log is also read by name, as the browser's own errands
-// are signed in under the identity that makes each: none is signed in as the host (`hostTunnelName`: the browser's own derivation under the profile's secret), and none is unsigned.
+// The whole browser is on the tunnel, so the tunnel's log must hold nothing at all while the sealed host is open. The launch leaves the build's packets out of the first start, so no integration of
+// theirs makes a first-start errand of its own that would be asked of the tunnel, and what the log holds is the host's alone. The log is also read by name, as the browser's own errands are signed in
+// under the identity that makes each: none is signed in as the host (`hostTunnelName`: the browser's own derivation under the profile's secret), and none is unsigned.
 describe('the seal with the whole browser on a tunnel, and the integration\'s origin set to another', () => {
   let socks: Socks5Fixture
   let tunnelled: ElectronApplication
-  let node: Awaited<ReturnType<typeof startNamedGateway>>
+  const bare = withoutPackets()
   let profile = ''
 
   beforeAll(async () => {
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true })
-    node = await startNamedGateway({})
     tunnelled = await launchElectron({
       appPath: '.',
-      env: { ORIVON_TEST_IPFS_NODE: node.url },
+      env: bare.env,
       seedProfile: async (userDataDir: string) => {
         profile = userDataDir
         writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
@@ -269,7 +266,7 @@ describe('the seal with the whole browser on a tunnel, and the integration\'s or
   afterAll(async () => {
     if (tunnelled !== undefined) await closeElectronApp(tunnelled)
     await socks?.close()
-    await node?.close()
+    bare.dispose()
   })
 
   it('the entry loads, the session keeps the dead port, and nothing reaches the probe or the tunnel under the host\'s name', async () => {
