@@ -4,6 +4,8 @@
 // that is not the step's own ends the series with nothing sent, the words on the sheet and the places of the address given back. The fixture Account also names a panel, which the one sheet of
 // the series lays under the steps (they scroll in the band over it), so the Account may show the person its work while it signs; the fixture's panel only says what it was asked, and the
 // fixture signs the whole series in one call (`sign-many`), never step by step. The person's Cancel while the Account works ends the series and takes the panel away.
+// The transactions are built, read and finished by the fixture Ethereum Crypto (`test/apps/integrations/eth-crypto-fixture/`), installed and made the Ethereum Crypto before any site
+// connects, so what the Account is asked to sign is what an installed Crypto asked for and not what the build's own Crypto would have made.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-series.test.ts
 import type { ElectronApplication, Page } from 'playwright'
@@ -20,6 +22,7 @@ import { verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
+import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { DEVICE_ADDRESS, answerMany, askedMany, askedOne, deviceSigns, giveDeviceKey, waitAskedMany } from './third-party-account-series-support.js'
 import { sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -35,10 +38,11 @@ let chrome: Page
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
+  await installEthCrypto(app, chrome)
   expect(await verifierListening(app)).toBe(true)
   const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
@@ -119,6 +123,11 @@ it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Acc
   // One call for the series, and no request of it asked again.
   expect((await askedMany(app, MANY_PRINCIPAL)).map((list) => list.length)).toEqual([3])
   expect(await askedOne(app, MANY_PRINCIPAL)).toEqual([])
+  // The three transactions were built and finished by the fixture Ethereum Crypto the series went through, and the site's address was spelled by it.
+  const crypto = await ethCryptoState(app)
+  expect(crypto.prepared, 'the installed Crypto was handed each step of the series to build').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
+  expect([crypto.calls.prepare, crypto.calls.finish], 'the installed Crypto built and finished one request for each step').toEqual([3, 3])
+  expect(crypto.calls.addressFromKey, 'the address of the site was spelled by the installed Crypto').toBeGreaterThan(0)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
@@ -127,6 +136,7 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
   const first = chain.nonceOf(DEVICE_ADDRESS)
   const before = chain.sent.length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
+  const built = (await ethCryptoState(app)).calls.prepare
   const asked = await pressSend(view, seriesOf(2))
   await chooseTheAccount()
   const sheet = await waitConfirm(app)
@@ -143,6 +153,7 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
 
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'unavailable' })
+  expect((await ethCryptoState(app)).calls.prepare, 'the installed Crypto built the three requests the Account answered wrong').toBe(built + 3)
   expect(chain.sent.length).toBe(before)
   // The places of the series were given back, so the address signs its next transaction at the first of them.
   expect(chain.nonceOf(DEVICE_ADDRESS)).toBe(first)

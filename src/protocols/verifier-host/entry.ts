@@ -18,8 +18,6 @@ import type { LiveNamePaths } from './live-name-paths.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { createRequestsRoad } from './requests-road.js'
 import type { RequestsRoad } from './requests-road.js'
-import { Worker } from 'node:worker_threads'
-import { ChunkCheckPool } from './chunk-check-pool.js'
 import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
 import type { FromHost, ToHost } from './protocol.js'
@@ -32,8 +30,6 @@ import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
-/** The code of the chunk check thread as a string; the main build replaces this name with it, and fails if it cannot. */
-declare const __ORIVON_CHUNK_CHECK_WORKER__: string
 const FIXTURES_ALLOWED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 function post (message: FromHost): void {
@@ -85,9 +81,7 @@ function main (): void {
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
         // A server the person runs on this computer or their home network, at an address they typed in: Node sockets straight to it, never `net`, which a proxy or the tunnel's front would carry elsewhere.
-        localFetch: createLocalRpcFetch(),
-        // The hashing of Swarm chunks, off the thread every protocol is served on. A thread runs the self-contained script the main build puts here as a string.
-        chunkChecks: new ChunkCheckPool({ spawn: () => new Worker(__ORIVON_CHUNK_CHECK_WORKER__, { eval: true, name: 'orivon chunk check' }), log: (line) => { console.error(`[verifier] ${line}`) } })
+        localFetch: createLocalRpcFetch()
       })
       host.then(
         (running) => { post({ type: 'listening', fingerprint: running.fingerprint }) },

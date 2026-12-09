@@ -1045,7 +1045,7 @@ the main process forks start when something asks for one, never at every start, 
 
 A bundled package's folder is not in the package, so its licence text travels in `resources/THIRD-PARTY-NOTICES.txt`.
 `scripts/build/bundles/licence-notices-plugin.ts` runs in the main, preload and renderer builds and in the builds they start
-(the page buffer, the chunk check thread and the page scripts of the built-in integrations); each adds the npm packages and the `vendor/` folders it loaded to one
+(the page buffer and the page scripts of the built-in integrations); each adds the npm packages and the `vendor/` folders it loaded to one
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
 
