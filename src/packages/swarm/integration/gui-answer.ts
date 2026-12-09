@@ -57,6 +57,21 @@ export function whyOf (error: unknown): string {
   return typeof message === 'string' && message !== '' ? message : 'The node could not start.'
 }
 
+/** `start` as the node's lifecycle runs it, with each start, and each failure of one, recorded in `facts`: a failure the node told through its own state is worded better than what the start threw, so it stays. */
+export function tracked<T> (facts: NodeFacts, start: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    facts.starting()
+    try {
+      const running = await start()
+      facts.running()
+      return running
+    } catch (error) {
+      if (facts.now().state !== 'failed') facts.failed(whyOf(error))
+      throw error
+    }
+  }
+}
+
 const RANK: Readonly<Record<BatchState, number>> = { usable: 0, 'nearly-full': 1, 'nearly-expired': 2, waiting: 3, full: 4, rejected: 5, expired: 6, none: 7 }
 
 /** The batch that stands for the rest in a bug report: the best one there is. */

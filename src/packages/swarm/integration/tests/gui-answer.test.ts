@@ -4,7 +4,7 @@ import type { GuiAnswer } from '../../gui-channel.js'
 import type { OwnNodeReply, OwnNodeView } from '../../publisher/own-node/view.js'
 import type { JobView } from '../../publisher/uploads.js'
 import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
-import { LEAD_KEY, NODE_ASLEEP_WORDS, answerGui, batchOf, createNodeFacts, leadOfReport, leadState, sendLeadReport, whyOf } from '../gui-answer.js'
+import { LEAD_KEY, NODE_ASLEEP_WORDS, answerGui, batchOf, createNodeFacts, leadOfReport, leadState, sendLeadReport, tracked, whyOf } from '../gui-answer.js'
 
 const EMPTY: OwnNodeView = { chosen: 'builtin', named: false, url: undefined, shown: undefined, road: undefined, tokenKept: false, tokenLasts: false, checking: false, words: 'No node of yours is named.' }
 const KEPT: OwnNodeView = { ...EMPTY, named: true, url: 'http://192.168.1.20:1633', shown: 'http://192.168.1.20:1633', road: 'local', tokenKept: true, tokenLasts: true, words: 'Your node answered as a Swarm node.' }
@@ -158,6 +158,25 @@ describe('how the node stands, as the page itself saw it', () => {
     facts.stopped()
     expect(facts.now()).toEqual({ state: 'off', why: NODE_ASLEEP_WORDS })
     expect(changed).toHaveBeenCalledTimes(4)
+  })
+
+  it('records a start as starting while it runs and running once it has, and hands on what it made', async () => {
+    const facts = createNodeFacts()
+    let release: () => void = () => {}
+    const started = tracked(facts, async () => { await new Promise<void>((resolve) => { release = resolve }); return 'the node' })()
+    expect(facts.now()).toEqual({ state: 'starting' })
+    release()
+    expect(await started).toBe('the node')
+    expect(facts.now()).toEqual({ state: 'ready' })
+  })
+
+  it('records a start that threw as failed with the words of what it threw, and keeps the words the node told of its own failure', async () => {
+    const facts = createNodeFacts()
+    await expect(tracked(facts, async () => { throw new Error('the key could not be opened') })()).rejects.toThrow('the key could not be opened')
+    expect(facts.now()).toEqual({ state: 'failed', why: 'the key could not be opened' })
+    const told = createNodeFacts()
+    await expect(tracked(told, async () => { told.failed('the node could not be set up: no wallet'); throw new Error('no wallet') })()).rejects.toThrow('no wallet')
+    expect(told.now()).toEqual({ state: 'failed', why: 'the node could not be set up: no wallet' })
   })
 
   it('words why a start failed from what it threw, and cuts a long reason', () => {

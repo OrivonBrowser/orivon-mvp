@@ -29,9 +29,8 @@ import { createPublishing } from './publishing.js'
 import { createTcpFetch } from './tcp-fetch.js'
 import { keepReporting, sendUploadReport } from './upload-report.js'
 import { GUI_CHANNEL } from '../gui-channel.js'
-import { answerGui, createNodeFacts, sendLeadReport, whyOf } from './gui-answer.js'
+import { answerGui, createNodeFacts, sendLeadReport, tracked } from './gui-answer.js'
 import type { GuiAnswerer } from './gui-answer.js'
-import type { RunningNode } from './lifecycle.js'
 import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { NODE_DOWN } from '../publisher/page-words.js'
@@ -106,47 +105,33 @@ const nodeNet: PageNet = {
 let gui: GuiAnswerer | undefined
 const facts = createNodeFacts(() => { gui?.changed() })
 
-/** One start of the node: the earlier node carried, the key opened, the node run. */
-const startNode = async (): Promise<RunningNode> => {
-  await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
-  const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
-  const node = await startSwarmNode({
-    net: nodeNet,
-    files: await createPageFiles(store, { keep: keptInStorage }),
-    secret,
-    wallet: () => address,
-    // No `fetcher`: a poll of the port is a connection the page's own listener takes for a call for the node, which would keep it from ever idling out, and nothing the page reports reads the peers.
-    read,
-    loader: { instantiate: instantiateFromOrigin },
-    call: async (code, fn, args) => {
-      const handle: CodeHandle | null = await surface.use(code as typeof SWARM_CHAIN_CODE)
-      const member = handle?.[fn]
-      if (member === undefined) throw surface.unavailable('the chain is not available')
-      return await member(...args)
-    },
-    onState: (state) => {
-      if (state.state === 'failed') { surface.condition('node', state.reason.slice(0, 80)); facts.failed(state.reason) }
-      else surface.condition('node')
-      if (state.state === 'off') facts.stopped()
-    }
-  })
-  void node.finished.then(api.release, api.release)
-  return { ...node, stop: async () => { await node.stop(); api.release() } }
-}
-
 const lifecycle = createNodeLifecycle({
-  start: async () => {
-    facts.starting()
-    try {
-      const running = await startNode()
-      facts.running()
-      return running
-    } catch (error) {
-      // A failure the node itself told through `onState` is worded better than what the start threw.
-      if (facts.now().state !== 'failed') facts.failed(whyOf(error))
-      throw error
-    }
-  }
+  start: tracked(facts, async () => {
+    await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
+    const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
+    const node = await startSwarmNode({
+      net: nodeNet,
+      files: await createPageFiles(store, { keep: keptInStorage }),
+      secret,
+      wallet: () => address,
+      // No `fetcher`: a poll of the port is a connection the page's own listener takes for a call for the node, which would keep it from ever idling out, and nothing the page reports reads the peers.
+      read,
+      loader: { instantiate: instantiateFromOrigin },
+      call: async (code, fn, args) => {
+        const handle: CodeHandle | null = await surface.use(code as typeof SWARM_CHAIN_CODE)
+        const member = handle?.[fn]
+        if (member === undefined) throw surface.unavailable('the chain is not available')
+        return await member(...args)
+      },
+      onState: (state) => {
+        if (state.state === 'failed') { surface.condition('node', state.reason.slice(0, 80)); facts.failed(state.reason) }
+        else surface.condition('node')
+        if (state.state === 'off') facts.stopped()
+      }
+    })
+    void node.finished.then(api.release, api.release)
+    return { ...node, stop: async () => { await node.stop(); api.release() } }
+  })
 })
 
 /**
