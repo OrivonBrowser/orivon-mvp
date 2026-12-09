@@ -9,14 +9,15 @@ import type { EthRpcReply } from '../../integration/eth-rpc.js'
 import type { BuiltinEnvironment } from '../../../../main/standards/builtin-providers/environment.js'
 import { createChainStandIn } from '../fixture-node.js'
 import type { NodeAsk } from '../fixture-node.js'
-import { createLogReadCounts, type LogReadChain, type LogReadOutcome } from '../../../../main/standards/builtin-providers/log-reads.js'
+import { createLogReadCounts } from '../../integration/log-read-counts.js'
+import type { LogReadChain, LogReadOutcome, NoteLogRead } from '../../integration/log-read-counts.js'
 import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, logRefusalWords, pageLimitWords } from '../../../../main/standards/page-words.js'
 import { createStandardRouter } from '../../../../main/standards/standard-router.js'
 import type { CodeProvider, ProviderContext } from '../../../../main/standards/standard-router.js'
 
 /** The stand-in over a mocked ask, the way a verifier's request for a read used to be handed to it. */
 type BuiltinVerifier = { readonly verifierEthRpc: NodeAsk }
-const createEthNetProvider = (verifier: BuiltinVerifier, env: BuiltinEnvironment): ReturnType<typeof createChainStandIn> => createChainStandIn(verifier.verifierEthRpc, env)
+const createEthNetProvider = (verifier: BuiltinVerifier, env: BuiltinEnvironment, note?: NoteLogRead): ReturnType<typeof createChainStandIn> => createChainStandIn(verifier.verifierEthRpc, env, note)
 
 const SITE = 'https://bisq.eth'
 const NOW = 1_000_000
@@ -63,12 +64,13 @@ describe('the words a page reads for a log query that cannot be answered', () =>
 })
 
 describe.each([
-  ['ethereum', 'ETH_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider => createEthNetProvider(verifier, env)]
+  ['ethereum', 'ETH_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment, note?: NoteLogRead): CodeProvider => createEthNetProvider(verifier, env, note)],
+  ['gnosis', 'GNOSIS_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment, note?: NoteLogRead): CodeProvider => createEthNetProvider(verifier, env, note)]
 ] as const)('a log query of the %s provider', (chain: LogReadChain, code, make) => {
   function setup (ask: () => Promise<EthRpcReply>) {
     const counts = createLogReadCounts()
-    const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === ctx ? { caller: SITE } : undefined, routedApp: () => false, noteLogRead: counts.note }
-    return { provider: make(verifierOf(ask), env), counts }
+    const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === ctx ? { caller: SITE } : undefined, routedApp: () => false }
+    return { provider: make(verifierOf(ask), env, counts.note), counts }
   }
 
   it('is a limit with the words that ask for a smaller range, for a range too wide, too slow to check or too large to hold', async () => {

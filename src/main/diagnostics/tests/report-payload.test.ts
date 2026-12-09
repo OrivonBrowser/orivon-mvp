@@ -296,6 +296,21 @@ describe('the diagnostics limits', () => {
     expect(roomy.problems).toHaveLength(40)
   })
 
+  it('drops the packages\' sections first, whatever room they take, and keeps them while the block fits', () => {
+    const base = buildDiagnostics(FACTS)
+    const small = { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } }
+    expect(fitDiagnostics({ ...base, packages: small }).packages).toEqual(small)
+    const group = (n: number): Record<string, number> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${'k'.repeat(29)}${String(i).padStart(2, '0')}`, 123456789]))
+    const packages = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`package-${String(i).padStart(2, '0')}`, { one: group(24), two: group(20) }]))
+    const fitted = fitDiagnostics({ ...base, packages })
+    expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThanOrEqual(LIMITS.diagnosticsBytes)
+    expect(fitted.packages).toEqual({})
+    expect(fitted.problems).toEqual(base.problems)
+    expect(fitted.recentCrashes).toEqual(base.recentCrashes)
+    expect(base.recentCrashes).not.toEqual([])
+    expect({ ...fitted, packages: {} }).toEqual({ ...base, packages: {} })
+  })
+
   it('drops the nodes\' state after the screens and before the problems of the run: a block one byte over its size loses only the nodes\' state', () => {
     const base = buildDiagnostics(FACTS)
     const lean = { ...base, startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], integrationScores: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
