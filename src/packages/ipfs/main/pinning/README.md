@@ -7,9 +7,8 @@ and keeps no vault: the declaration's page does, in its own session, with its ow
 
 | File | What it is |
 |---|---|
-| `pinning-client.ts` | The service the port asks for and the setup the page asks for, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, chunks `states`, and holds the `others` question that keeps a copy another site still has |
+| `pinning-client.ts` | The service the port asks for and the setup of the connection, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, chunks `states`, and holds the `others` question that keeps a copy another site still has |
 | `install-pinning.ts` | Builds the client over the standards router's internal door (`callInternal` as `internal:browser`, in the background), fills the pinning slot and the report's reader; the one file here that knows the code's name |
-| `pinning-domain.ts` | What the IPFS package's page may ask of the process: `view`, `connect`, `forget` |
 | `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words |
 
 The wire, the connection record, the acts and the setup are in [`../../pinning/`](../../pinning/), on the integration's side; core asks of a service only what
