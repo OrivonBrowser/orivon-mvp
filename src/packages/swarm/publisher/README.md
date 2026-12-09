@@ -24,7 +24,7 @@ errors (`useErrorMakers`, since a page makes its errors with the host it runs on
 | `page-vault.ts` | The secrets the publisher keeps (a feed's key, a site's write counts, the token of the node the person named): sealed by the package's `secrets`, kept as ciphertext in the node page's own storage under `vault/`, and held for the run only where nothing seals |
 | `stats.ts`, `words.ts` | What the report and the log say; the words, the one error shape a call is refused with and the makers of those errors |
 | `target.ts` | Which node one call goes to: the browser's own, or the one the person named; read once when the call begins |
-| `own-node/` | What of the node the person named is plain: its words, token, bounded answers and read-back (the rest, `../main/publishing/own-node/README.md`) |
+| `own-node/` | What of the node the person named is plain: its words, token, bounded answers and read-back (its README says how the node is kept and dialled) |
 
 **Tied to Electron?** No: plain TypeScript for a Chromium page, with no `electron` and no `node:*`. It takes the node's requests, the folder's reader, what says yes, the
 vault and the log, so a test hands it fakes.
