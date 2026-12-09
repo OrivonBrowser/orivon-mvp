@@ -3,7 +3,7 @@
 // the fixture of test/apps/integrations/fixture-protocol/, whose name `slow` takes its time and reports a block at a time, so the load lasts long enough to
 // look at and nothing leaves the machine.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-loading-screen.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-protocol-loading-screen.test.ts
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -13,8 +13,8 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
 import { ABSENCE_SETTLE_MS, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { NAME_A } from './protocol-support.js'
-import { withFixtureProtocol } from './protocol-load-support.js'
+import { NAME_A } from '../integrations/protocol-support.js'
+import { withFixtureProtocol } from '../integrations/protocol-load-support.js'
 
 /** How long the protocol takes over `slow`: four blocks, so a block's line and its share of the bar stand for 6 s each. */
 const SLOW_MS = 24_000

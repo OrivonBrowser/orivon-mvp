@@ -2,12 +2,12 @@
 // is remembered for a few seconds against a page's own subrequests. The protocol is the fixture of test/apps/integrations/fixture-protocol/, whose name `down` is
 // unavailable until the spec makes its page serve it, as a source that recovers does; nothing leaves the machine.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-try-again.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-protocol-try-again.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findViewShowing, waitForTab } from '../support/smoke-helpers.mjs'
-import { inProtocolPage, withFixtureProtocol } from './protocol-load-support.js'
+import { inProtocolPage, withFixtureProtocol } from '../integrations/protocol-load-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 360_000
 

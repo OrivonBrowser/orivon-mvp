@@ -2,14 +2,14 @@
 // away because the page's document was ready, never an address. The load is a name of the protocol of test/apps/integrations/fixture-protocol/ that takes its
 // time (`slow`), so the cover is up for the whole mount and nothing leaves the machine.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-loading-screen-report.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-protocol-loading-screen-report.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { readReportPreview } from '../support/report-preview.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { withFixtureProtocol } from './protocol-load-support.js'
+import { withFixtureProtocol } from '../integrations/protocol-load-support.js'
 
 const SLOW_MS = 8_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS + SLOW_MS * 2 + 240_000
