@@ -123,6 +123,10 @@ it('says the row is not working when the package\'s host process dies, and recov
       check(`the package's host is running, as the renderer of its hidden page (pid ${String(pid)})`, pidReady && pid !== undefined)
       if (pid === undefined) throw new Error('no host process found for the package')
       await popupNow(app)
+      // One crash is one strike and three inside ten minutes make a row failing, so a row reads as not working after a kill only through what its page had said: a standing report that its
+      // client could not start is kept through the restart and dropped when the new document is up. The kill therefore waits for that report, which is the row Failing before the host dies.
+      const reported = await waitFor(async () => /^Failing: .+/.test((await heliosCardNow(app)).state), 45_000)
+      check(`before the host dies, the page has told the browser its client could not start, and the card says Failing (${JSON.stringify(await heliosCardNow(app))})`, reported)
       process.kill(pid, 'SIGKILL')
       const down = await waitFor(async () => /^(Failing|Starting)\b/.test((await heliosCardNow(app)).state), 10_000)
       check(`killing it changes the card's words, pushed while the popup is open (${JSON.stringify(await heliosCardNow(app))})`, down)
