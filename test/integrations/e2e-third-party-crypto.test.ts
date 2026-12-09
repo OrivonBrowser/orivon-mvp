@@ -1,10 +1,11 @@
 // A Crypto and an Address list a site offers, from install to a signature, in the real shell. A Crypto that spells an address the coin
-// does not is refused when it is added and writes nothing; one that passes is added idle beside the wallet package's, listed as a verified
+// does not is refused when it is added and writes nothing; one that passes is added idle beside the one in use, listed as a verified
 // implementation, and is asked nothing while it is idle. Making it the default asks first, and the signature that follows is built by
 // it, read on the sheet from the bytes the Account signs, and verifies under the key every site already had; a Crypto that answers a
-// request of another key, or a field it has no business with, ends the call and shows nothing; going back to the wallet package's Crypto
+// request of another key, or a field it has no business with, ends the call and shows nothing; going back to the Crypto it replaced
 // asks again and leaves every site's key where it was. An Address list is offered among the lists of a site's address, for the site
-// that picks it only.
+// that picks it only. The Crypto in use before the fixture is added, and the Address lists the build lists, are read from the Crypto page and from the question, so the spec names them by what
+// those say; the Account is the build's own, which holds the published test phrase.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-crypto.test.ts
 import { mnemonicToAccount } from 'viem/accounts'
@@ -21,6 +22,8 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
+import { cryptoGroup, cryptoNames, inUseOn } from './crypto-in-use-support.js'
+import type { CryptoInUse } from './crypto-in-use-support.js'
 import { closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from './use-support.js'
 import { BAD_ORIGIN, LISTS_ORIGIN, LISTS_SITE, LIST_PRINCIPAL, LIST_ROW, NOSTR_ORIGIN, NOSTR_PRINCIPAL, NOSTR_ROW, cryptoState, installFrom, launchCryptoRig, listState, misbehave, verifies } from './third-party-crypto-support.js'
 import type { CryptoRun } from './third-party-crypto-support.js'
@@ -117,7 +120,7 @@ async function signRefused (site: Site): Promise<void> {
   expect(await confirmGone(app), 'no sheet is shown for a request the browser refused').toBe(true)
 }
 
-const group = (page: Page, heading: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+const group = cryptoGroup
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 
@@ -138,24 +141,32 @@ async function onIntegrations<T> (path: string, ready: string, work: (page: Page
 const CRYPTO_PAGE = '.type-title:text-is("Crypto")'
 const LISTS_PAGE = '.type-title:text-is("Address lists")'
 
-const REPLACE_TITLE = 'Replace your Nostr support from Orivon Nostr with Test Nostr?'
+/** The Crypto in use for Nostr before the fixture is added, and the names the page lists for Nostr then, both read from the page. */
+let own: CryptoInUse = { name: '', host: '' }
+let before: string[] = []
 let siteA: Site
 let siteB: Site
 const keys: { a: string, b: string } = { a: '', b: '' }
 
-it('refuses a Crypto that spells a Nostr address the coin does not and adds one that passes idle beside the wallet package Nostr Crypto, as a verified implementation', async () => {
+it('refuses a Crypto that spells a Nostr address the coin does not and adds one that passes idle beside the Crypto in use, as a verified implementation', async () => {
+  await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
+    own = await inUseOn(page, NOSTR)
+    before = await cryptoNames(page, NOSTR)
+  })
+  expect(own.name, 'one Crypto is in use for Nostr before the fixture is added').not.toBe('')
+  expect(before, 'the Crypto in use is one of those listed').toContain(own.name)
   const bad = await installFrom(app, BAD_ORIGIN, ['nostr'])
   expect(bad.outcome, JSON.stringify(bad)).not.toBe('installed')
   expect(JSON.stringify(bad)).toMatch(/Test Nostr did not pass the tests for NOSTR_0_1: \d+ of \d+ failed/)
   await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
-    expect(await group(page, NOSTR).locator('.irow .row-name').allTextContents(), 'a Crypto that failed is not added').toEqual(['Orivon Nostr'])
+    expect(await cryptoNames(page, NOSTR), 'a Crypto that failed is not added').toEqual(before)
   })
 
   const good = await installFrom(app, NOSTR_ORIGIN, ['nostr'])
   expect(good.outcome, JSON.stringify(good)).toBe('installed')
   await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
-    expect(await group(page, NOSTR).locator('.irow .row-name').allTextContents()).toEqual(['Orivon Nostr', 'Test Nostr'])
-    expect(await row(page, 'Orivon Nostr').locator('.default-badge').textContent()).toBe('Default')
+    expect(await cryptoNames(page, NOSTR)).toEqual([...before, 'Test Nostr'])
+    expect(await inUseOn(page, NOSTR), 'the Crypto in use is the one that was').toEqual(own)
     expect(await row(page, 'Test Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(await row(page, 'Test Nostr').locator('.row-verified').textContent()).toBe('Verified implementation')
     expect(await makeDefault(page, 'Test Nostr').count()).toBe(1)
@@ -166,7 +177,7 @@ it('refuses a Crypto that spells a Nostr address the coin does not and adds one 
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('answers a connected site from the wallet package\'s Crypto while the added one is idle: it is asked nothing', async () => {
+it('answers a connected site from the Crypto in use while the added one is idle: it is asked nothing', async () => {
   siteA = await newSite('crypto-a')
   siteB = await newSite('crypto-b')
   keys.a = await connectNostr(siteA)
@@ -176,34 +187,34 @@ it('answers a connected site from the wallet package\'s Crypto while the added o
 
   const { signed, said, readBy } = await sign(siteA)
   expect(said).toContain(event.content)
-  expect(readBy, 'the sheet names the wallet package\'s Crypto that read the request, as an installed one').toContain('Read by Orivon Nostr (as it names itself)')
+  expect(readBy, 'the sheet names the Crypto in use that read the request, as an installed one').toContain(`Read by ${own.name} (as it names itself)`)
   expect(signed.pubkey).toBe(keys.a)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   const asked = await cryptoState(app, NOSTR_PRINCIPAL)
   expect(asked.calls, 'an idle Crypto gets no call').toEqual({ addressFromKey: 0, prepare: 0, read: 0, finish: 0 })
 }, QA_TEST_TIMEOUT_MS)
 
-it('asks before it replaces the wallet package\'s Crypto, changes nothing on Keep, and on Replace builds the next signature with the same keys for every site', async () => {
+it('asks before it replaces the Crypto in use, changes nothing on Keep, and on Replace builds the next signature with the same keys for every site', async () => {
   await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
     await makeDefault(page, 'Test Nostr').click()
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
     const said = await readQuestion(panel)
-    expect(said.title).toBe(REPLACE_TITLE)
-    expect(said.message).toContain('Orivon Nostr stays installed but idle')
+    expect(said.title).toBe(`Replace your Nostr support from ${own.name} with Test Nostr?`)
+    expect(said.message).toContain(`${own.name} stays installed but idle`)
     expect(said.message).toContain('Integrations > Crypto')
-    expect(said.buttons.map((label) => label.replace(/\s*\(.*\)$/, ''))).toEqual(['Keep Orivon Nostr', 'Replace'])
-    await answerQuestion(app, 'Keep Orivon Nostr')
+    expect(said.buttons.map((label) => label.replace(/\s*\(.*\)$/, ''))).toEqual([`Keep ${own.name}`, 'Replace'])
+    await answerQuestion(app, `Keep ${own.name}`)
     // The page always holds a second, hidden error banner (the kept list), so the notice is the one that is not it.
     await page.locator('.banner.error:not(.blocked):not([hidden])').waitFor()
-    expect(await page.locator('.banner.error:not(.blocked)').textContent()).toBe('Orivon Nostr stays as it was: you did not replace it.')
-    expect(await row(page, 'Orivon Nostr').locator('.default-badge').textContent()).toBe('Default')
+    expect(await page.locator('.banner.error:not(.blocked)').textContent()).toBe(`${own.name} stays as it was: you did not replace it.`)
+    expect(await row(page, own.name).locator('.default-badge').textContent()).toBe('Default')
 
     await makeDefault(page, 'Test Nostr').click()
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Test Nostr').locator('.default-badge').count()) === 1)).toBe(true)
-    expect(await row(page, 'Orivon Nostr').locator('.row-idle').textContent()).toBe('Idle')
-    expect(await group(page, NOSTR).locator('.back-to').count(), 'the build ships no Crypto of Nostr, so the group has no built-in one to go back to').toBe(0)
+    expect(await row(page, own.name).locator('.row-idle').textContent()).toBe('Idle')
+    expect(await group(page, NOSTR).locator('.back-to').count(), 'the group offers no built-in Crypto of its own to go back to').toBe(0)
   })
   // Before it asked, the browser re-derived the address of the sites connected to the coin and found them unchanged.
   const replaced = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
@@ -269,14 +280,14 @@ it('shows a request the Crypto could not read as one the browser cannot read, na
   await misbehave(app, NOSTR_PRINCIPAL, { noFacts: false })
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('goes back to the wallet package\'s Crypto by the same question, and no site\'s key moves', async () => {
+it('goes back to the Crypto it replaced by the same question, and no site\'s key moves', async () => {
   await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
-    await makeDefault(page, 'Orivon Nostr').click()
+    await makeDefault(page, own.name).click()
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
-    expect((await readQuestion(panel)).title).toBe('Replace your Nostr support from Test Nostr with Orivon Nostr?')
+    expect((await readQuestion(panel)).title).toBe(`Replace your Nostr support from Test Nostr with ${own.name}?`)
     await answerQuestion(app, 'Replace')
-    expect(await waitFor(async () => (await row(page, 'Orivon Nostr').locator('.default-badge').count()) === 1)).toBe(true)
+    expect(await waitFor(async () => (await row(page, own.name).locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Test Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(await group(page, NOSTR).locator('.back-to').count()).toBe(0)
   })
@@ -284,7 +295,7 @@ it('goes back to the wallet package\'s Crypto by the same question, and no site\
   expect(await keyNow(siteA)).toBe(keys.a)
   expect(await keyNow(siteB)).toBe(keys.b)
   const { signed, readBy } = await sign(siteB, 'signed by the built-in rules again')
-  expect(readBy, 'the wallet package\'s Crypto reads again and is named as an installed one').toContain('Read by Orivon Nostr (as it names itself)')
+  expect(readBy, 'the Crypto that was in use reads again and is named as an installed one').toContain(`Read by ${own.name} (as it names itself)`)
   expect(signed.pubkey).toBe(keys.b)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   expect((await cryptoState(app, NOSTR_PRINCIPAL)).calls, 'the idle Crypto is asked nothing again').toEqual(before)
@@ -327,20 +338,24 @@ async function connectEth (site: Site, pick?: string): Promise<{ lists: Offered[
 }
 
 it('adds an Address list as a path template and offers it among the lists of an address, for the site that picks it only', async () => {
+  let listed: string[] = []
   const installed = await installFrom(app, LISTS_ORIGIN, ['addresses'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await onIntegrations('/type/address-list', LISTS_PAGE, async (page) => {
-    expect(await group(page, ETH).locator('.irow .row-name').allTextContents()).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)', 'Test addresses']))
+    listed = await cryptoNames(page, ETH)
+    expect(listed).toContain('Test addresses')
+    expect(listed.filter((name) => name !== 'Test addresses'), 'the build lists Address lists of its own beside the fixture').not.toEqual([])
     // A row of an Address list says the path it derives along ahead of where it comes from (`rowWords`), the fixture's template without its braces.
     expect(await row(page, 'Test addresses').locator('.row-origin').textContent()).toBe(`m/44'/60'/0'/1/i · ${LISTS_SITE}`)
     expect(await row(page, 'Test addresses').locator('.row-verified').textContent()).toBe('Verified implementation')
   })
+  const builtInLists = listed.filter((name) => name !== 'Test addresses')
   expect((await listState(app, LIST_PRINCIPAL)).calls.describe, 'the browser asked the list what it derives').toBeGreaterThan(0)
 
   // A site picks the list in its question and is given the address at the template's first index.
   const picked = await newSite('crypto-list-picked')
   const first = await connectEth(picked, 'Test addresses')
-  expect(first.lists.map((list) => list.message.replace(/ \(default\)$/, ''))).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)', 'Test addresses']))
+  expect(first.lists.map((list) => list.message.replace(/ \(default\)$/, ''))).toEqual(expect.arrayContaining([...builtInLists, 'Test addresses']))
   expect(first.lists.find((list) => list.message === 'Test addresses')?.detail).toBe(shortAddress(LIST_ADDRESS))
   expect(same(first.address, LIST_ADDRESS), `the page was given ${String(first.address)}`).toBe(true)
 
