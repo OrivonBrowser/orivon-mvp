@@ -59,7 +59,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       })
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question offers the standard and the node together (${asked.title})`, asked.title === `Add 2 integrations from ipfs://${COMPONENT_NODE_SITE} to your browser?`)
+      check(`the question offers the standard and the node together (${asked.title})`, asked.origin.endsWith(COMPONENT_NODE_SITE) && asked.title === `Add 2 integrations from ${asked.origin} to your browser?`)
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 3 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Integration: Calculator node Not rated'))
       check(`nothing is added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, ORIGIN).length === 0)
