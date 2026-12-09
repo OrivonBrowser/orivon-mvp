@@ -45,6 +45,12 @@ export interface ConfirmAnswer {
   readonly answer: Readonly<Record<string, unknown>>
 }
 
+/** The value a call ends with when its refusal is answered as a verdict (so no provider is asked): the answer, held to the function's result; `unavailable` for one the result does not allow. */
+export function answeredRefusal (registry: Pick<StandardRegistryView, 'checkResult'>, code: string, fn: string, refusal: ConfirmAnswer, proof: unknown): unknown {
+  if (!registry.checkResult(code, fn, refusal.answer).ok) throw fail('unavailable', wordsFor('unavailable'))
+  return proof === undefined ? refusal.answer : { value: refusal.answer, proven: false }
+}
+
 async function put (
   marked: ConfirmedCall,
   ask: AskConfirmEachCall,

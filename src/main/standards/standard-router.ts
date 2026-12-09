@@ -17,7 +17,7 @@ import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
-import { confirmedCall } from './confirmed-call.js'
+import { answeredRefusal, confirmedCall } from './confirmed-call.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
@@ -248,12 +248,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), code, fn, args, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() })
-    const refusal = asked === undefined ? undefined : await asked
-    // A refusal the function's result says as a verdict ends the call with that value: no provider is asked.
-    if (refusal !== undefined) {
-      if (!registry.checkResult(code, fn, refusal.answer).ok) throw fail('unavailable', wordsFor('unavailable'))
-      return proof === undefined ? refusal.answer : { value: refusal.answer, proven: false }
-    }
+    if (asked !== undefined) { const refusal = await asked; if (refusal !== undefined) return answeredRefusal(registry, code, fn, refusal, proof) }
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
