@@ -17,10 +17,10 @@ export function setPinningRefresh (next: typeof refresher): void {
   refresher = next
 }
 
-/** Brings the reading of whether a service is set up to date; it never rejects, so a report that cannot is still a report. */
-export async function refreshPinningReading (): Promise<void> {
+/** Starts bringing the reading of whether a service is set up to date and returns at once: a report carries what the last answer said, and the build after this one carries the new answer. It never throws. */
+export function refreshPinningReading (): void {
   try {
-    await refresher()
+    refresher().catch(() => { /* the reading keeps what it last held */ })
   } catch { /* the reading keeps what it last held */ }
 }
 

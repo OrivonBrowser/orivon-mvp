@@ -19,12 +19,17 @@ describe('the pinning reading of a report', () => {
     expect(pinningReading().keeps).toEqual({})
   })
 
-  it('waits for what brings the reading up to date, and is still a report when that fails', async () => {
+  it('starts what brings the reading up to date and returns at once, and is still a report when that fails', async () => {
     let served = false
-    setPinningRefresh(async () => { served = true })
-    await refreshPinningReading()
+    let release: () => void = () => {}
+    setPinningRefresh(async () => { served = true; await new Promise<void>((resolve) => { release = resolve }) })
+    refreshPinningReading()
     expect(served).toBe(true)
+    release()
     setPinningRefresh(async () => { throw new Error('the service did not answer') })
-    await expect(refreshPinningReading()).resolves.toBeUndefined()
+    expect(() => { refreshPinningReading() }).not.toThrow()
+    setPinningRefresh(() => { throw new Error('the service did not answer') })
+    expect(() => { refreshPinningReading() }).not.toThrow()
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
   })
 })

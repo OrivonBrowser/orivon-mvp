@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { pinningReading, refreshPinningReading } from '../../../../../main/diagnostics/pinning-hook.js'
 import { PINNING_CODE } from '../../../pinning/declaration.js'
 import { createPinningClient } from '../pinning-client.js'
 import type { AskPinning } from '../pinning-client.js'
-import { REFRESH_WAIT_MS, installPinning } from '../install-pinning.js'
+import { installPinning } from '../install-pinning.js'
 import { PinningStats } from '../pinning-stats.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -89,42 +89,48 @@ describe('whether a service is set, as the report states it', () => {
     expect(told).toEqual([])
   })
 
-  it('follows a connection the page set up through the integration, which the browser never made, at the next report', async () => {
+  it('follows a connection the page set up through the integration, which the browser never made, in the build of the report after it', async () => {
     let set = false
     const installed = installPinning({
       callInternal: () => async (...call) => call[2] === 'view' ? { set, persistent: true } : 'asked',
       log: () => undefined
     })
-    await refreshPinningReading()
-    expect(pinningReading().serviceSet).toBe(false)
+    const built = async (): Promise<boolean> => {
+      refreshPinningReading()
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      return pinningReading().serviceSet
+    }
+    expect(await built()).toBe(false)
     set = true
-    await refreshPinningReading()
-    expect(pinningReading().serviceSet).toBe(true)
+    expect(await built()).toBe(true)
     set = false
-    await refreshPinningReading()
-    expect(pinningReading().serviceSet).toBe(false)
+    expect(await built()).toBe(false)
     expect(Object.keys(installed.stats.reading())).toEqual(['serviceSet', 'keeps', 'releases', 'checks'])
   })
 
-  it('leaves what it last knew when the integration does not answer in time, and holds the report no longer than the wait', async () => {
-    vi.useFakeTimers()
-    try {
-      let answers = true
-      installPinning({ callInternal: () => async () => answers ? { set: true, persistent: true } : await new Promise<never>(() => {}), log: () => undefined })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(pinningReading().serviceSet).toBe(true)
-      answers = false
-      let done = false
-      const report = refreshPinningReading().then(() => { done = true })
-      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1)
-      expect(done).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      await report
-      expect(done).toBe(true)
-      expect(pinningReading().serviceSet).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
+  it('does not hold a report for the integration, and asks it once at a time however many reports are built meanwhile', async () => {
+    let views = 0
+    let answer: (view: unknown) => void = () => {}
+    installPinning({
+      callInternal: () => async (...call) => {
+        if (call[2] !== 'view') return 'asked'
+        views += 1
+        return await new Promise((resolve) => { answer = resolve })
+      },
+      log: () => undefined
+    })
+    expect(views).toBe(1)
+    const before = pinningReading().serviceSet
+    refreshPinningReading()
+    refreshPinningReading()
+    refreshPinningReading()
+    expect(views).toBe(1)
+    expect(pinningReading().serviceSet).toBe(before)
+    answer({ set: true, persistent: true })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(pinningReading().serviceSet).toBe(true)
+    refreshPinningReading()
+    expect(views).toBe(2)
   })
 })
 

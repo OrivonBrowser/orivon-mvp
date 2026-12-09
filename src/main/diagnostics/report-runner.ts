@@ -107,7 +107,8 @@ function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeo
 
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   await refreshAgentReading()
-  await refreshPinningReading()
+  // Starts the ask whether a pinning service is set and does not wait for it: a report is never held up by an integration, and the build after this one carries the answer.
+  refreshPinningReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
