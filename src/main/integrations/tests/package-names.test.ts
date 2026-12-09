@@ -273,6 +273,27 @@ describe('the summary and the page a record lacks', () => {
     expect(names.of(SWARM_ORIGIN)).toEqual(whole)
   })
 
+  it('takes the declaration that draws the page only together with the page, and keeps one a record holds', () => {
+    const names = createPackageNames({ userData: undefined, paired })
+    names.keep(SWARM, LIVE)
+    expect(names.complete(SWARM_ORIGIN, { ...BLOCK, guiHost: 'node' })).toBe(true)
+    expect(names.of(SWARM_ORIGIN)).toEqual({ ...SWARM, info: { summary: BLOCK.summary, gui: BLOCK.gui, guiHost: 'node' } })
+    expect(names.complete(SWARM_ORIGIN, { ...BLOCK, guiHost: 'reader' })).toBe(false)
+    expect(names.of(SWARM_ORIGIN)?.info?.guiHost).toBe('node')
+  })
+
+  it('takes no declaration for a page the record kept as its own, and none for a record that left it out beside its page', () => {
+    const names = createPackageNames({ userData: undefined, paired })
+    names.keep(IPFS, LIVE)
+    expect(names.complete(IPFS_ORIGIN, { ...BLOCK, guiHost: 'node' })).toBe(true)
+    expect(names.of(IPFS_ORIGIN)).toEqual({ ...IPFS, info: { ...IPFS.info, summary: BLOCK.summary } })
+    expect(names.of(IPFS_ORIGIN)?.info).not.toHaveProperty('guiHost')
+    const own: PackageRecord = { ...SWARM, info: { summary: 'Its own summary.', gui: 'its-own.html' } }
+    names.keep(own, LIVE)
+    expect(names.complete(SWARM_ORIGIN, { ...BLOCK, guiHost: 'node' })).toBe(false)
+    expect(names.of(SWARM_ORIGIN)).toEqual(own)
+  })
+
   it('changes nothing at a second ask, in memory or in the file, and for an origin that holds no record or a block with neither member', () => {
     const userData = folder()
     const names = kept(userData)

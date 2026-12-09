@@ -57,7 +57,6 @@ import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import type { InternalPageId } from './internal-pages.js'
-import { ipfsPackageDomains } from '../../packages/ipfs/main/index.js'
 import { registerSwarmPackage } from '../../packages/swarm/main/index.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -387,7 +386,6 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView
     }),
-    ...ipfsPackageDomains(ctx, { publish: publishToPages }),
     ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages, folder: app.getPath('userData'), broker: () => ctx.broker, integrations }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),

@@ -7,10 +7,9 @@ and keeps no vault: the declaration's page does, in its own session, with its ow
 
 | File | What it is |
 |---|---|
-| `pinning-client.ts` | The service the port asks for and the setup the page asks for, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, chunks `states`, and holds the `others` question that keeps a copy another site still has |
-| `install-pinning.ts` | Builds the client over the standards router's internal door (`callInternal` as `internal:browser`, in the background), fills the pinning slot and the report's reader; the one file here that knows the code's name |
-| `pinning-domain.ts` | What the IPFS package's page may ask of the process: `view`, `connect`, `forget` |
-| `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words |
+| `pinning-client.ts` | The service the port asks for and the setup of the connection, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, chunks `states`, and holds the `others` question that keeps a copy another site still has |
+| `install-pinning.ts` | Builds the client over the standards router's internal door (`callInternal` as `internal:browser`, in the background), fills the pinning slot and the report's reader and refresher; the one file here that knows the code's name |
+| `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words. Whether a service is set follows every answer that tells it, and a report that is built starts one ask and does not wait for it, so a service the person set on the package's page shows in the next build |
 
 The wire, the connection record, the acts and the setup are in [`../../pinning/`](../../pinning/), on the integration's side; core asks of a service only what
 [`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) states, and Delete asks it to let go through

@@ -1,6 +1,6 @@
 // The browser's side of the person's pinning service: core's `PinningService` port filled by asking PINNING_0_1, which the package's pinning integration answers over its own network with the token sealed in
 // its own secrets. What only the browser can tell stays here: which folders another site still keeps or announces before one is let go of, and the counts the report states. A call that fails is a service
-// that could not be asked, told as a word and never as a throw, and no word carries the service's text.
+// that could not be asked, told as a word and never as a throw, and no word carries the service's text. Every answer that tells whether a service is set (a name, a request that found none, a view) is told on to `standing`, which the report reads.
 import type { KeptByOthers, KeepOutcome, PinReading, PinState, PinningService, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
 import type { FailureKind } from '../../pinning/pin-wire.js'
 import type { ConnectInput, PinningSetup, SetupAnswer } from '../../pinning/pinning-setup.js'
@@ -32,11 +32,20 @@ function readingOf (value: unknown): { readonly cid: string, readonly reading: P
   return { cid: value['cid'], reading: typeof value['reason'] === 'string' ? { state, reason: value['reason'] } : { state } }
 }
 
-export function createPinningClient ({ ask, stats, refresh }: { readonly ask: AskPinning, readonly stats: PinningStats, readonly refresh: (view: PinningView) => void }): { readonly service: PinningService, readonly setup: PinningSetup } {
+export interface PinningClient {
+  readonly service: PinningService
+  readonly setup: PinningSetup
+  /** Asks the integration whether a service is set and tells `standing` what it answered; an ask that fails leaves what `standing` last held. Never rejects. */
+  readonly refresh: () => Promise<void>
+}
+
+export function createPinningClient ({ ask, stats, standing }: { readonly ask: AskPinning, readonly stats: PinningStats, readonly standing: (set: boolean) => void }): PinningClient {
   const name = async (signal?: AbortSignal): Promise<string | undefined> => {
     try {
       const host = await ask('name', [], signal)
-      return typeof host === 'string' && host !== '' ? host : undefined
+      const named = typeof host === 'string' && host !== '' ? host : undefined
+      standing(named !== undefined)
+      return named
     } catch {
       return undefined
     }
@@ -90,6 +99,9 @@ export function createPinningClient ({ ask, stats, refresh }: { readonly ask: As
       } catch (error) {
         outcome = failureOf(error)
       }
+      // A request that went to a service says one is set, and one that found none says it is not; a request that failed says nothing of it.
+      if (outcome === 'no-service') standing(false)
+      else if (outcome === 'asked' || outcome === 'already-held' || outcome === 'different-content') standing(true)
       stats.kept(outcome)
       return outcome
     },
@@ -129,8 +141,7 @@ export function createPinningClient ({ ask, stats, refresh }: { readonly ask: As
     } catch (error) {
       answer = unasked(failureOf(error))
     }
-    stats.setUp(answer.outcome)
-    if (answer.ok) refresh(answer.view)
+    if (answer.ok) standing(answer.view.set)
     return answer
   }
 
@@ -146,5 +157,11 @@ export function createPinningClient ({ ask, stats, refresh }: { readonly ask: As
     connect: async (input: ConnectInput, signal) => await settled(async () => await ask('connect', [{ url: input.url, gateway: input.gateway, token: input.token }], signal)),
     forget: async () => await settled(async () => await ask('forget', []))
   }
-  return { service, setup }
+  const refresh = async (): Promise<void> => {
+    try {
+      const view = await ask('view', [])
+      if (isRecord(view) && typeof view['set'] === 'boolean') standing(view['set'])
+    } catch { /* the integration could not be asked: what was held stays */ }
+  }
+  return { service, setup, refresh }
 }

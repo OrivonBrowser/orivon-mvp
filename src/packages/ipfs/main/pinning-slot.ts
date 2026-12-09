@@ -1,4 +1,4 @@
-// The published slot behind the person's pinning service, as the package's page reads it: the connection it sets up and forgets. It is a slot beside
+// The published slot behind the person's pinning service: the client the package installs, with the setup it holds. Nothing reads it now, since the package's page sets the service up through the integration. It is a slot beside
 // `SubsystemContext` rather than a field of it; a reader asks `installedPinningSlot.get(ctx)` and treats `undefined` as no service. The shell's own reading of what
 // the service holds is `src/main/registry-pinning.ts`. Tied to Electron through the context type; imports nothing from electron at runtime.
 import { createPublishedSlot } from '../../../main/published-slot.js'

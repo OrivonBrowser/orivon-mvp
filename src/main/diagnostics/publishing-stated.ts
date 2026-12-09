@@ -49,8 +49,6 @@ export interface PinningReading {
   readonly releases: Readonly<Record<string, number>>
   /** Folders read at the service by the state they showed. */
   readonly checks: Readonly<Record<string, number>>
-  /** Connecting and forgetting a service by how each ended. */
-  readonly setups: Readonly<Record<string, number>>
 }
 
 /** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
@@ -169,6 +167,6 @@ export function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verd
 }
 
 /** The pinning reading, restated field by field: a reader that knows more cannot put it in a report. */
-function pinningStated ({ serviceSet, keeps, releases, checks, setups }: PinningReading): PinningReading {
-  return { serviceSet, keeps: counted(keeps), releases: counted(releases), checks: counted(checks), setups: counted(setups) }
+function pinningStated ({ serviceSet, keeps, releases, checks }: PinningReading): PinningReading {
+  return { serviceSet, keeps: counted(keeps), releases: counted(releases), checks: counted(checks) }
 }
