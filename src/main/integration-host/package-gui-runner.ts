@@ -11,6 +11,7 @@ import { liveOriginsOf, nameOfOrigin } from '../integrations/package-names.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
+import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createPackageGui } from './package-gui.js'
 import type { PackageGuiHost } from './package-gui.js'
 import { pinHolds } from './package-gui-page.js'
@@ -38,7 +39,8 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       start: hosts.start,
       tunnelOf: (target) => routes.controller.tunnelOf(target),
       stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) },
-      opened: packageGuiOpened
+      opened: packageGuiOpened,
+      channels: () => ctx.standards === undefined ? undefined : hostedChannelsOf(ctx.standards)
     })
     return host
   }

@@ -16,12 +16,27 @@ h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
 .row-label { font-weight: 500; }
 .row-help { margin: 2px 0 0; color: var(--dim); font-size: 13px; max-width: 520px; }
 .row-control { display: flex; align-items: center; gap: 12px; flex: none; max-width: 55%; }
+.row:has(.pinning) { flex-direction: column; align-items: stretch; }
+.row:has(.pinning) .row-control { max-width: none; }
 .text-control { display: grid; gap: 6px; width: 340px; }
 .text { box-sizing: border-box; width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .text[aria-invalid="true"] { border-color: var(--danger-text); }
 .problem { color: var(--danger-text); font-size: 12.5px; margin: 0; }
 .problem:empty { display: none; }
 .muted { color: var(--dim); font-size: 13px; }
+h2 { font-size: 16px; font-weight: 600; margin: 28px 0 4px; }
+.pinning { width: 100%; }
+.pinning-form, .pinning-connected { display: grid; gap: 12px; width: 100%; max-width: 560px; justify-items: start; }
+.pinning-form[hidden], .pinning-connected[hidden] { display: none; }
+.field { display: grid; gap: 4px; width: 100%; }
+.actions { display: flex; align-items: center; gap: 12px; }
+.pinning-host { margin: 0; color: var(--accent-text); font-weight: 500; }
+.pinning-connected > .muted { margin: 0; text-align: left; }
+.btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .switch { position: relative; display: inline-block; width: 38px; height: 22px; flex: none; }
 .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .switch .track { position: absolute; inset: 0; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); transition: background-color 0.15s, border-color 0.15s; pointer-events: none; }

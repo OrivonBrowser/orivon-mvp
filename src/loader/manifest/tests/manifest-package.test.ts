@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PACKAGE_LIMITS } from '../../../contracts/index.js'
+import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { parseManifest, type ManifestResult } from '../manifest.js'
 
 // `Manifest.package` (src/contracts/manifest.ts): how the package an origin offers is described.
@@ -130,6 +130,89 @@ describe('package', () => {
       ['a Windows device name', 'con.png', new RegExp(`^package\\.${key} is not a safe relative path`)]
     ])('refuses a path that is %s', (_what, value, message) => {
       expect(reason(parseManifest(withPackage({ [key]: value })))).toMatch(message)
+    })
+  })
+
+  describe('guiHost', () => {
+    const node = { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'] }
+    const home = { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }
+    const component = { type: 'network-node', id: 'wasm', name: 'Wasm', hosting: 'component', module: 'node.wasm', hash: 'a'.repeat(64), export: 'orivon:integration/provider', codes: ['BTC_NET_0_1'] }
+    const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
+    const later = { type: 'a-type-a-later-orivon-adds', id: 'later', name: 'Later', entry: 'later.html' }
+    const manifestWith = (info: unknown, integrations: unknown[] = [node, home, component, agent]): Record<string, unknown> => minimal({ integrations, package: info })
+
+    it('reads the id of a page integration of the manifest, beside the page it draws', () => {
+      const result = parseManifest(manifestWith({ gui: 'gui.html', guiHost: 'node' }))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.manifest.package).toEqual({ gui: 'gui.html', guiHost: 'node' })
+    })
+
+    it('is absent when the block names none, which keeps the rule that the first host that starts draws the page', () => {
+      const result = parseManifest(manifestWith({ gui: 'gui.html' }))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(Object.hasOwn(result.manifest.package ?? {}, 'guiHost')).toBe(false)
+    })
+
+    it.each([
+      ['an integration the manifest does not hold', { gui: 'gui.html', guiHost: 'other' }, /^package\.guiHost names no integration of this manifest: "other"$/],
+      ['a dashboard, whose page is a tab of its own', { gui: 'gui.html', guiHost: 'home' }, /^package\.guiHost must name an integration that runs a page of its own and is not a dashboard/],
+      ['a component, which runs no page', { gui: 'gui.html', guiHost: 'wasm' }, /^package\.guiHost must name an integration that runs a page of its own and is not a dashboard/],
+      ['an AI agent, whose every call the person is asked about', { gui: 'gui.html', guiHost: 'helper' }, /^package\.guiHost must not name an AI agent: .*"helper"$/],
+      ['given beside a page that is a dashboard of the manifest', { gui: 'home.html', guiHost: 'node' }, /^package\.guiHost cannot be given beside a package\.gui that is a dashboard of the manifest/],
+      ['a name with no page to draw', { guiHost: 'node' }, /^package\.guiHost names the declaration that draws package\.gui, which is absent$/],
+      ['not a string', { gui: 'gui.html', guiHost: 7 }, /^package\.guiHost must be a string, got 7$/],
+      ['not the shape of an id', { gui: 'gui.html', guiHost: 'Node 1' }, /^package\.guiHost must be lower-case letters, digits and hyphens/]
+    ])('refuses a name that is %s', (_what, info, message) => {
+      expect(reason(parseManifest(manifestWith(info)))).toMatch(message)
+    })
+
+    it('refuses a name when the manifest declares no integration at all', () => {
+      expect(reason(parseManifest(withPackage({ gui: 'gui.html', guiHost: 'node' })))).toMatch(/^package\.guiHost names no integration of this manifest/)
+    })
+
+    it('is dropped alone, with a note, when the name is one this build skipped, and the rest of the block stays', () => {
+      const result = parseManifest(manifestWith({ summary: 'One line', gui: 'gui.html', guiHost: 'later' }, [node, later]))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.manifest.package).toEqual({ summary: 'One line', gui: 'gui.html' })
+      expect(result.ignoredIntegrations).toContain('package.guiHost names an integration this build skipped: "later": ignored')
+    })
+
+    it('is dropped alone when the name is of an entry past the cap of the integrations field, whose whole field is skipped', () => {
+      const crowd = Array.from({ length: INTEGRATION_LIMITS.declarations + 1 }, (_, index) => ({ ...node, id: index === 0 ? 'node' : `node-${String(index)}` }))
+      const result = parseManifest(manifestWith({ gui: 'gui.html', guiHost: 'node' }, crowd))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.manifest.package).toEqual({ gui: 'gui.html' })
+      expect(result.ignoredIntegrations).toContain('package.guiHost names an integration this build skipped: "node": ignored')
+    })
+
+    it('still refuses a fresh manifest whose guiHost names an id it does not declare beside entries it skipped', () => {
+      expect(reason(parseManifest(manifestWith({ gui: 'gui.html', guiHost: 'other' }, [node, later])))).toMatch(/^package\.guiHost names no integration of this manifest: "other"$/)
+    })
+
+    it('leaves only the member out of a manifest an earlier build pinned, whatever it names, and says so', () => {
+      const cases: Array<[unknown, RegExp]> = [
+        [{ summary: 'One line', gui: 'gui.html', guiHost: 'other' }, /^package\.guiHost names no integration of this manifest: "other": ignored$/],
+        [{ summary: 'One line', gui: 'gui.html', guiHost: 'helper' }, /^package\.guiHost must not name an AI agent/],
+        [{ summary: 'One line', gui: 'gui.html', guiHost: 'home' }, /^package\.guiHost must name an integration that runs a page of its own/],
+        [{ summary: 'One line', guiHost: 'node' }, /^package\.guiHost names the declaration that draws package\.gui, which is absent: ignored$/]
+      ]
+      for (const [info, note] of cases) {
+        const result = parseManifest(manifestWith(info), { pinned: true })
+        expect(result.ok).toBe(true)
+        if (!result.ok) return
+        expect(result.manifest.package).toEqual(Object.fromEntries(Object.entries(info as Record<string, string>).filter(([key]) => key !== 'guiHost')))
+        expect(result.ignoredIntegrations).toHaveLength(1)
+        expect(result.ignoredIntegrations[0]).toMatch(note)
+      }
+    })
+
+    it('keeps the member of a manifest an earlier build pinned when it names a declaration that can draw', () => {
+      const result = parseManifest(manifestWith({ gui: 'gui.html', guiHost: 'node' }), { pinned: true })
+      expect(result.ok && result.manifest.package).toEqual({ gui: 'gui.html', guiHost: 'node' })
     })
   })
 

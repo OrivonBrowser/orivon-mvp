@@ -144,6 +144,15 @@ describe('where the package\'s own page is drawn', () => {
     expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'place')).toHaveLength(2)
   })
 
+  it('names the declaration to turn on when the one that draws the page is off, and has words for a reply that names none', async () => {
+    const replies = [{ ok: false, reason: 'off', detail: 'Seed node' }, { ok: false, reason: 'off' }]
+    const { state } = stateWith({ 'packageGui.place': () => replies.shift() })
+    await state.place(rect)
+    expect(state.notDrawn).toBe('Turn on Seed node in Integrations to open this page.')
+    await state.place({ ...rect, height: 400 })
+    expect(state.notDrawn).toBe('Turn on the integration that draws this page in Integrations to open it.')
+  })
+
   it('says its page stopped when main says so for this tab, and for no other', async () => {
     const { state, emit } = stateWith({ 'packageGui.place': { ok: true, view: 4 }, 'packageGui.find': { ok: true, state: 'installed', package: card } })
     await state.start()

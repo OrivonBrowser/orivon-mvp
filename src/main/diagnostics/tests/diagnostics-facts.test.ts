@@ -429,7 +429,7 @@ describe('buildDiagnostics', () => {
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
     const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const, punch: { state: 'ready' as const, relaysKnown: 7, relaysHeld: 2, punched: 3, failed: 1 } }
     const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const, via: 'none' as const, fellBack: 'none' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, puts: { done: 2, pending: 1 }, kept: { names: 3, sites: 2 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const, via: 'none' as const, fellBack: 'none' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, puts: { done: 2, pending: 1 }, kept: { names: 3, sites: 2 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
     const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' }, punch: { ...keeping.punch, relay: '/ip4/93.184.216.35/tcp/443/p2p/12D3KooX', address: '/ip4/10.0.0.2/udp/4821' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
@@ -476,11 +476,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { serviceSet: true, keeps: { asked: 2, funds: 1 }, releases: { released: 1, 'nothing-held': 1 }, checks: { pinned: 3, queued: 1, failed: 1 }, setups: { kept: 1, 'not-kept': 1 } }
+    const reading = { serviceSet: true, keeps: { asked: 2, funds: 1 }, releases: { released: 1, 'nothing-held': 1 }, checks: { pinned: 3, queued: 1, failed: 1 } }
     const wider = { ...reading, lastCid: 'bafy', address: 'https://pins.example.com/psa', token: 'tk_live_8f3a91c2d7e04b65a1f0', keeps: { ...reading.keeps, broken: Number.NaN } }
     const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, pinning: wider } }).publishing.pinning
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks', 'setups'])
+    expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|pins\.example|tk_live/)
   })
 
