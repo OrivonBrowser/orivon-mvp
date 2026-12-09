@@ -1,152 +1,29 @@
-// Visual QA of what the wallet adds to the consent question and to the site info popover: the question that asks a site for a wallet
-// code names the address it would be given and offers an address of its own (and, when more than one list is on, the list the
-// address comes from); the Uses page shows the address a connected site was given; the page behind its Change link picks the main
-// address or one of its own and the list. Each state is audited in light and in dark, compared with a machine-local pixel baseline and
-// written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// Visual QA of what the Wallet System adds to the consent question and to the site info popover: the question that asks a site for a wallet
+// code while the switch-offs are not known, the card of an Ethereum code's question inside a window that shortens, the question that names
+// every Account that could answer, the question a site's own coin puts before it may use an account, and the notice a site is shown when the
+// Account it asked to sign with needs setup. The question's address lists and the Uses page's address are
+// src/packages/wallet/e2e/e2e-qa-visual-wallet-address-lists.test.ts. Each state is audited in light and in dark, compared with a
+// machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
-import { ACCOUNT_NAME } from '../../src/packages/wallet/integration/declaration.js'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import type { ElectronApplication, Page } from 'playwright'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { accountSpecificQuestion } from '../../src/main/consent/account-specific-words.js'
-import { codeGrantQuestion } from '../../src/main/consent/code-grant-words.js'
 import { NEEDS_SETUP_WORDS, noticeSpec } from '../../src/main/wallet/wallet-notice.js'
-import type { CodeGrantContent, WalletAdditions } from '../../src/main/consent/code-grant-words.js'
-import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../integrations/use-support.js'
-import { verifierListening } from '../integrations/code-support.js'
-import { WALLET_ACCOUNT_NAME } from '../integrations/wallet-package-support.js'
-
-/** The address text of a fixture page: its port changes on every run. */
-const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The title of the page that changes an address names the fixture site, whose port is different on every run. */
-const FIXTURE_TITLE: Rect = { x: 252, y: 86, width: 345, height: 24 }
-const ETH_ADDRESS_0 = '0x9858Ef…aEda94'
-const LEGACY_ADDRESS = '0xB8Fd42…45FD6A'
-const BTC_ADDRESS_0 = 'bc1qcr8t…306fyu'
-
-/** The wallet's offer for an Ethereum code: the address, an address of its own, and three lists the address may come from. */
-const ETH_WALLET: WalletAdditions = {
-  lines: [`Address: ${ETH_ADDRESS_0} (Main account)`],
-  separateLabel: 'Use a separate address for this site',
-  lists: {
-    selected: 'builtin:eth-metamask',
-    offers: [
-      { id: 'builtin:eth-metamask', label: 'Ethereum (MetaMask path)', address: ETH_ADDRESS_0 },
-      { id: 'builtin:eth-ledger-live', label: 'Ledger Live path', address: ETH_ADDRESS_0 },
-      { id: 'builtin:eth-legacy', label: 'Legacy path', address: LEGACY_ADDRESS }
-    ]
-  }
-}
-
-/** What a 1024 by 768 screen leaves a window: the 737 px of content a macOS frame has under a Dock. */
-const SHORT_WINDOW = { width: 1280, height: 737 }
-/** A window far shorter than any screen's, where the card has to give up much more than a few pixels. */
-const VERY_SHORT_WINDOW = { width: 1280, height: 480 }
-
-const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
-const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
-if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
-  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
-}
+import type { WalletAdditions } from '../../src/main/consent/code-grant-words.js'
+import { BTC_ADDRESS_0, ETH_WALLET, FIXTURE_ADDRESS, SCHEMES, lastLineInReach, panelFits, reach, state, walletQuestion } from '../support/wallet-consent-visual-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
-  await prepareWindow(app)
-  checkState(check, await captureState(app, name, spec))
-}
-
-/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
-async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
-  const m = await panel.evaluate(() => {
-    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
-    const root = document.documentElement
-    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
-  })
-  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
-}
-
-/** What the card shows of itself in the view it has: how tall both are, how far its words scroll, and which buttons cannot be pressed where they stand. */
-async function reach (panel: Page): Promise<{ view: number, card: number, scrolls: number, unreachable: string[] }> {
-  return await panel.evaluate(() => {
-    const view = window.innerHeight
-    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
-    const body = document.querySelector('.q-body') as HTMLElement
-    const unreachable = [...document.querySelectorAll<HTMLElement>('.q .btn-row .btn')].filter((button) => {
-      const box = button.getBoundingClientRect()
-      if (box.top < 0 || box.bottom > view) return true
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-      return hit === null || !button.contains(hit)
-    }).map((button) => button.textContent ?? '')
-    return { view, card: card.height, scrolls: body.scrollHeight - body.clientHeight, unreachable }
-  })
-}
-
-/** Scrolls the card's words to their end, and says whether the last line of them is whole inside the box that scrolls. */
-async function lastLineInReach (panel: Page): Promise<boolean> {
-  return await panel.evaluate(() => {
-    const body = document.querySelector('.q-body') as HTMLElement
-    body.scrollTop = body.scrollHeight
-    const last = body.lastElementChild?.getBoundingClientRect()
-    const box = body.getBoundingClientRect()
-    return last !== undefined && last.top >= box.top - 1 && last.bottom <= box.bottom + 1
-  })
-}
-
-/** The question a site is asked for one wallet code, as the prompt composes it from the rows of the plan and the wallet's offer. */
-function walletQuestion (code: string, title: string, coin: string, wallet: WalletAdditions, thisTimeOnly = false): ReturnType<typeof codeGrantQuestion> {
-  const content: CodeGrantContent = {
-    title: `shop.example wants to use your ${title}`,
-    message: 'Switch off anything you do not want it to use.',
-    choices: [
-      { id: 'r0', icon: 'code-network', message: `See your ${coin} address`, tag: code, detail: `Answered by ${ACCOUNT_NAME}`, on: true, risk: 'low' },
-      { id: 'r1', icon: 'code-network', message: `Ask you to sign ${coin} messages and transactions`, tag: code, detail: `Answered by ${ACCOUNT_NAME}`, on: true, risk: 'high' }
-    ],
-    rows: [{ code, group: 'addresses' }, { code, group: 'sign' }],
-    softened: false
-  }
-  return codeGrantQuestion('shop.example', content, { level: undefined, badge: undefined }, [], wallet, thisTimeOnly)
-}
-
 for (const scheme of SCHEMES) {
-  it(`the question for a wallet code names the address, offers one of its own and no list when one list is on (${scheme})`, async () => {
-    const { app } = await launchShell({ scheme })
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the wallet question with an address and an address of its own', async (check) => {
-        const wallet: WalletAdditions = { lines: [`Address: ${BTC_ADDRESS_0} (Main account)`], separateLabel: 'Use a separate address for this site' }
-        await askDevQuestion(app, walletQuestion('BTC_0_1', 'Bitcoin account', 'Bitcoin', wallet))
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the address the site would be given is one of the lines under the message', said.facts.includes(`Address: ${BTC_ADDRESS_0} (Main account)`), JSON.stringify(said.facts))
-        check('the switch for an address of its own is there, off, and no list is offered', (await panel.locator('.q-check span').textContent()) === 'Use a separate address for this site' && !(await panel.locator('.q-check input').isChecked()) && said.options.length === 0)
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-        await state(check, app, `wallet-grant-prompt-address-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Bitcoin account" with the grey sentence "Switch off anything you do not want it to use." Under it, one grey line "Address: bc1qcr8t…306fyu (Main account)". Then two rounded rows with a switch each, both on: "See your Bitcoin address" with a Low chip and "Ask you to sign Bitcoin messages and transactions" with a High chip, each with its code BTC_0_1 and a dim line. Under the rows a checkbox, not ticked, with "Use a separate address for this site". Not now, Only this time and Allow on this site sit at the bottom; the last two ask for a second press because a High row is on. Nothing is cut or scrolled.',
-          action: 'Asked the panel the question the wallet code prompt draws for one Bitcoin code, through the test hook.',
-          pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
-        })
-        await answerQuestion(app, 'Not now')
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
 
   it(`the question for a wallet code while the switch-offs are not known has no Allow on this site and says why (${scheme})`, async () => {
     const { app } = await launchShell({ scheme })
@@ -171,34 +48,6 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Not now')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-
-  it(`the question for an Ethereum code lists the address lists, the one in use selected, each with its address (${scheme})`, async () => {
-    const { app } = await launchShell({ scheme })
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the wallet question with the lists the address may come from', async (check) => {
-        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', ETH_WALLET))
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('three lists are offered, the first selected', said.options.join('|') === 'Ethereum (MetaMask path) (default)|Ledger Live path|Legacy path' && said.picked === 'Ethereum (MetaMask path) (default)', JSON.stringify(said.options))
-        check('each list says the address it gives', (await panel.locator('.q-option .q-option-detail').allTextContents()).join('|') === [ETH_ADDRESS_0, ETH_ADDRESS_0, LEGACY_ADDRESS].join('|'))
-        check('the note says the list can be changed later in the site info', said.detail.includes('It can be changed later in the site info.'), said.detail)
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-        await state(check, app, `wallet-grant-prompt-lists-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Ethereum". Under the sentence, one grey line "Address: 0x9858Ef…aEda94 (Main account)". The two switch rows ("See your Ethereum address", "Ask you to sign Ethereum messages and transactions") are on. Below them the small grey heading "Addresses from" and three radio rows: "Ethereum (MetaMask path) (default)" first, filled and outlined with the faint accent wash and the dim line "0x9858Ef…aEda94" under it, then "Ledger Live path" with the same dim address and "Legacy path" with "0xB8Fd42…45FD6A". A dim note under the list reads "The address comes from the list picked above. It can be changed later in the site info." The unticked checkbox "Use a separate address for this site" and the three buttons are at the bottom. Nothing is cut or scrolled.',
-          action: 'Asked the panel the question the wallet code prompt draws for one Ethereum code with three lists of addresses on, through the test hook.',
-          pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
-        })
-        await answerQuestion(app, 'Not now')
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
       })
     } finally {
       await closeElectron(app)
@@ -300,48 +149,6 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`the Uses page shows the address a connected site was given, and the page behind Change picks an address of its own and a list (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}) } })
-    const served = await startAppServer()
-    try {
-      await stubNativeDialogs(app)
-      expect(await verifierListening(app)).toBe(true)
-      await runPhase('visual state of the wallet row of the site info and the page that changes it', async (check) => {
-        await registerBareSite(app, served.origin, 'visual-wallet-row')
-        const view = await visit(app, chrome, `${served.origin}/`)
-        const asked = askUseTracked(served, view, ['ETH_0_1'])
-        await waitQuestion(app)
-        await answerQuestion(app, 'Allow on this site')
-        await asked.outcome
-        const popup = await openSiteInfo(app, chrome)
-        await popup.click('#uses-summary')
-        await popup.waitForSelector('#wallet-list .wallet-row')
-        await popup.mouse.move(1, 1)
-        const row = await popup.locator('#wallet-list .wallet-row').evaluate((el) => ({ title: el.querySelector('.wallet-title')?.textContent ?? '', address: el.querySelector('.wallet-address')?.textContent ?? '', meta: el.querySelector('.wallet-meta')?.textContent ?? '', change: el.querySelector('.link-button')?.textContent ?? '' }))
-        check(`the row names the code, the address cut to fit, whose Account holds it and the link (${JSON.stringify(row)})`, row.title === 'Ethereum address: ' && row.address === ETH_ADDRESS_0 && row.meta.startsWith(`${WALLET_ACCOUNT_NAME} · Main address`) && row.change === 'Change')
-        await state(check, app, `site-info-wallet-row-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, three rounded rows with a switch each, all on ("Ethereum (addresses)", "Ethereum (series)" and "Ethereum (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Account from wallet.orivon.eth · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
-          action: 'Visited a registered site, allowed Ethereum addresses on it, opened the key and pressed the Uses row.',
-          ignore: [FIXTURE_ADDRESS]
-        })
-        await popup.click('#wallet-list .wallet-row .link-button')
-        await popup.waitForSelector('#address-page:not([hidden]) #address-list')
-        await popup.mouse.move(1, 1)
-        const radios = await popup.locator('#address-page .radio-row').evaluateAll((rows) => rows.map((el) => `${el.querySelector('.radio-label')?.textContent ?? ''}|${el.getAttribute('aria-checked') ?? ''}`))
-        check(`the main address and the first list are the ones picked (${JSON.stringify(radios)})`, radios.join('/') === 'Main|true/Separate for this site|false/Ethereum (MetaMask path)|true/Ledger Live path|false/Legacy path|false')
-        await state(check, app, `site-info-wallet-change-${scheme}`, {
-          expected: 'The site info popup is on its page "Address for http://127.0.0.1:PORT" (the port changes with every run): the back arrow and the bold title, then the grey sentence "Ethereum address. The address this site sees. An address of its own is given to this site only." Under it a group of two radio rows: "Main" lit (filled dot, outlined, faint wash) with the dim address "0x9858Ef…aEda94" under it, and "Separate for this site" with the dim line "A new address is made when you choose this". A rule, the small grey capitals "ADDRESSES FROM" and three radio rows: "Ethereum (MetaMask path)" lit with its dim address, "Ledger Live path" and "Legacy path" each with a dim address. Nothing is cut and nothing scrolls sideways.',
-          action: 'Pressed Change on the wallet row of the Uses page.',
-          ignore: [FIXTURE_ADDRESS, FIXTURE_TITLE]
-        })
-        await closeSiteInfo(app, popup)
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-      await served.close()
-    }
-  }, QA_TEST_TIMEOUT_MS * 3)
 
   for (const [softening, label] of [[{ level: undefined, badge: undefined }, 'red'], [{ level: 4 as const, badge: { level: 4 as const, by: 'Attila' } }, 'amber']] as const) {
     it(`the question a site's own coin puts before it may use an account is ${label} and says it can derive every address (${scheme})`, async () => {
