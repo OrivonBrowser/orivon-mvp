@@ -285,6 +285,8 @@
     { "prefix": "test/extensions", "run": ["extensions"] },
     { "prefix": "test/extensions/store-crx-support.ts", "run": ["extensions", "packages/ipfs"] },
     { "prefix": "test/integrations", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },
+    { "prefix": "test/integrations/node-port-listing.ts", "run": ["integrations", "web3"] },
+    { "prefix": "test/integrations/ipfs-port-listing.ts", "run": ["integrations", "web3", "capabilities", "packages/ipfs"] },
     { "prefix": "test/integrations/catalogue-support.ts", "run": ["integrations", "page", "shell-pages", "qa", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/helios", "packages/swarm"] },
     { "prefix": "test/integrations/channel-support.ts", "run": ["integrations", "web3", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/boltz", "packages/ethfs", "packages/helios", "packages/swarm", "packages/wallet", "packages/web3"] },
     { "prefix": "test/integrations/panel-support.ts", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/wallet"] },

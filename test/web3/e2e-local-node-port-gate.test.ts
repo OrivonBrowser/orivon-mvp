@@ -36,7 +36,7 @@ const answering = (seen: string[], connections: { count: number } = { count: 0 }
   return server
 }
 
-it('cancels a page\'s request to the port a local node\'s declaration lists, and no other loopback request', async () => {
+it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s request to the port a local node\'s declaration lists, and no other loopback request', async () => {
   await runPhase('local-node-port-gate', async (check) => {
     const scripts = asPageScripts()
     const pageServer = createServer((request, response) => {

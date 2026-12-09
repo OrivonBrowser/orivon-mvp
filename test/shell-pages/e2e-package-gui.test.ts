@@ -19,7 +19,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 it('[app:package-page-draws-the-package-the-address-names] draws the package page for an installed package with a page and one without, and for a name nothing holds', async () => {
   await runPhase('package-gui', async (check) => {
-    const rig = await startPackageSites()
+    const rig = await startPackageSites({ guiIcon: true })
     let app: ElectronApplication | undefined
     try {
       app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue })
@@ -44,7 +44,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       const shown = await waitForTab(chrome, { address: `orivon://integrations/GUI/${PKG_GUI}` })
       check(`the address bar shows the address of the package page (${JSON.stringify(shown.info)})`, shown.ok)
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'Paged' && (await page.locator('.gui-name').textContent()) === PKG_GUI)
-      check('the header draws a mark: the letter tile of the name, since no integration of the package has an icon', await page.locator('.gui-head .gui-mark.letter-tile').count() === 1 && await page.locator('.gui-head img.gui-mark').count() === 0)
+      check('the header draws the mark of the package: the picture its integration names, and not a letter tile', await waitFor(async () => await page.locator('.gui-head img.gui-mark.service-mark').count() === 1) && await page.locator('.gui-head .letter-tile').count() === 0)
       check('Info and Integrations are the header\'s links', (await page.locator('.gui-links button').allTextContents()).join() === 'Info,Integrations')
       check('the header shows the site the package comes from', ((await page.locator('.gui-origin').textContent()) ?? '').includes('pkgguia.eth'))
       check('the header says nothing of a verified name for a name its site does not own', await page.locator('.gui-verified').count() === 0)
@@ -69,6 +69,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       await page.waitForSelector('.gui-state .btn')
       check('it says the package has no GUI', (await page.locator('.gui-message').textContent()) === NO_GUI_WORDS)
       check('the header shows the site that offers it', ((await page.locator('.gui-origin').textContent()) ?? '').includes('pkgguib.eth'))
+      check('the header draws the letter tile of the name, since no integration of the package has a picture', await page.locator('.gui-head .gui-mark.letter-tile').count() === 1 && await page.locator('.gui-head img.gui-mark').count() === 0)
       await page.getByRole('button', { name: 'Go back to Integrations' }).click()
       check('the button returns to the Integrations index', await waitFor(() => running.windows().some((window) => window.url() === 'orivon://settings/integrations'), 20_000))
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)

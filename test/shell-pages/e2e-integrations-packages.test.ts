@@ -43,11 +43,11 @@ function resolverSite (): Record<string, string> {
   return { ...files, '.well-known/orivon.json': JSON.stringify({ ...manifest, name: RESOLVER.title, package: { summary: 'Names of a fixture' } }) }
 }
 
-/** A shell that has added both fixture packages through the install question; the shelf is drawn when `run` starts. */
-async function withPackages (label: string, run: (app: ElectronApplication, chrome: Page, check: (words: string, held: boolean) => void) => Promise<void>): Promise<void> {
+/** A shell that has added both fixture packages through the install question; the shelf is drawn when `run` starts. With `paged.search` the paged package also offers a search engine, an integration of a second type. */
+async function withPackages (label: string, run: (app: ElectronApplication, chrome: Page, check: (words: string, held: boolean) => void) => Promise<void>, paged: { readonly search?: boolean } = {}): Promise<void> {
   await runPhase(label, async (check) => {
     const rig = await startRig({
-      gui: await withDeclaredTree(packageSiteFiles({ appId: PAGED.name, scheme: 'fixgui', title: PAGED.title, gui: true })),
+      gui: await withDeclaredTree(packageSiteFiles({ appId: PAGED.name, scheme: 'fixgui', title: PAGED.title, gui: true, search: paged.search === true })),
       names: await withDeclaredTree(resolverSite())
     }, {})
     let app: ElectronApplication | undefined
@@ -167,7 +167,7 @@ it('shows a package on its Info page: its integrations by type each linking to i
 
     expect(await page.locator('.pwo-htitle').textContent()).toBe(PAGED.title)
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe(PAGED.name)
-    expect(await page.locator('.pwo-origin').textContent()).toContain(`From ${SITE_GUI}`)
+    expect(await page.locator('.pwo-origin').textContent()).toBe(`From ${SITE_GUI}`)
     expect(await page.locator('.pwo-level').count()).toBe(0)
     // Each integration of the package wears its own Web3 mark beside its name; the hero wears one only when every integration is at Level 4.
     const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))
@@ -188,8 +188,9 @@ it('shows a package on its Info page: its integrations by type each linking to i
     await page.locator('.pwo-grp').first().waitFor()
     const labels = await groupLabels(page)
     expect(labels).toContain('Protocols')
+    expect(labels).toContain('Search')
     const linked = page.locator('a.pwo-irow.linked')
-    expect(await linked.count()).toBeGreaterThan(0)
+    expect(await linked.count()).toBeGreaterThan(1)
     for (const href of await linked.evaluateAll((rows) => rows.map((row) => row.getAttribute('href') ?? ''))) expect(href).toMatch(/^\/integrations\/entry\/./)
     // The protocol is the package's own integration, a row like the rest: no member of it is the unlinked "Always on" line of a protocol that has no row (package-always-on.test.ts holds that case).
     expect(await page.locator('div.pwo-irow').count()).toBe(0)
@@ -216,7 +217,7 @@ it('shows a package on its Info page: its integrations by type each linking to i
     await page.locator('.pwo-pkg .pwo-hero').waitFor()
     expect(await backLink(page).textContent()).toBe('Integrations')
     expect(mainOutput(app)).not.toContain('uncaught exception')
-  })
+  }, { search: true })
 }, TEST_TIMEOUT_MS)
 
 it('says a name nothing holds is not installed and points at the page that lists the catalogues\' packages, with nothing to install here, and takes a bad name to the index', async () => {
