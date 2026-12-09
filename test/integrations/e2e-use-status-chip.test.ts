@@ -1,7 +1,8 @@
 // The toolbar's status chip for a page that waits on the browser: a call to the person's Web3 Score provider that takes two
 // seconds shows "Asking your Web3 Score provider..." from half a second in and is gone when the answer comes, and a call that
-// answers sooner never shows it; a `.eth` name whose resolution is slow shows "Asking your Ethereum node..." on the tab
-// that is loading it, not on another tab, and the chip goes when the page loads. The chip is read from the chrome's own
+// answers sooner never shows it; a name whose resolver answers slowly shows "Asking your name resolver..." on the tab
+// that is loading it, not on another tab, and the chip goes when the page loads. The resolver is a fixture packet listed beside the
+// build's own for the launch, a name resolver that holds a name of its own back before it answers. The chip is read from the chrome's own
 // page, and a recorder watches it change so that "never" and "within" are about every moment of the run, not one look.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-status-chip.test.ts
@@ -13,9 +14,12 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { listFixtureSite, writeListing } from './preinstalled-support.js'
 import { askUseTracked, closeSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from './use-support.js'
@@ -26,7 +30,12 @@ const PROVIDER_DELAY_MS = 2_000
 /** The name's resolution is held longer than the steps that look at the chip on each tab take. */
 const NAME_DELAY_MS = 6_000
 const SCORE_WORDS = 'Asking your Web3 Score provider...'
-const ETH_WORDS = 'Asking your Ethereum node...'
+const NAME_WORDS = 'Asking your name resolver...'
+/** The fixture resolver of the second test, listed as a packet of the build, and the name it holds back (a name that starts with `slow-` waits `NAME_DELAY_MS`). */
+const RESOLVER_SITE = 'slow-resolver.eth'
+const RESOLVER_FOLDER = 'fixturens'
+const SLOW_NAME = 'slow-name.fixturens'
+const RESOLVER_OWNER = { kind: 'owner' as const, owner: `0x${'a1'.repeat(20)}` }
 /** Two valid CIDs, so the second ask is not answered from what the first one learned. */
 const FIRST_ADDRESS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const SECOND_ADDRESS = 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
@@ -182,44 +191,41 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:use-wait-chip-name] a .eth name that resolves slowly shows the chip on the tab loading it and on no other, and the page loading ends it', async () => {
+it('[app:use-wait-chip-name] a name whose resolver answers slowly shows the chip on the tab loading it and on no other, and the page loading ends it', async () => {
   const gateway = await startNamedGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
   servers.push(gateway)
   const plain = await startServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta charset="utf-8"><title>plain fixture</title><body>plain</body>')
   })
   servers.push(plain)
-  const { app, chrome } = await launchShell({
-    env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: String(NAME_DELAY_MS) } }),
-      ...ipfsGatewayEnv(gateway)
-    }
-  })
+  const files = await withDeclaredTree(fixturensResolverFiles({
+    appId: `orivon.${RESOLVER_FOLDER}`,
+    names: { [SLOW_NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${gateway.roots['slow']!}` } } },
+    delayMs: NAME_DELAY_MS
+  })) as Record<string, string>
+  const listing = writeListing([], [await listFixtureSite(RESOLVER_SITE, [RESOLVER_FOLDER], files, RESOLVER_OWNER, RESOLVER_FOLDER)], undefined, true)
+  const { app, chrome } = await launchShell({ env: { ...listing.env, ...ipfsGatewayEnv(gateway) } })
   try {
-    const listening = await waitFor(async () => await app.evaluate(() => {
-      const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
-      seam?.start?.()
-      return seam?.listening === true
-    }), 20_000)
-    expect(listening, 'the verifier host is listening').toBe(true)
     await visit(app, chrome, `${plain.origin}/`)
     await recordChip(chrome)
 
     // A second tab starts the load. Its chip shows after half a second; the first tab, in front again, shows none.
     await chrome.click('#new-tab')
-    await clickAddressBarRetrying(chrome, 'https://slow.eth/')
+    await clickAddressBarRetrying(chrome, `https://${SLOW_NAME}/`)
     const [first, second] = (await tabIds(chrome)) as string[]
-    expect(await chipShows(chrome, ETH_WORDS)).toBe(true)
+    expect(await chipShows(chrome, NAME_WORDS)).toBe(true)
     await chrome.click(`.tab[data-id="${first}"]`)
     expect(await chipGone(chrome), 'another tab of the window').toBe(true)
     await chrome.click(`.tab[data-id="${second}"]`)
-    expect(await chipShows(chrome, ETH_WORDS), 'the tab that is loading, in front again').toBe(true)
+    expect(await chipShows(chrome, NAME_WORDS), 'the tab that is loading, in front again').toBe(true)
 
     // The page loads: the chip is gone by then.
-    expect((await waitForTab(chrome, { title: 'slow name fixture' }, NAME_DELAY_MS + 10_000)).ok).toBe(true)
+    const loaded = await waitForTab(chrome, { title: 'slow name fixture' }, NAME_DELAY_MS + 10_000)
+    expect(loaded.ok, JSON.stringify(loaded.info)).toBe(true)
     expect(await chipGone(chrome)).toBe(true)
     expect((await chipLog(chrome)).map((change) => change.shown)).toEqual([true, false, true, false])
   } finally {
     await app.close().catch(() => {})
+    listing.dispose()
   }
 }, QA_TEST_TIMEOUT_MS * 2)
