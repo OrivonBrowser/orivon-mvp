@@ -12,8 +12,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { createOwnNodeKeeper } from './own-node.js'
 import { createOwnNodeCounts } from './own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
-import { countsReportOf } from './own-node-wire.js'
-import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
+import { tellCounts } from './own-node-wire.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -58,9 +57,7 @@ const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
 const ownVault = createPageVault({ store, secrets: surface.secrets })
 void ownVault.ready().catch(() => {})
 const OWN_NODE_KEY = 'own-node'
-const counts = createOwnNodeCounts(() => {
-  void fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: countsReportOf(counts.reading()) }) }).catch(() => {})
-})
+const counts = createOwnNodeCounts(() => { tellCounts(counts.reading()) })
 const keeper = createOwnNodeKeeper({
   storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) }, remove: () => { window.localStorage.removeItem(OWN_NODE_KEY) } },
   vault: ownVault,
@@ -163,7 +160,8 @@ const flow = createStagedUpload({
   check: checkStaged,
   jobs,
   now: Date.now,
-  counted: counts.uploaded
+  counted: counts.uploaded,
+  verdicted: counts.verdicted
 })
 const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })

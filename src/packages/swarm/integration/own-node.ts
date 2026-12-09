@@ -8,11 +8,12 @@ import { createNodeApi } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
 import { checkBeeNode } from '../publisher/own-node/bee-check.js'
-import { createNodeFetch, NodeRefused } from '../publisher/own-node/node-fetch.js'
+import { createNodeFetch } from '../publisher/own-node/node-fetch.js'
 import type { NodeFetch } from '../publisher/own-node/node-fetch.js'
 import { tokenOf } from '../publisher/own-node/token.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
-import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
+import { OWN_NODE_PAGE_WORDS } from '../publisher/own-node-page-words.js'
+import { CHECK_WORDS, KEEP_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
 import type { CheckOutcome } from '../publisher/own-node/words.js'
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import type { NodeKind, OwnNodeHandle } from '../publisher/ports.js'
@@ -85,16 +86,16 @@ function isSetting (text: string): boolean {
   }
 }
 
-/** Why the node cannot take a request now, in words, or undefined when it can. */
+/** Why the node cannot take a request now, in the short words a site may be told, or undefined when it can. */
 async function readiness (fetch: NodeFetch, url: string): Promise<string | undefined> {
   try {
     const response = await fetch(`${url}/readiness`, { signal: AbortSignal.timeout(READY_MS) })
     await response.body?.cancel().catch(() => {})
     if (response.status === 200) return undefined
-    if (response.status === 401 || response.status === 403) return NODE_WORDS.token
-    return NOT_READY.has(response.status) ? NODE_WORDS.notReady : NODE_WORDS.unreachable
-  } catch (error) {
-    return error instanceof NodeRefused && error.kind !== 'elsewhere' ? NODE_WORDS.inside : NODE_WORDS.unreachable
+    if (response.status === 401 || response.status === 403) return OWN_NODE_PAGE_WORDS.token
+    return NOT_READY.has(response.status) ? OWN_NODE_PAGE_WORDS.notReady : OWN_NODE_PAGE_WORDS.unreachable
+  } catch {
+    return OWN_NODE_PAGE_WORDS.unreachable
   }
 }
 

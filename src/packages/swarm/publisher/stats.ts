@@ -3,14 +3,17 @@
 // no place here, in the log line each outcome writes or in the report.
 
 import type { SwarmPublishingReading } from '../../../main/diagnostics/publishing-stated.js'
-import { CANCEL_KINDS, CHECK_OUTCOMES } from './own-node/words.js'
-import type { CancelKind, CheckOutcome } from './own-node/words.js'
+import { CHECK_OUTCOMES } from './own-node/words.js'
+import type { CheckOutcome } from './own-node/words.js'
 import type { ReadBack } from './own-node/read-back.js'
 import type { NodeKind } from './ports.js'
 import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
 
-/** How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway. */
-export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'gate-refused', 'declined', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
+/**
+ * How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway, `check-refused` one the package's own check of the files stopped (what it found is
+ * counted under the verdicts), `no-batch` one with no storage of room to put the files on. The person's yes is the browser's gate, which counts its own answers.
+ */
+export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'check-refused', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
 export type UploadOutcome = typeof UPLOAD_OUTCOMES[number]
 /** How a feed making or update ended: `bounded` is one past what a site may spend or have, `declined` one the person said Not now to. */
 export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded', 'declined'] as const
@@ -45,7 +48,6 @@ export class SwarmPublishStats {
   readonly #ownUpdates = zero(FEED_OUTCOMES)
   readonly #readBacks = zero(READ_BACKS)
   readonly #checks = zero(CHECK_OUTCOMES)
-  readonly #cancelled = zero(CANCEL_KINDS)
   #lastCheck: LastCheck = 'never'
 
   /**
@@ -86,12 +88,6 @@ export class SwarmPublishStats {
     this.log(`[swarm-publish] own node check: ${outcome}`)
   }
 
-  /** A request to the node the person named, by its name, that was not made or whose answer was not read, for where the name connects. Its kind alone: never the address. */
-  cancelled (kind: CancelKind): void {
-    this.#cancelled[kind] += 1
-    this.log(`[swarm-publish] own node cancelled: ${kind}`)
-  }
-
   verdict (kind: SwarmVerdict): void {
     this.#verdicts[kind] += 1
   }
@@ -116,11 +112,11 @@ export class SwarmPublishStats {
       uploads: added(this.#uploads, page?.uploads),
       feedCreates: { ...this.#creates },
       feedUpdates: { ...this.#updates },
-      verdicts: { ...this.#verdicts },
+      verdicts: added(this.#verdicts, page?.verdicts),
       sheet: { ...this.#sheet },
       keys: { ...this.#keys },
       indexes: { ...this.#indexes },
-      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck === 'never' ? page?.lastCheck ?? 'never' : this.#lastCheck, checks: added(this.#checks, page?.checks), uploads: added(this.#ownUploads, page?.ownUploads), feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: added(this.#readBacks, page?.readBacks), cancelled: { ...this.#cancelled } }
+      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck === 'never' ? page?.lastCheck ?? 'never' : this.#lastCheck, checks: added(this.#checks, page?.checks), uploads: added(this.#ownUploads, page?.ownUploads), feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: added(this.#readBacks, page?.readBacks) }
     }
   }
 }

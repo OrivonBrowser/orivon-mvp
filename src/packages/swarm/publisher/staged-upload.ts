@@ -9,11 +9,11 @@ import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
 import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../../../protocols/swarm-node/upload-plan.js'
 import type { NodeApi } from './node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE, TOO_MUCH } from './page-words.js'
-import { NODE_WORDS } from './own-node/words.js'
+import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from './own-node-page-words.js'
 import { REPLY_MARGIN_MS } from './ports.js'
 import type { NodeKind, NotUploaded, Uploaded } from './ports.js'
 import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
-import type { UploadOutcome } from './stats.js'
+import type { SwarmVerdict, UploadOutcome } from './stats.js'
 import type { UploadJob, UploadJobs } from './uploads.js'
 import { asOrivonError, codeOf, refused, unavailable } from './words.js'
 
@@ -53,6 +53,8 @@ export interface StagedUploadDeps {
   readonly ceilingMs?: number
   /** Told how each upload ended and through which node, once, for the report: never a reference, a site or an address. */
   readonly counted?: (outcome: UploadOutcome, node: NodeKind) => void
+  /** Told what the package's own check found, once for each upload that reached it, for the report: a kind alone, never a path. */
+  readonly verdicted?: (verdict: SwarmVerdict) => void
 }
 
 export interface StagedUpload {
@@ -85,12 +87,14 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
     for (const [key, entry] of sent) if (entry.settledAt !== undefined && deps.now() - entry.settledAt >= REMEMBER_MS) sent.delete(key)
   }
 
-  /** The batch the files are stamped with, or why none can be, in the words a page may say. */
-  async function batchFor (target: StagedTarget, needed: number, signal: AbortSignal): Promise<string> {
+  /** The batch the files are stamped with, or why none can be, in the words a page may say; `none` is told when the node listed its storage and none of it has room. */
+  async function batchFor (target: StagedTarget, needed: number, signal: AbortSignal, none: () => void): Promise<string> {
     const listed = await target.node.stamps(signal)
-    if (!listed.ok) return unavailable(target.kind === 'own' && listed.because === 'unauthorized' ? NODE_WORDS.token : target.kind === 'own' ? NODE_WORDS.noStorage : NOT_LISTED)
+    if (!listed.ok) return unavailable(target.kind === 'own' && listed.because === 'unauthorized' ? OWN_NODE_PAGE_WORDS.token : target.kind === 'own' ? OWN_NODE_PAGE_WORDS.noStorage : NOT_LISTED)
     const choice = chooseBatch(listed.stamps, needed, target.kind)
-    return choice.ok ? choice.batch.batchId : unavailable(target.kind === 'own' ? choice.words : BATCH_WORDS[choice.why])
+    if (choice.ok) return choice.batch.batchId
+    none()
+    return unavailable(target.kind === 'own' ? OWN_NODE_BATCH_WORDS[choice.why] : BATCH_WORDS[choice.why])
   }
 
   async function run (target: StagedTarget | undefined, archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void, count: (outcome: UploadOutcome) => void): Promise<Uploaded> {
@@ -98,14 +102,16 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
     if (!read.ok) return unavailable(ARCHIVE_WORDS[read.why])
     const files = read.files
     if (files.length === 0) return unavailable(ARCHIVE_WORDS['not-an-archive'])
-    if (target === undefined) return unavailable(NODE_WORDS.none)
+    if (target === undefined) return unavailable(OWN_NODE_PAGE_WORDS.none)
     const why = await target.ready()
     if (why !== undefined) return unavailable(why === '' ? NODE_DOWN : why)
     const verdict = await deps.check(files, signal)
+    const found = verdict === undefined ? 'ok' : verdict.verdict
+    if (found !== 'declined') deps.verdicted?.(found)
     if (verdict !== undefined) return verdict
     const sizes = files.map((file) => file.bytes.length)
     if (tarLength(sizes) > NODE_UPLOAD_CAP_BYTES) return unavailable(TOO_MUCH)
-    const batchId = await batchFor(target, uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal)
+    const batchId = await batchFor(target, uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal, () => { count('no-batch') })
     const paths = files.map((file) => file.path)
     const tar = tarOf(files)
     const content = sizes.reduce((sum, size) => sum + size, 0)
@@ -145,7 +151,7 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
       }
       const entry: Sent = {
         flow: run(target, taken.bytes, key, signal, (started) => { job = started }, count).then(
-          (value) => { count(value.verdict === 'ok' ? 'done' : value.verdict === 'declined' ? 'declined' : 'gate-refused'); entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
+          (value) => { count(value.verdict === 'ok' ? 'done' : 'check-refused'); entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
           (error: unknown): never => { count(codeOf(asOrivonError(error)) === 'invalid' ? 'invalid' : 'unavailable'); entry.settled = { ok: false, error }; entry.settledAt = deps.now(); throw error }
         ),
         phase: () => job?.phase() ?? 'sending'
