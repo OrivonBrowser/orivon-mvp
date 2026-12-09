@@ -1,38 +1,38 @@
-// Publishing through a Swarm node the person runs, from a real page in the real shell against a stand-in for a Bee API that keeps what it is given and
-// records every request with its headers. The person names the node on the Swarm package page, and the browser asks it whether it is a Bee node before
-// it keeps the address: a server that answers as something else is refused in words, and a node in restricted mode is asked for its token, which is sealed
-// and reaches the node only as a header. With the person's node chosen, a kept site is scanned, the sheet names their node, Publish uploads there under
-// their batch and the upload is read back, and a feed made and updated through it is signed by the key the browser holds. The browser's own node is not
-// asked for any of it, and a page cannot reach the person's node.
+// Publishing through a Swarm node the person runs, from a real page in the real shell against a stand-in for a Bee API that keeps what it is given and records every request with its headers.
+// The person names the node on the Swarm package page and the Swarm node's page keeps it (its address and choice in the page's own storage, its token sealed by the page's secrets): the page
+// asks the node whether it is a Bee node before it keeps the address, a server that answers as something else is refused in words, and a node in restricted mode is asked for its token,
+// which reaches that node only as a header. An address the page holds no grant for is asked about at its first dial, and a No sends nothing. With the person's node chosen, a staged
+// folder is uploaded to it after the gate's yes, under their batch, and read back from it; the browser's own node is not asked for any of it, nothing is sent to the node while it is not
+// chosen, and a page cannot reach the person's node.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { SwarmPublishingReading } from '../../../main/diagnostics/publishing-stated.js'
-import { feedUpdateAddress, verifySoc } from '../../../protocols/swarm/chunk.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
-import { findViewShowing, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { findViewShowing, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { openPackagePage } from '../../../../test/support/package-gui-support.js'
-import { openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
+import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
-import { BATCH, closeKeeping, GRANTS, keepFolder, startWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import { closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
-import { bytesOfTar, choose, nameNode, OWN_BATCH, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { choose, nameNode, nameNodeAsking, openOwnNodeRow, OWN_BATCH, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
 import type { Impostor, OwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { inNodePage } from './swarm-node-page.test-helpers.js'
 
-const CODE = 'SWARM_0_2'
+const FEEDS = 'SWARM_0_2'
+const UPLOADS = 'SWARM_0_4'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
 const REFERENCE = /^[0-9a-f]{64}$/
-const NEXT_REFERENCE = 'ab'.repeat(32)
 
 let app: ElectronApplication
 let chrome: Page
@@ -42,7 +42,7 @@ let impostor: Impostor
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  world = await startWorld()
+  world = await startPageWorld()
   bee = await startOwnBee({ token: OWN_TOKEN })
   impostor = await startImpostor()
   const launched = await launchShell({ env: world.env })
@@ -63,44 +63,69 @@ async function reading (target: ElectronApplication = app): Promise<SwarmPublish
   return await target.evaluate(() => globalThis.__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
 }
 
-async function keyHeld (caller: string, label: string): Promise<string> {
-  return await app.evaluate(async (_electron, [who, name]) => {
-    const found = await globalThis.__orivonDevSwarmPublisher?.feeds.find(who as string, name as string)
-    return found?.state === 'ok' ? Buffer.from(found.record.key).toString('hex') : ''
-  }, [caller, label])
+/** What the Swarm node's page keeps in its own storage: the setting of the node named, and everything else it holds there as one text, to read a token's absence from. */
+async function pageStorage (target: ElectronApplication = app): Promise<{ own: string | null, all: string } | undefined> {
+  return await inNodePage<{ own: string | null, all: string }>(target, "({ own: localStorage.getItem('own-node'), all: JSON.stringify(Object.fromEntries(Object.entries(localStorage))) })")
 }
 
-const stepOf = (run: { steps: readonly StepOutcome[] }): StepOutcome => run.steps[0] as StepOutcome
-
-async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
-  return stepOf(await runCode(site, view, CODE, [{ fn, args }]))
+/** The page's whole storage as text: its local storage and every record of its databases, so a secret kept in either is found. */
+async function everythingThePageKeeps (target: ElectronApplication = app): Promise<string> {
+  const text = await inNodePage<string>(target, `(async () => {
+    const out = [JSON.stringify(Object.fromEntries(Object.entries(localStorage)))]
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise((resolve, reject) => { const open = indexedDB.open(name); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error) })
+      for (const store of Array.from(db.objectStoreNames)) {
+        const rows = await new Promise((resolve, reject) => { const get = db.transaction(store).objectStore(store).getAll(); get.onsuccess = () => resolve(get.result); get.onerror = () => reject(get.error) })
+        out.push(JSON.stringify(rows, (_key, value) => value instanceof Uint8Array || value instanceof ArrayBuffer ? Array.from(new Uint8Array(value)).join(',') : value))
+      }
+      db.close()
+    }
+    return out.join('\\n')
+  })()`)
+  return text ?? ''
 }
 
-async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
-  const pending = callOnce(site, view, fn, args)
+/** One call of a page's handle, with nothing in front of the person; a refusal's words come back too. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code = UPLOADS): Promise<StepOutcome> {
+  return (await runCode(site, view, code, [{ fn, args }], { words: code === UPLOADS })).steps[0] as StepOutcome
+}
+
+/** Calls `fn` and answers the sheet it raises with the button labelled `label`; returns what the sheet said and what the page was told. */
+async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, code = UPLOADS): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
+  const pending = callOnce(site, view, fn, args, code)
   const said = await readQuestion(await waitQuestion(app))
   await answerQuestion(app, label)
   return { said, outcome: await pending }
 }
 
+/** An upload of the staged folder `id`, with the person's yes given on the gate's sheet. */
+async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<StepOutcome> {
+  return (await callAnswering(site, view, 'upload', [id], 'Allow')).outcome
+}
+
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
+  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
+  expect(await useAnswers(opened.site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
   return opened
 }
 
 const textOf = async (page: Page, selector: string): Promise<string> => (await page.locator(selector).first().textContent()) ?? ''
 const pressed = async (page: Page, selector: string): Promise<boolean> => (await page.locator(selector).getAttribute('aria-pressed')) === 'true'
+const refusedWords = (outcome: StepOutcome): string => outcome.ok ? '' : outcome.message ?? ''
 
-it('[app:swarm-own-node-named-in-settings] checks that what answers at the address is a Swarm node before keeping it, refuses something else in words, asks a node in restricted mode for its token, and keeps the token sealed', async () => {
-  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
-  await settings.waitForSelector('#own-node-state')
+it('[app:swarm-own-node-named-in-settings] checks that what answers at the address is a Swarm node before keeping it, refuses something else in words, asks a node in restricted mode for its token, asks the person at the first dial of an address and sends nothing on a No, and keeps the token sealed in the page', async () => {
+  const settings = await openOwnNodeRow(app, chrome)
   expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
   expect(await pressed(settings, '#own-node-use-builtin')).toBe(true)
   expect(await settings.locator('#own-node-use-own').isDisabled()).toBe(true)
 
-  // Something answers, but it is a page of html: nothing is kept, and the person is told so.
-  expect(await nameNode(settings, impostor.origin)).toMatch(/not as a Swarm node/)
+  // Something answers, but it is a page of html: the person is asked about its address first, and then nothing is kept and the person is told so.
+  const asked = await nameNodeAsking(app, settings, impostor.origin)
+  expect(asked.said).toMatchObject({ origin: 'swarm.orivon.eth', message: '⚠ Connect to 127.0.0.1', buttons: ['Deny', 'Allow'], warning: true, risks: ['High'] })
+  expect(asked.said.detail).toContain('It is asking now, while it runs. Allowing adds this one address and nothing else.')
+  expect(asked.words).toMatch(/not as a Swarm node/)
   expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
   expect(impostor.seen).toEqual(['GET /health'])
 
@@ -108,16 +133,30 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   const silent = createServer()
   const silentPort = await new Promise<number>((resolve, reject) => { silent.once('error', reject); silent.listen(0, '127.0.0.1', () => { resolve((silent.address() as AddressInfo).port) }) })
   await new Promise<void>((resolve) => { silent.close(() => { resolve() }) })
-  expect(await nameNode(settings, `http://127.0.0.1:${String(silentPort)}`)).toMatch(/Nothing answered/)
+  expect((await nameNodeAsking(app, settings, `http://127.0.0.1:${String(silentPort)}`)).words).toMatch(/Nothing answered/)
 
-  // An address the rule refuses is refused as written, with no request.
+  // An address the rule refuses is refused as written, with no request and no question.
   const before = bee.seen.length
   expect(await nameNode(settings, 'http://bee.example.com')).toMatch(/https/)
   expect(await nameNode(settings, `${bee.origin}/key-9f2c7a1e`)).toMatch(/without a path/)
   expect(bee.seen.length).toBe(before)
+  expect(await questionGone(app)).toBe(true)
+
+  // The person says No to an address the page holds nothing for: nothing reaches it, nothing is kept, and the same address is not asked about again in this run.
+  const refused = await startOwnBee({ token: OWN_TOKEN })
+  try {
+    const denied = await nameNodeAsking(app, settings, refused.origin, OWN_TOKEN, 'Deny')
+    expect(denied.words).not.toMatch(/answered as a Swarm node/)
+    expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
+    expect(await nameNode(settings, refused.origin, OWN_TOKEN)).not.toMatch(/answered as a Swarm node/)
+    expect(await questionGone(app)).toBe(true)
+    expect(refused.seen).toEqual([])
+  } finally {
+    await refused.close()
+  }
 
   // A node in restricted mode asks for a token: without one, and with a wrong one, nothing is kept.
-  expect(await nameNode(settings, bee.origin)).toMatch(/asked for a token/)
+  expect((await nameNodeAsking(app, settings, bee.origin)).words).toMatch(/asked for a token/)
   expect(await nameNode(settings, bee.origin, 'tok-wrong0000000')).toMatch(/asked for a token/)
   expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
   expect(bee.seen.every((each) => each.path === '/health' || each.path === '/stamps')).toBe(true)
@@ -136,51 +175,51 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   expect(await pressed(settings, '#own-node-use-builtin')).toBe(true)
   expect(await settings.locator('#row-swarm-own-node').innerHTML()).not.toContain(OWN_TOKEN)
 
-  // The token reached the node as the header of a request and nowhere else; the browser's own files hold it only sealed.
+  // The token reached the node as the header of a request and nowhere else: not in a path, a query or a body, and not to the other server the person pointed the page at.
   const withToken = bee.seen.filter((each) => each.headers.authorization === `Bearer ${OWN_TOKEN}`)
   expect(withToken.map((each) => each.path)).toEqual(['/health', '/stamps'])
   for (const each of bee.seen) expect(`${each.path}?${each.query.toString()} ${each.body.toString('utf8')}`).not.toContain(OWN_TOKEN)
+  expect(impostor.authorizations).toEqual([undefined])
+  // A failed check of another address leaves the node kept before as it was, and the token is not carried to the other address.
+  expect(await nameNode(settings, impostor.origin)).toMatch(/not as a Swarm node/)
+  expect(impostor.authorizations).toEqual([undefined, undefined])
+  expect(await textOf(settings, '#own-node-state')).toMatch(/answered as a Swarm node/)
+
+  // The page keeps the address in its own storage and the token only sealed; the profile holds neither file of an earlier version.
+  const storage = await pageStorage()
+  expect(storage?.own).toContain(bee.origin)
+  expect(await everythingThePageKeeps()).not.toContain(OWN_TOKEN)
   const profile = profileDirOf(app) ?? ''
-  expect(readFileSync(join(profile, 'swarm-own-node.json'), 'utf8')).toContain(bee.origin)
-  expect(readFileSync(join(profile, 'swarm-own-node.json'), 'utf8')).not.toContain(OWN_TOKEN)
-  expect(readFileSync(join(profile, 'swarm-own-node-token.json'), 'utf8')).not.toContain(OWN_TOKEN)
+  expect(existsSync(join(profile, 'swarm-own-node.json'))).toBe(false)
+  expect(existsSync(join(profile, 'swarm-own-node-token.json'))).toBe(false)
 
   // The report counts the checks by how they ended and says which node publishes, and holds no address or token.
   const counts = await reading()
-  expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'ok', checks: { ok: 1, 'not-a-node': 1, unreachable: 1, address: 2, token: 2 } })
+  expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 1, address: 2, token: 2 } })
   expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-/** The update chunk the node was handed for update `index` of (owner, topic), checked as a reader would, and the reference it carries. */
-async function updateAt (chunks: Map<string, Uint8Array>, owner: string, topic: string, index: bigint): Promise<{ reference: string } | undefined> {
-  const address = feedUpdateAddress(owner, topic, index)
-  const chunk = chunks.get(address)
-  const verified = chunk === undefined ? undefined : await verifySoc(address, chunk)
-  if (verified === undefined || verified.owner !== owner) return undefined
-  return { reference: Buffer.from(verified.wrapped.subarray(16, 48)).toString('hex') }
-}
-
-type Made = { owner: string, topic: string, manifest: string, sealed: boolean }
-
-it('[app:swarm-own-node-publishes] uploads a kept site through the node the person chose, under their batch, after a sheet that names that node, reads it back, and signs the feed updates with the browser\'s key; the browser\'s own node is asked for none of it, and the same feed is updated from either', async () => {
-  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
-  await settings.waitForSelector('#own-node-state')
+it('[app:swarm-own-node-publishes] uploads a staged folder through the node the person chose, under their batch, after the gate\'s yes, reads it back, and sends nothing to that node while the browser\'s own node is chosen; the browser\'s own node is asked for none of it, and a feed is never made on a node the person did not choose', async () => {
+  const settings = await openOwnNodeRow(app, chrome)
   await choose(settings, 'own')
   const start = await reading()
   expect(start.ownNode.chosen).toBe('own')
   const ownBzz = bee.posts('/bzz').length
 
   const { site, view } = await newSite('swarm-own-node')
-  const cid = await keepFolder(site, view, GOOD)
-  const asking = callOnce(site, view, 'upload', [cid])
+  const staged = await stageFolder(site, view, GOOD)
+  expect(bee.posts('/bzz'), 'staging sends no node anything').toHaveLength(ownBzz)
+
+  // The gate asks in words of the standard before the Swarm node's page is asked to upload; neither node has heard anything.
+  const asking = callOnce(site, view, 'upload', [staged.id])
   const said = await readQuestion(await waitQuestion(app))
-  expect(said.title).toBe('Publish this site to Swarm?')
-  expect(said.message).toContain(`through your own Swarm node at ${bee.origin}`)
-  expect(said.message).toMatch(/storage on your node/)
-  expect(said.facts.some((fact) => /cannot be taken back/.test(fact))).toBe(true)
+  expect(said.title).toBe('Allow this?')
+  expect(said.facts[0]).toBe('Standard: Swarm')
+  expect(`${said.message} ${said.detail}`).toMatch(/Publish files to Swarm[\s\S]*cannot be taken back/)
   expect(bee.posts('/bzz')).toHaveLength(ownBzz)
-  await answerQuestion(app, 'Publish')
+  expect(world.node.posts('/bzz')).toHaveLength(0)
+  await answerQuestion(app, 'Allow')
 
   const done = await asking
   expect(done).toMatchObject({ ok: true, value: { verdict: 'ok', reference: expect.stringMatching(REFERENCE), files: 2 } })
@@ -190,78 +229,61 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
   expect(sent?.headers['swarm-postage-batch-id']).toBe(OWN_BATCH)
   expect(sent?.headers['swarm-collection']).toBe('true')
   expect(sent?.headers.authorization).toBe(`Bearer ${OWN_TOKEN}`)
-  expect(Object.fromEntries(Object.entries(bytesOfTar(sent?.body ?? new Uint8Array())).map(([path, bytes]) => [path, Buffer.from(bytes).toString('utf8')]))).toEqual(GOOD)
-  // The reference is that of a manifest an independent encoder makes of exactly the folder, and the browser read the files back from the node to know it.
-  expect((done as { value: { reference: string } }).value.reference).toBe(buildSite(GOOD, new Map()))
+  expect(filesOfTar(sent?.body ?? new Uint8Array())).toEqual(GOOD)
+  // The reference is that of a manifest an independent encoder makes of exactly the folder, and the page read the files back from the node to know it.
+  const reference = (done as { value: { reference: string } }).value.reference
+  expect(reference).toBe(buildSite(GOOD, new Map()))
   expect(bee.gets('/chunks/').length).toBeGreaterThan(0)
   expect(world.node.posts('/bzz')).toHaveLength(0)
   const uploaded = await reading()
   expect(uploaded.ownNode.uploads).toMatchObject({ done: 1 })
   expect(uploaded.ownNode.readBacks).toMatchObject({ verified: 1 })
 
-  // Settings says it went through their node, with no reference or content id.
+  // The Swarm package page says it went through their node, with no reference or content id.
   const listing = await openPackagePage(app, chrome, 'orivon.swarm')
   await listing.waitForSelector('#storage-uploads li')
   const row = await textOf(listing, '#storage-uploads')
   expect(row).toMatch(/Published to Swarm through your own node/)
-  expect(row).not.toContain(cid)
-  expect(row).not.toContain((done as { value: { reference: string } }).value.reference)
+  expect(row).not.toContain(staged.id)
+  expect(row).not.toContain(reference)
 
-  // A feed is made on their node, under their batch, and each update is signed by the key the browser holds, at the address a reader looks for it.
+  // A feed is the older code's call, which still runs on the browser's own node: with the person's node chosen it is refused and sends nothing to either node, never made on a node they did not choose.
   const feeding = await visit(app, chrome, `${site.origin}/`)
-  const made = await callOnce(site, feeding, 'feedCreate', ['my-site'])
-  expect(made).toMatchObject({ ok: true, value: { owner: expect.stringMatching(/^[0-9a-f]{40}$/), topic: expect.stringMatching(REFERENCE), sealed: true } })
-  const feed = (made as { value: Made }).value
-  expect(bee.posts('/feeds').at(-1)?.path).toBe(`/feeds/${feed.owner}/${feed.topic}`)
-  expect(bee.posts('/feeds').at(-1)?.headers['swarm-postage-batch-id']).toBe(OWN_BATCH)
-  // The first update points at the folder the page just uploaded, which needs no question; the second at a reference it did not upload, which asks.
-  const uploadedReference = (done as { value: { reference: string } }).value.reference
-  expect(await callOnce(site, feeding, 'feedUpdate', ['my-site', uploadedReference])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
-  expect(await updateAt(bee.chunks, feed.owner, feed.topic, 0n)).toEqual({ reference: uploadedReference })
-  const socs = bee.posts('/soc')
-  expect(socs).toHaveLength(1)
-  expect(socs[0]?.path.startsWith(`/soc/${feed.owner}/`)).toBe(true)
-  expect(socs[0]?.headers['swarm-postage-batch-id']).toBe(OWN_BATCH)
-  const held = await keyHeld(site.origin, 'my-site')
-  expect(held).toMatch(REFERENCE)
-  for (const each of bee.seen) expect(`${each.path}?${each.query.toString()} ${each.body.toString('hex')}`).not.toContain(held)
+  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toEqual({ ok: false, code: 'unavailable' })
+  expect(bee.posts('/feeds')).toHaveLength(0)
   expect(world.node.posts('/feeds')).toHaveLength(0)
-  expect(world.node.posts('/soc')).toHaveLength(0)
 
-  // The same feed is updated from either node: the key and the label make it, not the node.
-  await choose(await openPackagePage(app, chrome, 'orivon.swarm'), 'builtin')
-  // An address no other tab shows, so the page found is the one in front: a sheet for a tab behind waits for its tab.
+  // With the browser's own node chosen the same site's folder goes there and not to the person's node, which is sent nothing.
+  await choose(await openOwnNodeRow(app, chrome), 'builtin')
   const again = await visit(app, chrome, `${site.origin}/?again`)
-  expect(await callOnce(site, again, 'feedCreate', ['my-site'])).toEqual({ ok: true, value: feed })
-  const pointed = await callAnswering(site, again, 'feedUpdate', ['my-site', NEXT_REFERENCE], 'Point the feed')
-  expect(pointed.said.title).toBe('Point this feed at something not uploaded here?')
-  expect(pointed.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
-  expect(world.node.posts('/soc')).toHaveLength(1)
-  expect(world.node.posts('/soc')[0]?.path.startsWith(`/soc/${feed.owner}/`)).toBe(true)
-  expect(world.node.posts('/soc')[0]?.headers['swarm-postage-batch-id']).toBe(BATCH)
-  expect(await updateAt(world.node.chunks, feed.owner, feed.topic, 1n)).toEqual({ reference: NEXT_REFERENCE })
-  expect(bee.posts('/soc')).toHaveLength(1)
+  const second = await stageFolder(site, again, { 'index.html': '<!doctype html><title>second</title>' })
+  expect(await uploadAllowed(site, again, second.id)).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  expect(world.node.posts('/bzz')).toHaveLength(1)
+  expect(bee.posts('/bzz')).toHaveLength(ownBzz + 1)
+  expect(await callOnce(site, again, 'feedCreate', ['my-site'], FEEDS)).toMatchObject({ ok: true })
+  expect(world.node.posts('/feeds')).toHaveLength(1)
+  expect(bee.posts('/feeds')).toHaveLength(0)
 
   const counts = await reading()
-  expect(counts.ownNode).toMatchObject({ uploads: { done: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 1 } })
-  expect(counts.feedUpdates).toMatchObject({ done: 2 })
-  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${feed.owner}|${held}|${OWN_TOKEN}|${bee.port}|bafy|bafk`))
+  expect(counts.ownNode).toMatchObject({ uploads: { done: 1 } })
+  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|${bee.port}|bafy|bafk|${reference}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload failed, and Settings why, when the node holds something other than what it was given, sends nothing while the node says it is not ready, and says in words when it refuses the token', async () => {
-  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
-  await settings.waitForSelector('#own-node-state')
+  const settings = await openOwnNodeRow(app, chrome)
   await choose(settings, 'own')
   const { site, view } = await newSite('swarm-own-node-lies')
-  const cid = await keepFolder(site, view, { 'index.html': '<!doctype html><title>second</title>' })
+  const folder = await stageFolder(site, view, { 'index.html': '<!doctype html><title>second</title>' })
   const start = await reading()
+  const published = (await openPackagePage(app, chrome, 'orivon.swarm').then(async (page) => await page.locator('#storage-uploads li').allTextContents())).filter((each) => /Published/.test(each)).length
 
-  // The node answers with the reference of another folder it really holds: the browser reads the folder back, finds the file it sent is not in it, and does not pass the reference on.
+  // The node answers with the reference of another folder it really holds: the page reads the folder back, finds the file it sent is not in it, and does not pass the reference on.
   bee.lie = buildSite(GOOD, bee.chunks) as string
   try {
-    const lied = await callAnswering(site, view, 'upload', [cid], 'Publish')
-    expect(lied.outcome).toEqual({ ok: false, code: 'unavailable' })
+    const lied = await uploadAllowed(site, view, folder.id)
+    expect(lied).toMatchObject({ ok: false, code: 'timeout' })
+    expect(refusedWords(lied)).not.toContain(bee.lie)
   } finally {
     bee.lie = undefined
   }
@@ -273,28 +295,30 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   bee.ready = false
   const sentBefore = bee.posts('/bzz').length
   try {
-    expect(await callOnce(site, view, 'upload', [cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await uploadAllowed(site, view, folder.id)).toMatchObject({ ok: false, code: 'timeout' })
   } finally {
     bee.ready = true
   }
   expect(bee.posts('/bzz')).toHaveLength(sentBefore)
 
-  // With no token the node would refuse: the page is told it is unavailable, in words about the node, and nothing else is tried.
+  // With a token the node does not accept the page is told so in words about the token, and nothing else is tried.
   const token = bee.token
   bee.token = 'a-token-the-browser-was-not-given'
   try {
-    const refused = callOnce(site, view, 'batches')
-    expect(await refused).toEqual({ ok: false, code: 'unavailable' })
+    const refused = await uploadAllowed(site, view, folder.id)
+    expect(refused).toMatchObject({ ok: false, code: 'timeout' })
+    expect(refusedWords(refused)).toMatch(/token/i)
   } finally {
     bee.token = token
   }
-  expect(world.node.posts('/bzz')).toHaveLength(0)
+  expect(bee.posts('/bzz')).toHaveLength(sentBefore)
+  expect(world.node.posts('/bzz')).toHaveLength(1)
 
   // The folder the node got wrong is not listed as published, and no reference of the node's is shown.
   const listing = await openPackagePage(app, chrome, 'orivon.swarm')
   await listing.waitForSelector('#storage-uploads li')
   const rows = await listing.locator('#storage-uploads li').allTextContents()
-  expect(rows.filter((each) => /Published/.test(each))).toHaveLength(1)
+  expect(rows.filter((each) => /Published/.test(each))).toHaveLength(published)
   expect(rows.join('\n')).not.toContain('ee'.repeat(32))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -347,8 +371,7 @@ it('[app:swarm-own-node-named-in-settings] keeps the node, the choice and the se
   try {
     expect(await verifierListening(second.app)).toBe(true)
     const before = bee.seen.length
-    const settings = await openPackagePage(second.app, second.chrome, 'orivon.swarm')
-    await settings.waitForSelector('#own-node-state')
+    const settings = await openOwnNodeRow(second.app, second.chrome)
     expect(await textOf(settings, '#own-node-state')).toMatch(/has not been asked since Orivon started/)
     expect(await settings.locator('#own-node-address').inputValue()).toBe(bee.origin)
     expect(await pressed(settings, '#own-node-use-own')).toBe(true)
@@ -358,12 +381,15 @@ it('[app:swarm-own-node-named-in-settings] keeps the node, the choice and the se
     // The token kept before reaches the node again with the box left empty.
     expect(await nameNode(settings, bee.origin)).toMatch(/answered as a Swarm node/)
     expect(bee.seen.slice(before).map((each) => each.headers.authorization)).toEqual([`Bearer ${OWN_TOKEN}`, `Bearer ${OWN_TOKEN}`])
+    expect(existsSync(join(profile, 'swarm-own-node.json'))).toBe(false)
+    expect(existsSync(join(profile, 'swarm-own-node-token.json'))).toBe(false)
 
     // Forgetting returns to the browser's own node and takes the token with it.
     await settings.locator('#own-node-forget').click()
     await settings.waitForFunction(() => /No node of yours is named/.test(document.querySelector('#own-node-state')?.textContent ?? ''))
     expect(await pressed(settings, '#own-node-use-builtin')).toBe(true)
-    expect(readFileSync(join(profile, 'swarm-own-node.json'), 'utf8')).not.toContain(bee.origin)
+    expect((await pageStorage(second.app))?.own ?? '').not.toContain(bee.origin)
+    expect(await everythingThePageKeeps(second.app)).not.toContain(OWN_TOKEN)
     expect(await nameNode(settings, bee.origin)).toMatch(/asked for a token/)
   } finally {
     await closeElectron(second.app)

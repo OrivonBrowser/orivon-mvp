@@ -10,6 +10,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
 import { bytesToHex } from 'viem'
 import { buildFeedManifest, buildSite } from '../apps/swarm-gateway/encode.mjs'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { ListedBatch, Recorded } from './swarm-publish-support.js'
 import { ROOMY } from './swarm-publish-support.js'
@@ -129,18 +130,40 @@ export async function startOwnBee (options: { readonly token?: string, readonly 
 export interface Impostor {
   readonly origin: string
   readonly seen: string[]
+  /** The `authorization` header of each request it saw, in order: undefined where the request carried none. */
+  readonly authorizations: Array<string | undefined>
   readonly close: () => Promise<void>
 }
 
 /** A server that answers every request with a page of html: something at the address, but not a Bee node. */
 export async function startImpostor (): Promise<Impostor> {
   const seen: string[] = []
+  const authorizations: Array<string | undefined> = []
   const server = createServer((request, response) => {
     seen.push(`${request.method ?? ''} ${request.url ?? ''}`)
+    authorizations.push(request.headers.authorization)
     response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>router</title><body>Welcome to your router</body>')
   })
   const port = await listen(server)
-  return { origin: `http://127.0.0.1:${String(port)}`, seen, close: async () => { await close(server) } }
+  return { origin: `http://127.0.0.1:${String(port)}`, seen, authorizations, close: async () => { await close(server) } }
+}
+
+/** How long the row of the node the person named is waited for, in all, and in each try. The package page asks the browser once what the Swarm node's page holds, and the page, which starts with the browser, has told nothing until it has run. */
+const ROW_DRAWN_MS = 60_000
+const ROW_TRY_MS = 5_000
+
+/** Opens the Swarm package page and waits until the row of the node the person named is drawn, opening the page again while the Swarm node's page has not reported yet. */
+export async function openOwnNodeRow (shell: ElectronApplication, chrome: Page): Promise<Page> {
+  const settings = await openPackagePage(shell, chrome, 'orivon.swarm')
+  for (let waited = 0; ; waited += ROW_TRY_MS) {
+    try {
+      await settings.waitForSelector('#own-node-state', { timeout: ROW_TRY_MS })
+      return settings
+    } catch (error) {
+      if (waited + ROW_TRY_MS >= ROW_DRAWN_MS) throw error
+      await settings.reload()
+    }
+  }
 }
 
 /**

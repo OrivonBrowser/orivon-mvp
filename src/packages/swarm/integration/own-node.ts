@@ -198,12 +198,14 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
     async check (input) {
       return await serial(async () => {
         checking = true
+        let ended: { readonly ok: boolean, readonly words: string }
         try {
-          const ended = await checkOnce(input)
-          return await reply(ended.ok, ended.words)
+          ended = await checkOnce(input)
         } finally {
           checking = false
         }
+        // The view that goes with the answer is read once the check has ended, so it never says the node is still being asked.
+        return await reply(ended.ok, ended.words)
       })
     },
     async choose (which) {

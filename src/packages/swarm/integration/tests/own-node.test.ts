@@ -41,13 +41,17 @@ describe('the node the person named, kept by the page', () => {
     expect((await keeper.view()).named).toBe(false)
     const reply = await keeper.check({ url: ADDRESS })
     expect(reply).toMatchObject({ ok: true, words: STATE_WORDS.kept, view: { named: true, url: ADDRESS, chosen: 'builtin', road: 'local' } })
+    // The view the answer carries is the one after the check: not still "asking".
+    expect(reply.view).toMatchObject({ checking: false, words: STATE_WORDS.kept })
     expect(settingOf(saved.at(-1) ?? null)).toEqual({ chosen: 'builtin', url: ADDRESS })
   })
 
   it('keeps nothing when something else answers, and nothing when the address is refused as written', async () => {
     const { deps, seen, saved } = world({ health: '<html></html>' })
     const keeper = createOwnNodeKeeper(deps)
-    expect((await keeper.check({ url: ADDRESS })).ok).toBe(false)
+    const refused = await keeper.check({ url: ADDRESS })
+    expect(refused.ok).toBe(false)
+    expect(refused.view).toMatchObject({ checking: false, words: STATE_WORDS.empty })
     expect((await keeper.check({ url: 'http://bee.example.com' })).ok).toBe(false)
     expect((await keeper.check({ url: `${ADDRESS}/key-9f2c7a1e` })).ok).toBe(false)
     expect(saved).toEqual([])

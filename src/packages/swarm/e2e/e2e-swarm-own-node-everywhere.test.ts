@@ -1,8 +1,8 @@
 // A Swarm node the person runs may listen on every interface, not on 127.0.0.1 alone as the browser's own does, and then every address of this computer
 // reaches it: 127.0.0.2 and the rest of 127.0.0.0/8, `::1`, `::`, a mapped spelling, `localhost.` and a name under `.localhost`. Here the fixture node
 // listens on every interface and the person names it at 127.0.0.1. A page's request to the node's port at any of those hosts is cancelled before it
-// connects, and the same page reaches another server on the same hosts, so the refusal is the gate's and not the system's. The browser's own requests
-// to the node, which leave from the main process and not from a page, still answer.
+// connects, and the same page reaches another server on the same hosts, so the refusal is the gate's and not the system's. The Swarm node's page, which asks the node over
+// the connection the browser lends it and not as a page's request, still gets its answer.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node-everywhere.test.ts
 import { createServer, request as httpRequest } from 'node:http'
@@ -13,11 +13,10 @@ import { assertNoElectronSurvivors } from '../../../../test/support/launch-elect
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findViewShowing, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { verifierListening } from '../../../../test/integrations/code-support.js'
-import { listenOn, nameNode, OWN_TOKEN, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { listenOn, nameNode, nameNodeAsking, openOwnNodeRow, OWN_TOKEN, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
 import type { OwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
-import { startWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import { startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
 
 /** Hosts that reach a listener on every interface of this computer, in the spellings a URL can carry. */
@@ -38,7 +37,7 @@ let world: World
 let bee: OwnBee
 
 beforeAll(async () => {
-  world = await startWorld()
+  world = await startPageWorld()
   bee = await startOwnBee({ token: OWN_TOKEN, everywhere: true })
   // The run resolves nothing but 127.0.0.1; these hosts are let through so that a page's request to one of them is stopped by the gate or by nothing.
   const open = ['127.0.0.1', ...HOSTS.map((host) => host.replace(/^\[|\]$/g, ''))].map((host) => `EXCLUDE ${host}`).join(', ')
@@ -67,10 +66,10 @@ async function answersAt (host: string, port: number): Promise<boolean> {
   })
 }
 
-it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page\'s request to the node\'s port at every address of this computer when the node listens on every interface, leaves the same hosts open for other ports, and still answers the browser itself', async () => {
-  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
-  await settings.waitForSelector('#own-node-state')
-  expect(await nameNode(settings, bee.origin, OWN_TOKEN)).toMatch(/answered as a Swarm node/)
+it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page\'s request to the node\'s port at every address of this computer when the node listens on every interface, leaves the same hosts open for other ports, and still answers the Swarm node\'s page', async () => {
+  const settings = await openOwnNodeRow(app, chrome)
+  // The first dial to an address the page holds nothing for is asked about, and answered yes.
+  expect((await nameNodeAsking(app, settings, bee.origin, OWN_TOKEN)).words).toMatch(/answered as a Swarm node/)
 
   const pageServer: Server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>own node everywhere fixture</title><body>page</body>') })
   const control: Server = createServer((_request, response) => { response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok') })
@@ -113,9 +112,8 @@ it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page
     for (const host of compared) expect(results[host]?.control, `another server at ${host}: ${JSON.stringify(results)}`).toBe('answered')
     expect(bee.seen.length).toBe(seenBefore)
 
-    // The browser's own request to the node is not a page's: it leaves from the main process, and it still answers.
-    const again = await openPackagePage(app, chrome, 'orivon.swarm')
-    await again.waitForSelector('#own-node-state')
+    // The Swarm node's page asks the node over its own connection, not as a page's request, and it still answers.
+    const again = await openOwnNodeRow(app, chrome)
     expect(await nameNode(again, bee.origin)).toMatch(/answered as a Swarm node/)
     expect(bee.seen.slice(seenBefore).map((each) => each.headers.authorization)).toEqual([`Bearer ${OWN_TOKEN}`, `Bearer ${OWN_TOKEN}`])
   } finally {

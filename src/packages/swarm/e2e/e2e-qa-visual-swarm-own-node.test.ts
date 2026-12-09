@@ -1,17 +1,17 @@
 // Visual QA of naming a Swarm node of one's own and publishing through it, in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the row on the Swarm package page
 // with no node named; the same row after an address that answers as something other than a Swarm node; after a node in restricted mode was named with
-// its token; with that node chosen to publish; and the sheet that asks for the person's yes, which names the node. The Swarm nodes are stand-ins of
-// the suite whose ports change with every run, so the places an address is drawn are left out of the comparison.
+// its token; with that node chosen to publish; and the gate's sheet that asks for the person's yes before the Swarm node's page uploads a folder to it. The Swarm nodes are
+// stand-ins of the suite whose ports change with every run, so the places an address is drawn are left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { GRANTS, keepFolder, startWorld } from '../../../../test/integrations/swarm-publish-support.js'
-import { choose, nameNode, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
-import { runCode, openSite, verifierListening } from '../../../../test/integrations/code-support.js'
+import { GRANTS_NEW, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import { choose, nameNodeAsking, openOwnNodeRow, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { runCode, openSite, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
@@ -19,7 +19,6 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-hel
 import { captureState, checkState, prepareWindow, SCHEMES } from '../../../../test/support/qa-visual.js'
 import type { Check, Rect, StateSpec } from '../../../../test/support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -56,11 +55,11 @@ async function rest (settings: Page): Promise<void> {
   await settings.mouse.move(1270, 20)
 }
 
-const upload = async (site: AppServer, view: Page, cid: string): Promise<StepOutcome> => (await runCode(site, view, 'SWARM_0_2', [{ fn: 'upload', args: [cid] }])).steps[0] as StepOutcome
+const upload = async (site: AppServer, view: Page, id: string): Promise<StepOutcome> => (await runCode(site, view, 'SWARM_0_4', [{ fn: 'upload', args: [id] }], { words: true })).steps[0] as StepOutcome
 
 for (const scheme of SCHEMES) {
   it(`naming a Swarm node of one's own shows the empty row, the refusal of something that is not a Swarm node, the node kept with its token, the node chosen, and the sheet that names it (${scheme})`, async () => {
-    const world = await startWorld()
+    const world = await startPageWorld()
     const bee = await startOwnBee({ token: OWN_TOKEN })
     const impostor = await startImpostor()
     const { app, chrome } = await launchShell({ scheme, env: world.env })
@@ -69,8 +68,7 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       expect(await verifierListening(app)).toBe(true)
       await runPhase('visual states of naming a Swarm node and publishing through it', async (check) => {
-        const settings = await openPackagePage(app, chrome, 'orivon.swarm')
-        await settings.waitForSelector('#own-node-state')
+        const settings = await openOwnNodeRow(app, chrome)
         const address = async (): Promise<Rect> => await rectIn(app, settings, '#own-node-address', 'orivon://integrations/GUI/')
 
         await rest(settings)
@@ -80,7 +78,7 @@ for (const scheme of SCHEMES) {
           action: 'Opened the Swarm package page on a profile that has never named a node.'
         })
 
-        const refusal = await nameNode(settings, impostor.origin)
+        const refusal = (await nameNodeAsking(app, settings, impostor.origin)).words
         check('something that is not a Swarm node is refused in words and nothing is kept', /not as a Swarm node/.test(refusal) && /No node of yours is named/.test((await settings.locator('#own-node-state').textContent()) ?? ''), refusal)
         await rest(settings)
         await state(check, app, `swarm-own-node-refused-${scheme}`, {
@@ -89,7 +87,7 @@ for (const scheme of SCHEMES) {
           ignore: [await address()]
         })
 
-        const kept = await nameNode(settings, bee.origin, OWN_TOKEN)
+        const kept = (await nameNodeAsking(app, settings, bee.origin, OWN_TOKEN)).words
         check('a node in restricted mode is kept once it answers with its token', /answered as a Swarm node/.test(kept), kept)
         check('the token is not shown again', (await settings.locator('#own-node-token').inputValue()) === '' && !(await settings.locator('#row-swarm-own-node').innerHTML()).includes(OWN_TOKEN))
         await rest(settings)
@@ -107,25 +105,29 @@ for (const scheme of SCHEMES) {
           ignore: [await address()]
         })
 
-        // The sheet names the node.
-        const { site, view } = await openSite(app, chrome, 'qa-own-node', GRANTS)
+        // The gate's sheet, over the site's page, before the Swarm node's page is asked to upload anything to the node the person chose.
+        const { site, view } = await openSite(app, chrome, 'qa-own-node', GRANTS_NEW)
         servers.push(site)
-        const cid = await keepFolder(site, view, GOOD)
+        // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
+        expect(await useAnswers(site, view, 'SWARM_0_4', ['publish'], 60_000)).toBe(true)
+        const staged = await stageFolder(site, view, GOOD)
         await prepareWindow(app, TALL)
-        const asking = upload(site, view, cid)
+        const asking = upload(site, view, staged.id)
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the sheet says the site goes through the person\'s own node', said.title === 'Publish this site to Swarm?' && said.message.includes(`through your own Swarm node at ${bee.origin}`) && said.facts.length === 4 && said.facts.some((fact) => /cannot be taken back/.test(fact)), JSON.stringify(said))
+        check('the sheet is the gate\'s: it names the standard, says the files stay fetchable for good and asks Allow or Not now', said.title === 'Allow this?' && said.warning && said.buttons.join('|') === 'Not now|Allow' && said.facts[0] === 'Standard: Swarm' && /Publish files to Swarm[\s\S]*cannot be taken back/.test(`${said.message} ${said.detail}`), JSON.stringify(said))
+        check('the sheet shows no id, reference or address of the node', !JSON.stringify(said).includes(staged.id) && !/[0-9a-f]{64}/.test(JSON.stringify(said)) && !JSON.stringify(said).includes(String(bee.port)), JSON.stringify(said))
         check('the card sits inside its view', (await panelFits(panel)).fits)
         await state(check, app, `swarm-own-node-sheet-${scheme}`, {
-          expected: 'The site\'s page (a plain page that reads "app") behind, and a question panel under the address pill at the top left. Its heading reads "Publish this site to Swarm?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants to upload a folder it keeps on this computer to the Swarm network through the person\'s own Swarm node at its address (left out of the comparison), and that it is paid for with the storage on the node; four fact lines: Folder (the short content id and "2 files"), Upload (the size to Swarm under the batch\'s short id, 5e5e5e5e...5e5e, with its room and days left), Stays and "It cannot be taken back" (copies other people fetch stay with them); a link "Open a preview of what will be published"; two buttons, "Not now" with the focus ring and "Publish" in the primary colour. Nothing is cut off, and the four fact lines are the same as on the sheet for the browser\'s own node.',
-          action: 'Chose the stand-in node of the person on the Swarm package page; a site granted the publish group kept a two-file folder and asked to upload it; the sheet\'s guard has run out.',
+          expected: 'The site\'s own page behind (a white page reading "app") and a question panel under the address pill at the top left. The site\'s own address is the origin line at its top (left out of the comparison), then the heading "Allow this?"; under it, in the warning colour with a "High" risk pill at its right, "This site asks to: Publish files to Swarm. What it does may not be possible to take back."; then three lines: "Standard:" in the muted colour and "Swarm" in the ordinary colour; "What the integration learns:" in the muted colour and, in the ordinary colour, the files the site hands over and when, the references and feed addresses it gets, in that site\'s own space on the computer of whoever answers; never another site\'s; and "What this tells about you:" with, in the muted colour, that this computer uploads these files to the Swarm network; what is uploaded stays fetchable and cannot be taken back; two buttons at the bottom right, "Not now" with the focus ring and "Allow" in the primary colour. The sheet is the same as for the browser\'s own node and shows no id, reference, address or file name. Nothing is cut off.',
+          action: 'Chose the stand-in node of the person on the Swarm package page; a site granted the publish group of SWARM_0_4 handed the Swarm node\'s page a two-file folder in pieces and asked to upload it; the sheet\'s guard has run out.',
           pointer: 'keep',
-          ignore: [SITE_ADDRESS, await rectIn(app, panel, '.q-origin', 'overlay=question'), await rectIn(app, panel, '.q-message', 'overlay=question')]
+          ignore: [SITE_ADDRESS, await rectIn(app, panel, '.q-origin', 'overlay=question')]
         })
         await answerQuestion(app, 'Not now')
-        check('declining the sheet sent nothing to either node', (await asking).ok && bee.posts('/bzz').length === 0 && world.node.posts('/bzz').length === 0)
+        const declined = await asking
+        check('declining the sheet sent nothing to either node', declined.ok && (declined.value as { verdict?: string }).verdict === 'declined' && bee.posts('/bzz').length === 0 && world.node.posts('/bzz').length === 0, JSON.stringify(declined))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
