@@ -1,18 +1,22 @@
 // A published app's first visit with a second tab of the same site open as an ordinary website: once the app is let in, no page of
 // the origin is left running the website's document, the second tab's website renderer is ended by the shell before the app is served,
 // and the tab the visit sends in is never left without a renderer (no crashed-tab card). A tab of the site that is in front in another window
-// is ended too, and shows no sad-tab card while it waits for its load. All pages are ordinary pages of the fixture. Driven through the test
-// seam's gateway.
+// is ended too, and shows no sad-tab card while it waits for its load. All pages are ordinary pages of the fixture. The site is published
+// under a name in the web3 update rig and visited by that name.
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { cardSamples, coverTitle, endsSoFar, looksSoFar, pagesOfOrigin, savedGrants, timelineSoFar, watchEnds, windowsOf, withDeclaredTree } from './first-visit-support.js'
 import type { OriginPage } from './first-visit-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
+
+/** The names the two phases publish their site under, and the origin its page runs at. */
+const SITE = { tab: 'visit-tab.eth', window: 'visit-window.eth' } as const
+const originOf = (name: string): string => `https://${name}`
 
 const files = (name: string, id: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
@@ -32,31 +36,22 @@ const showsApp = (page: OriginPage): boolean => !page.crashed && page.facts?.ran
 
 it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s renderer in a second tab before the app is served and shows the app there, and never leaves the tab it sends in without a renderer', async () => {
   await runPhase('first-visit-other-tab', async (check) => {
-    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.tab')) })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.tab')) }, {})
+    let app: Awaited<ReturnType<typeof launchPhase>> | undefined
     try {
-      const root = gateway.roots['allowed']!
-      const origin = `https://${root}.ipfs.orivon`
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
-      })
+      const origin = originOf(SITE.tab)
+      app = await launchPhase(rig, { names: { [SITE.tab]: 'allowed' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
       await watchEnds(running, origin)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // 1. The first tab visits the site and is asked; a second tab opens the same site beside it, both as ordinary websites.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, `${origin}/`)
       await waitQuestion(running, 60_000)
       await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsWebsite), 30_000)
-      await chrome.evaluate((address: string) => { (window as unknown as { orivonShell: { newTab: (url: string) => void } }).orivonShell.newTab(address) }, `ipfs://${root}`)
+      await chrome.evaluate((address: string) => { (window as unknown as { orivonShell: { newTab: (url: string) => void } }).orivonShell.newTab(address) }, `${origin}/`)
       let before = [] as OriginPage[]
       await waitFor(async () => { before = await pagesOfOrigin(running, origin); return before.length === 2 && before.every(showsWebsite) }, 30_000)
       check(`two tabs show the website's page, with no Node globals (${before.map(describePage).join('; ')})`, before.length === 2 && before.every(showsWebsite))
@@ -67,7 +62,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
 
       // 2. Grant all: the second tab's website is ended before the app is served, then both tabs show the app.
       await answerQuestion(running, 'Grant all')
-      const opened = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Allowed app' }, 60_000)
+      const opened = await waitForTab(chrome, { address: shownOnIpfs(`${origin}/`), title: 'Allowed app' }, 60_000)
       check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
       let after = [] as OriginPage[]
       await waitFor(async () => { after = await pagesOfOrigin(running, origin); return after.length === 2 && after.every(showsApp) }, 60_000)
@@ -83,35 +78,26 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)
 
 it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab card in another window whose front tab is on the site while the shell ends its renderer, and that tab ends on the app', async () => {
   await runPhase('first-visit-other-window', async (check) => {
-    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.window')) })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.window')) }, {})
+    let app: Awaited<ReturnType<typeof launchPhase>> | undefined
     try {
-      const root = gateway.roots['allowed']!
-      const origin = `https://${root}.ipfs.orivon`
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
-      })
+      const origin = originOf(SITE.window)
+      app = await launchPhase(rig, { names: { [SITE.window]: 'allowed' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
       await watchEnds(running, origin)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // 1. The first window's tab visits the site and is asked; a second window's only tab opens the same site, an ordinary website in front there.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, `${origin}/`)
       await waitQuestion(running, 60_000)
       await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsWebsite), 30_000)
       const chromePages = (): Page[] => running.windows().filter((page) => page.url().endsWith('/renderer/index.html'))
@@ -120,7 +106,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       const second = chromePages().find((page) => page !== chrome)
       if (second === undefined) throw new Error('the second window\'s chrome view did not appear')
       await waitForAddressBarStable(second)
-      await clickAddressBarRetrying(second, `ipfs://${root}`)
+      await clickAddressBarRetrying(second, `${origin}/`)
       let before = [] as OriginPage[]
       await waitFor(async () => { before = await pagesOfOrigin(running, origin); return before.length === 2 && before.every(showsWebsite) }, 30_000)
       check(`two tabs, one in each window, show the website's page with no Node globals (${before.map(describePage).join('; ')})`, before.length === 2 && before.every(showsWebsite))
@@ -128,7 +114,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
 
       // 2. Grant all in the first window: the other window's tab loses its renderer before the app is served, and shows the app after.
       await answerQuestion(running, 'Grant all')
-      const opened = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Allowed app' }, 60_000)
+      const opened = await waitForTab(chrome, { address: shownOnIpfs(`${origin}/`), title: 'Allowed app' }, 60_000)
       check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
       let after = [] as OriginPage[]
       await waitFor(async () => { after = await pagesOfOrigin(running, origin); return after.length === 2 && after.every(showsApp) }, 60_000)
@@ -156,7 +142,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)
