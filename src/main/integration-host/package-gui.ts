@@ -18,8 +18,8 @@ import type { AcquireResult } from './host-pool.js'
 import type { TunnelOf } from './host-session.js'
 import { holdPanelOpen } from './panel-open.js'
 import type { PanelRect } from './panel-rect.js'
-import { packageGuiOf } from './package-gui-page.js'
-import type { GuiDashboard, GuiRefusal, PackageGuiPage } from './package-gui-page.js'
+import { packageGuiOf, registeredGuiOf } from './package-gui-page.js'
+import type { BundleHolds, GuiDashboard, GuiRefusal, PackageGuiPage } from './package-gui-page.js'
 import { placeInArea } from './package-gui-place.js'
 import { createPanelView } from './panel-view.js'
 import type { PanelView } from './panel-view.js'
@@ -32,6 +32,8 @@ export interface PackageGuiDeps {
   /** Read at each call: the names are published after the pages start. */
   readonly names: () => Pick<PackageNames, 'of' | 'list'>
   readonly windows: Pick<WindowRegistry, 'findTab'>
+  /** Whether the bundle kept for a site holds a file: a package's page is drawn only from a bundle that has it. */
+  readonly holds: BundleHolds
   /** Read at each call: the dashboard is published after the pages start. Makes the session of a package's page ready when the page is a dashboard integration. */
   readonly dashboard: () => Pick<DashboardService, 'pageOf'> | undefined
   /** Starts the host of an installed integration, or finds it live. */
@@ -169,7 +171,7 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
 
   /** Whether the page the entry draws is still the one its package holds: the package was removed, its page changed or its hosts went. */
   function stillHeld (entry: Shown): boolean {
-    const now = packageGuiOf(deps.integrations, deps.names(), entry.name)
+    const now = registeredGuiOf(deps.integrations, deps.names(), entry.name)
     return !('refusal' in now) && now.url === entry.page.url && (entry.hostOf === undefined || now.hosts.some((host) => host.principal === entry.hostOf))
   }
 
@@ -254,7 +256,7 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
     place: async (owner, rect) => {
       const name = guiNameOf(owner.getURL())
       if (name === undefined) return { ok: false, reason: 'not-installed' }
-      const resolved = packageGuiOf(deps.integrations, deps.names(), name)
+      const resolved = await packageGuiOf(deps.integrations, deps.names(), deps.holds, name)
       const held = shown.get(owner)
       if ('refusal' in resolved) {
         if (held !== undefined) end(held, false)
