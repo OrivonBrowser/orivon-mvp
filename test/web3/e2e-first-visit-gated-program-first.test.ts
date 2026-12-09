@@ -43,7 +43,7 @@ afterAll(async () => {
 
 it('[app:first-visit-reads-the-gated-program-first] reads the main file a bridge script starts only once the tab is an app before the files nothing names, and runs it on Allow', async () => {
   await runPhase('first-visit-gated-program-first', async (check) => {
-    const rig = await startRig({ gated: await withDeclaredTree(files()) }, {}, {}, undefined, LINK_BYTES_PER_SECOND)
+    const rig = await startRig({ gated: await withDeclaredTree(files()) }, {}, {}, undefined, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
     const store = rig.gateway
     let app: ElectronApplication | undefined
     try {

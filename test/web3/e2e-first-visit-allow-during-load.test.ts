@@ -43,7 +43,7 @@ afterAll(async () => {
 
 it('[app:first-visit-allow-keeps-the-files] reloads the tab as the app on Allow while its large files are still arriving, with every script reaching the app and what was read not downloaded again', async () => {
   await runPhase('first-visit-allow-during-load', async (check) => {
-    const rig = await startRig({ large: await withDeclaredTree(files()) }, {}, {}, undefined, LINK_BYTES_PER_SECOND)
+    const rig = await startRig({ large: await withDeclaredTree(files()) }, {}, {}, undefined, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
     const store = rig.gateway
     let app: ElectronApplication | undefined
     try {
