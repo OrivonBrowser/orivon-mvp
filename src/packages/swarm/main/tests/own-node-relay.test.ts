@@ -55,4 +55,14 @@ describe('the browser\'s side of the requests about the node the person named', 
     expect(relay.counts()).toMatchObject({ uploads: { done: 1 }, ownUploads: { done: 1 } })
     expect(relay.view()).toBeUndefined()
   })
+
+  it('tells where a node on this computer or a home network is as soon as the page reports it, and that there is none when the page no longer holds one', () => {
+    const places: unknown[] = []
+    const relay = createOwnNodeRelay(10, (place) => { places.push(place) })
+    relay.take(reportOfView(VIEW))
+    relay.take(reportOfView({ ...VIEW, url: 'https://bee.example.org', shown: 'https://bee.example.org', road: 'route' }))
+    relay.take(reportOfView({ ...VIEW, url: 'http://192.168.1.20', shown: 'http://192.168.1.20', road: 'local' }))
+    relay.take(reportOfView({ ...VIEW, named: false, url: undefined, shown: undefined, road: undefined }))
+    expect(places).toEqual([{ host: '127.0.0.1', port: 1633 }, undefined, { host: '192.168.1.20', port: 80 }, undefined])
+  })
 })

@@ -2,10 +2,23 @@
 // (`../integration/own-node-wire.ts`). The page keeps the node, its address, its choice and its token, and decides every answer; nothing of them is kept here but the last view the page reported.
 // A typed token is in the lent request only while a check waits, and is dropped as the answer arrives or the wait ends. No Electron: the doors are handed in.
 import { randomUUID } from 'node:crypto'
+import { setOwnNodePlace } from '../../../main/sessions/own-node-place.js'
 import { REQUEST_VALUE, answerOfReport, countsOfReport, viewOfReport } from '../integration/own-node-wire.js'
 import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
 import type { NodeKind } from '../publisher/ports.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
+import type { OwnNodePlace } from '../../../main/sessions/own-node-place.js'
+
+/** Where the node the view names listens, when that is this computer or a home network (a node on the internet is an ordinary website to a page): what the gate that keeps every page away from it is told. */
+export function placeOfView (view: OwnNodeView | undefined): OwnNodePlace | undefined {
+  if (view === undefined || view.road !== 'local' || view.url === undefined) return undefined
+  try {
+    const url = new URL(view.url)
+    return { host: url.hostname, port: url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port) }
+  } catch {
+    return undefined
+  }
+}
 
 /** How long a request waits for the page's answer: a check asks a node that may be slow, and a page that never answers leaves the person's box as it was. */
 export const ANSWER_WAIT_MS = 45_000
@@ -29,7 +42,7 @@ export interface OwnNodeRelay extends OwnNodeDoor {
   readonly take: (report: Readonly<Record<string, string | number | boolean>>) => void
 }
 
-export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS): OwnNodeRelay {
+export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS, placed: (place: OwnNodePlace | undefined) => void = () => {}): OwnNodeRelay {
   let view: OwnNodeView | undefined
   let counted: OwnNodeCountsReading | undefined
   let waiting: { readonly id: string, readonly text: string, readonly done: (answer: { ok: boolean, words: string }) => void } | undefined
@@ -60,6 +73,7 @@ export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS): OwnNodeRel
       const held = viewOfReport(report)
       if (held === undefined) return
       view = held
+      placed(placeOfView(held))
       const answer = answerOfReport(report)
       if (answer !== undefined && answer.id === waiting?.id) waiting.done(answer)
     },
@@ -73,6 +87,6 @@ let shared: OwnNodeRelay | undefined
 
 /** The relay of this process: the package's registration lends it to the node's page, and what still reads the person's choice (the feed path of the older codes) reads it here. */
 export function sharedOwnNodeRelay (): OwnNodeRelay {
-  shared ??= createOwnNodeRelay()
+  shared ??= createOwnNodeRelay(ANSWER_WAIT_MS, setOwnNodePlace)
   return shared
 }

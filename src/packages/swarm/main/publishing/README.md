@@ -12,7 +12,6 @@ is answered by an integration under the core's `confirmEachCall` gate, the gate 
 | `confirm.ts` | What says yes before an upload (the check before publishing, the person's yes on the sheet, a yes kept per caller, content id and network, the mode's yes) and before a feed is pointed at a reference not uploaded here | No: its question panel is handed in |
 | `yes-sheet.ts` | The sheets that ask the person for their yes (to an upload, and to a feed pointed at what was not uploaded here), and the notice: pure over what they are given | No |
 | `notifier.ts` | The notice that says why nothing was sent, shown at most once in a while for one site | No |
-| `own-node/` | The node the person named: its address rule, the fence that judges where a name connected, the token's vault, the check and the person's choice (its README) | Yes, through the route and the session |
 
 **What it may import.** The publisher beside it, core's generic machinery and, while they are core's, the check before publishing (`../../../../main/publish-scan/`), the
 question panel and the announcer's book of yes answers. **What it must never import.** Another package. Nothing here sends a request to the node but through the publisher.

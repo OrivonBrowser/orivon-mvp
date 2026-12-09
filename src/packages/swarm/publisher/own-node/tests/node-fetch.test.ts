@@ -31,7 +31,7 @@ describe('the one fetch that asks the node the person named', () => {
   it('takes the token out of the words of a failure', async () => {
     const fetch = createNodeFetch({ origin: ORIGIN, deadlineMs: 1000, token: async () => TOKEN, send: async () => { throw new Error(`refused for ${TOKEN}`) } })
     const failure = await fetch(`${ORIGIN}/health`).catch((error: unknown) => error as Error)
-    expect(failure.message).not.toContain(TOKEN)
+    expect((failure as Error).message).not.toContain(TOKEN)
   })
 
   it('ends an answer larger than the bound', async () => {
