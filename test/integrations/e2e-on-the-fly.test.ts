@@ -12,11 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { installedRows, packetRowId } from '../support/preinstalled-packets.js'
-import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
-import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
-import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { installedRows, isPacketRow } from '../support/preinstalled-packets.js'
 import { readCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -76,20 +72,23 @@ async function serveList (initial: string): Promise<FixtureServer & { body: stri
   return { ...server, get body () { return state.body }, set body (value: string) { state.body = value } }
 }
 
-const ENS_ROW = packetRowId(ENS_PACKET, ENS_DECLARATION_ID)
-const IPFS_ROW = packetRowId(IPFS_PACKET, IPFS_DECLARATION_ID)
 const installedFileOf = (dir: string): string => join(dir, 'integrations', 'installed.json')
-/** Whether the entry is a row of the integration `row`: its own id, or an id it brings of its own (`<id>@<record>.<row>`, the rows of "Load sites from"), as the switch 'Allow in private windows' sets them together. */
-const ofRow = (entry: { id: string }, row: string): boolean => entry.id === row || entry.id.startsWith(`${row}@`)
-const holdsRows = (dir: string, ...rows: readonly string[]): boolean => existsSync(installedFileOf(dir)) && rows.every((row) => (JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string }> }).entries.some((entry) => ofRow(entry, row)))
+type StoredRow = { id: string, declaration?: { type?: string }, privateWindows?: boolean }
+const storedRows = (dir: string): StoredRow[] => existsSync(installedFileOf(dir)) ? (JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: StoredRow[] }).entries : []
+/** The kinds of integration that read a site's name and its files: a private window uses the ones the build adds only when they are allowed there. */
+const READER_TYPES: readonly string[] = ['name-resolution', 'protocol']
+/** Whether the row is one the build added that reads names or addresses (every row of a declaration it brings under an id of its own, the rows of "Load sites from", included). */
+const isReader = (row: StoredRow, type?: string): boolean => isPacketRow(row) && (type === undefined ? READER_TYPES : [type]).includes(row.declaration?.type ?? '')
+/** Whether the profile holds a row the build added for each kind of integration that reads a site: one that resolves its name and one that reads its files. */
+const holdsReaders = (dir: string): boolean => READER_TYPES.every((type) => storedRows(dir).some((row) => isReader(row, type)))
 
 /**
- * Turns 'Allow in private windows' on for the resolver of the names under `.eth` and the IPFS package's reader that reads their files, in a profile that is not running, as the person does it
+ * Turns 'Allow in private windows' on for every row the build adds that resolves the names of sites or reads their files, in a profile that is not running, as the person does it
  * in a normal window: a private window reads no name and no file without them.
  */
-function allowInPrivate (dir: string, ...rows: readonly string[]): void {
-  const record = JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
-  for (const entry of record.entries) if (rows.some((row) => ofRow(entry, row))) entry.privateWindows = true
+function allowInPrivate (dir: string): void {
+  const record = JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: StoredRow[] }
+  for (const entry of record.entries) if (isReader(entry)) entry.privateWindows = true
   writeFileSync(installedFileOf(dir), JSON.stringify(record))
 }
 
@@ -431,13 +430,13 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
       }, {})
       // A private session adds no packet, and the name of a site is read by a packet's resolver and its files by a packet's reader, which a private window uses only when they are allowed there: the profile it
-      // runs on is one a normal session started first, with that resolver and that reader allowed and the prices node switched off so that nothing answers the price code until the site's own feed does.
+      // runs on is one a normal session started first, with every resolver and reader the build adds allowed and the prices node switched off so that nothing answers the price code until the site's own feed does.
       const normal = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' } })
       await leavePricesUnprovided(normal)
       const kept = profileOf(normal)
-      expect(await waitFor(async () => holdsRows(kept, ENS_ROW, IPFS_ROW), 90_000), 'the first start added the resolver of the .eth names and the reader of IPFS').toBe(true)
+      expect(await waitFor(async () => holdsReaders(kept), 90_000), 'the first start added a resolver of the names and a reader of the files they point at').toBe(true)
       await closeElectron(normal, { keepProfile: true })
-      allowInPrivate(kept, ENS_ROW, IPFS_ROW)
+      allowInPrivate(kept)
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, reuse: kept, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
