@@ -1,6 +1,5 @@
 // The package page of the IPFS package, `orivon://integrations/GUI/orivon.ipfs`, in the running shell: its own tab with no Settings sidebar, at the address a person sees. The package is one the build
-// carries, so its header names the site it updates from as an added package's does and draws the icon its packet ships; its module, the Pinning service, is drawn under the package's own page, which
-// holds the node's settings.
+// carries, so its header names the site it updates from as an added package's does and draws the icon its packet ships; its page, drawn by the node's declaration, holds the node's settings and the Pinning service.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-ipfs-package-page.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -31,11 +30,10 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       check(`the header names the site the package updates from, as an added package's does (${JSON.stringify(await page.locator('.gui-meta').textContent())})`, (await page.locator('.gui-origin').textContent()) === 'From ipfs.orivon.eth')
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'IPFS' && (await page.locator('.gui-name').textContent()) === 'orivon.ipfs')
       check('the header draws the package\'s mark, the icon its packet ships, and not a letter tile', await waitFor(async () => await page.locator('.gui-head img.gui-mark.service-mark').count() === 1) && await page.locator('.gui-head .letter-tile').count() === 0)
-      await page.waitForSelector('#row-pinning-service .pinning-form')
-      check('the Pinning service section is drawn under the package\'s own page', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Pinning service' && await page.locator('#gui-slot').count() === 1)
+      check('the package page holds the slot its own page is laid over', await page.locator('#gui-slot').count() === 1)
       expect(await waitFor(() => drawnPage(running, IPFS_GUI_URL) !== undefined, 60_000)).toBe(true)
       const node = drawnPage(running, IPFS_GUI_URL)
-      check('the node\'s settings are the package\'s own page: the lookup service, the relay and keeping sites announced', (await node?.locator('.row-label').allTextContents())?.join() === 'Use a lookup service to find IPFS sites faster,Relay for publishing your sites,Keep published sites announced')
+      check('the node\'s settings and the pinning service are the package\'s own page: the lookup service, the relay, keeping sites announced and the service sites are kept at', (await node?.locator('.row-label').allTextContents())?.join() === 'Use a lookup service to find IPFS sites faster,Relay for publishing your sites,Keep published sites announced,Pinning service,Which service')
       check('Info and Integrations are the header\'s links', (await page.locator('.gui-links button').allTextContents()).join() === 'Info,Integrations')
 
     } finally {
