@@ -76,7 +76,7 @@ function cloneChain (call: RpcCall): Reply | undefined {
   return undefined
 }
 
-/** A name as the wire form ENS keeps it in a `bytes`: each label after its length, then a zero byte. */
+/** A name in the DNS wire form a contract keeps in a `bytes`: each label after its length, then a zero byte. */
 const wire = (name: string): string => `0x${[...name.split('.').flatMap((label) => [label.length.toString(16).padStart(2, '0'), Buffer.from(label).toString('hex')]), '00'].join('')}`
 const setAddressData = (name: string): string => encodeFunctionData({ abi: parseAbi(['function setAddress(bytes name, address to)']), args: [wire(name), RESOLVER] } as never).slice(2)
 const setTextData = (name: string, key: string, value: string): string => encodeFunctionData({ abi: parseAbi(['function setText(bytes name, string key, string value)']), args: [wire(name), key, value] } as never).slice(2)
@@ -213,7 +213,7 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     shown: true,
     folded: []
   })
-  // The wallet package's Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
+  // The Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
   expect(roomy.explain?.note).toBe(`What ${FIRST} says ${NOTE}`)
   expect(roomy.shellRows.concat(roomy.payloadRows).some((row) => row.startsWith('Data:'))).toBe(false)
   expect(roomy.chips).toEqual([])
