@@ -7,11 +7,11 @@ import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { IPFS_SUMMARY } from '../../src/packages/ipfs/node/declaration.js'
-import { SWARM_GUI_URL } from '../../src/packages/swarm/e2e/swarm-node-page.test-helpers.js'
+import { openSwarmPage } from '../../src/packages/swarm/e2e/swarm-node-page.test-helpers.js'
 import { SWARM_GUI, SWARM_SUMMARY } from '../../src/packages/swarm/integration/declaration.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { openDrawnPackagePage, packagePage } from '../support/package-gui-support.js'
+import { packagePage } from '../support/package-gui-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
@@ -80,7 +80,7 @@ it('gives a carried package the summary and the page its record lacks at the nex
     expect(await waitFor(async () => (await lead(info)) === IPFS_SUMMARY)).toBe(true)
 
     // The package page draws the package's own page, which an older record's manifest names as the build's does.
-    const page = await openDrawnPackagePage(app, chrome, SWARM, SWARM_GUI_URL)
+    const page = await openSwarmPage(app, chrome)
     await page.waitForSelector('#row-swarm-storage-batches')
     expect((await page.locator('h1').allTextContents()).join()).toBe('Swarm storage')
     expect(await packagePage(app)?.locator('.gui-message').count()).toBe(0)

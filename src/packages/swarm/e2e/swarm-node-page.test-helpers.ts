@@ -4,7 +4,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { launchElectron } from '../../../../test/support/launch-electron.mjs'
-import { openDrawnPackagePage } from '../../../../test/support/package-gui-support.js'
+import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
@@ -23,7 +23,9 @@ export const SWARM_GUI_URL = `${originOf(SWARM_PACKET)}/${SWARM_GUI}`
 
 /** Opens the package page of the Swarm package and returns its own page, drawn: the storage, the uploads and the node of the person's own. */
 export async function openSwarmPage (app: ElectronApplication, chrome: Page): Promise<Page> {
-  return await openDrawnPackagePage(app, chrome, 'orivon.swarm', SWARM_GUI_URL)
+  await openPackagePage(app, chrome, 'orivon.swarm')
+  if (!await waitFor(() => drawnPage(app, SWARM_GUI_URL) !== undefined, 60_000)) throw new Error(`the Swarm package's page was not drawn at ${SWARM_GUI_URL}`)
+  return drawnPage(app, SWARM_GUI_URL) as Page
 }
 
 /** The address the node's page is served at. */

@@ -131,13 +131,6 @@ export interface Rect { readonly x: number, readonly y: number, readonly width: 
 /** The view of a page main drew, once Playwright has it. */
 export const drawnPage = (app: ElectronApplication, pageUrl: string): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url() === pageUrl)
 
-/** Opens the package page of `name`, waits until main has drawn the package's own page at `pageUrl` over it, and returns that page. */
-export async function openDrawnPackagePage (app: ElectronApplication, chrome: Page, name: string, pageUrl: string): Promise<Page> {
-  await openPackagePage(app, chrome, name)
-  if (!await waitFor(() => drawnPage(app, pageUrl) !== undefined, 60_000)) throw new Error(`the page of ${name} was not drawn at ${pageUrl}`)
-  return drawnPage(app, pageUrl) as Page
-}
-
 /** Adds the site at `origin` through the one install question, the `count`th integration the profile holds, and reports whether the install finished. */
 export async function addSite (app: ElectronApplication, origin: string, count: number): Promise<boolean> {
   await startInstall(app, origin)
