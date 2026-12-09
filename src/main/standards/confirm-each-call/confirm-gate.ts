@@ -1,14 +1,13 @@
-// What becomes of a call of a function its group marks `confirmEachCall`: the content the call names is checked first when the mark asks for it, then the person is asked
+// What becomes of a call of a function its group marks `confirmEachCall`: the person is asked
 // on a sheet in the tab the call came from, and only a yes lets it go on to the integration that answers it. The router waits on `ask`; this is the whole of the
-// decision, with the check, the question panel and the book of yes answers handed in, so a unit test drives it with hand-written ones.
+// decision, with the question panel and the book of yes answers handed in, so a unit test drives it with hand-written ones.
 //
 // A yes is kept for the site (the root of the chain: an integration's call made for a site is the site's), the module's group and the address the call names, for the
 // run of the browser and until a Delete of the site retires its partitions; a call that names no address is asked every time. Only a yes is kept: a Not now, a closed
-// sheet and a check that held the content back leave the next call free to ask. Calls made together share one answer only when the same caller made them for the same
+// sheet leave the next call free to ask. Calls made together share one answer only when the same caller made them for the same
 // party: another caller, or an AI agent the person's mode answers for, is never handed it, and a call that ended while it was asked answers nothing for a call that waited on it.
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { YesBook, YesNetwork } from '../../announce/yes-book.js'
-import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { ConfirmedCall } from '../../../standards/registry.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'
@@ -18,8 +17,6 @@ import { refusalAnswer, type Refused } from './refusal-answer.js'
 export interface ConfirmGateDeps {
   /** The book the yes answers are kept in, which a Delete of a site and a clear of cached data empty. */
   readonly yes: Pick<YesBook, 'has' | 'remember'>
-  /** The check before publishing (`../../publish-scan/`): whether the content `address` names, which `caller` keeps, may be published. A check that throws has not scanned it. */
-  readonly check: (caller: string, address: string, context: GateContext) => Promise<PublishVerdict>
   /** Puts the sheet to the person in the tab `sender` names (the tab in front when absent). An abort answers as a way out. */
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
   /** The origin a site principal stands for, which the sheet's header names; undefined for any other principal. */
@@ -35,7 +32,7 @@ export interface ConfirmGateDeps {
 }
 
 /** How a call that was put to the person ended, in the closed words the log says. */
-type Ending = 'remembered' | 'allowed' | 'by-mode' | 'declined' | 'held-back' | 'unscanned'
+type Ending = 'remembered' | 'allowed' | 'by-mode' | 'declined'
 
 export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   /** The calls being asked about now, by who made them: the answer of each, and the signal of the call that was asked. */
@@ -43,10 +40,9 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   const retired = (site: string): number => deps.retirementsOf?.(site) ?? 0
 
   /**
-   * The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal. The check's detail (the paths to leave out,
-   * the kinds of finding, why nothing was read) goes only to the site whose content was checked; any other caller gets the bare verdict.
+   * The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal.
    */
-  function refusedWith (request: ConfirmEachCallAsk, site: string, refused: Refused, plain: 'declined' | 'unscanned'): ConfirmVerdict {
+  function refusedWith (request: ConfirmEachCallAsk, site: string, refused: Refused, plain: 'declined'): ConfirmVerdict {
     const answer = refusalAnswer(request.confirmed, refused, request.caller === site)
     return answer === undefined ? plain : { answer }
   }
@@ -57,16 +53,6 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   async function decide (request: ConfirmEachCallAsk, site: string, keyed: { readonly address: string, readonly network: YesNetwork } | undefined): Promise<readonly [ConfirmVerdict, Ending]> {
     const { confirmed, sender, signal } = request
     const origin = deps.originOf(site)
-    // The content is checked before the person is asked: a sheet that said yes to what the check would have held back would be a way past it.
-    if (confirmed.scan && confirmed.address !== undefined) {
-      let verdict: PublishVerdict
-      try {
-        verdict = await deps.check(site, confirmed.address, { sender, origin, signal })
-      } catch {
-        verdict = { ok: false, answer: 'unscanned', reason: 'unavailable' }
-      }
-      if (!verdict.ok) return [refusedWith(request, site, { by: 'check', verdict }, verdict.answer === 'unscanned' ? 'unscanned' : 'declined'), verdict.answer === 'unscanned' ? 'unscanned' : 'held-back']
-    }
     if (signal.aborted) return ['declined', 'declined']
     // The mode's answer is for this call alone, as an unchecked "remember" would be: nothing goes in the book.
     if (answeredBy(request)) return ['go', 'by-mode']

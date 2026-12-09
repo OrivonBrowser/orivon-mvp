@@ -239,7 +239,7 @@ export function confirmedModuleJson (): Record<string, any> {
         section: 'write',
         learns: 'which folders the site announces',
         privacy: 'that this computer serves these files',
-        confirmEachCall: { functions: ['announce'], address: 'address', scan: true }
+        confirmEachCall: { functions: ['announce'], address: 'address' }
       }
     },
     functions: {

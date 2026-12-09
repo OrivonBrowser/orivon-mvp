@@ -49,8 +49,6 @@ export interface ConfirmedCall {
   readonly risk: number
   /** The text of the argument the mark names, when the call gave one; undefined when the function takes none by that name, or the call left it out. */
   readonly address: string | undefined
-  /** The address is content the calling site keeps, which the browser checks before it asks. */
-  readonly scan: boolean
   /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
   readonly refusal?: RefusalForm
 }
@@ -223,7 +221,6 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         privacy: group.privacy,
         risk: effectiveRisk(group.risk, group.section),
         address,
-        scan: mark.scan === true && address !== undefined,
         ...refusalIn(found.fn.result)
       }
     },

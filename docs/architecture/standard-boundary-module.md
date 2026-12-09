@@ -65,14 +65,12 @@ characters) and is never one of the reserved names below, because pages name gro
 letters and digits, at most 32 characters.
 
 **Confirm each call.** A group whose calls cannot be taken back, or spend something of the person's, may declare
-`"confirmEachCall": { "functions": ["provide"], "address": "cid", "scan": true }`. The browser then asks the person, in the tab the call came from,
+`"confirmEachCall": { "functions": ["provide"], "address": "cid" }`. The browser then asks the person, in the tab the call came from,
 before a call of a listed function reaches the integration that answers it, whoever the caller is (a site's `orivon.use`, an integration's `use`), with the
 group's own `words`, `learns` and `privacy`, the module's title and the address the call names (the argument `address` names, a string). No sends the
 integration nothing and the caller is refused `denied`; the person's Yes is kept for the run of the browser for that site, that module's group and that address,
 so the same site naming the same address again is not asked twice, and a call that names no address is asked every time. A function of the group that is not listed
-(a list, a withdrawal) is answered with no question. `scan` says the address names content the calling site keeps on this computer and the call publishes: the browser
-checks it before publishing (the check of `src/main/publish-scan/`) and asks only when the check lets the call go on; a check that cannot read it refuses the call
-`unavailable`. At most eight functions are listed, none streams its result, and a group of a section that confirms every call on a sheet of its own (`account`,
+(a list, a withdrawal) is answered with no question. The browser reads nothing of what a call publishes: how the content is checked, and what is done with it, is the answering integration's own. At most eight functions are listed, none streams its result, and a group of a section that confirms every call on a sheet of its own (`account`,
 `payments`) or a browser-only group cannot carry the mark. A group the core answers itself (`coreAnswered`) may carry it: the core's own answer asks, once, and the
 browser's question is not drawn over it.
 
@@ -272,8 +270,7 @@ of white space or a space at either end (the host writes none of them); a requir
 optional one; a group id that is a reserved name; a `meter` that is malformed, names a
 unit not on the list, or names a path that is not an integer field of at least zero in the final value of every function it counts
 (or an argument path for its `bound`) or an argument the function does not take (for its `input`); a metered group in which no function counts; an `unmetered` function in a group that is not
-metered; a `confirmEachCall` that lists a function the group does not hold, a function that streams its result, an `address` no listed function takes or that is not a string, a `scan` with no
-`address`, or a mark on a browser-only group or a group of a section that confirms every call itself.
+metered; a `confirmEachCall` that lists a function the group does not hold, a function that streams its result, an `address` no listed function takes or that is not a string, or a mark on a browser-only group or a group of a section that confirms every call itself.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
 correctly; installation checks the first and conformance the second.
@@ -353,7 +350,7 @@ rated" otherwise).
   registered as its own, and of no one else, however the person ordered the others.
 - **Confirm each call.** A call of a function a group's `confirmEachCall` lists is put to the person once the router has admitted it and some provider could answer it, and before any
   provider is asked, for every caller but the browser's own code. The router waits for the answer as long as the call has and as long as its asker waits; a No or a closed question refuses
-  the call `'denied'`, content the check could not read refuses it `'unavailable'`, and with nothing installed to ask the call is refused `'unavailable'`. A group the core answers itself is not
+  the call `'denied'`, and with nothing installed to ask the call is refused `'unavailable'`. A group the core answers itself is not
   put to the person by the router. `src/main/standards/confirm-each-call/` is the question.
 - **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
   `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
@@ -485,6 +482,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `ETHFS_0_1` | network-node | `read` (risk 2): `fileExists`, `pointerOf`, `readFile`; `write` (risk 6): `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel` | answered over `ETH_NET_0_1` and `ETH_0_1` as the principal `internal:ethfs`; a folder upload is signed after one confirmation |
 | `SWARM_0_2` | network-node | the functions of `SWARM_0_1`, and in `publish` (write, risk 7, answered by the browser alone) `upload`, which uploads a folder the site keeps to Swarm after the check and the person's yes, `feedCreate` and `feedUpdate`, which make a feed under a key the browser holds and point it at a reference, and `batches`, which says whether there is storage to upload with | decoder `swarm-publish`; the call answers `uploading` with a job when the folder takes longer than the call, and the same call joins it |
 | `SWARM_0_3` | network-node | the functions of `SWARM_0_2`, and in `read` (risk 2) `feedGet`, which reads a file of the newest update of a Swarm feed | decoder `swarm-publish`; the update is checked against the feed's owner as the address bar checks it, and nothing is kept from an earlier read, so it is the newest the node has |
+| `SWARM_0_4` | network-node | in `read` (risk 2) `get` and `feedGet`; in `publish` (write, risk 7) `uploadBegin`, `uploadChunk` and `upload`, which take a folder as one ustar archive in pieces of at most 983040 bytes (64 MiB in all) under an id the site names and upload it as a collection with `index.html` as its index, `feedCreate`, `feedUpdate` and `batches`; in `keep` (write, risk 4) `pin`, `unpin` and `pins`, which keep a Swarm reference's files on the node that publishes | no content id reaches Swarm: the site hands over the files, or a Swarm reference to keep; `upload` and `feedUpdate` are confirmed at every call, and no integration answers `publish` until a Swarm page provides it |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal quantities of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
 | `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; `respond` is metered in tokens (the input and output tokens its final value reports, else the most it could have used: the request's `maxOutputTokens`, else 8192, which is also all a request naming none is answered with, plus its input, plus what the provider adds to every call), so a grant of it, a site's or an integration's, carries a daily budget; `models` is not counted |
