@@ -48,7 +48,7 @@ it('[app:integration-host-secrets-are-its-principals] a page host is refused sec
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE), env: KEYRING })
       try {
-        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.secrets-host', 'Bitcoin node site')))
+        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.secrets-host', 'Node page site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
         if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
         const started = await Promise.all([NODE, RESOLVER].map(async (principal) => await seam<{ ok: boolean }>(app, 'start', principal)))
