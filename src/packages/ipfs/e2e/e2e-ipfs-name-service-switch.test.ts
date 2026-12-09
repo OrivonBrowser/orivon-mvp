@@ -3,11 +3,11 @@
 // site loads; with the switch off the key reaches nothing but the node, the tab offers the public gateways in place of the site, and not one request reaches the service; with it on again the next
 // load asks it again, in the same run, so the page reads the switch at each load.
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { everyDeclaredNameEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { setLookupSwitch } from './lookup-switch-support.js'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
+import { everyDeclaredNameEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { setLookupSwitch } from '../../../../test/web3/lookup-switch-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 14 + APP_CLOSE_RACE_MS + 180_000
 const SITES = {

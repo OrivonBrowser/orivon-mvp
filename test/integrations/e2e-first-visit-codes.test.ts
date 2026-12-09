@@ -2,22 +2,25 @@
 // (`Manifest.standards`): one switch row per group of each code, after the capability rows, every switch off, each row with
 // the chip, the code and who would answer it that the code prompt draws. Grant all grants every row and Close the rows
 // switched on, the code groups remembered; a group left off is not refused, so the site's own `orivon.use` still asks for
-// it. Driven through the test seam's gateway, as test/web3/e2e-first-visit-switches.test.ts is.
+// it. Each site is published under a name of its own in the web3 update rig and visited by that name.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-first-visit-codes.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } from '../support/launch-electron.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
-import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { pageAt, pageValue, savedGrants, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
 import { leaveBitcoinUnprovided, readRows } from './use-support.js'
 
 const STANDARDS = ['BTC_NET_0_1', 'WEB3_SCORE_0_1']
+/** The names the three sites are published under, and the origin each one's page runs at. */
+const NAMES = { all: 'codes-all.eth', partial: 'codes-partial.eth', only: 'codes-only.eth' } as const
+const originOfName = (name: string): string => `https://${name}`
 
 /** The app's own script: it marks the page, and calls `orivon.use` for the codes a message names. The call is made from here because a page reaches `orivon` only from a script it loaded itself. */
 const APP_SCRIPT = `document.body.dataset.app = 'ran'
@@ -50,7 +53,7 @@ function savedCodeGrants (userData: string, origin: string): Array<{ row: string
   return (parsed.grants ?? []).map((grant) => ({ row: `${grant.code}/${grant.group}`, askedAtInstall: grant.askedAtInstall === true })).sort((a, b) => a.row.localeCompare(b.row))
 }
 
-type Running = Awaited<ReturnType<typeof launchElectron>>
+type Running = Awaited<ReturnType<typeof launchPhase>>
 
 /**
  * The page's own `orivon.use(codes)`, started now once the tab has reloaded as the app; read what it came to with `useOutcome`.
@@ -80,33 +83,28 @@ async function useOutcome (app: Running, url: string): Promise<{ handles?: Array
 
 it('[app:first-visit-declared-codes] asks for the groups of the codes a site declares in the first-visit question, grants the rows Grant all or Close allows as remembered, and leaves a group switched off askable by the site', async () => {
   await runPhase('first-visit-declared-codes', async (check) => {
-    const gateway = await startNamedGateway({
+    const rig = await startRig({
       all: await withDeclaredTree(files('All app', 'first.visit.codes.all', { fs: { quotaBytes: 1_048_576 } }, STANDARDS)),
       partial: await withDeclaredTree(files('Partial app', 'first.visit.codes.partial', { fs: { quotaBytes: 1_048_576 } }, STANDARDS)),
       only: await withDeclaredTree(files('Codes app', 'first.visit.codes.only', {}, STANDARDS))
-    })
+    }, {})
     let app: Running | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+      app = await launchPhase(rig, {
+        names: { [NAMES.all]: 'all', [NAMES.partial]: 'partial', [NAMES.only]: 'only' },
+        owners: ownedByPublisher(NAMES.all, NAMES.partial, NAMES.only),
+        env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)
       await leaveBitcoinUnprovided(running)
       await watchPages(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // 1. Close with some rows on: the capability and the score group switched on are granted, the other code is left alone.
-      const partialRoot = gateway.roots['partial']!
-      const partialOrigin = `https://${partialRoot}.ipfs.orivon`
-      await clickAddressBarRetrying(chrome, `ipfs://${partialRoot}`)
+      const partialOrigin = originOfName(NAMES.partial)
+      await clickAddressBarRetrying(chrome, partialOrigin)
       const panel = await waitQuestion(running, 60_000)
       await panel.waitForSelector('.q:not(.arming)')
       const rows = await readRows(panel)
@@ -120,7 +118,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       await switchRow(panel, lastId)
       check('switching rows grants nothing by itself', savedGrants(userData, partialOrigin).length === 0 && savedCodeGrants(userData, partialOrigin).length === 0)
       await answerQuestion(running, 'Close')
-      const entered = await waitForTab(chrome, { address: `ipfs://${partialRoot}/`, title: 'Partial app' }, 60_000)
+      const entered = await waitForTab(chrome, { title: 'Partial app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check(`the capability switched on is granted (${JSON.stringify(savedGrants(userData, partialOrigin))})`, await waitFor(() => JSON.stringify(savedGrants(userData, partialOrigin)) === '["fs"]', 20_000))
       // The code grants are saved after the capability ones, so a read the moment the capability shows is read too early.
@@ -140,14 +138,13 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       check('Not now is a denial for the call, as for any site', (await useOutcome(running, url))?.error === 'denied')
 
       // 2. Grant all: every row, the code groups remembered.
-      const allRoot = gateway.roots['all']!
-      const allOrigin = `https://${allRoot}.ipfs.orivon`
-      await clickAddressBarRetrying(chrome, `ipfs://${allRoot}`)
+      const allOrigin = originOfName(NAMES.all)
+      await clickAddressBarRetrying(chrome, allOrigin)
       const second = await waitQuestion(running, 60_000)
       await second.waitForSelector('.q:not(.arming)')
       check('the second site is asked the same rows', (await readRows(second)).length === rows.length)
       await answerQuestion(running, 'Grant all')
-      const allEntered = await waitForTab(chrome, { address: `ipfs://${allRoot}/`, title: 'All app' }, 60_000)
+      const allEntered = await waitForTab(chrome, { title: 'All app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(allEntered.info)})`, allEntered.ok)
       const savedAll = await waitFor(() => savedCodeGrants(userData, allOrigin).length === rows.length - 1, 20_000)
       const everything = savedCodeGrants(userData, allOrigin)
@@ -158,15 +155,14 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       check(`asking again draws no question, and the code the browser provides has its handle (${JSON.stringify(all)})`, all?.handles?.[1]?.code === 'WEB3_SCORE_0_1' && await questionGone(running))
 
       // 3. A manifest that declares codes and no capability is still asked, and Close with nothing on lets the app in with nothing granted.
-      const onlyRoot = gateway.roots['only']!
-      const onlyOrigin = `https://${onlyRoot}.ipfs.orivon`
-      await clickAddressBarRetrying(chrome, `ipfs://${onlyRoot}`)
+      const onlyOrigin = originOfName(NAMES.only)
+      await clickAddressBarRetrying(chrome, onlyOrigin)
       const codesOnly = await waitQuestion(running, 60_000)
       await codesOnly.waitForSelector('.q:not(.arming)')
       const onlyRows = await readRows(codesOnly)
       check(`a question with code rows alone (${JSON.stringify(onlyRows.map((row) => row.id))})`, onlyRows.length === rows.length - 1 && onlyRows.every((row) => row.id.startsWith('use')))
       await answerQuestion(running, 'Close')
-      const plain = await waitForTab(chrome, { address: `ipfs://${onlyRoot}/`, title: 'Codes app' }, 60_000)
+      const plain = await waitForTab(chrome, { title: 'Codes app' }, 60_000)
       check(`closed with every switch off, the app is let in (${JSON.stringify(plain.info)})`, plain.ok)
       await delay(ABSENCE_SETTLE_MS)
       check('nothing is granted and nothing refused, so no question returns', savedCodeGrants(userData, onlyOrigin).length === 0 && savedGrants(userData, onlyOrigin).length === 0 && await questionGone(running))
@@ -174,7 +170,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

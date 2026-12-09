@@ -1,4 +1,4 @@
-// Adding what a site brings, from the site's own info popover, ends in a row that says so. A site published to the fixture gateway brings
+// Adding what a site brings, from the site's own info popover, ends in a row that says so. A site published under a name on the test rig brings
 // one integration; its popover lists it under 'Brings its own' with an Add to browser button. Cancel on the install question keeps the
 // button, and nothing says Added. Add to browser installs it, and the popover read afterwards shows the row as Added, a mark that cannot be
 // pressed, with an Open link: the link opens the integration's own card in Integrations, whose Updates section names the version the site's
@@ -8,19 +8,22 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-info-added.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { runCommand } from '../support/auth-support.js'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { settingsPage } from '../support/integrations-page-support.js'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { closeSiteInfo, openSiteInfo } from './use-support.js'
 
 const NAME = 'Site search'
+const SITE = 'siteinfo-added.eth'
+const ORIGIN = `https://${SITE}`
 const VERSION = '1.2.3'
 
 afterAll(async () => {
@@ -45,28 +48,19 @@ async function bringsRows (popup: Page): Promise<Array<{ words: string, button: 
 
 it('a row of what a site brings reads Added with an Open link once its install is done, Open lands on the integration\'s card, and a popover opened again still reads Added', async () => {
   await runPhase('site-info-added', async (check) => {
-    const gateway = await startNamedGateway({ site: await withDeclaredTree(scoreSiteFiles({ scoreAddress: 'provider.example', feedUrl: 'ipfs://unused', declare: ['search'], version: VERSION })) })
+    // Only the search integration is declared, so the catalogue's feed address is never read.
+    const rig: Rig = await startRig({ site: await withDeclaredTree(scoreSiteFiles({ scoreAddress: 'provider.example', feedUrl: 'unused', declare: ['search'], version: VERSION })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
-      })
+      app = await launchPhase(rig, { names: { [SITE]: 'site' }, owners: ownedByPublisher(SITE), env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // ---- 1. the site is open: its popover offers the integration with a button ----
-      const root = gateway.roots['site']!
-      const origin = `https://${root}.ipfs.orivon`
-      const registryId = `${origin}#search`
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
-      const entered = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Score site' }, 60_000)
+      const registryId = `${ORIGIN}#search`
+      await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
+      const entered = await waitForTab(chrome, { title: 'Score site' }, 60_000)
       check(`the site opened with no question (${JSON.stringify(entered.info)})`, entered.ok && await questionGone(running))
       const popup = await openSiteInfo(running, chrome)
       check('the main page says what the site brings', await popup.locator('#uses-summary').textContent() === 'Brings 1 integration of its own')
@@ -110,7 +104,7 @@ it('a row of what a site brings reads Added with an Open link once its install i
 
       // ---- 5. back on the site, a popover opened afresh still reads Added: the row comes from what the browser holds ----
       await runCommand(chrome, 'tab.previous')
-      const back = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Score site' }, 30_000)
+      const back = await waitForTab(chrome, { title: 'Score site' }, 30_000)
       check(`the site's tab is in front again (${JSON.stringify(back.info)})`, back.ok)
       const last = await openSiteInfo(running, chrome)
       const again = await bringsRows(last)
@@ -118,7 +112,7 @@ it('a row of what a site brings reads Added with an Open link once its install i
       await closeSiteInfo(running, last)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, QA_TEST_TIMEOUT_MS * 2)

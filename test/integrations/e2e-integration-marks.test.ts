@@ -13,9 +13,9 @@ import { join } from 'node:path'
 import type { Locator } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { describeBuiltIns, entryPath, openIntegrations, redraw } from '../support/integrations-page-support.js'
+import { describeBuiltIns, entryPath, openIntegrations, redraw, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { ETHFS_ROW } from '../support/load-order-support.js'
+import { FRESH_ROW_IDS } from '../support/load-order-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -24,12 +24,12 @@ import { selfSigned } from '../support/self-signed.js'
 import { writeListing } from './preinstalled-support.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
-import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, healthVerdicts, loadVerdicts, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
-import { NODE_ID as IPFS_NODE_CARD, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, JUDGED_ROW, NEEDY_ID, OTHER_ID, PROVIDER_NAME, UNJUDGED_ROW, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, healthVerdicts, loadVerdicts, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const NO_JUDGEMENT = 'No Web3 Score provider has judged this integration'
+const TURNED_OFF_REASON = 'It sent addresses away.'
 
 const close = async (server: Closable): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
 
@@ -124,20 +124,20 @@ it('draws on each row of the Loading table the mark its provider gave the source
     const wearing = async (id: string): Promise<string> => (await marksIn(row(id))).map((mark) => mark.text).join('|')
 
     // The table opens at once with Web? and the answers land without a reload.
-    expect(await waitFor(async () => (await wearing(IPFS_NODE)) === 'Web3' && (await wearing('https')) === 'Web2.5' && (await wearing('http')) === 'Web2', 15_000)).toBe(true)
-    expect((await marksIn(row(IPFS_NODE)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect(await waitFor(async () => (await wearing(JUDGED_ROW)) === 'Web3' && (await wearing('https')) === 'Web2.5' && (await wearing('http')) === 'Web2', 15_000)).toBe(true)
+    expect((await marksIn(row(JUDGED_ROW)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
     expect((await marksIn(row('http')))[0]).toMatchObject({ warned: true })
     expect((await marksIn(row('http')))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
 
     // A source nobody judged says so, as every other list does; the owner's own record is a row of the table like the rest.
     // A row a package brought is asked of every provider the build lists as well as the person's, so it says so once the last of them has answered, as the rows above did.
-    expect(await waitFor(async () => (await marksIn(row(ETHFS_ROW)))[0]?.name === NO_JUDGEMENT, 30_000)).toBe(true)
-    expect((await marksIn(row(ETHFS_ROW)))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
+    expect(await waitFor(async () => (await marksIn(row(UNJUDGED_ROW)))[0]?.name === NO_JUDGEMENT, 30_000)).toBe(true)
+    expect((await marksIn(row(UNJUDGED_ROW)))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
     expect(await wearing('owner')).toBe('Web?')
 
     // Every source wears one, the place of a record type no source gathers wears none, and a mark never covers the mode beside it.
     const sources = await page.locator('.load-order .lo-row').count()
-    expect(sources).toBe(8)
+    expect(sources).toBe(FRESH_ROW_IDS.length)
     expect(await page.locator('.load-order .lo-row .lo-marks .web3-mark').count()).toBe(sources)
     expect(await page.locator('.load-order .lo-empty .web3-mark').count()).toBe(0)
     const clear = await page.locator('.load-order .lo-row').evaluateAll((rows) => rows.every((each) => {
@@ -198,18 +198,20 @@ it('draws on the card of each integration in the Health view the mark its provid
     await describeBuiltIns(app, BUILT_INS)
     const page = await openIntegrations(app, chrome, '/health')
     const card = (id: string): Locator => page.locator(`.health-card[data-id="${id}"]`)
-    const arranged = await page.evaluate(async (id) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'arrangeLoading', rows: [{ id, mode: 'off' }] }), IPFS_NODE)
-    expect(arranged).toMatchObject({ ok: true })
+    // The second node is turned off, so its card is the card of a row that stands Off, as the first one's is the card of a row that cannot answer.
+    await turnOff(app, { [OTHER_ID]: TURNED_OFF_REASON })
     await redraw(page)
     await card(NEEDY_ID).waitFor()
-    await card(IPFS_NODE_CARD).waitFor()
+    await card(OTHER_ID).waitFor()
+    expect(await card(OTHER_ID).getAttribute('class'), 'the second card is the card of a turned-off row').toContain('revoked')
+    expect(await card(OTHER_ID).locator('.card-words').textContent()).toBe(`Turned off by Orivon: ${TURNED_OFF_REASON}`)
 
-    // Both cards wear the grade the provider gave, and the installed node its warning.
-    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(IPFS_NODE_CARD))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
+    // Both cards wear the grade the provider gave, and the first node its warning.
+    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(OTHER_ID))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
     const [needy] = await marksIn(card(NEEDY_ID))
     expect(needy).toMatchObject({ text: 'Web2.5', warned: true })
     expect(needy?.name).toBe(`Integration level 2 (Web2.5), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
-    expect((await marksIn(card(IPFS_NODE_CARD)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect(await marksIn(card(OTHER_ID))).toMatchObject([{ text: 'Web3', warned: false, name: `Integration level 4 (Web3), judged by ${PROVIDER_NAME}` }])
 
     // The mark stands between the name and the type, on the name's line.
     expect(await card(NEEDY_ID).locator('.card-title > *').evaluateAll((parts) => parts.map((part) => part.className))).toEqual(['card-name', 'row-marks', 'muted card-type'])

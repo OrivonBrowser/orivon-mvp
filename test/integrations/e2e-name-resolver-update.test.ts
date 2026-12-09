@@ -11,8 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, pageAnswer, profileOf, rigRootsOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 
@@ -51,20 +50,10 @@ async function call (app: ElectronApplication, name: 'install' | 'update', argum
   }, [name, argument] as const)
 }
 
-/** The content identifier the fixture gateway gives each page: the same for the same files, so the resolver's table can name them before the rig that serves both exists. */
-async function pageIdentifiers (): Promise<Record<keyof typeof PAGES, string>> {
-  const probe = await startFixtureGateway(PAGES, {})
-  try {
-    return { first: probe.roots['first']!, added: probe.roots['added']! }
-  } finally {
-    await probe.close()
-  }
-}
-
 it('[app:integration-namespace-live] a resolver updated to serve another namespace is moved by the update\'s question alone, and a name under the namespace it added opens in the same run, with no restart', async () => {
   await runPhase('name-resolver-update', async (check) => {
-    const ids = await pageIdentifiers()
-    const records = (cid: string) => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
+    const ids = await rigRootsOf(PAGES)
+    const records = pageAnswer
     const v1 = await withDeclaredTree(fixturensResolverFiles({ names: { [FIRST]: records(ids.first) } }))
     const v2 = await withDeclaredTree(fixturensResolverFiles({ version: '2.0.0', namespaces: ['.fixturens', '.fixtureb'], names: { [FIRST]: records(ids.first), [ADDED]: records(ids.added) } }))
     const rig = await startRig({ v1, v2, ...PAGES }, {})
@@ -111,8 +100,8 @@ it('[app:integration-namespace-live] a resolver updated to serve another namespa
 
 it('[app:integration-update-files-move-unasked] a version of a resolver that declares what was accepted and runs other files is moved by the standing look with no question, and a name its new files list opens', async () => {
   await runPhase('name-resolver-update-files', async (check) => {
-    const ids = await pageIdentifiers()
-    const records = (cid: string) => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
+    const ids = await rigRootsOf(PAGES)
+    const records = pageAnswer
     const v1 = await withDeclaredTree(fixturensResolverFiles({ names: { [FIRST]: records(ids.first) } }))
     // The table of names is the resolver page's own file, so version 2 declares the resolver as it was accepted and only its files differ.
     const v2 = await withDeclaredTree(fixturensResolverFiles({ version: '2.0.0', names: { [FIRST]: records(ids.first), [SECOND]: records(ids.added) } }))

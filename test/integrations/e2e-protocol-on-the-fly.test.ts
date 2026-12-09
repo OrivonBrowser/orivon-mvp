@@ -22,15 +22,13 @@ import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { launchPhase, profileOf, runsAsApp, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF } from './protocol-support.js'
+import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF, siteWordsInBar } from './protocol-support.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 8 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 4 + 900_000
 const LINKS = `${ORIGIN_OTF}/links.html`
 const HELLO = 'https://hello.fixproto.orivon'
-const SITE_WORDS = 'ipfs://fixotf.eth'
 const UNCLAIMED_WORDS = 'No integration serves fixproto:// addresses.'
-const ONLY_FROM = `fixproto:// opens only from ${SITE_WORDS}`
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -97,11 +95,16 @@ it('[app:protocol-on-the-fly-scoped-to-the-pages-a-site-opens] a protocol a site
       if (links === undefined) return
       await links.waitForLoadState('load')
       const siteTab = await activeTabId(chrome)
+      // The sheets and the pages of the scheme write the site the way the address bar writes it for its own tab.
+      const siteWords = await siteWordsInBar(chrome, SITE_OTF)
+      check(`the address bar writes the site by its name (${siteWords})`, siteWords.endsWith(SITE_OTF))
+      if (!siteWords.endsWith(SITE_OTF)) return
+      const onlyFrom = `fixproto:// opens only from ${siteWords}`
       const tabsBefore = (await tabIds(chrome)).length
       await links.click('#hello', { noWaitAfter: true })
       const sheet = await waitQuestion(app, 60_000)
       const said = await readQuestion(sheet)
-      check(`the sheet asks to open the scheme's addresses with the site's integration, only for its pages (${JSON.stringify(said)})`, said.message === `Open fixproto:// addresses with ${NAME_A} from ${SITE_WORDS}?` && said.detail === `Only for pages opened from ${SITE_WORDS}, while it is open.` && said.origin === SITE_WORDS && said.buttons.join('|') === 'Cancel|Open')
+      check(`the sheet asks to open the scheme's addresses with the site's integration, only for its pages (${JSON.stringify(said)})`, said.message === `Open fixproto:// addresses with ${NAME_A} from ${siteWords}?` && said.detail === `Only for pages opened from ${siteWords}, while it is open.` && said.origin === siteWords && said.buttons.join('|') === 'Cancel|Open')
       await shoot(app, chrome, sheet, 'protocol-on-the-fly-sheet')
       await answerQuestion(app, 'Open')
 
@@ -124,9 +127,9 @@ it('[app:protocol-on-the-fly-scoped-to-the-pages-a-site-opens] a protocol a site
       // ---- 3. the same address typed in a tab the site did not open: the scheme opens only from the site ----
       await runCommand(chrome, 'tab.new')
       await clickAddressBarRetrying(chrome, 'fixproto://hello/')
-      const only = await viewTitled(app, chrome, ONLY_FROM)
+      const only = await viewTitled(app, chrome, onlyFrom)
       const onlyPage = only === undefined ? undefined : await readPage(only)
-      check(`it says the scheme opens only from the site, and offers Add to browser (${JSON.stringify(onlyPage)})`, onlyPage !== undefined && onlyPage.text.includes(ONLY_FROM) && (await only?.locator('#add-to-browser').count()) === 1)
+      check(`it says the scheme opens only from the site, and offers Add to browser (${JSON.stringify(onlyPage)})`, onlyPage !== undefined && onlyPage.text.includes(onlyFrom) && (await only?.locator('#add-to-browser').count()) === 1)
       if (only !== undefined) await shoot(app, chrome, only, 'protocol-on-the-fly-only-from')
 
       // ---- 4. the site closed: the scheme is nobody's again, and the choice stays ----
@@ -147,7 +150,7 @@ it('[app:protocol-on-the-fly-scoped-to-the-pages-a-site-opens] a protocol a site
       // ---- 6. a tab the site did not open presses Add to browser: the ordinary question, then the page ----
       await runCommand(chrome, 'tab.new')
       await clickAddressBarRetrying(chrome, 'fixproto://hello/')
-      const onlyAgain = await viewTitled(app, chrome, ONLY_FROM)
+      const onlyAgain = await viewTitled(app, chrome, onlyFrom)
       // A script that sets the fragment is no press: the question needs a click or a key of the person's in that tab.
       await onlyAgain?.evaluate(() => { location.hash = 'orivon-add-to-browser'; history.replaceState(null, '', location.pathname + location.search) })
       await new Promise((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })

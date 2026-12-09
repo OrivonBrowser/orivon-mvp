@@ -1,6 +1,6 @@
 // What the specs of a protocol integration share: the sites that offer one for `fixproto://`, how they are served, and the rows the
 // registry holds of the type.
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { startRig } from '../web3/app-update-support.js'
@@ -8,6 +8,7 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { PACKET_ORIGINS } from '../support/preinstalled-packets.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 
 export const SITE_A = 'fixa.eth'
 export const SITE_B = 'fixb.eth'
@@ -51,4 +52,15 @@ export async function installedOutcomes (app: ElectronApplication): Promise<Inst
     if (hook === undefined) throw new Error('the install test hook is not in this build')
     return [...hook.outcomes]
   })
+}
+
+/**
+ * How the address bar writes the site of the tab in front, up to and including `host` (`https://name`, `scheme://name` or the bare name): the words a sheet or a page
+ * must use for that site too. Empty when the bar never shows `host`.
+ */
+export async function siteWordsInBar (chrome: Page, host: string): Promise<string> {
+  const read = async (): Promise<string> => await chrome.evaluate(() => (document.querySelector('#address') as HTMLInputElement | null)?.value ?? '')
+  if (!(await waitFor(async () => (await read()).includes(host), 15_000))) return ''
+  const shown = await read()
+  return shown.slice(0, shown.indexOf(host) + host.length)
 }

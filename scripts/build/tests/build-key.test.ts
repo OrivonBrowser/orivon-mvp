@@ -286,7 +286,9 @@ describe('buildKey', { timeout: 30_000 }, () => {
       'src/deep/er/tests/a/b/c.ts',
       'src/main/old.test.mjs',
       'src/main/spec.test.tsx',
-      'tests/top.ts'
+      'tests/top.ts',
+      'src/packages/web3/e2e/web3-ethstorage-chain.ts',
+      'src/packages/wallet/e2e/ethereum-reload-support.ts'
     ])('holds for %s', (path) => {
       expect(isUnitTest(path)).toBe(true)
     })
@@ -300,7 +302,9 @@ describe('buildKey', { timeout: 30_000 }, () => {
       'src/main/latest.ts',
       'src/main/tests.ts',
       'src/main/x.test.json',
-      'src/main/mytest.ts'
+      'src/main/mytest.ts',
+      'src/packages/web3/client/e2e.ts',
+      'src/packages/e2e/x.ts'
     ])('does not hold for %s', (path) => {
       expect(isUnitTest(path)).toBe(false)
     })

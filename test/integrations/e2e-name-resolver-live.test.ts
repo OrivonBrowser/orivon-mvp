@@ -25,10 +25,8 @@ import { evaluateRetrying, findChrome, tabViews, waitFor } from '../support/smok
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { READER_HOST, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
-import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig, tunnelNamesOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
@@ -64,16 +62,6 @@ afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-/** The content identifier the fixture gateway gives `PAGE`: the same for the same files, so the resolver's table can name it before the rig that serves both exists. */
-async function pageIdentifier (): Promise<string> {
-  const probe = await startFixtureGateway({ page: PAGE }, {})
-  try {
-    return probe.roots['page']!
-  } finally {
-    await probe.close()
-  }
-}
 
 const group = (page: Page): ReturnType<Page['locator']> => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: HEADING }) })
 
@@ -176,8 +164,8 @@ async function startOrdinary (): Promise<Server> {
 }
 
 async function resolverRig (extra: Record<string, unknown> = {}): Promise<Rig> {
-  const cid = await pageIdentifier()
-  const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }, ...extra } }))
+  const { page } = await rigRootsOf({ page: PAGE })
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: pageAnswer(page), ...extra } }))
   return await startRig({ resolver, page: PAGE }, {})
 }
 
@@ -189,7 +177,9 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
       proxy.serve('ordinary.test:8080', ORDINARY_TITLE)
       const scripts = await startScriptServer()
       const ordinaryServer = computer.tunnel === true ? await startOrdinary() : undefined
-      const socks = computer.tunnel === true ? await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { ...tunnelGatewayNames(rig.gateway), 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer!.address() as AddressInfo).port } } }) : undefined
+      const contentNames = tunnelNamesOf(rig)
+      const contentHosts = new Set(Object.keys(contentNames).map((server) => server.replace(/:\d+$/, '')))
+      const socks = computer.tunnel === true ? await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { ...contentNames, 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer!.address() as AddressInfo).port } } }) : undefined
       const behind: Behind = {
         proxy, scripts, socks,
         heard: (word) => [...proxy.seen.filter((line) => line.includes(word)), ...(socks?.requests.filter((request) => request.destination.includes(word)).map((request) => request.destination) ?? []), ...(socks?.datagrams.filter((line) => line.includes(word)) ?? [])]
@@ -230,7 +220,7 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
         await startNetLog(app, logPath)
         const added = await installResolver(app)
         check(`the resolver is added, and no question follows it (${added})`, added === 'installed')
-        if (socks !== undefined) check(`the IPFS reader asked its gateway through the tunnel (${JSON.stringify(socks.requests.map((request) => request.destination))})`, socks.requests.some((request) => request.destination === READER_HOST))
+        if (socks !== undefined) check(`the verifier host read the resolver's content through the tunnel (${JSON.stringify(socks.requests.map((request) => request.destination))})`, socks.requests.some((request) => contentHosts.has(request.destination)))
         const opened = await visitFresh(app, chrome, url, PAGE_TITLE)
         check(`the name opens from what the resolver named, with no restart (${JSON.stringify(opened)})`, opened.result === 'page')
         const answered = await answersFor(app, url, onlyDefault)
