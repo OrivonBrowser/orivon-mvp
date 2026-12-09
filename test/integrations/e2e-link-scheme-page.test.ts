@@ -3,17 +3,16 @@
 // back from what main holds and from the page after it is loaded again. NOTHING LAUNCHES: no link is clicked, and the system's app is never reached.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-page.test.ts
-import type { Locator, Page } from 'playwright'
+import type { Locator } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { entryPath, installedRow, installRow, openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { isPacketRow } from '../support/preinstalled-packets.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { choiceInUse, choiceRadio, LINK_APP_ID, LINK_APP_NAME, linkAppRoutes, linkChoiceOf, pathWords, reloaded, schemeLines, showScheme } from './link-scheme-support.js'
+import { choiceInUse, choiceRadio, LINK_APP_ID, LINK_APP_NAME, linkAppRoutes, linkChoiceOf, packetSchemes, pathWords, reloaded, schemeLines, showScheme } from './link-scheme-support.js'
 
 /** The schemes this spec decides the choice of: the page lists the others a row the build adds declares, which this spec reads from the list main sends and holds as they were, and another spec proves. */
 const OWN = ['magnet', 'nostr', 'mailto']
@@ -30,13 +29,6 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The schemes a link-scheme row the build adds at a profile's first start declares, each once and but the ones this spec decides, read from the list main sends the page, so a row added to the build is expected with no change here. */
-async function packetSchemes (page: Page): Promise<string[]> {
-  const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as { rows: Array<{ id: string, key: string, type: string, builtIn: boolean }> }
-  const declared = list.rows.filter((row) => row.type === 'link-scheme' && !row.builtIn && isPacketRow(row)).map((row) => row.key)
-  return [...new Set(declared)].filter((scheme) => !OWN.includes(scheme)).sort()
-}
-
 it('the Link schemes page lists every scheme with its choice, makes each choice from the page, and holds it after a reload', async () => {
   const { app, chrome } = await launchShell()
   try {
@@ -52,7 +44,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
       check('every scheme is listed with its choice in words: each asks each time until an integration is chosen to open it', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time')), JSON.stringify(await lines()))
       // The lines of every other scheme: exactly one for each scheme a row the build adds declares, and each reads the same after every load of the page, as this spec chooses nothing for them.
-      const declared = (await packetSchemes(page)).map((scheme) => `${scheme}:`).sort()
+      const declared = (await packetSchemes(page, OWN)).map((scheme) => `${scheme}:`).sort()
       const sameNames = async (): Promise<boolean> => JSON.stringify((await others()).map(nameOf).sort()) === JSON.stringify(declared)
       check('no scheme is listed but the ones this spec decides and one for each scheme a row the build adds declares', await waitFor(sameNames), `${JSON.stringify(await others())} against ${JSON.stringify(declared)}`)
       const startedWith = await others()

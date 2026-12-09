@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import type { Route } from '../app-behaviours/app-behaviour-support.js'
 import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 
 /** The name and the declaration id of the fixture app that opens the links of a scheme in the specs that serve it from a loopback server. */
@@ -136,6 +137,13 @@ export async function reloaded (page: Page): Promise<void> {
 export async function schemeLines (page: Page): Promise<string[]> {
   const lines = await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))
   return lines.sort()
+}
+
+/** The schemes a link-scheme row the build adds at a profile's first start declares, each once and but `except`, read from the list main sends the page, so a row added to the build is expected with no change in a spec. */
+export async function packetSchemes (page: Page, except: readonly string[]): Promise<string[]> {
+  const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as { rows: Array<{ id: string, key: string, type: string, builtIn: boolean }> }
+  const declared = list.rows.filter((row) => row.type === 'link-scheme' && !row.builtIn && isPacketRow(row)).map((row) => row.key)
+  return [...new Set(declared)].filter((scheme) => !except.includes(scheme)).sort()
 }
 
 /** The words of the PATH strip over the Link schemes page: what is clicked, the choice, and what happens. */
