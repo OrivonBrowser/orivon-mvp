@@ -16,7 +16,7 @@ const node: Integration = { type: 'network-node', id: 'node', name: 'Seed node',
 const feed: Integration = { type: 'crypto', id: 'feed', name: 'Feed', codes: ['XMR_0_1'], entry: 'feed.html' }
 
 /** `gui` is the page the package names; null, none. */
-const record = (gui: string | null = 'gui/index.html', origin = ORIGIN, name = NAME): PackageRecord => ({ origin, name, title: 'Site', ...(gui === null ? {} : { info: { gui } }) })
+const record = (gui: string | null = 'gui/index.html', origin = ORIGIN, name = NAME, guiHost?: string): PackageRecord => ({ origin, name, title: 'Site', ...(gui === null ? {} : { info: { gui, ...(guiHost === undefined ? {} : { guiHost }) } }) })
 
 type Found = Awaited<ReturnType<typeof packageGuiOf>>
 
@@ -44,7 +44,25 @@ const page = (found: Found): PackageGuiPage => {
 describe('the page of an installed package', () => {
   it('is the file the package names, at the site\'s own origin, with the hosts that can draw it', async () => {
     const found = page(await ask({ rows: seeded(installed(node, 'BTC_NET_0_1')) }, NAME))
-    expect(found).toEqual({ origin: ORIGIN, url: `${ORIGIN}/gui/index.html`, hosts: [{ principal: integrationPrincipal(ORIGIN, 'node'), declarationId: 'node' }] })
+    expect(found).toEqual({ origin: ORIGIN, url: `${ORIGIN}/gui/index.html`, hosts: [{ principal: integrationPrincipal(ORIGIN, 'node'), declarationId: 'node' }], calls: false })
+  })
+
+  it('is drawn by the one declaration the package names, and calls what it uses', async () => {
+    const rows = seeded(installed(node, 'BTC_NET_0_1'), installed(feed, 'XMR_0_1'))
+    const found = page(await ask({ rows, records: [record('gui/index.html', ORIGIN, NAME, 'feed')] }, NAME))
+    expect(found.hosts).toEqual([{ principal: integrationPrincipal(ORIGIN, 'feed'), declarationId: 'feed' }])
+    expect(found.calls).toBe(true)
+  })
+
+  it('has no host when the declaration the package names is not installed, and does not fall back to another', async () => {
+    const rows = seeded(installed(node, 'BTC_NET_0_1'))
+    expect(await ask({ rows, records: [record('gui/index.html', ORIGIN, NAME, 'feed')] }, NAME)).toEqual({ refusal: 'no-host' })
+  })
+
+  it('keeps the first host that starts, and no calls, for a package that names none', async () => {
+    const found = page(await ask({ rows: seeded(installed(node, 'BTC_NET_0_1'), installed(feed, 'XMR_0_1')) }, NAME))
+    expect(found.hosts.map((host) => host.declarationId)).toEqual(['node', 'feed'])
+    expect(found.calls).toBe(false)
   })
 
   it('lists each host once, in the order of the registry, whatever number of rows an integration has', async () => {

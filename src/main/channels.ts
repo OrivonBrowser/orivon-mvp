@@ -253,6 +253,12 @@ export const INTEGRATION_HOST_READY_CHANNEL = 'orivon-integration-host:ready'
 /** Main -> a sealed integration host's main frame: delivers the host's one end of its channel as a transferred port, over `WebFrameMain.postMessage`; the host's preload (src/preload/integration-host.ts) is the only listener. */
 export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 
+/** Main -> a package's own page: delivers the one end of its calling channel as a transferred port, over `WebContents.postMessage`; the page's preload (src/preload/integration-gui.ts) is the only listener. */
+export const INTEGRATION_GUI_PORT_CHANNEL = 'orivon-integration-gui:port'
+
+/** The launch argument that tells a package page's preload which document it is declared to run: the page's address. */
+export const INTEGRATION_GUI_URL_ARGUMENT = '--orivon-integration-gui-url='
+
 /** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
 export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
 

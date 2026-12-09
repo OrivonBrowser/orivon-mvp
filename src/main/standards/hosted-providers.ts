@@ -61,7 +61,7 @@ const senders = new WeakMap<StandardsService, ForgetSender>()
 export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released' | 'owes'> | undefined => senders.get(standards)
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
-export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
+export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting' | 'openGui'> | undefined => hubs.get(standards)
 
 /** What the bookkeeping of the spaces handed to hosts is wired from (`hosted-wiring.ts`): the sender that tells a host what was retired, and the names of the spaces a call is kept in. */
 export interface HostedWiring {

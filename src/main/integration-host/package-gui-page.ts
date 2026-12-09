@@ -32,8 +32,13 @@ export interface PackageGuiPage {
   readonly origin: string
   /** The page at the site's own origin, which the session of a host answers from the pinned bundle. */
   readonly url: string
-  /** In the order the registry lists them: the first that starts draws the page. Empty for a page that is a dashboard. */
+  /** In the order the registry lists them: the first that starts draws the page. Empty for a page that is a dashboard. With `calls` it is the one declaration the package named. */
   readonly hosts: readonly GuiHost[]
+  /**
+   * True when the package names the declaration that draws the page (`PackageInfo.guiHost`): `hosts` then holds only that declaration, and the page is given its `use` under its grants. False
+   * for a package that names none, whose page is drawn by the first host that starts and calls nothing.
+   */
+  readonly calls: boolean
   /** Set when the page is a dashboard integration of the site: it is opened in a tab of that dashboard's own session, as its site, and no host draws it. */
   readonly dashboard?: GuiDashboard
 }
@@ -77,12 +82,13 @@ function dashboardOf (registry: Registry, origin: string, gui: string): GuiDashb
 export function registeredGuiOf (registry: Registry, names: Pick<PackageNames, 'of' | 'list'>, name: string): PackageGuiPage | { readonly refusal: GuiRefusal } {
   const origin = isPackageName(name) ? holderOfName(names, liveOriginsOf(registry), name) : undefined
   if (origin === undefined) return { refusal: 'not-installed' }
-  const gui = names.of(origin)?.info?.gui
+  const info = names.of(origin)?.info
+  const gui = info?.gui
   if (gui === undefined) return { refusal: 'no-gui' }
   const path = entryCanonicalPath(origin, gui)
   if (path === null) return { refusal: 'no-page' }
   const dashboard = dashboardOf(registry, origin, gui)
-  if (dashboard !== undefined) return { origin, url: `${origin}${path}`, hosts: [], dashboard }
+  if (dashboard !== undefined) return { origin, url: `${origin}${path}`, hosts: [], calls: false, dashboard }
   const seen = new Set<string>()
   const hosts: GuiHost[] = []
   for (const row of registry.entries()) {
@@ -96,7 +102,10 @@ export function registeredGuiOf (registry: Registry, names: Pick<PackageNames, '
     if (registry.grants.get(principal)?.bundleHash === undefined) continue
     hosts.push({ principal, declarationId: declaration.id })
   }
-  return hosts.length === 0 ? { refusal: 'no-host' } : { origin, url: `${origin}${path}`, hosts }
+  // A package that names the declaration drawing its page is drawn by that one and no other: when it is not installed or not running a page, the package has no host.
+  const named = info?.guiHost
+  const drawn = named === undefined ? hosts : hosts.filter((host) => host.declarationId === named)
+  return drawn.length === 0 ? { refusal: 'no-host' } : { origin, url: `${origin}${path}`, hosts: drawn, calls: named !== undefined }
 }
 
 /**

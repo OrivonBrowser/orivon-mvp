@@ -19,6 +19,7 @@ import type { ChannelDeps, ChannelDoors, HostLogSink, IntegrationChannel } from 
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { HostProcessAdapter } from './host-process.js'
+import type { ToIntegration } from '../../integrations/host-protocol.js'
 
 /** The Account's door for the integrations their sites run for themselves, as the wallet gives it (`../wallet/account-specific-door.ts`). */
 export interface AccountDoorSeat {
@@ -63,6 +64,12 @@ export interface ChannelHub {
   attach: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => HostProcessAdapter
   /** The channel of the host of `principal` (its instance on `route`, when one is given), starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
+  /**
+   * The calling half of the channel of the host of `principal`, for a package's own page that the host's session draws (`PackageInfo.guiHost`): it holds what the declaration `uses`, under the grants
+   * and the person's answers the declaration holds, and the calls it makes are the declaration's, through the same doors, router, deadlines and rules as a call from the declaration's own page. It
+   * provides nothing and has no Account door, agent or report to make: `send` takes what the browser answers, `strike` hears a page that broke the rules. Undefined when the declaration is not installed.
+   */
+  openGui: (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike: (reason: string) => void }) => IntegrationChannel | undefined
   /**
    * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
    * node); read when the pool forks the host, so it is given first. `functionsOf` names the functions of a code where the browser's
@@ -161,8 +168,42 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     return adapter
   }
 
+  function openGui (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike: (reason: string) => void }): IntegrationChannel | undefined {
+    const broker = deps.broker()
+    const router = deps.router()
+    const declared = deps.declared(principal)
+    if (broker === undefined || router === undefined || declared === undefined) return undefined
+    const mustBeOn = (): void => {
+      if (!deps.mayRun(principal)) throw fail('denied', 'this integration is off')
+    }
+    const functionsOf = (code: string): readonly string[] => deps.registry.functionsFor(code)
+    return createChannel({
+      principal,
+      // The page provides nothing: what the declaration provides is the host's, and no call is ever routed to this channel.
+      declared: { provides: [], uses: declared.uses },
+      send: io.send,
+      router,
+      doors: {
+        handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
+        authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
+        checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
+        standardOff: (code) => broker.standardOff(code),
+        requireStandardOn: (code) => { broker.requireStandardOn(code) }
+      },
+      functionsOf,
+      functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
+      deadlineMsOf: (code, fn) => declaredDeadlineMs(deps.registry, code, fn),
+      moduleOf: moduleCodeOf,
+      strike: io.strike,
+      ...(deps.log === undefined ? {} : { log: deps.log }),
+      // A page's own request is made on the declaration's behalf and leaves as the declaration's own page's does: by the route of the node it is, when it is one.
+      ...(deps.nodeRoute === undefined ? {} : { nodeRoute: () => deps.nodeRoute?.(principal) })
+    })
+  }
+
   return {
     attach,
+    openGui,
     expecting (principal, declared, functionsOf, networks) {
       const held: Expected = { declared, functionsOf, networks }
       expected.set(principal, held)

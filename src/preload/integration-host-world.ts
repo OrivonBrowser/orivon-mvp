@@ -7,7 +7,7 @@ import type { ProofAsk } from '../integrations/host-protocol.js'
 import type { HostBridge } from './integration-host-surface.js'
 import type { MakeCodeStream } from './surface/main-world-code-stream.js'
 
-export function installHostApi (bridge: HostBridge, target: { orivonIntegration?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivonIntegration?: unknown }): void {
+export function installHostApi (bridge: HostBridge, target: { orivonIntegration?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivonIntegration?: unknown }, callsOnly = false): void {
   /** A real `Error` carrying the code, as the page would have thrown it. */
   const revive = (error: unknown, fallback = 'unavailable'): Error => {
     let code = fallback
@@ -393,5 +393,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const testValue = Reflect.getOwnPropertyDescriptor(target, testValueKey)?.value as ((name?: unknown) => string | undefined) | undefined
   Reflect.deleteProperty(target, testValueKey)
 
+  // A package's own page (`callsOnly`, src/preload/integration-gui.ts) is given the declaration's `use` and nothing else of the host's surface: no `provide`, report, refusal, secrets, sockets or tunnel.
+  if (callsOnly) {
+    Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, use: useFor(undefined) }), enumerable: true })
+    return
+  }
   Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }
