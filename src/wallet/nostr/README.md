@@ -9,7 +9,7 @@ and `nip44Decrypt` into a request for an Account's cipher operation and its answ
 `nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private key it holds (`cipher`) and the conformance run
 needs. `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`). `npub.ts` is the npub of NIP-19 and hexadecimal.
 `conformance.ts` runs the behaviour vectors of the module against a Crypto through an Account that holds a published test key. `nip01.ts` holds the
-event rules (the NIP-01 id), `bech32.ts` and `hex.ts` their encodings, `errors.ts` the error constructor they share, and `kind-screening.ts` the tone
+event rules (the NIP-01 id), `hex.ts` their encoding, `errors.ts` the error constructor they share, and `kind-screening.ts` the tone
 of a signature's question. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by the Account's Nostr keys
 (an npub must be the same on every client site, which a per-origin app key cannot give:
 [`capability-api.md`](../../../docs/architecture/capability-api.md) section Two kinds of identity): it is pure, turns a request of the

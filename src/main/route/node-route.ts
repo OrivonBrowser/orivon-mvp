@@ -5,7 +5,7 @@ import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import { Agent, fetch as undiciFetch } from 'undici'
 import type { RouteProvider } from '../../broker/route/provider.js'
-import type { WebFetch } from '../gateways/allowlisted-fetch.js'
+import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 
 /** Where the route is now. Asked at every use, because the tunnel's process can restart on another port; it rejects when there is no route, and nothing then falls back to a direct socket. */
 export type RouteSource = () => Promise<RouteProvider>
@@ -14,7 +14,7 @@ export type RouteSource = () => Promise<RouteProvider>
 const DIAL_DEADLINE_MS = 60_000
 /** A TLS handshake to a DNS-over-HTTPS endpoint through the tunnel. */
 const HANDSHAKE_MS = 40_000
-/** A DNS-over-HTTPS query through a mixnet: a TLS handshake takes several round trips of about a second each. */
+/** A DNS-over-HTTPS query through a tunnel that is slow to answer: a TLS handshake takes several round trips of about a second each. */
 export const ROUTED_QUERY_TIMEOUT_MS = 40_000
 
 /**
