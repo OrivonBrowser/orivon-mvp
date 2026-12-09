@@ -1,14 +1,18 @@
-// The node's page answering the package's own page (`../gui/`) over the channel of the origin (`../gui-channel.ts`): what it holds of the node (its state, the batches the node lists, the uploads under way,
-// the node the person named) and the person's requests about the node they named, which go to the keeper that holds it. A view is answered from what the page holds and starts nothing; a read starts the
-// node when it is asleep and lists its batches within `READ_MS`; a request about the named node is answered by the keeper and then told to the browser, whose gate keeps pages away from that node. A token
-// is only in the ask of a check, and is handed to the keeper: nothing this page sends holds it. Plain TypeScript for a Chromium page: it runs under plain vitest with a fake channel.
+// The node's page answering the package's own page (`../gui/`) over the channel of the origin (`../gui-channel.ts`): what it holds of the node (its state, the batches of the node that publishes, the uploads
+// under way, the node the person named) and the person's requests about the node they named, which go to the keeper that holds it. A view is answered from what the page holds and starts nothing; a read lists,
+// within `READ_MS`, the batches of the node the person chose, and starts no node: the browser's own node is asked only while it already runs. A request about the named node is answered by the keeper and then
+// told to the browser, whose gate keeps pages away from that node. A token is only in the ask of a check, and is handed to the keeper: nothing this page sends holds it. Plain TypeScript for a Chromium page:
+// it runs under plain vitest with a fake channel.
 import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
 import { BATCH_STATES, batchStateOf, effectiveBytes, fillOf } from '../../../protocols/swarm-node/storage-plan.js'
 import type { BatchState, Stamp } from '../../../protocols/swarm-node/storage-plan.js'
 import { GUI_CHANGED, LISTED_BATCHES, LISTED_UPLOADS, askOf } from '../gui-channel.js'
 import type { GuiAnswer, GuiAsk, GuiBatch, GuiView, NodeState, Said } from '../gui-channel.js'
-import type { OwnNodeReply } from '../publisher/own-node/view.js'
+import type { NodeApi } from '../publisher/node-api.js'
+import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
+import type { NodeKind } from '../publisher/ports.js'
 import type { JobView } from '../publisher/uploads.js'
+import type { NodeLifecycle } from './lifecycle.js'
 import type { OwnNodeKeeper } from './own-node.js'
 
 /** How long a read waits for the node to start and list its batches before the page answers with the list it held. */
@@ -108,8 +112,8 @@ export interface GuiAnswerDeps {
   readonly keeper: Pick<OwnNodeKeeper, 'view' | 'check' | 'choose' | 'forget'>
   readonly node: () => GuiView['node']
   readonly uploads: () => readonly JobView[]
-  /** Starts the node unless it runs, and lists the batches it holds; undefined when it cannot be asked. Held to `READ_MS` by the caller of it. */
-  readonly list: (signal: AbortSignal) => Promise<readonly Stamp[] | undefined>
+  /** Lists the batches of the node `kind` names; undefined when it cannot be asked. Held to `READ_MS` by the caller of it. */
+  readonly list: (signal: AbortSignal, kind: NodeKind) => Promise<readonly Stamp[] | undefined>
   /** Tells the browser what the page holds of the node the person named, after a request about it. */
   readonly told: () => Promise<void>
   /** Told the lead batch's state each time the batches were read. */
@@ -122,23 +126,55 @@ export interface GuiAnswerer {
   readonly changed: () => void
 }
 
+/** Which node a list is of: the browser's own, or the one the person named, by its address. */
+const nodeKey = (own: OwnNodeView | undefined): string => own?.chosen === 'own' ? `own ${own.url ?? ''}` : 'builtin'
+
+/**
+ * The batches of the node the person chose, for `GuiAnswerDeps.list`: their own node's while they chose it (never the browser's own node, and none while they name none), and the browser's own
+ * node's only while it already runs. `lifecycle` has no way to start the node, so a page that only reads costs the node nothing.
+ */
+export function stampsOf (deps: { readonly keeper: Pick<OwnNodeKeeper, 'handle'>, readonly node: NodeApi, readonly lifecycle: Pick<NodeLifecycle, 'running' | 'touch'> }): GuiAnswerDeps['list'] {
+  return async (signal, kind) => {
+    let asked: NodeApi
+    if (kind === 'own') {
+      const handle = deps.keeper.handle()
+      if (handle === undefined) return undefined
+      asked = handle.node
+    } else {
+      if (!deps.lifecycle.running()) return undefined
+      deps.lifecycle.touch()
+      asked = deps.node
+    }
+    const listed = await asked.stamps(signal)
+    return listed.ok ? listed.stamps : undefined
+  }
+}
+
 /** Starts answering. */
 export function answerGui (deps: GuiAnswerDeps): GuiAnswerer {
+  // The batches held are those of the node `listedFor` names: a view answers with them only while that is still the node the person chose, at the address they named.
   let batches: readonly GuiBatch[] = []
-  const view = async (own?: OwnNodeReply): Promise<GuiView> => ({
-    node: deps.node(),
-    batches,
-    uploads: deps.uploads().slice(0, LISTED_UPLOADS).map(({ phase, words, bytes, files }) => ({ phase, words, bytes, files })),
-    own: own?.view ?? await deps.keeper.view()
-  })
+  let listedFor = nodeKey(undefined)
+  const view = async (own?: OwnNodeReply): Promise<GuiView> => {
+    const held = own?.view ?? await deps.keeper.view()
+    return {
+      node: deps.node(),
+      batches: listedFor === nodeKey(held) ? batches : [],
+      uploads: deps.uploads().slice(0, LISTED_UPLOADS).map(({ phase, words, bytes, files }) => ({ phase, words, bytes, files })),
+      own: held
+    }
+  }
 
   async function read (): Promise<void> {
     const controller = new AbortController()
     const timer = setTimeout(() => { controller.abort() }, deps.readMs ?? READ_MS)
     try {
-      const listed = await Promise.race([deps.list(controller.signal), new Promise<undefined>((resolve) => { controller.signal.addEventListener('abort', () => { resolve(undefined) }) })])
-      if (listed === undefined) return
+      const asked = await deps.keeper.view()
+      const listed = await Promise.race([deps.list(controller.signal, asked.chosen), new Promise<undefined>((resolve) => { controller.signal.addEventListener('abort', () => { resolve(undefined) }) })])
+      // A list of the node that was chosen, at the address named, when it was asked for is not the list of the one chosen or named since.
+      if (listed === undefined || nodeKey(await deps.keeper.view()) !== nodeKey(asked)) return
       batches = listed.slice(0, LISTED_BATCHES).map(batchOf)
+      listedFor = nodeKey(asked)
       deps.lead?.(leadState(listed))
     } catch {
       // The node did not list its batches: the page keeps the list it held, and the node's state says why there is none.

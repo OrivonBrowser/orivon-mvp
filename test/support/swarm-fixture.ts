@@ -1,6 +1,7 @@
 // A Swarm node for a spec, as the browser reaches one: the Swarm package's reader reads `localhost:1633` (the port the package's declaration lists for its node), so a spec starts the gateway fixture
-// there and lists a fixture packet in place of the package. The fixture packet is the package as the build makes it, the declaration, the reader's page and its script included, with one difference: its
-// node page runs no node (`swarm-fixture-node-host.ts`: the package's own verifying `get`, ready at once). Every chunk the reader checks is the real one's check, over the fixture's bytes.
+// there and lists a fixture packet in place of the package. The fixture packet is the package as the build makes it, the declaration, the reader's page and its script and the package's own page and its script
+// included, with one difference: its node page runs no node (`swarm-fixture-node-host.ts`: the package's own verifying `get`, ready at once, and the package's own answers to its page). Every chunk the reader
+// checks is the real one's check, over the fixture's bytes.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +10,9 @@ import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { assemblePacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { BuiltPacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { pageScript } from '../../scripts/build/bundles/page-script.js'
-import { SWARM_API_PORT, SWARM_ICON, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_READER_ENTRY, SWARM_READER_SCRIPT_PATH, swarmManifest } from '../../src/packages/swarm/integration/declaration.js'
+import { SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_READER_ENTRY, SWARM_READER_SCRIPT_PATH, swarmManifest } from '../../src/packages/swarm/integration/declaration.js'
+import { SWARM_GUI_PAGE } from '../../src/packages/swarm/gui/page.js'
+import { SWARM_GUI_SCRIPT_PATH } from '../../src/packages/swarm/gui/paths.js'
 import { SWARM_NODE_PAGE, SWARM_READER_PAGE } from '../../src/packages/swarm/integration/pages.js'
 import { SWARM_PACKET } from '../../src/packages/swarm/listing.js'
 import { writeListing } from '../integrations/preinstalled-support.js'
@@ -34,11 +37,12 @@ function fixturePacket (): Promise<BuiltPacket> {
   built ??= (async () => {
     const scripts = {
       [SWARM_NODE_SCRIPT_PATH]: await pageScript(ROOT, 'test/support/swarm-fixture-node-host.ts', 'orivonPacket'),
-      [SWARM_READER_SCRIPT_PATH]: await pageScript(ROOT, 'src/packages/swarm/reader/host.ts', 'orivonPacket')
+      [SWARM_READER_SCRIPT_PATH]: await pageScript(ROOT, 'src/packages/swarm/reader/host.ts', 'orivonPacket'),
+      [SWARM_GUI_SCRIPT_PATH]: await pageScript(ROOT, 'src/packages/swarm/gui/gui.ts', 'orivonPacket')
     }
     // The declaration names the package's picture, so the packet that carries it carries the file: an install refuses a declared icon the packet lacks.
     const picture = { [`/${SWARM_ICON}`]: new Uint8Array(readFileSync(join(ROOT, 'src/packages/swarm', SWARM_ICON))) }
-    return await assemblePacket(SWARM_PACKET, { pages: { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, [`/${SWARM_READER_ENTRY}`]: SWARM_READER_PAGE }, scripts: {}, manifest: swarmManifest }, scripts, picture)
+    return await assemblePacket(SWARM_PACKET, { pages: { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, [`/${SWARM_READER_ENTRY}`]: SWARM_READER_PAGE, [`/${SWARM_GUI}`]: SWARM_GUI_PAGE }, scripts: {}, manifest: swarmManifest }, scripts, picture)
   })()
   return built
 }

@@ -92,9 +92,6 @@ export function readState (path: string): MoveState | undefined {
   return { state: 'failed', why: 'state-unreadable' }
 }
 
-/** Whether the wallet page is to say that the earlier wallet was not carried: a move was tried and failed. */
-export const notCarried = (folder: string): boolean => readState(join(folder, MOVE_STATE_FILE))?.state === 'failed'
-
 /**
  * The offer for the node page's host, made at each of its starts and asked again while it answers "not ready": nothing once a move has been tried (the state says so) or when
  * there is nothing to move, the earlier files' removal when an import was confirmed but the removal did not finish, "not ready" while the browser cannot seal the password yet

@@ -3,7 +3,7 @@ import { FakeNode } from '../../../../renderer/tests/fake-dom.js'
 import type { GuiBatch, GuiUpload, GuiView } from '../../gui-channel.js'
 import { OwnNodeForm } from '../own-node-form.js'
 import { createOwnDrawing, drawBatches, drawNode, drawUploads, nodeWords } from '../view.js'
-import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE } from '../words.js'
+import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_LISTED, OWN_NONE_NAMED, OWN_NO_STORAGE } from '../words.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what the page is made of.
 beforeEach(() => {
@@ -25,7 +25,7 @@ const asNode = (node: FakeNode): HTMLElement => node as unknown as HTMLElement
 const texts = (root: FakeNode): string[] => root.kids.map((kid) => kid.textContent)
 
 describe('the node\'s state on the package page', () => {
-  it('says each state in the words Settings used, and why when the node\'s page says', () => {
+  it('says each state in words, and why when the node\'s page says', () => {
     for (const state of ['off', 'starting', 'ready', 'failed'] as const) expect(nodeWords({ ...VIEW, node: { state } })).toBe(NODE_WORDS[state])
     expect(nodeWords({ ...VIEW, node: { state: 'ready' } })).toBe('The Swarm node is running.')
     expect(nodeWords({ ...VIEW, node: { state: 'off', why: 'It starts when a Swarm address or a publish needs it.' } })).toBe('The Swarm node is not running. It starts when a Swarm address or a publish needs it.')
@@ -65,6 +65,33 @@ describe('the batches the node holds', () => {
     expect(second.kids[1]?.textContent).toMatch(/90% of its fullest part used\. 1 day left\.$/)
     expect(third.kids[0]?.classes.has('is-bad')).toBe(true)
     expect(third.kids[1]?.textContent).toMatch(/none left\.$/)
+  })
+})
+
+describe('the batches while the person\'s own node publishes', () => {
+  const OWN = { ...KEPT, chosen: 'own' } as const
+
+  it('lists the batches of their node under a line that says whose they are, whatever the browser\'s own node is doing', () => {
+    const box = el()
+    drawBatches(asNode(box), { ...VIEW, node: { state: 'off' }, batches: [BATCH], own: OWN })
+    expect(box.kids).toHaveLength(2)
+    expect((box.kids[0] as FakeNode).textContent).toBe(OWN_LISTED)
+    expect((box.kids[1] as FakeNode).tag).toBe('ul')
+  })
+
+  it('says the node lists no storage, in the words for their node and not the browser\'s own, running or not', () => {
+    const box = el()
+    for (const state of ['off', 'ready'] as const) {
+      drawBatches(asNode(box), { ...VIEW, node: { state }, own: OWN })
+      expect(box.textContent, state).toBe(OWN_NO_STORAGE)
+    }
+  })
+
+  it('says none is named when they chose their own node and named none, and lists nothing of the browser\'s own node', () => {
+    const box = el()
+    drawBatches(asNode(box), { ...VIEW, batches: [BATCH], own: { ...EMPTY, chosen: 'own' } })
+    expect(box.textContent).toBe(OWN_NONE_NAMED)
+    expect(box.kids).toHaveLength(1)
   })
 })
 

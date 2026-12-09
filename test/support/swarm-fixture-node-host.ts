@@ -1,7 +1,10 @@
-// The page of the fixture Swarm node the specs list in place of the package's node (`swarm-fixture.ts`): the package's own `get`, over the package's own verifying reader, with a node that is always ready, and the package's own publishing over the stand-in node a spec starts. It runs no
+// The page of the fixture Swarm node the specs list in place of the package's node (`swarm-fixture.ts`): the package's own `get`, over the package's own verifying reader, with a node that is always ready, the package's own publishing over the stand-in node a spec starts, and the package's own answers to its page. It runs no
 // Swarm node: the chunks come from the gateway fixture (`test/apps/swarm-gateway/`) listening at the port the package's declaration lists, which the reader reaches as it reaches a node. Bundled by the spec's support, never by the build.
 import type { OrivonIntegrationHost } from '../../src/contracts/index.js'
+import { GUI_CHANNEL } from '../../src/packages/swarm/gui-channel.js'
 import { SWARM_ENDPOINT } from '../../src/packages/swarm/integration/declaration.js'
+import { answerGui, stampsOf } from '../../src/packages/swarm/integration/gui-answer.js'
+import type { GuiAnswerer } from '../../src/packages/swarm/integration/gui-answer.js'
 import { createOwnNodeKeeper } from '../../src/packages/swarm/integration/own-node.js'
 import { createOwnNodeCounts } from '../../src/packages/swarm/integration/own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from '../../src/packages/swarm/integration/own-node-relay.js'
@@ -43,7 +46,8 @@ useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (wor
 const skewed = (): number => Date.now() + Number((window as unknown as { __orivonFixtureSkewMs?: number }).__orivonFixtureSkewMs ?? 0)
 const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
-const jobs = new UploadJobs({ now: skewed, changed: () => { void sendUploadReport(jobs.view()) } })
+let gui: GuiAnswerer | undefined
+const jobs = new UploadJobs({ now: skewed, changed: () => { void sendUploadReport(jobs.view()); gui?.changed() } })
 keepReporting(jobs)
 // The node the person named, kept as the package's page keeps it (`src/packages/swarm/integration/host.ts`): its address and choice in this page's storage, its token sealed by `secrets` in the page's store, its
 // requests over the connection the page is lent, and the package page's requests relayed through the browser. The counts it tells the browser's side are the report's.
@@ -81,3 +85,12 @@ const publishing = createPublishing({ staging, flow, node, chosen, ensure: async
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
+// The package's own page asks this page over the channel of the origin, and is answered by the package's own answerer: the node is always ready, and the batches listed are those of the node the person chose.
+gui = answerGui({
+  channel: new BroadcastChannel(GUI_CHANNEL),
+  keeper,
+  node: () => ({ state: 'ready' }),
+  uploads: () => jobs.view(),
+  list: stampsOf({ keeper, node, lifecycle: { running: () => true, touch: () => {} } }),
+  told: async () => { await relay.tell() }
+})

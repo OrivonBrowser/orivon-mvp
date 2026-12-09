@@ -19,7 +19,7 @@ export const MAX_TOKEN = 1024
 export type GuiAsk =
   /** What the node's page holds now. It starts nothing. */
   | { readonly id: string, readonly type: 'view' }
-  /** The batches the node lists, read again; the node is started for it when it is asleep. */
+  /** The batches of the node the person chose, read again. The browser's own node is asked only while it runs, and never started for it. */
   | { readonly id: string, readonly type: 'read' }
   | { readonly id: string, readonly type: 'check', readonly url: string, readonly token: string }
   | { readonly id: string, readonly type: 'choose', readonly node: NodeKind }

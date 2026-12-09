@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseManifest } from '../../../../loader/manifest/manifest.js'
 import { SWARM_GUI, SWARM_NODE_DECLARATION, SWARM_NODE_ID, SWARM_CHAIN_CODE, swarmManifest } from '../../integration/declaration.js'
@@ -25,7 +28,14 @@ describe('the node\'s session draws the package\'s page', () => {
     expect(Object.keys(packet.scripts).sort()).toEqual(['/gui.js', '/node.js', '/reader.js'])
   })
 
-  it('asks the person for no grant of its own: the page calls no code and holds no secret', () => {
+  it('declares the secrets capability with no secret of its own, and the page\'s files never reach the surface that calls code or holds secrets', () => {
     expect(SWARM_NODE_DECLARATION.capabilities?.secrets).toEqual({})
+    const folder = fileURLToPath(new URL('..', import.meta.url))
+    const files = readdirSync(folder).filter((name) => name.endsWith('.ts'))
+    expect(files.length).toBeGreaterThan(5)
+    for (const file of files) {
+      const source = readFileSync(join(folder, file), 'utf8')
+      expect(source, file).not.toMatch(/orivonIntegration|contracts\//)
+    }
   })
 })

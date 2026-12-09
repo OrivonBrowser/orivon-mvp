@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import { GUI_CHANGED } from '../../gui-channel.js'
 import type { GuiAnswer } from '../../gui-channel.js'
 import type { OwnNodeReply, OwnNodeView } from '../../publisher/own-node/view.js'
 import type { JobView } from '../../publisher/uploads.js'
 import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
-import { LEAD_KEY, NODE_ASLEEP_WORDS, answerGui, batchOf, createNodeFacts, leadOfReport, leadState, sendLeadReport, tracked, whyOf } from '../gui-answer.js'
+import type { NodeApi } from '../../publisher/node-api.js'
+import type { OwnNodeHandle } from '../../publisher/ports.js'
+import { LEAD_KEY, NODE_ASLEEP_WORDS, answerGui, batchOf, createNodeFacts, leadOfReport, leadState, sendLeadReport, stampsOf, tracked, whyOf } from '../gui-answer.js'
 
 const EMPTY: OwnNodeView = { chosen: 'builtin', named: false, url: undefined, shown: undefined, road: undefined, tokenKept: false, tokenLasts: false, checking: false, words: 'No node of yours is named.' }
 const KEPT: OwnNodeView = { ...EMPTY, named: true, url: 'http://192.168.1.20:1633', shown: 'http://192.168.1.20:1633', road: 'local', tokenKept: true, tokenLasts: true, words: 'Your node answered as a Swarm node.' }
@@ -22,13 +25,15 @@ function rig (over: { listed?: () => Promise<readonly Stamp[] | undefined>, uplo
   lead: ReturnType<typeof vi.fn>
   list: ReturnType<typeof vi.fn>
   node: { state: 'off' | 'ready' }
+  held: { view: OwnNodeView }
   gui: ReturnType<typeof answerGui>
 } {
   const posted: GuiAnswer[] = []
   let listener: ((event: { data: unknown }) => void) | undefined
   const reply = (view: OwnNodeView, ok = true): OwnNodeReply => ({ ok, words: view.words, view })
+  const held = { view: EMPTY }
   const keeper = {
-    view: vi.fn(async () => EMPTY),
+    view: vi.fn(async () => held.view),
     check: vi.fn(async () => reply(KEPT)),
     choose: vi.fn(async () => reply({ ...KEPT, chosen: 'own' })),
     forget: vi.fn(async () => reply(EMPTY))
@@ -41,7 +46,7 @@ function rig (over: { listed?: () => Promise<readonly Stamp[] | undefined>, uplo
     channel: { postMessage: (message) => { posted.push(message) }, addEventListener: (_type, run) => { listener = run } },
     keeper, node: () => ({ state: node.state }), uploads: () => over.uploads ?? [], list, told, lead, readMs: 30
   })
-  return { ask: async (message) => { listener?.({ data: message }); await flush(); await flush() }, posted, keeper, told, lead, list, node, gui }
+  return { ask: async (message) => { listener?.({ data: message }); await flush(); await flush() }, posted, keeper, told, lead, list, node, held, gui }
 }
 
 describe('the node\'s page answering the package page', () => {
@@ -79,6 +84,37 @@ describe('the node\'s page answering the package page', () => {
     expect(answered.view.batches).toHaveLength(1)
     expect(answered.view.node.state).toBe('off')
     expect(lead.mock.calls.length).toBe(before)
+  })
+
+  it('asks for the batches of the node the person chose, and answers with the list only while that node is the one chosen', async () => {
+    const { ask, posted, list, held } = rig()
+    await ask({ id: 'a', type: 'read' })
+    expect(list).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'builtin')
+    expect((posted[0] as Extract<GuiAnswer, { ok: true }>).view.batches).toHaveLength(1)
+    // The person chooses their own node: the browser's own node's list is not theirs.
+    held.view = { ...KEPT, chosen: 'own' }
+    await ask({ id: 'b', type: 'view' })
+    expect((posted[1] as Extract<GuiAnswer, { ok: true }>).view.batches).toEqual([])
+    await ask({ id: 'c', type: 'read' })
+    expect(list).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'own')
+    expect((posted[2] as Extract<GuiAnswer, { ok: true }>).view.batches).toHaveLength(1)
+    // Another address is another node.
+    held.view = { ...KEPT, chosen: 'own', url: 'http://192.168.1.21:1633', shown: 'http://192.168.1.21:1633' }
+    await ask({ id: 'd', type: 'view' })
+    expect((posted[3] as Extract<GuiAnswer, { ok: true }>).view.batches).toEqual([])
+  })
+
+  it('drops a list that was asked of a node when the person has chosen another since', async () => {
+    let answer: (stamps: readonly Stamp[]) => void = () => {}
+    const { ask, posted, held, lead } = rig({ listed: async () => await new Promise<readonly Stamp[]>((resolve) => { answer = resolve }) })
+    const reading = ask({ id: 'a', type: 'read' })
+    await flush()
+    held.view = { ...KEPT, chosen: 'own' }
+    answer([stamp()])
+    await reading
+    await flush()
+    expect((posted.find((each) => each.id === 'a') as Extract<GuiAnswer, { ok: true }> | undefined)?.view.batches).toEqual([])
+    expect(lead).not.toHaveBeenCalled()
   })
 
   it('keeps the list it held when reading it throws', async () => {
@@ -136,6 +172,65 @@ describe('the node\'s page answering the package page', () => {
     gui.changed()
     await flush()
     expect(posted).toEqual([{ id: GUI_CHANGED, ok: true, view: expect.objectContaining({ node: { state: 'ready' } }) as unknown }])
+  })
+})
+
+describe('the batches the page lists, from the node the person chose', () => {
+  const nodeOf = (stamps: readonly Stamp[] | 'refused' = [stamp()]): NodeApi & { stamps: ReturnType<typeof vi.fn> } => ({ stamps: vi.fn(async () => stamps === 'refused' ? { ok: false } : { ok: true, stamps }) }) as unknown as NodeApi & { stamps: ReturnType<typeof vi.fn> }
+  const lifecycleOf = (running: boolean): { running: () => boolean, touch: Mock<() => void> } => ({ running: () => running, touch: vi.fn<() => void>() })
+  const keeperOf = (own?: NodeApi): { handle: () => OwnNodeHandle | undefined } => ({ handle: () => own === undefined ? undefined : { node: own, ready: async () => undefined, shown: 'http://192.168.1.20:1633' } })
+  const signal = new AbortController().signal
+
+  it('asks the browser\'s own node only while it runs, and keeps it awake while it does', async () => {
+    const builtin = nodeOf()
+    const running = lifecycleOf(true)
+    expect(await stampsOf({ keeper: keeperOf(), node: builtin, lifecycle: running })(signal, 'builtin')).toEqual([stamp()])
+    expect(running.touch).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks nothing of a browser\'s own node that is not running, so a page that only reads starts nothing', async () => {
+    const builtin = nodeOf()
+    const asleep = lifecycleOf(false)
+    expect(await stampsOf({ keeper: keeperOf(), node: builtin, lifecycle: asleep })(signal, 'builtin')).toBeUndefined()
+    expect(builtin.stamps).not.toHaveBeenCalled()
+    expect(asleep.touch).not.toHaveBeenCalled()
+  })
+
+  it('lists the node of the person\'s own while they chose it, and never asks the browser\'s own node, running or not', async () => {
+    const builtin = nodeOf([stamp({ depth: 18 })])
+    const own = nodeOf([stamp({ depth: 22 })])
+    const running = lifecycleOf(true)
+    expect(await stampsOf({ keeper: keeperOf(own), node: builtin, lifecycle: running })(signal, 'own')).toEqual([stamp({ depth: 22 })])
+    expect(builtin.stamps).not.toHaveBeenCalled()
+    expect(running.touch).not.toHaveBeenCalled()
+  })
+
+  it('lists nothing while the person chose their own node and named none, and never asks the browser\'s own node instead', async () => {
+    const builtin = nodeOf()
+    expect(await stampsOf({ keeper: keeperOf(), node: builtin, lifecycle: lifecycleOf(true) })(signal, 'own')).toBeUndefined()
+    expect(builtin.stamps).not.toHaveBeenCalled()
+  })
+
+  it('lists nothing from a node that refuses to list', async () => {
+    expect(await stampsOf({ keeper: keeperOf(nodeOf('refused')), node: nodeOf(), lifecycle: lifecycleOf(true) })(signal, 'own')).toBeUndefined()
+    expect(await stampsOf({ keeper: keeperOf(), node: nodeOf('refused'), lifecycle: lifecycleOf(true) })(signal, 'builtin')).toBeUndefined()
+  })
+
+  it('answers a read of a sleeping node with no list and starts nothing, as the page does on opening', async () => {
+    const builtin = nodeOf()
+    const posted: GuiAnswer[] = []
+    let listener: ((event: { data: unknown }) => void) | undefined
+    answerGui({
+      channel: { postMessage: (message) => { posted.push(message) }, addEventListener: (_type, run) => { listener = run } },
+      keeper: { view: async () => EMPTY, check: vi.fn(), choose: vi.fn(), forget: vi.fn() },
+      node: () => ({ state: 'off', why: NODE_ASLEEP_WORDS }), uploads: () => [], told: async () => {},
+      list: stampsOf({ keeper: keeperOf(), node: builtin, lifecycle: lifecycleOf(false) })
+    })
+    listener?.({ data: { id: 'a', type: 'read' } })
+    await flush()
+    await flush()
+    expect(builtin.stamps).not.toHaveBeenCalled()
+    expect(posted[0]).toMatchObject({ id: 'a', ok: true, view: { batches: [], node: { state: 'off', why: NODE_ASLEEP_WORDS } } })
   })
 })
 

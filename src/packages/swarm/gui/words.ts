@@ -1,4 +1,4 @@
-// The words of the package's own page: the same words the browser's Settings used while this page was the browser's own module, and the few it says for what the node's page tells it.
+// The words of the package's own page: its rows' labels and help, and what it says for what the node's page tells it.
 
 export const GUI_TITLE = 'Swarm storage'
 export const GUI_INTRO = "A site published to Swarm is kept on storage that someone paid for. This browser's own Swarm node buys none: it holds only what was bought on it before, and a site can be published through a Swarm node of your own instead."
@@ -26,6 +26,10 @@ export const NODE_WORDS = {
 export const CHECK_AGAIN = 'Check again'
 export const NO_STORAGE = 'The node holds no storage.'
 export const LIST_NEEDS_NODE = 'The list needs the Swarm node to be running.'
+/** What the storage row says while the person's own node publishes: the list is that node's, and the browser's own node is not asked. */
+export const OWN_LISTED = 'The storage of your own node:'
+export const OWN_NONE_NAMED = 'You chose a node of your own, but named none, so there is no storage to list.'
+export const OWN_NO_STORAGE = 'Your node lists no storage, or did not answer.'
 
 export const UPLOAD_STATE = { sending: 'Uploading', paused: 'Waiting', done: 'Published', failed: 'Not published' } as const
 export const UPLOAD_SITE = 'A folder'

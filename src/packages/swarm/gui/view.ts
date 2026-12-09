@@ -5,7 +5,7 @@ import { daysLeftWords, sizeWords, stateWords } from '../../../protocols/swarm-n
 import type { BatchState } from '../../../protocols/swarm-node/storage-plan.js'
 import type { GuiBatch, GuiUpload, GuiView } from '../gui-channel.js'
 import type { OwnNodeForm } from './own-node-form.js'
-import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_ASKING, OWN_BUILTIN, OWN_CHECK, OWN_FORGET, OWN_OWN, OWN_TOKEN_KEPT, OWN_TOKEN_NONE, OWN_TOKEN_THIS_RUN, UPLOAD_SITE, UPLOAD_STATE } from './words.js'
+import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_ASKING, OWN_BUILTIN, OWN_CHECK, OWN_FORGET, OWN_LISTED, OWN_NONE_NAMED, OWN_NO_STORAGE, OWN_OWN, OWN_TOKEN_KEPT, OWN_TOKEN_NONE, OWN_TOKEN_THIS_RUN, UPLOAD_SITE, UPLOAD_STATE } from './words.js'
 
 type Child = Node | string | null | undefined | false
 
@@ -25,7 +25,7 @@ const BATCH_CLASS: Readonly<Record<BatchState, string>> = {
 
 const UPLOAD_CLASS: Readonly<Record<GuiUpload['phase'], string>> = { sending: 'is-waiting', paused: 'is-warn', done: 'is-ok', failed: 'is-bad' }
 
-/** The node's state in the words the browser's Settings used, with why when the node's page says. */
+/** The browser's own node's state in words, with why when the node's page says. */
 export function nodeWords (view: GuiView): string {
   const { state, why } = view.node
   return why === undefined ? NODE_WORDS[state] : `${NODE_WORDS[state]} ${why}`
@@ -41,10 +41,15 @@ function batchRow (batch: GuiBatch): HTMLElement {
     h('span', { className: 'muted', textContent: `Holds about ${sizeWords(batch.holds)}. ${String(batch.fill)}% of its fullest part used. ${daysLeftWords(batch.secondsLeft)}.` }))
 }
 
-/** The batches the node lists, or why there are none: a node that holds no storage says so, and a node that is not running says the list needs it. */
+/**
+ * The batches of the node that publishes, or why there are none. The browser's own node that holds no storage says so, and one that is not running says the list needs it; a person who chose a node of their
+ * own is shown that node's batches, and told when they name none or the node lists none.
+ */
 export function drawBatches (box: HTMLElement, view: GuiView): void {
-  if (view.batches.length === 0) box.replaceChildren(h('p', { className: 'muted', textContent: view.node.state === 'ready' ? NO_STORAGE : LIST_NEEDS_NODE }))
-  else box.replaceChildren(h('ul', { className: 'storage-batches' }, ...view.batches.map(batchRow)))
+  const own = view.own.chosen === 'own'
+  if (own && !view.own.named) box.replaceChildren(h('p', { className: 'muted', textContent: OWN_NONE_NAMED }))
+  else if (view.batches.length === 0) box.replaceChildren(h('p', { className: 'muted', textContent: own ? OWN_NO_STORAGE : view.node.state === 'ready' ? NO_STORAGE : LIST_NEEDS_NODE }))
+  else box.replaceChildren(...own ? [h('p', { className: 'muted', textContent: OWN_LISTED })] : [], h('ul', { className: 'storage-batches' }, ...view.batches.map(batchRow)))
 }
 
 const sizeOf = (bytes: number): string => bytes < 1024 ? `${String(bytes)} bytes` : sizeWords(bytes)

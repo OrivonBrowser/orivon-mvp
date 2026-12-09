@@ -59,19 +59,35 @@ function show (view: GuiView): void {
   form.take(view.own)
   if (going && watching === undefined) watching = setInterval(() => { void look() }, UPLOAD_RECHECK_MS)
   if (!going && watching !== undefined) { clearInterval(watching); watching = undefined }
-  // A node that finished starting while the list was empty has a list to read now.
-  if (before !== null && before.node.state !== 'ready' && view.node.state === 'ready' && view.batches.length === 0) void read()
+  // A node that finished starting while the list was empty has a list to read now, and so has a node that publishes since the person chose another, or named another.
+  const started = before !== null && before.node.state !== 'ready' && view.node.state === 'ready' && view.batches.length === 0
+  const moved = before !== null && (before.own.chosen !== view.own.chosen || before.own.url !== view.own.url)
+  if (started || moved) void read()
 }
 
 async function look (): Promise<void> {
   for (let tries = 1; ; tries += 1) {
     const outcome = await client.view()
     if (outcome.ok) { show(outcome.view); return }
-    // A page that has shown the node once keeps what it showed; one that has shown nothing asks again a few times before it says so.
+    // A page that has shown the node once keeps what it showed; one that has shown nothing asks again a few times before it says so, and then leaves the button that asks again.
     if (current !== null) return
-    if (tries >= LOOK_TRIES) { status.textContent = outcome.reason ?? NODE_SILENT; return }
+    if (tries >= LOOK_TRIES) {
+      status.textContent = outcome.reason ?? ''
+      if (outcome.reason === undefined) nodeLine.textContent = NODE_SILENT
+      refresh.disabled = false
+      return
+    }
     await new Promise<void>((resolve) => { setTimeout(resolve, LOOK_AGAIN_MS) })
   }
+}
+
+/** The first look, and the one the button makes while the node's page has not answered yet; the batches are read once it has. */
+async function open (): Promise<void> {
+  status.textContent = ''
+  refresh.disabled = true
+  drawNode(nodeLine, null)
+  await look()
+  if (current !== null) await read()
 }
 
 async function read (): Promise<void> {
@@ -89,10 +105,9 @@ for (const box of [address, token]) box.addEventListener('keydown', (event) => {
 checkButton.addEventListener('click', () => { void form.check() })
 found(own.builtin).addEventListener('click', () => { void form.choose('builtin') })
 found(own.own).addEventListener('click', () => { void form.choose('own') })
-refresh.addEventListener('click', () => { void read() })
+refresh.addEventListener('click', () => { void (current === null ? open() : read()) })
 client.onChanged(show)
 
-// Until the node's page has answered, the page only says it is checking. The first look starts nothing; the batches are read once when the node's page has answered, which starts the node when it is asleep.
-drawNode(nodeLine, null)
+// Until the node's page has answered, the page only says it is checking. The first look starts nothing, and neither does the read that follows: the browser's own node is asked for its batches only while it runs.
 drawOwn()
-void look().then(() => { if (current !== null) void read() })
+void open()

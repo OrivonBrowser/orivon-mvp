@@ -13,7 +13,7 @@ import { keySecretOf } from '../../../node/secret.js'
 import type { SecretsApi } from '../../../node/secret.js'
 import { createMemoryStore } from '../../../integration/page-store.js'
 import type { PageStore } from '../../../integration/page-store.js'
-import { HELD_WORDS, MOVE_STATE_FILE, NOT_MOVED_WORDS, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, notCarried, previousNodeOffer } from '../previous-node.js'
+import { HELD_WORDS, MOVE_STATE_FILE, NOT_MOVED_WORDS, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, previousNodeOffer } from '../previous-node.js'
 import type { PreviousNodeDeps } from '../previous-node.js'
 import { PREVIOUS_KEY_ID } from '../previous-key.js'
 
@@ -125,7 +125,6 @@ describe('moving an earlier Swarm node into the node page', () => {
     expect(existsSync(repository())).toBe(false)
     expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
     expect(stateOf()).toEqual({ state: 'done' })
-    expect(notCarried(folder)).toBe(false)
     expect(seen.refusals).toEqual([])
     expect(seen.sealed.map((plain) => Buffer.from(plain).toString('hex'))).toEqual([PASSWORD])
     expect(seen.noted).toEqual([PASSWORD])
@@ -207,7 +206,6 @@ describe('moving an earlier Swarm node into the node page', () => {
     expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
     expect(seen.held).toEqual(['page-did-not-import'])
     expect(seen.refusals).toEqual([])
-    expect(notCarried(folder)).toBe(false)
     expect(seen.says.join('\n')).not.toContain(PASSWORD)
   })
 

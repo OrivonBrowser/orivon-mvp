@@ -8,7 +8,7 @@ import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { IPFS_SUMMARY } from '../../src/packages/ipfs/node/declaration.js'
 import { openSwarmPage } from '../../src/packages/swarm/e2e/swarm-node-page.test-helpers.js'
-import { SWARM_GUI, SWARM_SUMMARY } from '../../src/packages/swarm/integration/declaration.js'
+import { SWARM_GUI, SWARM_NODE_ID, SWARM_SUMMARY } from '../../src/packages/swarm/integration/declaration.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { packagePage } from '../support/package-gui-support.js'
@@ -52,7 +52,7 @@ it('gives a carried package the summary and the page its record lacks at the nex
   const profile = await firstStart()
   const whole = recordsOf(profile)
   const [ipfsKept, swarmKept] = [recordOf(profile, IPFS), recordOf(profile, SWARM)]
-  expect(swarmKept?.info).toEqual({ summary: SWARM_SUMMARY, gui: SWARM_GUI })
+  expect(swarmKept?.info).toEqual({ summary: SWARM_SUMMARY, gui: SWARM_GUI, guiHost: SWARM_NODE_ID })
   expect(ipfsKept?.info?.summary).toBe(IPFS_SUMMARY)
 
   // What an earlier build kept: no block at all for Swarm, and a block with the page and no summary for IPFS.

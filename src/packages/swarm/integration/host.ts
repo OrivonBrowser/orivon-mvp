@@ -29,7 +29,7 @@ import { createPublishing } from './publishing.js'
 import { createTcpFetch } from './tcp-fetch.js'
 import { keepReporting, sendUploadReport } from './upload-report.js'
 import { GUI_CHANNEL } from '../gui-channel.js'
-import { answerGui, createNodeFacts, sendLeadReport, tracked } from './gui-answer.js'
+import { answerGui, createNodeFacts, sendLeadReport, stampsOf, tracked } from './gui-answer.js'
 import type { GuiAnswerer } from './gui-answer.js'
 import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
@@ -186,19 +186,14 @@ surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 setInterval(() => { staging.sweep() }, 30_000)
 surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
 
-// The package's own page asks this page over the channel of the origin: what the node's state is, which batches it lists, which uploads are under way and the node the person named, and the person's requests
-// about that node, which this page's keeper answers. A read starts the node when it is asleep and lists its batches.
+// The package's own page asks this page over the channel of the origin: what the node's state is, which batches the node that publishes lists, which uploads are under way and the node the person named, and the
+// person's requests about that node, which this page's keeper answers. A read lists the batches of the node the person chose and starts nothing: the browser's own node is asked only while it runs.
 gui = answerGui({
   channel: new BroadcastChannel(GUI_CHANNEL),
   keeper,
   node: facts.now,
   uploads: () => jobs.view(),
-  list: async (signal) => {
-    await lifecycle.ensure()
-    lifecycle.touch()
-    const listed = await node.stamps(signal)
-    return listed.ok ? listed.stamps : undefined
-  },
+  list: stampsOf({ keeper, node, lifecycle }),
   told: async () => { await relay.tell() },
   lead: (state) => { void sendLeadReport(state) }
 })

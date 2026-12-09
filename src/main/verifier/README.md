@@ -280,7 +280,7 @@ credential vault (so with Electron's `safeStorage` and the system's keyring), ha
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
-that imports `electron`. The Swarm package's section of `orivon://report` ([`../../packages/swarm/README.md`](../../packages/swarm/README.md)) reads the state of the best batch from this folder (`swarmBatchReading` in `swarm-node-subsystem.ts`).
+that imports `electron`. The Swarm package's section of `orivon://report` ([`../../packages/swarm/README.md`](../../packages/swarm/README.md)) reads whether a plain key is left from this folder (`swarmPlainKeyLeft` in `swarm-node-subsystem.ts`).
 The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
@@ -291,7 +291,7 @@ the router while its installed row is read from and holds the grant; it also tel
 
 Every `sendRawTransaction` the node makes passes the page's broadcast gate first ([`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)), which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
-([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). The Swarm package's page shows the batches and uploads, asked of the node's page; a bug report keeps the best batch's state (`setSwarmLeadBatch`).
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). The Swarm package's page shows the batches and uploads, asked of the node's page; a bug report keeps the best batch's state, which the package holds.
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
