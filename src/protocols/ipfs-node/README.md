@@ -28,7 +28,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
@@ -94,17 +94,16 @@ Main keeps a line of the report for an import that began, finished, was dropped 
 the kind in the config's `options` (`routingOptions`). `auto` asks two delegated lookup services
 (`DELEGATED_ROUTERS` in [`config.ts`](../../packages/ipfs/node/config.ts), one comma list the node races and fails over across) and the
 IPFS network at the same time and uses the first answer, so the services learn which content is looked up; the
-content is still checked. Two, so that one failing does not stop the other; the node resolves their names over
-DNS-over-HTTPS first, so a resolver that hijacks DNS does not steer it at a server that is not theirs. `light-dht` asks the network only and names
+content is still checked. Two, so that one failing does not stop the other. `light-dht` asks the network only and names
 no service. An option that is missing or unknown means `light-dht`, the mode that tells no service anything. A change of the setting stops the node, and its next
 start has the new argument.
 
 **Two ways to resolve a name.** An HTTP client in the node (a lookup service, DNS-over-HTTPS, an HTTP provider) resolves its
-host through the host's name lookup, which asks DNS-over-HTTPS (`../../main/route/node-dns.ts`). The node's peer-to-peer
+host through the host's name lookup. A direct node's names go to Chromium's resolver (`../../main/privacy/chromium-resolver.ts`), where the Secure DNS setting decides whether that is DNS-over-HTTPS; a node on a route with no resolver of its own asks the DNS-over-HTTPS endpoints over it (`../../main/route/node-dns.ts`), never this computer's. The node's peer-to-peer
 layers resolve the `/dns4`, `/dns6` and `/dnsaddr` names of peers themselves, over TCP to port 53 of `1.1.1.1` and `1.0.0.1`
 (Cloudflare's resolvers, never this computer's own), so the host sees them as TCP connections to two public addresses and
-the node needs no datagram. They are plain DNS, asked of Cloudflare whatever the Secure DNS setting says. With the whole browser on a tunnel and nodes following it, those connections go through the
-tunnel like the node's other streams.
+the node needs no datagram. They are plain DNS whatever the Secure DNS setting says. With the whole browser on a tunnel and nodes following it, those connections go through the
+tunnel like its other streams.
 
 **A provider behind a relay.** A provider whose only address is `<relay address>/p2p/<relay id>/p2p-circuit/p2p/<peer>`
 can be fetched from: the node ranks it after every provider with a direct address, and reaches it through a circuit relay
