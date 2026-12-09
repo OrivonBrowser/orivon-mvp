@@ -182,6 +182,12 @@ export interface PackageInfo {
   readonly picture?: string
   /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. It may be the `entry` of one of the site's `dashboard` integrations, which the browser then opens as a tab of its own that runs as the site, and never offers as the dashboard of a new tab. */
   readonly gui?: string
+  /**
+   * The `id` of the declaration of this manifest whose session draws `gui`, and so whose `uses` and grants the page calls with: a `page` integration that is not a `dashboard`, and present only beside `gui`. The page
+   * gets that declaration's `orivonIntegration.use` and nothing else of it (no `provide`, `net`, `secrets` or `condition`); every call it makes is that declaration's call, asked of the person and answered
+   * as one from the declaration's own page. Without it the first of the site's page integrations that starts draws the page, and the page can call nothing.
+   */
+  readonly guiHost?: string
   /** One absolute `https:` URL, as `support.issues` is. */
   readonly homepage?: string
 }

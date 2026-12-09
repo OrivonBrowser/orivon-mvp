@@ -273,6 +273,15 @@ describe('the summary and the page a record lacks', () => {
     expect(names.of(SWARM_ORIGIN)).toEqual(whole)
   })
 
+  it('takes the declaration that draws the page together with the summary and the page, and keeps one a record holds', () => {
+    const names = createPackageNames({ userData: undefined, paired })
+    names.keep(SWARM, LIVE)
+    expect(names.complete(SWARM_ORIGIN, { ...BLOCK, guiHost: 'node' })).toBe(true)
+    expect(names.of(SWARM_ORIGIN)).toEqual({ ...SWARM, info: { summary: BLOCK.summary, gui: BLOCK.gui, guiHost: 'node' } })
+    expect(names.complete(SWARM_ORIGIN, { ...BLOCK, guiHost: 'reader' })).toBe(false)
+    expect(names.of(SWARM_ORIGIN)?.info?.guiHost).toBe('node')
+  })
+
   it('changes nothing at a second ask, in memory or in the file, and for an origin that holds no record or a block with neither member', () => {
     const userData = folder()
     const names = kept(userData)

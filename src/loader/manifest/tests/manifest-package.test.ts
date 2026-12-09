@@ -133,6 +133,50 @@ describe('package', () => {
     })
   })
 
+  describe('guiHost', () => {
+    const node = { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'] }
+    const home = { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }
+    const component = { type: 'network-node', id: 'wasm', name: 'Wasm', hosting: 'component', module: 'node.wasm', hash: 'a'.repeat(64), export: 'orivon:integration/provider', codes: ['BTC_NET_0_1'] }
+    const manifestWith = (info: unknown, integrations: unknown[] = [node, home, component]): Record<string, unknown> => minimal({ integrations, package: info })
+
+    it('reads the id of a page integration of the manifest, beside the page it draws', () => {
+      const result = parseManifest(manifestWith({ gui: 'gui.html', guiHost: 'node' }))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.manifest.package).toEqual({ gui: 'gui.html', guiHost: 'node' })
+    })
+
+    it('is absent when the block names none, which keeps the rule that the first host that starts draws the page', () => {
+      const result = parseManifest(manifestWith({ gui: 'gui.html' }))
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(Object.hasOwn(result.manifest.package ?? {}, 'guiHost')).toBe(false)
+    })
+
+    it.each([
+      ['an integration the manifest does not hold', { gui: 'gui.html', guiHost: 'other' }, /^package\.guiHost names no integration of this manifest: "other"$/],
+      ['a dashboard, whose page is a tab of its own', { gui: 'gui.html', guiHost: 'home' }, /^package\.guiHost must name an integration that runs a page of its own and is not a dashboard/],
+      ['a component, which runs no page', { gui: 'gui.html', guiHost: 'wasm' }, /^package\.guiHost must name an integration that runs a page of its own and is not a dashboard/],
+      ['a name with no page to draw', { guiHost: 'node' }, /^package\.guiHost names the declaration that draws package\.gui, which is absent$/],
+      ['not a string', { gui: 'gui.html', guiHost: 7 }, /^package\.guiHost must be a string, got 7$/],
+      ['not the shape of an id', { gui: 'gui.html', guiHost: 'Node 1' }, /^package\.guiHost must be lower-case letters, digits and hyphens/]
+    ])('refuses a name that is %s', (_what, info, message) => {
+      expect(reason(parseManifest(manifestWith(info)))).toMatch(message)
+    })
+
+    it('refuses a name when the manifest declares no integration at all', () => {
+      expect(reason(parseManifest(withPackage({ gui: 'gui.html', guiHost: 'node' })))).toMatch(/^package\.guiHost names no integration of this manifest/)
+    })
+
+    it('is left out of a manifest an earlier build pinned, which ignored the member, and says so', () => {
+      const result = parseManifest(manifestWith({ summary: 'One line', gui: 'gui.html', guiHost: 'other' }), { pinned: true })
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(Object.hasOwn(result.manifest, 'package')).toBe(false)
+      expect(result.ignoredIntegrations).toEqual(['package: package.guiHost names no integration of this manifest: "other": ignored'])
+    })
+  })
+
   describe('homepage', () => {
     it.each([
       ['not a string', 7, /^package\.homepage must be a string, got 7$/],

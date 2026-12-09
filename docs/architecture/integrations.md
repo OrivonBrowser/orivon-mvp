@@ -21,7 +21,7 @@ Manifest). Declaring anything here grants nothing and installs nothing.
 | Field | What it holds |
 |---|---|
 | `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
-| `package` | How the package this site offers is described to a person: `summary`, `description`, `picture`, `gui` and `homepage`, each optional (section Packages) |
+| `package` | How the package this site offers is described to a person: `summary`, `description`, `picture`, `gui`, `guiHost` and `homepage`, each optional (section Packages) |
 | `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
 | `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
 
@@ -1215,7 +1215,9 @@ offered a link of it. The page the link opens acts on nothing without a press of
 
 `package.picture` is vetted as `icon` is, with the size cap `PACKAGE_LIMITS.pictureBytes` (512 KiB). `package.gui` is a page of
 the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
-kept apart from `orivon://`. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the
+kept apart from `orivon://`. `package.guiHost` names the declaration of the manifest (a page integration that is no dashboard) whose session draws that page: the page is
+given that declaration's `orivonIntegration.use`, under its grants, and nothing else of it, and each call it makes is the declaration's own. Without it the first host that starts
+draws the page and the page calls nothing. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the
 threat in [`security-model.md`](security-model.md); the pure decisions (`isPackageName`, `packageNameOf`,
 `isVerifiedName`, `holdsName`) are in [`src/integrations/package-name.ts`](../../src/integrations/package-name.ts).
 

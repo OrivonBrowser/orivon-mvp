@@ -33,8 +33,8 @@ const MAX_TITLE = 200
 /** The longest manifest `version` a record keeps. */
 const MAX_VERSION = 64
 const AREA = 'package-names'
-/** The members of a `package` block that `complete` fills: what a card says of the package and the page it opens. */
-const COMPLETED = ['summary', 'gui'] as const
+/** The members of a `package` block that `complete` fills: what a card says of the package, the page it opens and the declaration that draws it. */
+const COMPLETED = ['summary', 'gui', 'guiHost'] as const
 
 /** What one origin offers as a package, as the manifest it served said so when the person added it or updated it. */
 export interface PackageRecord {
@@ -76,7 +76,7 @@ export interface PackageNames {
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
   /**
-   * Gives the record of `origin` the summary and the page (`gui`) that `block` has and the record's own block lacks, and nothing else: a member the record holds stays as it is, the
+   * Gives the record of `origin` the summary, the page (`gui`) and the declaration that draws it (`guiHost`) that `block` has and the record's own block lacks, and nothing else: a member the record holds stays as it is, the
    * name, title, version and the page that asked for it stay, and no other record changes. A private session holds the change in memory and writes nothing. Returns whether the record changed.
    */
   readonly complete: (origin: string, block: PackageInfo) => boolean
