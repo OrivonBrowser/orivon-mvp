@@ -48,8 +48,7 @@
         "functions": [
           "provide"
         ],
-        "address": "cid",
-        "scan": true
+        "address": "cid"
       }
     },
     "address": {
@@ -63,8 +62,7 @@
         "functions": [
           "namePublish"
         ],
-        "address": "cid",
-        "scan": true
+        "address": "cid"
       }
     }
   },

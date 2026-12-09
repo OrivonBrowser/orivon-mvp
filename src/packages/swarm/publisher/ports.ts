@@ -59,9 +59,9 @@ export interface UploadPlan {
 }
 
 /**
- * What stands between the plan and the sending: whatever must say yes before storage is spent. It is the browser's own gate that checks the folder and asks the person
- * (`confirmEachCall`), and what builds the publisher says so by handing in a function that never holds anything back, or one that asks as it always did. Resolves to
- * what the caller is told when the upload must not go on, and to undefined when it may.
+ * What stands between the plan and the sending: whatever must say yes before storage is spent. What builds the publisher hands in the function that checks the folder and
+ * asks the person, or one that never holds anything back when something else asks first. Resolves to what the caller is told when the upload must not go on, and to
+ * undefined when it may.
  */
 export type ConfirmUpload = (call: PublishCall, plan: UploadPlan, target: NodeTarget) => Promise<NotUploaded | undefined>
 

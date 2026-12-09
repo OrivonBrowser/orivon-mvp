@@ -15,7 +15,7 @@ function errorsOf (mutate: (module: Json) => void): string {
 }
 
 describe('a group marked confirmEachCall: what the validator accepts', () => {
-  it('accepts a group that lists a function, names its address and asks for the check', () => {
+  it('accepts a group that lists a function and names its address', () => {
     expect(validateModule(confirmedModuleJson()).ok).toBe(true)
   })
 
@@ -64,11 +64,6 @@ describe('a group marked confirmEachCall: what the validator refuses', () => {
     expect(errorsOf((module) => { module.groups.publish.confirmEachCall.address = '__proto__' })).toContain('confirmEachCall.address')
   })
 
-  it('a check with no address to check, and a check that is not the literal true', () => {
-    expect(errorsOf((module) => { delete module.groups.publish.confirmEachCall.address })).toContain('there is nothing to check without an `address`')
-    expect(errorsOf((module) => { module.groups.publish.confirmEachCall.scan = false })).toContain('confirmEachCall.scan: must be true')
-  })
-
   it('a group of a section that confirms every call on a sheet of its own, and a browser-only group', () => {
     expect(errorsOf((module) => { module.groups.publish.section = 'payments' })).toContain('confirms every call on a sheet of its own')
     expect(errorsOf((module) => { module.groups.publish.browserOnly = true })).toContain('a browser-only group is called by the browser')
@@ -78,7 +73,7 @@ describe('a group marked confirmEachCall: what the validator refuses', () => {
 describe('the registry says what a call of a marked function is confirmed with', () => {
   const registry = createStandardRegistry([confirmedModuleJson() as unknown as StandardModule])
 
-  it('gives the words of the group, the address the call named and that it is checked', () => {
+  it('gives the words of the group and the address the call named', () => {
     expect(registry.confirmFor('FIXTURE_PUBLISH_0_1', 'announce', ['bafy-folder'])).toEqual({
       moduleCode: 'FIXTURE_PUBLISH_0_1',
       title: 'Fixture publishing',
@@ -87,8 +82,7 @@ describe('the registry says what a call of a marked function is confirmed with',
       learns: 'which folders the site announces',
       privacy: 'that this computer serves these files',
       risk: 6,
-      address: 'bafy-folder',
-      scan: true
+      address: 'bafy-folder'
     })
   })
 
@@ -98,7 +92,7 @@ describe('the registry says what a call of a marked function is confirmed with',
     expect(registry.confirmFor('NOTHING_0_1', 'announce', ['x'])).toBeNull()
   })
 
-  it('has no address, and so no check, when the call gave none', () => {
-    expect(registry.confirmFor('FIXTURE_PUBLISH_0_1', 'announce', [])).toMatchObject({ address: undefined, scan: false })
+  it('has no address when the call gave none', () => {
+    expect(registry.confirmFor('FIXTURE_PUBLISH_0_1', 'announce', [])).toMatchObject({ address: undefined })
   })
 })

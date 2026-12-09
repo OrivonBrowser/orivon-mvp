@@ -14,8 +14,8 @@
    archive cannot hold, or an archive over what the node takes in one upload is `unavailable`, in words, with nothing sent).
 4. A batch of the person has room for the folder. With none (none bought, full, expired, not yet known to the network), the call is `unavailable`
    in words that send the person to the Swarm package page, a notice says the same, and nothing is scanned, asked or sent.
-5. The check before publishing, which `confirmUpload` makes (today `../main/publishing/confirm.ts`; once the standard marks the group `confirmEachCall`, the core
-   gate does it before the call reaches here and what builds the publisher hands in a `confirmUpload` that holds nothing back). Its verdict is the function's value, never an error that varies by reason: `exclude`,
+5. The check before publishing, which `confirmUpload` makes (today `../main/publishing/confirm.ts`; once an integration answers the group under `confirmEachCall`, the core
+   gate asks the person's yes before the call reaches here, the integration checks the files, and what builds the publisher hands in a `confirmUpload` that holds nothing back). Its verdict is the function's value, never an error that varies by reason: `exclude`,
    `ask-agent`, `dismissed`, `unscanned`. Only `ok` goes on. A check that throws has not scanned the folder and reads as `unscanned`.
 6. The person's yes, which `confirmUpload` also gets, on a sheet the browser draws (`../main/publishing/yes-sheet.ts`): the site, the folder in its short form, that it goes to Swarm, the batch
    (its short form), the room the upload takes, the days left, that it stays fetchable at least until the batch expires and that it cannot be

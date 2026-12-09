@@ -1,0 +1,592 @@
+{
+  "format": "orivon-standard/1",
+  "code": "SWARM_0_4",
+  "kind": "network-node",
+  "nodeKind": "network",
+  "title": "Swarm",
+  "waitWords": "your Swarm node",
+  "description": "Read files from Swarm, and from the content the newest update of a feed names, publish a folder to Swarm by handing over its files, keep a Swarm reference's files on the node that publishes, and keep a lasting address that only the integration that answers can update.",
+  "groups": {
+    "read": {
+      "words": "Read files from Swarm",
+      "risk": 2,
+      "section": "read",
+      "learns": "the references, feeds and paths the site asks for; peers can see which content is fetched and which feeds are looked up",
+      "privacy": "which content and feeds you can reach, and how fast"
+    },
+    "publish": {
+      "words": "Publish files to Swarm",
+      "risk": 7,
+      "section": "write",
+      "learns": "the files the site hands over and when, the references and feed addresses it gets, in that site's own space on the computer of whoever answers; never another site's",
+      "privacy": "that this computer uploads these files to the Swarm network; what is uploaded stays fetchable and cannot be taken back",
+      "confirmEachCall": {
+        "functions": [
+          "upload",
+          "feedUpdate"
+        ],
+        "address": "reference"
+      }
+    },
+    "keep": {
+      "words": "Keep files on your Swarm node",
+      "risk": 4,
+      "section": "write",
+      "learns": "the Swarm references the site keeps, held in that site's own space on the node that publishes, up to 512 MiB, and never uploaded to peers by this call",
+      "privacy": "that you keep these files, and how much space they take"
+    }
+  },
+  "functions": {
+    "get": {
+      "group": "read",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "feedGet": {
+      "group": "read",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "uploadBegin": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "uploadId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "totalBytes",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 67108864
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "accepted": {
+            "kind": "boolean"
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "uploadChunk": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "uploadId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 983040
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "received": {
+            "kind": "integer",
+            "min": 0,
+            "max": 67108864
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "upload": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "uploadId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "uploading",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "reference": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "files": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "paused"
+            ]
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "reference",
+          "bytes",
+          "files",
+          "state",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "uploadStatus": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "uploadId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "uploading",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "reference": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "files": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "paused"
+            ]
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "reference",
+          "bytes",
+          "files",
+          "state",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "feedCreate": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "owner": {
+            "kind": "string",
+            "maxLength": 40
+          },
+          "topic": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "manifest": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "sealed": {
+            "kind": "boolean"
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "feedUpdate": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "owner": {
+            "kind": "string",
+            "maxLength": 40
+          },
+          "index": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "batches": {
+      "group": "publish",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "maxItems": 16,
+        "items": {
+          "kind": "object",
+          "fields": {
+            "state": {
+              "kind": "enum",
+              "values": [
+                "waiting",
+                "usable",
+                "nearly-full",
+                "nearly-expired",
+                "full",
+                "expired",
+                "rejected"
+              ]
+            },
+            "holds": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "used": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "secondsLeft": {
+              "kind": "integer",
+              "min": -1,
+              "max": 9007199254740991
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "pin": {
+      "group": "keep",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "pinned",
+              "pinning"
+            ]
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        },
+        "optional": [
+          "bytes"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unpin": {
+      "group": "keep",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "pins": {
+      "group": "keep",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 128
+        },
+        "maxItems": 4096
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "get answers the bytes of the file the Swarm reference (64 hexadecimal characters, or 128 for an encrypted one) and the optional path name, at most 4 MiB, every chunk checked against the reference; a larger file is refused with limit. feedGet takes the reference of a feed's manifest and an optional path, and answers the bytes of that file of the content the feed's newest update names, at most 4 MiB, looked up through the node again at each call: the update's signature must recover to the feed's owner, its index is never lower than one seen before, and every chunk is checked against its reference; an update signed by anyone else, a feed with no update and a node that cannot be asked are unavailable, and a reference that is not a feed's manifest is invalid. The group publish takes the files themselves and never an IPFS content id. uploadBegin names an upload (an id of the site's choosing, at most 64 characters) and the bytes of the archive it will send, at most 64 MiB, and answers accepted; uploadChunk sends the archive, one POSIX ustar archive of the folder, in pieces of at most 983040 bytes in order, and answers how many bytes have arrived. An id another site names is as unknown as one never begun, a site holds at most two open uploads, and an upload left idle for two minutes is dropped. upload takes the id and puts the archive on Swarm as a collection with its index.html as the index document; ok carries the Swarm reference, the bytes and the number of files. At most 2000 files, 500 folders and 16 levels, a file of at most 4 MiB, are taken. Before an upload the browser asks the person, in a sheet it draws, at every upload: the sheet names the site, that it goes to Swarm, and that what is uploaded stays fetchable and cannot be taken back. What the files hold is the integration's to check. A refusal is the answer, never an error: verdict exclude, with paths to leave out; ask-agent, with the kinds of finding; dismissed, the integration's own check sheet closed; declined, the person chose Not now or closed the browser's sheet; unscanned, with a reason, when the files could not be read. Only ok uploads. An upload takes as long as the network gives credit: a call not done in time answers uploading with state sending, or paused while the network gives credit back, and the upload goes on. A second upload of an id already sent is invalid, so a site rejoins an upload with uploadStatus, which takes the id of an upload already sent and answers what upload answers now: uploading with its state while it goes on, then ok with the reference, the bytes and the files, or the refusal it ended with; an id no upload was sent for, or one another site sent, is invalid, and the person is not asked again. feedCreate makes the key of a feed for the site and a label (1 to 64 letters, digits, dots, hyphens or underscores), posts the feed's manifest and answers the feed's owner address, its topic and the reference of its manifest, and sealed, whether the integration that answers keeps the key past this run; asked again with the same label it answers the same feed. feedUpdate points the feed at a Swarm reference (64 hexadecimal characters) as its next update and answers the owner and the index it wrote at; the person confirms each update in the tab, once for each site and reference, the integration that answers signs it with a key it keeps and never hands out, and a label the site did not make is invalid. batches lists the batches the node has as state, holds, used (bytes) and secondsLeft (-1 for no end), never a batch's number. The group keep holds Swarm references on the node that publishes: pin takes a reference, reads every chunk of it through a verifying reader and keeps it, and answers pinned with the bytes, or pinning while it works; a reference no source has is unavailable and text that is no reference is invalid. unpin releases a reference and answers whether it was kept; pins lists the references the site keeps. Nothing new leaves the computer, so these are not asked about.",
+    "vectors": [
+      {
+        "fn": "get",
+        "args": [
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedGet",
+        "args": [
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedCreate",
+        "args": [
+          "not a label!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedUpdate",
+        "args": [
+          "not a label!",
+          "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedUpdate",
+        "args": [
+          "site",
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "pin",
+        "args": [
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "batches",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

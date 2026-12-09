@@ -3,7 +3,7 @@
 **What lives here.** The tied half of publishing to Swarm: the publisher (`../../publisher/`) built over the browser's own parts, for as long as `SWARM_0_2` and `SWARM_0_3`
 mark their `publish` group `coreAnswered` and `../../../../main/standards/builtin-providers/swarm-publish.ts` answers it. It asks the person on the sheets the
 browser draws, checks the folder before it is sent, reaches the node the person named through the browser's route, and seals the feed keys in the profile. When the group
-is answered by the Swarm package's page under the core's `confirmEachCall` gate, the gate does the check and the yes, and the files here that ask and install are removed.
+is answered by an integration under the core's `confirmEachCall` gate, the gate asks the person's yes and what the files hold is the integration's to check, and the files here that ask and install are removed.
 
 | File | What it is | Tied to Electron? |
 |---|---|---|
