@@ -47,7 +47,7 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>): S
 
 /** What the verifier host ends the walk of `HOST` with when the resolver's reads went through `readThrough` (main's word of it), as main reads it off the host message. */
 async function outcomeReadThrough (readThrough: readonly string[] | undefined): Promise<NameOutcome> {
-  const ask = async (call: NodeCall): Promise<unknown> => { if (readThrough !== undefined) call.proof?.({ proven: false, provedBy: readThrough }); return REPLY }
+  const ask = async (call: NodeCall): Promise<unknown> => { if (readThrough !== undefined) call.proof?.({ provedBy: readThrough }); return REPLY }
   const row = createRowAsker({ asker: { ask }, tunnel: undefined, allowLoopback: false, budgetMs: () => 45_000, log: () => {} })(ENTRY)
   const end = await walkChain([{ kind: 'integration', state: 'on', name: RESOLVER.name, ask: row, handle: RESOLVER.handle }], HOST, { signal: new AbortController().signal })
   const sent: unknown = JSON.parse(JSON.stringify(outcomeOf(end)))
