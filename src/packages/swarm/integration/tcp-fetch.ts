@@ -71,10 +71,11 @@ export function createTcpFetch (connect: Connect): Fetch {
     const reader = socket.readable.getReader()
     const writer = socket.writable.getWriter()
     const close = (): void => { void reader.cancel().catch(() => undefined); void writer.close().catch(() => undefined); void socket.close().catch(() => undefined) }
+    const stopIfAborted = (): void => { if (signal?.aborted === true) throw signal.reason }
     signal?.addEventListener('abort', close, { once: true })
     try {
       // A signal that fired while the connection was being made never calls the listener above.
-      if (signal?.aborted === true) throw signal.reason
+      stopIfAborted()
       await writer.write(ENCODER.encode(`${lines.join('\r\n')}\r\n\r\n`))
       if (body !== undefined) for (let at = 0; at < body.byteLength; at += SEND_PIECE_BYTES) await writer.write(body.subarray(at, at + SEND_PIECE_BYTES))
       const parts: Uint8Array[] = []
@@ -92,7 +93,7 @@ export function createTcpFetch (connect: Connect): Fetch {
         }
       }
       // An abort closes the connection under the pending read, which then ends as the end of the answer does: what came is not the whole answer.
-      if (signal?.aborted === true) throw signal.reason
+      stopIfAborted()
       const whole = joined(parts, size)
       head = indexOfHeadEnd(whole)
       if (head < 0) throw new Error('the answer is cut short')
