@@ -296,6 +296,17 @@ describe('the diagnostics limits', () => {
     expect(roomy.problems).toHaveLength(40)
   })
 
+  it('drops the packages\' sections after the counts of publishing and before the problems of the run, and keeps them while the block fits', () => {
+    const base = buildDiagnostics(FACTS)
+    expect(fitDiagnostics(base).packages).toEqual(base.packages)
+    const group = (n: number): Record<string, number> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${'k'.repeat(29)}${String(i).padStart(2, '0')}`, 123456789]))
+    const packages = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`package-${String(i).padStart(2, '0')}`, { one: group(24), two: group(20) }]))
+    const fitted = fitDiagnostics({ ...base, packages })
+    expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThanOrEqual(LIMITS.diagnosticsBytes)
+    expect(fitted.packages).toEqual({})
+    expect(fitted.problems).toEqual(base.problems)
+  })
+
   it('drops the nodes\' state after the screens and before the problems of the run: a block one byte over its size loses only the nodes\' state', () => {
     const base = buildDiagnostics(FACTS)
     const lean = { ...base, startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], integrationScores: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }

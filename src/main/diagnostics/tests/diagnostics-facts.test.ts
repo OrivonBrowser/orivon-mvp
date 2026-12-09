@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -277,6 +277,15 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, logReads: { ethereum: chain, gnosis: chain } } })
     expect(report.browser.logReads.gnosis).toEqual({ answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0 })
     expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
+  })
+
+  it('lists the sections packages add under their names, in order, and states each again within the limits of a section', () => {
+    expect(diagnostics.packages).toEqual({ example: { calls: { answered: 3, failed: 1 }, state: 'ready' } })
+    const wider = { zeta: { reads: 1 }, alpha: { reads: 2, site: 'https://bank.example/account', list: [1] }, beta: { reads: 3 } }
+    const report = buildDiagnostics({ ...FACTS, packages: wider as never })
+    expect(Object.keys(report.packages)).toEqual(['beta', 'zeta'])
+    expect(JSON.stringify(report.packages)).not.toContain('bank.example')
+    expect(buildDiagnostics({ ...FACTS, packages: {} }).packages).toEqual({})
   })
 
   it('states how the reading of each declared name call ended as one count for each outcome, and nothing else', () => {

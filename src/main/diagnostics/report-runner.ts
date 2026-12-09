@@ -38,6 +38,7 @@ import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
+import { packageSections } from './package-sections.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
 import { publishingReading } from './publishing-hook.js'
@@ -172,6 +173,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     publishing: publishingReading(),
     swarmPublishing: swarmPublishingReading(),
     swarmNode: swarmNodeReading(),
+    packages: packageSections(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? [],
