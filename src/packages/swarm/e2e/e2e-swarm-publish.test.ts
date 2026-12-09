@@ -163,7 +163,7 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page sta
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-publish-needs-storage] answers `timeout` with the page's words that say what to do and sends nothing when the node holds no storage, shows a feed\'s maker the notice, and lists the batches without their ids', async () => {
+it('[app:swarm-code-publish-needs-storage] answers `timeout` with the page\'s words that say what to do and sends nothing when the node holds no storage, shows a feed\'s maker the notice, and lists the batches without their ids', async () => {
   const { site, view } = await newSite('swarm-no-batch')
   const staged = await stageFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
   const before = node.posts('/bzz').length
