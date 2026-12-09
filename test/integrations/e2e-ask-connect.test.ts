@@ -74,7 +74,7 @@ it('[app:integration-asks-before-reaching-an-address-it-did-not-declare] an inte
       const page = await waitQuestion(app)
       const said = await readQuestion(page)
       check(`the question names the address as this device's and says the integration is asking while it runs (${JSON.stringify(said)})`,
-        said.message.includes('127.0.0.1') && said.warning && said.detail.includes('asking now, while it runs') && said.buttons.join() === 'Allow,Deny')
+        said.message.includes('127.0.0.1') && said.warning && said.detail.includes('asking now, while it runs') && said.buttons.join() === 'Deny,Allow')
       check(`it is a high risk that asks for two presses (${said.doubleNote})`, said.doubleNote !== '' && said.risks.at(-1) !== '')
       await answerQuestion(app, 'Deny')
       const first = await refused
