@@ -3,17 +3,17 @@
 // answered. It has a file of its own: the node's page takes its port when it starts and holds it, so a spec that keeps another launch open (as the publishing
 // spec keeps its test build) leaves this one a port already taken.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-upload-routes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-upload-routes.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
+import { findViewShowing, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])

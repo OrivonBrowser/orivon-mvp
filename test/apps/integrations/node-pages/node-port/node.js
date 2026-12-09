@@ -1,7 +1,7 @@
-// A page-hosted IPFS node as far as its port goes: the page takes the loopback port its declaration lists through `orivonIntegration.net.listen`, as a node page does, and relays each
+// A page-hosted network node as far as its port goes: the page takes the loopback port its declaration lists through `orivonIntegration.net.listen`, as a node page does, and relays each
 // connection it accepts to the stand-in server a spec runs (`NODE_CONFIG.standIn`, a port the declaration lists a `tcp.connect` pattern for; with none, a connection is closed). The browser
-// calls the node ready only while this page holds the port. `NODE_CONFIG.hold` false declares the port and never takes it. The page also provides `IPFS_0_1` as a node that holds nothing,
-// which is what the install's tests of a node of that code ask of it: a content id that is none is `invalid`, and the list of pins is empty.
+// calls the node ready only while this page holds the port. `NODE_CONFIG.hold` false declares the port and never takes it. What the page provides is `provides.js`, loaded before this file: a node that
+// holds nothing, which is what the install's tests of its code ask of it.
 ;(() => {
   const net = window.orivonIntegration.net
   const { port, standIn, hold } = window.NODE_CONFIG
@@ -29,19 +29,6 @@
       void relay(value)
     }
   }
-
-  const refuse = (code, message) => Object.assign(new Error(message), { code })
-  const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/
-  /** A content id this node holds nothing of: `invalid` when it is no content id, `unavailable` when it is one. */
-  const holdsNothing = (_context, cid) => { throw refuse(typeof cid === 'string' && CID.test(cid) ? 'unavailable' : 'invalid', 'this node holds no content') }
-  window.orivonIntegration.provide('IPFS_0_1', {
-    get: holdsNothing,
-    stat: holdsNothing,
-    add: () => { throw refuse('unavailable', 'this node keeps no files') },
-    pin: holdsNothing,
-    unpin: async () => false,
-    pins: async () => []
-  })
 
   const held = (async () => {
     if (!hold) return { ok: false, code: 'not-held' }

@@ -18,7 +18,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { HERMETIC_RESOLVER, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { seam } from './channel-support.js'
-import { FIXTURE_NODE, FIXTURE_NODE_ROW, listFixtureIpfsNode, probeFixtureGrants } from './ipfs-port-listing.js'
+import { FIXTURE_NODE, FIXTURE_NODE_ROW, listFixtureNode, probeFixtureGrants } from './node-port-listing.js'
 import { PROBE, PROBE_ORIGIN, hostPids, launchSites, liveHosts, lifetimeOf, reaches, startHost } from './lifetime-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -112,7 +112,7 @@ it('a node switched off has no host and is refused a start, and switched on agai
       console.log(`[integration-off-grants] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const listing = await listFixtureIpfsNode()
+    const listing = await listFixtureNode()
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })

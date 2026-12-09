@@ -15,7 +15,7 @@ import { clickAddressBarRetrying, closeElectronApp } from '../../../../test/supp
 import { ABSENCE_SETTLE_MS, delay, findViewShowing, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { NODE_API_PORT } from '../node/declaration.js'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
-import { listFixtureIpfsNode } from '../../../../test/integrations/ipfs-port-listing.js'
+import { listIpfsNodeAndReader } from './ipfs-node-reader-support.js'
 import { gatewayEnvOf } from '../../../../test/support/ipfs-gateway-names.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 
@@ -23,7 +23,7 @@ const TITLE = 'declared port fixture'
 const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>declared</body>` }
 
 /** The listing of a launch whose node is a stand-in at the node's declared port: the fixture packet, whose page holds that port and relays each connection to the gateway at `standIn`, with the build's reader in the same packet, and no other packet. */
-const listNodeAndReader = async (standIn: number) => await listFixtureIpfsNode(NODE_API_PORT, { standIn, reader: true })
+const listNodeAndReader = async (standIn: number) => await listIpfsNodeAndReader(NODE_API_PORT, standIn)
 
 /** Every public gateway the reader declares is refused a connection, so a page that loads came from the node. */
 const NO_GATEWAYS = gatewayEnvOf([])

@@ -1,17 +1,105 @@
 // The door a spec uses to put a node of its own behind a loopback port: one listed packet whose page holds the port its declaration lists in `tcp.listen.local`, and relays each connection to a
 // stand-in server the spec runs on another port. What the install grants it, what the gate does to a page that asks for its port, and what the broker does to a page that asks for it through
-// `orivon.net` are all read from that one node, so a spec that holds the browser's rule for any node's port reads nothing of what the node stands for. The page carries no reader and no
-// package beside it; the packet and its probes are `test/apps/integrations/node-pages/README.md`.
-import { FIXTURE_NODE_PORT, listFixtureIpfsNode } from './ipfs-port-listing.js'
+// `orivon.net` are all read from that one node, so a spec that holds the browser's rule for any node's port reads nothing of what the node stands for. The node answers a code no row of the browser's
+// own packages asks for and carries no reader or package beside it; the packet and its probes are `test/apps/integrations/node-pages/README.md`. A spec of one package's own node, which needs
+// the node under that package's code, hands the code and the script that answers it in (`node`), and the integration the package brings beside the node in (`companion`).
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import type { ElectronApplication, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Manifest } from '../../src/contracts/index.js'
+import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { asPage } from '../support/e2e-helpers.js'
+import { devGrant } from '../support/web3sites-kept-support.js'
+import { FIXTURE_NODE_PORT, PORT_NODE_CODE, PORT_NODE_DECLARATION, nodePortSiteFiles } from '../apps/integrations/node-pages/node-port-site.mjs'
+import { seam } from './channel-support.js'
+import { listFixtureSite, writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 
-export { FIXTURE_NODE, FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, probeFixtureGrants } from './ipfs-port-listing.js'
-export type { Attempt } from './ipfs-port-listing.js'
+export { FIXTURE_NODE_PORT }
+
+const ADDRESS = 'node-port-fixture.orivon.eth'
+
+/** The principal of the fixture node's one integration. */
+export const FIXTURE_NODE = integrationPrincipal(originOf({ address: ADDRESS }), PORT_NODE_DECLARATION) ?? ''
+
+/** A loopback port nothing holds now, for a spec that declares a port it does not choose by what else it starts. */
+export async function freeLoopbackPort (): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+  return port
+}
+
+/** What a spec chooses of the fixture: where the node's page sends each connection, whether its page takes the port it declares, and what is offered beside it or under which code it answers. */
+export interface FixtureNodeOptions {
+  /** The loopback port of a server that is already listening: the page relays every connection it accepts there, and its declaration lists that one port in `tcp.connect`. */
+  readonly standIn?: number
+  /** False: the page declares `port` and never takes it, so nothing listens there and the node is starting. */
+  readonly hold?: boolean
+  /** A second integration the packet offers beside the node (its files, and its declaration), so the two are of one origin as a package's node and reader are. Absent: the node alone. */
+  readonly companion?: { readonly files: Readonly<Record<string, string>>, readonly integration: object }
+  /** The code the node declares and the script its page provides it with, in place of the neutral code and a node that holds nothing; `name` is the node's name. For a spec of one package's own node. */
+  readonly node?: { readonly code: string, readonly script: string, readonly name?: string }
+}
 
 /**
- * The listing a launch is given: the fixture node and no other packet or site, its page holding `port`. `standIn` is the loopback port of a server that is already listening, which the page relays
- * each connection to and which its declaration lists in `tcp.connect`; `hold: false` declares the port and never takes it, so nothing listens there.
+ * The listing a launch is given: the fixture, named `orivon.node-port-fixture`, whose page holds `port` (declared in `tcp.listen.local`), with `options.companion` beside it, and no other packet or site.
+ * `standIn` is the loopback port of a server that is already listening, which the page relays each connection to and which its declaration lists in `tcp.connect`; `hold: false` declares the port
+ * and never takes it, so nothing listens there.
  */
-export async function listFixtureNode (port: number = FIXTURE_NODE_PORT, options: { readonly standIn?: number, readonly hold?: boolean } = {}): Promise<Listing> {
-  return await listFixtureIpfsNode(port, options)
+export async function listFixtureNode (port: number = FIXTURE_NODE_PORT, options: FixtureNodeOptions = {}): Promise<Listing> {
+  const files = nodePortSiteFiles(port, options)
+  const ids = options.companion === undefined ? [PORT_NODE_DECLARATION] : [PORT_NODE_DECLARATION, (options.companion.integration as { id: string }).id]
+  const packet = await listFixtureSite(ADDRESS, ids, files, { kind: 'owner', owner: `0x${'a1'.repeat(20)}` }, 'node-port-fixture')
+  return writeListing([], [packet])
+}
+
+/** What one request for a listener came to: it opened, or the code it was refused with. */
+export interface Attempt { readonly ok: boolean, readonly code?: string }
+
+/**
+ * What the install granted the fixture node, read from its page host: the host is started, asked whether its page holds the port its declaration lists (the grant served that
+ * listener, and the page keeps it, since the node is ready only while it does) and asked to listen at the next port (no grant does; a listener that opens is closed again).
+ */
+export async function probeFixtureGrants (app: ElectronApplication, port: number = FIXTURE_NODE_PORT): Promise<{ readonly started: boolean, readonly listed: Attempt, readonly unlisted: Attempt }> {
+  const started = await seam<{ ok: boolean }>(app, 'start', FIXTURE_NODE)
+  const held = await seam<Attempt & { readonly localPort?: number }>(app, 'call', FIXTURE_NODE, 'probeHeld')
+  const listed: Attempt = held.ok && held.localPort !== port ? { ok: false, code: `held ${String(held.localPort)}, not ${String(port)}` } : { ok: held.ok, ...(held.code === undefined ? {} : { code: held.code }) }
+  const unlisted = await seam<Attempt>(app, 'call', FIXTURE_NODE, 'probeBind', { kind: 'listen', port: port + 1, scope: 'local' })
+  return { started: started.ok, listed, unlisted }
+}
+
+/** The id of the fixture node's row in Integrations, and the key it is listed under: what a spec switches it off and on by. */
+export const FIXTURE_NODE_ROW = { id: FIXTURE_NODE.slice('integration:'.length), key: PORT_NODE_CODE } as const
+
+/**
+ * Gives the site at `origin` the `tcp.connect` grant of every port of each loopback host in `hosts` (`127.0.0.1`, `localhost`, `::1`), through the test build's grant seam. That is the widest
+ * loopback reach a person can accept for a site, and the one the node's port must still be closed to.
+ */
+export async function grantLoopbackReach (app: ElectronApplication, origin: string, hosts: readonly string[]): Promise<void> {
+  const patterns = hosts.map((host) => (host.includes(':') ? `[${host}]:*` : `${host}:*`))
+  const manifest: Manifest = { orivonApiVersion: 0, id: 'app.orivon.test.loopback-reach', name: 'Loopback reach', version: '1.0.0', entry: 'index.html', assets: [], capabilities: { net: { tcp: { connect: patterns } } } }
+  const request: DevGrantRequest = { origin, manifest, capability: 'tcp.connect', patterns }
+  await devGrant(app, request)
+}
+
+/**
+ * One `orivon.net.connect` that the page showing `view` makes to `host:port`, as a script the page itself loaded (`asPage`: `serve` stores the script and `scriptUrl` is where the page's own
+ * server returns it). A socket that opened is closed again. The answer is whether it opened, or the code it was refused with.
+ */
+export async function connectAsPage (view: Page, serve: (js: string) => void, scriptUrl: string, host: string, port: number): Promise<Attempt> {
+  return await asPage(view, serve, scriptUrl, async (target: string, at: number): Promise<{ ok: boolean, code?: string }> => {
+    const orivon = (window as unknown as { orivon: { net: { connect: (options: { host: string, port: number }) => Promise<{ close?: () => Promise<void> }> } } }).orivon
+    try {
+      const socket = await orivon.net.connect({ host: target, port: at })
+      await socket.close?.()
+      return { ok: true }
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code
+      return { ok: false, code: typeof code === 'string' ? code : `threw ${String(error)}` }
+    }
+  }, host, port)
 }
