@@ -57,7 +57,15 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
     expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(read.map((card) => card.id))
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
-    expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')
+    // The toolbar button's dot agrees with the cards that are switched on: red when one is not running, amber while one starts or waits for the person, green while one runs, none when none does.
+    const dotOfCards = (list: Awaited<ReturnType<typeof cards>>): string => {
+      const live = list.filter((card) => card.on).map((card) => card.status)
+      if (live.includes('Not running')) return 'red'
+      if (live.some((status) => ['Starting', 'Syncing', 'Needs setup', 'Needs your OK'].includes(status))) return 'amber'
+      return live.includes('Running') ? 'green' : 'none'
+    }
+    const dotAgrees = async (): Promise<boolean> => await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot') === dotOfCards(await cards(popup))
+    expect(await waitFor(dotAgrees), `the dot is ${String(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot'))}, the cards say ${JSON.stringify((await cards(popup)).map((card) => [card.id, card.status, card.on]))}`).toBe(true)
     // Set ORIVON_UI_SHOTS_DIR to also photograph the popup in both colour schemes.
     await shoot(app, chrome, popup, 'networks-popup')
     await shoot(app, chrome, chrome, 'networks-toolbar')
@@ -141,8 +149,7 @@ it('[app:local-network-node-is-a-card-in-available-networks] draws a card for an
     // The card is the row's: its id is the row's, its name is the one the node declares, its sentence the one line its package gives, its status the node's own (its host runs), its mark the icon its install vetted.
     expect(await waitFor(async () => (await cardOf(popup, run.nodeId))?.status === 'Running')).toBe(true)
     expect(await cardOf(popup, run.nodeId)).toMatchObject({ id: run.nodeId, name: LOCAL_NODE_NAME, status: 'Running', on: true, disabled: false })
-    expect(await cardDetailsOf(popup, run.nodeId)).toMatchObject({ does: LOCAL_NODE_SUMMARY, mark: expect.stringMatching(/^data:image\/png/) as string })
-    expect(await waitFor(async () => (await cardDetailsOf(popup, run.nodeId))?.drawn === true)).toBe(true)
+    expect(await cardDetailsOf(popup, run.nodeId)).toMatchObject({ does: LOCAL_NODE_SUMMARY })
     // A node that runs well is only its own card, and the Nym tunnel's card still comes last.
     expect((await cards(popup)).at(-1)?.id).toBe('nym')
     expect(await popup.locator(`#integrations .integration-card[data-id^="${run.origin}#"]`).count()).toBe(0)
@@ -163,6 +170,9 @@ it('[app:local-network-node-is-a-card-in-available-networks] draws a card for an
     expect(await waitFor(async () => (await cardOf(popup, run.nodeId))?.on === true)).toBe(true)
     expect(await waitFor(async () => (await loadOrderModes(app)).get(run.throughRow) === 'on')).toBe(true)
     expect([...await loadOrderModes(app)]).toEqual([...before])
+    // The mark is the icon its install vetted, read from the files pinned for its site, which can arrive after the card itself: it is drawn as an image the browser decoded.
+    expect(await waitFor(async () => (await cardDetailsOf(popup, run.nodeId))?.mark.startsWith('data:image/png') === true), `the card wears ${JSON.stringify(await cardDetailsOf(popup, run.nodeId))}`).toBe(true)
+    expect(await waitFor(async () => (await cardDetailsOf(popup, run.nodeId))?.drawn === true)).toBe(true)
     await shoot(app, chrome, popup, 'networks-popup-local-node')
   } finally {
     await run.close()

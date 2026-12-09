@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Seven sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Eight sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -58,6 +58,15 @@ none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
 
+## `local-node/`: a node that runs on this computer, and a reader that reads through it
+
+`local-node/` is the bundle of a site whose page, `node.js`, provides `BTC_NET_0_1_READONLY` as a node that holds nothing and listens on no port, and whose declaration says `local: true` and
+`background: true`, so the Available networks popup draws it a card of its own. The site also offers the fixture protocol (`../fixture-protocol/`) as a reader whose `uses` name the node's code,
+with two rows under "Load sites from" of the record type `arw`: `LOCAL_ROW_THROUGH`, which reads through the node, and `LOCAL_ROW_NETWORK`, which reads the network alone, so a spec sees the node's
+switch move the first and never the second. The node's name, its one line (`package.summary`) and its icon are what the card shows (`LOCAL_NODE_NAME`, `LOCAL_NODE_SUMMARY`; the icon is a
+generated PNG); the code is one no row of the browser's own packages asks for, so no other row reads through the node. `local-node-site.mjs` returns the files as a map, and the ids of the node's
+row (the card's id) and of the reader's two rows under the origin the site is installed from; `test/support/local-node-support.ts` installs it into a shell.
+
 ## `boltz/`: a Boltz node that is a page
 
 `boltz/` is the bundle of a site whose page, `node.js`, provides `BOLTZ_NET_0_1`, the code only the browser's own payments call, from the three
@@ -81,7 +90,7 @@ pages from a node's port, Settings' line for the node and the verifier host's re
 the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The page provides `IPFS_0_1` as a node that holds nothing, so the install's tests of the code pass. `window.probeHeld()` says whether the page holds the port
 and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet. `ipfsPortSiteFiles(port, { reader })` also takes the files and declaration of a second integration, the build's IPFS reader, so a spec that reads through the node or reads its row in Settings has the reader and the node in one packet, of one origin, as the IPFS package has them (`listFixtureIpfsNode(port, { reader: true })`).
 
-**What it depends on.** Nothing at runtime beyond the pages' own files; `btc/` is pointed at `test/support/esplora-fixture.ts`, the
+**What it depends on.** Nothing at runtime beyond the pages' own files; `local-node/` is served with `../fixture-protocol/` and `../icon-site/` (its icon); `btc/` is pointed at `test/support/esplora-fixture.ts`, the
 explorer it reads, and `ipfs-port/` reads `btc/probe.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.
