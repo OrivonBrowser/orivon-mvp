@@ -123,7 +123,7 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(await panel.locator('.q .q-option').allInnerTexts(), 'the question names the address the site would be given').toContain(`${FIXTURE_ACCOUNT_NAME}\n${WAIT_SITE} · ${shortAddress(ETH_ADDRESS_0)}`)
   await answerQuestion(app, 'Only this time')
   expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
-  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address the page was given was spelled by the installed Crypto').toBeGreaterThan(0)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the installed Crypto spelled an address').toBeGreaterThan(0)
 
   const text = await readFile(join(userData, 'wallet', 'connections.json'), 'utf8')
   expect(text, 'the record this build cannot read is in the file as it was written').toContain(UNREAD_RECORD)

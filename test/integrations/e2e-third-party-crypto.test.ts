@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
-import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -187,7 +187,7 @@ it('answers a connected site from the Crypto in use while the added one is idle:
 
   const { signed, said, readBy } = await sign(siteA)
   expect(said).toContain(event.content)
-  expect(readBy, 'the sheet names the Crypto in use that read the request, as an installed one').toContain(`Read by ${own.name} (as it names itself)`)
+  expect(readBy, 'the sheet names the Crypto in use that read the request, as an installed one').toMatch(readByLine(own.name))
   expect(signed.pubkey).toBe(keys.a)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   const asked = await cryptoState(app, NOSTR_PRINCIPAL)
@@ -295,7 +295,7 @@ it('goes back to the Crypto it replaced by the same question, and no site\'s key
   expect(await keyNow(siteA)).toBe(keys.a)
   expect(await keyNow(siteB)).toBe(keys.b)
   const { signed, readBy } = await sign(siteB, 'signed by the built-in rules again')
-  expect(readBy, 'the Crypto that was in use reads again and is named as an installed one').toContain(`Read by ${own.name} (as it names itself)`)
+  expect(readBy, 'the Crypto that was in use reads again and is named as an installed one').toMatch(readByLine(own.name))
   expect(signed.pubkey).toBe(keys.b)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   expect((await cryptoState(app, NOSTR_PRINCIPAL)).calls, 'the idle Crypto is asked nothing again').toEqual(before)

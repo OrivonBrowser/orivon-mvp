@@ -61,7 +61,7 @@ async function dapp (): Promise<Dapp> {
 
 const connect = async (where: Dapp): Promise<void> => {
   await connectDapp(app, where, ADDRESS, FIXTURE_ACCOUNT_NAME)
-  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address the page was given was spelled by the installed Crypto').toBeGreaterThan(0)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the installed Crypto spelled an address').toBeGreaterThan(0)
 }
 
 it('[app:ethereum-reads-after-connect] answers 4100 to a read before the connect, and after it reads the chain as a node answers, under the connect\'s own grant, until the connection is revoked', async () => {

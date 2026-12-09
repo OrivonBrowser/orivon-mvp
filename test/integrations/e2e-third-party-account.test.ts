@@ -10,7 +10,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -20,7 +20,7 @@ import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, KEYS_SITE, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
+import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, KEYS_SITE, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, accountsListed, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { seam } from './channel-support.js'
 import { cryptoInUse } from './crypto-in-use-support.js'
@@ -116,9 +116,10 @@ it('refuses an Account that keeps its keys here and asks for a code, and install
 }, QA_TEST_TIMEOUT_MS)
 
 it('asks a site which Account answers when two could, the default first and preselected, each named with where it is kept; the pick is that site\'s alone', async () => {
+  // The default is the Account the browser had before the fixture was added: Integrations > Accounts lists where each Account comes from, and the question must say the same of the default.
+  const listed = await accountsListed(app, chrome)
   const first = await newSite('accounts-default')
   const kept = await connectAs(first)
-  // The default is the Account the browser had before the fixture was added: its label, and the host it comes from, are read from the question.
   const said = JSON.stringify(kept.said)
   const [own, added] = kept.said.options
   expect(kept.said.options.length, said).toBe(2)
@@ -126,12 +127,17 @@ it('asks a site which Account answers when two could, the default first and pres
   const label = (own?.message ?? '').replace(/ \(default\)$/, '')
   expect(added?.message, said).toBe('Fixture Keys')
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
-  const where = /^[^\s·]+/.exec(own?.detail ?? '')?.[0]
-  expect(where, `the default Account says where it is kept: ${said}`).toBeDefined()
+  // The Accounts page names an Account by its integration and does not mark the default, so the default's place is checked against the places it lists for the Accounts other than the fixture's.
+  const places = listed.filter((account) => account.where !== KEYS_SITE).map((account) => account.where)
+  expect(places.length, `Integrations > Accounts lists an Account besides the fixture's: ${JSON.stringify(listed)}`).toBeGreaterThan(0)
+  // The detail reads where the Account is kept, then the address it would give (the place may hold a space: "this computer").
+  const where = (own?.detail ?? '').split(' · ')[0] ?? ''
+  expect(places, `the default Account is kept where an Account of the Accounts page is: ${said}`).toContain(where)
+  expect(own?.detail?.startsWith(`${where} · `), `the question gives the address the default Account would give, after where it is kept: ${said}`).toBe(true)
   expect(where, 'the default Account is not kept where the fixture is').not.toBe(KEYS_SITE)
   expect(added?.detail).toMatch(/^keys\.eth/)
   expect(kept.said.note).toContain('The address comes from the account picked above')
-  expect(kept.said.lines.join(' '), 'the question does not name the default Account in brackets').not.toContain(`(${label} from ${String(where)})`)
+  expect(kept.said.lines.join(' '), 'the question does not name the default Account in brackets').not.toContain(`(${label} from ${where})`)
   const alone = keyOf(await kept.run)
 
   const second = await newSite('accounts-picked')
@@ -158,7 +164,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
-  expect(shown.readBy, 'the Crypto in use for Nostr read the event, whichever Account signs it, and is named as an installed one').toContain(`Read by ${reader.name} (as it names itself)`)
+  expect(shown.readBy, 'the Crypto in use for Nostr read the event, whichever Account signs it, and is named as an installed one').toMatch(readByLine(reader.name))
   // The panel is a page of its own and loads after the sheet is drawn.
   expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000)).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)

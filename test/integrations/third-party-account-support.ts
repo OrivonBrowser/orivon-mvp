@@ -4,9 +4,11 @@ import type { ElectronApplication, Page } from 'playwright'
 import { hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
+import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -189,5 +191,33 @@ export function verifies (signature: string, id: string, pubkey: string): boolea
     return schnorr.verify(hex.decode(signature), hex.decode(id), hex.decode(pubkey))
   } catch {
     return false
+  }
+}
+
+/** An Account as Integrations > Accounts lists it: its name, and where it comes from as a question words a place, the host it was installed from or `this computer` for the one built in. */
+export interface ListedAccount { readonly name: string, readonly where: string }
+
+const ACCOUNTS_PAGE = '.type-title:text-is("Accounts")'
+
+/** The Accounts the page of Integrations > Accounts lists, in the order it draws them, read from the page drawn again from the registry; the tab it opens is closed again. */
+export async function accountsListed (app: ElectronApplication, chrome: Page): Promise<ListedAccount[]> {
+  const page = await openIntegrations(app, chrome, '/type/account')
+  await page.waitForSelector(ACCOUNTS_PAGE)
+  await page.reload()
+  await page.waitForSelector(ACCOUNTS_PAGE)
+  await page.waitForSelector('.irow')
+  const tab = await activeTabId(chrome)
+  try {
+    const rows = page.locator('.irow')
+    const listed: ListedAccount[] = []
+    for (let at = 0; at < await rows.count(); at += 1) {
+      const name = ((await rows.nth(at).locator('.row-name').first().textContent()) ?? '').trim()
+      // The line reads the kind of keys, then where the Account comes from: the host of its site, or "Built in".
+      const place = ((await rows.nth(at).locator('.row-origin').first().textContent()) ?? '').trim().split(' · ').at(-1) ?? ''
+      listed.push({ name, where: place === 'Built in' ? 'this computer' : place })
+    }
+    return listed
+  } finally {
+    await closeSiteTab(app, chrome, tab, 'orivon://settings')
   }
 }

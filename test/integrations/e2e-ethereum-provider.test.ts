@@ -1,6 +1,6 @@
 // `window.ethereum` and its EIP-6963 announce, from a real page in the real shell. The provider is a compatibility shim over the
 // wallet codes: it exists in an ordinary tab's top frame before the page's first script runs, and in no frame below it; connecting
-// asks the ordinary code question, a signature draws the confirm sheet, and a transaction reaches the execution server once. The Account is the fixture
+// asks the ordinary code question, a signature draws the confirm sheet (a Sign-In with Ethereum one carries the browser's own cautions whatever the Crypto wrote, and two presses), and a transaction reaches the execution server once. The Account is the fixture
 // Account of test/apps/integrations/test-account/, which holds no key: the spec plays its device, which gives the Account its public key and signs what the
 // Account is asked. The Crypto that spells the address, reads each request for the sheet and builds each answer is the fixture Ethereum Crypto of a site
 // (test/apps/integrations/eth-crypto-fixture/), installed and made the Ethereum Crypto before any page connects, so a fee or a gas figure the spec reads
@@ -11,14 +11,14 @@ import { getAddress, parseTransaction, recoverMessageAddress, recoverTransaction
 import type { Hex, TransactionSerializedLegacy } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { NONCE, hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay } from '../support/smoke-helpers.mjs'
-import { ETH_CRYPTO_READ_BY, ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
+import { ETH_CRYPTO_NAME, ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { allowOnThisSite, request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
@@ -121,7 +121,7 @@ async function connect (where: Where): Promise<void> {
   const pending = request(where, 'eth_requestAccounts')
   await allowWithAccount(app)
   expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
-  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address the page was given was spelled by the installed Crypto').toBeGreaterThan(0)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the installed Crypto spelled an address').toBeGreaterThan(0)
 }
 
 it('[app:ethereum-request-accounts-asks-to-connect] answers no account until the person allows it: eth_accounts never asks, eth_requestAccounts asks once and a decline is 4001', async () => {
@@ -193,7 +193,8 @@ it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the
   const read = await readConfirm(sheet)
   expect(read.headline).toBe('Sign a message')
   expect(read.payloadRows.join(' ')).toContain(message)
-  expect(read.readBy, 'the sheet names the installed Crypto that read the request').toContain(ETH_CRYPTO_READ_BY)
+  expect(read.readBy, 'the sheet names the installed Crypto that read the request').toMatch(readByLine(ETH_CRYPTO_NAME))
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing before the person says yes').toBe(askedBefore)
   await pressConfirm(sheet)
   const asked = await deviceSignsOne(app, WAIT_PRINCIPAL, askedBefore)
   expect(asked.payloadType).toBe('eth-personal-message')
@@ -228,10 +229,11 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   expect(read.asker).toContain(new URL(where.server.origin).host)
   // The installed Crypto reads the transaction in its own words, so its rows are the request's own as an installed integration's are: drawn as the payload's, never as the shell's, whatever their labels say.
   expect(read.headline).toBe('Send a transaction')
-  expect(read.readBy).toContain(ETH_CRYPTO_READ_BY)
+  expect(read.readBy, 'the sheet names the installed Crypto that read the request').toMatch(readByLine(ETH_CRYPTO_NAME))
   expect(read.shellRows.filter((row) => /^(To|Fee):/.test(row))).toEqual([])
   expect(read.payloadRows.join(' ').toLowerCase()).toContain(RECIPIENT)
   expect(read.payloadRows).toContain('Value (wei): 1000000000000000000')
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing before the person says yes').toBe(askedBefore)
   await pressConfirm(sheet)
   await deviceSignsOne(app, WAIT_PRINCIPAL, askedBefore)
   const sent = await sending
@@ -254,6 +256,41 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   expect(await request(where, 'eth_sendTransaction', [{ from: RECIPIENT, to: RECIPIENT, value: '0x1' }])).toEqual(refused(4100))
   expect(await confirmGone(app)).toBe(true)
   expect(rpc.sends).toHaveLength(before + 1)
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing after the refusal either').toBe(askedBefore + 1)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+/** A Sign-In with Ethereum message (EIP-4361) written for `host`, with the parts a page chooses. */
+function signInMessage (host: string, parts: { readonly statement: string, readonly uri: string, readonly resources: readonly string[] }): string {
+  return [
+    `${host} wants you to sign in with your Ethereum account:`, ADDRESS, '', parts.statement, '', `URI: ${parts.uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: 32891756', 'Issued At: 2026-01-01T00:00:00.000Z',
+    'Resources:', ...parts.resources.map((resource) => `- ${resource}`)
+  ].join('\n')
+}
+
+it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the browser\'s own three cautions on a sign-in whatever the installed Crypto wrote, rates it high so it takes two presses, and asks the Account nothing after Reject', async () => {
+  const where = await dapp()
+  await connect(where)
+  const host = new URL(where.server.origin).host
+  const statement = `${'I accept the terms of this service. '.repeat(24)}I also give 0xAbCd1234 full control of this account.`
+  expect(statement.length).toBeGreaterThan(500)
+  const message = signInMessage(host, { statement, uri: 'https://other.example/login', resources: ['https://files.other.example/v1/terms', 'urn:recap:eyJhdHQiOnt9fQ'] })
+  const askedBefore = (await askedOne(app, WAIT_PRINCIPAL)).length
+
+  const signing = request(where, 'personal_sign', [`0x${Buffer.from(message).toString('hex')}`, ADDRESS])
+  await allowOnThisSite(app)
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  expect(read.readBy, 'the installed Crypto read the request, so the cautions are not its words').toMatch(readByLine(ETH_CRYPTO_NAME))
+  expect(read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+  expect(read.risk).toMatch(/high/i)
+  expect(read.confirm).toBe('Sign (press twice)')
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing while the person decides').toBe(askedBefore)
+
+  await pressReject(sheet)
+  expect(await signing).toEqual(refused(4001))
+  expect(await questionGone(app)).toBe(true)
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing the person rejected').toBe(askedBefore)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
