@@ -4,7 +4,7 @@ import { checkBind } from '../../../../broker/policy/bind.js'
 import { checkConnect } from '../../../../broker/policy/connect.js'
 import type { ConnectDecision } from '../../../../broker/policy/connect.js'
 import { isDeclarableConnectPattern } from '../../../../broker/policy/connect-patterns.js'
-import { IPFS_NODE_DECLARATION, NODE_API_PORT, NODE_RESOLVERS, NODE_RESOLVER_PATTERNS, NODE_RESOLVER_PORT } from '../declaration.js'
+import { IPFS_NODE_DECLARATION, NODE_API_PORT, NODE_PUBLISH_PORTS, NODE_RESOLVERS, NODE_RESOLVER_PATTERNS, NODE_RESOLVER_PORT } from '../declaration.js'
 
 const declared = IPFS_NODE_DECLARATION.capabilities?.net?.tcp?.connect ?? []
 
@@ -51,13 +51,21 @@ describe('the node\'s declaration and the sockets it may listen on and bind', ()
   const net = IPFS_NODE_DECLARATION.capabilities?.net
   const local = net?.tcp?.listen?.local ?? []
 
-  it('asks to listen on loopback, on the API port, and on no network port', () => {
-    expect(net?.tcp?.listen).toEqual({ local: [String(NODE_API_PORT)] })
+  const network = net?.tcp?.listen?.network ?? []
+
+  it('asks to listen on loopback on the API port, and on the network only in the ports it may be reached on, which the router grant covers too', () => {
+    expect(net?.tcp?.listen).toEqual({ local: [String(NODE_API_PORT)], network: [NODE_PUBLISH_PORTS] })
+    expect(net?.tcp?.router).toEqual([NODE_PUBLISH_PORTS])
   })
 
   it('lets the broker bind the API port and no other port of this computer', () => {
     expect(checkBind(local, NODE_API_PORT).allowed).toBe(true)
     for (const port of [22, 80, 1634, 8080, NODE_API_PORT - 1, NODE_API_PORT + 1]) expect(checkBind(local, port).allowed, String(port)).toBe(false)
+  })
+
+  it('lets the broker bind a port of the network only inside the ports it may be reached on', () => {
+    expect(checkBind(network, 50_000).allowed).toBe(true)
+    for (const port of [22, 80, 1634, 4001, 8080, NODE_API_PORT, 49_151, 65_152]) expect(checkBind(network, port).allowed, String(port)).toBe(false)
   })
 
   it('asks for no datagram socket: its resolver speaks TCP', () => {
