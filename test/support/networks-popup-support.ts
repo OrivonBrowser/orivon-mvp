@@ -41,6 +41,17 @@ export async function marksOf (popup: Page): Promise<Array<{ readonly id: string
   })))
 }
 
+/** What a node's card says beyond its status: the one line of its package, and the mark it wears (the address it shows and whether the browser decoded it). */
+export async function cardDetailsOf (popup: Page, id: string): Promise<{ readonly does: string, readonly mark: string, readonly drawn: boolean } | undefined> {
+  const card = popup.locator(`#cards .card[data-id="${id}"]`)
+  if (await card.count() === 0) return undefined
+  const mark = await card.locator('.card-mark').evaluate((image) => {
+    const picture = image as HTMLImageElement
+    return { src: picture.getAttribute('src') ?? '', drawn: !picture.hidden && picture.complete && picture.naturalWidth > 0 }
+  })
+  return { does: await card.locator('.card-does').textContent() ?? '', mark: mark.src, drawn: mark.drawn }
+}
+
 export const cardOf = async (popup: Page, id: string): Promise<CardRead | undefined> => (await cards(popup)).find((card) => card.id === id)
 
 export async function settingsFile (app: ElectronApplication): Promise<Record<string, unknown>> {
