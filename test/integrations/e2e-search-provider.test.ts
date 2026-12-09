@@ -8,6 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { SITE_SEEDS } from '../../src/main/browsing/tests/shipped-engines.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { shippedEngines } from './shipped-engines-support.js'
 import { delay, findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -83,7 +84,8 @@ it('adds a search engine from a site, lists it with its site, searches with it a
   // The engines the build adds at a profile's first start, read from its packets: the last one the list ends with, and the first that searches the web, which is the default until the person picks another.
   const shipped = await shippedEngines()
   const lastShipped = shipped.at(-1)
-  const webDefault = shipped.find((engine) => engine.mode === 'web2')
+  const webShipped = shipped.filter((engine) => engine.mode === 'web2')
+  const webDefault = webShipped[0]
   if (lastShipped === undefined || webDefault === undefined) throw new Error('the build lists no search engine of the web')
   await runPhase('search-provider', async (check) => {
     const site = await withDeclaredTree(scoreSiteFiles({
@@ -107,7 +109,8 @@ it('adds a search engine from a site, lists it with its site, searches with it a
       // Listed in Settings with the site it came from, and with neither a keyword nor a way to edit or remove it there.
       let settings = await openSettings(app)
       const names = await settings.locator('.engine-item .engine-name').allInnerTexts()
-      check(`it joins the engines Orivon ships, before the person's own (${JSON.stringify(names)})`, names.indexOf('Site search') === names.indexOf(lastShipped.name) + 1 && names.includes('Wikipedia'))
+      const joined = names.indexOf('Site search')
+      check(`it joins the engines Orivon ships, before the person's own (${JSON.stringify(names)})`, joined === names.indexOf(lastShipped.name) + 1 && webShipped.every((engine) => names.includes(engine.name)) && JSON.stringify(names.slice(joined + 1)) === JSON.stringify(SITE_SEEDS.map((seed) => seed.name)))
       const row = itemNamed(settings, 'Site search')
       check('it says which site it is from', (await row.locator('.engine-origin').innerText()) === `from ${ORIGIN}`)
       check('it has no keyword, no Edit and no Remove', (await row.locator('kbd, .engine-edit, .engine-remove').count()) === 0)

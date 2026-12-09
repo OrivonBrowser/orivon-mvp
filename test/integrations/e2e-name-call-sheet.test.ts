@@ -160,7 +160,9 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
-  expect(plain.readBy, 'a call no declaration describes is read by the installed Crypto of Ethereum, named as an installed one draws its name').toContain(`Read by ${providerNameShown(ethereumCryptoName(), [])}`)
+  const cryptoName = ethereumCryptoName()
+  expect(providerNameShown(cryptoName, []), 'the Crypto of Ethereum the build lists claims the browser\'s name, so the qualifier is the one thing this line proves').not.toBe(cryptoName)
+  expect(plain.readBy, 'a call no declaration describes is read by the installed Crypto of Ethereum, named as an installed one draws its name').toContain(`Read by ${cryptoName} (as it names itself)`)
   expect([claim.risk, claim.confirm, claim.operation]).toEqual([plain.risk, plain.confirm, plain.operation])
 }, QA_TEST_TIMEOUT_MS * 3)
 

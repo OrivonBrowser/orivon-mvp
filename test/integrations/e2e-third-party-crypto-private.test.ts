@@ -180,8 +180,9 @@ it('answers from the browser\'s own Crypto in a private window when the installe
   const home = await leave(normal)
 
   // ---- 2. a private window, the Account let in and the Crypto kept out: the browser's own Crypto answers, and nothing in the window can choose another ----
-  const needed = packetRowsOfType(home, ['name-resolution', 'address-list'])
-  expect(needed.length, 'the build lists a name resolver to open the Account\'s site at its name').toBeGreaterThan(0)
+  const neededTypes = ['name-resolution', 'address-list']
+  for (const type of neededTypes) expect(packetRowsOfType(home, [type]).length, `the build lists a row of type ${type}, which the Account's site is opened through at its name`).toBeGreaterThan(0)
+  const needed = packetRowsOfType(home, neededTypes)
   allowInPrivate(home, [KEYS_ROW, BUILT_IN_ROW, ...needed])
   const kept = await launch(home, ['--orivon-private'])
   const rows = await nostrRows(kept)
