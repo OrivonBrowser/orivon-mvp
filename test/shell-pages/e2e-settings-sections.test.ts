@@ -195,7 +195,7 @@ it('finds the Integrations places by the names of the rows the profile holds, an
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/privacy')
-    const search = page.locator('input.search')
+    const search = page.getByRole('searchbox', { name: 'Search settings' })
     // The places carry no service word of their own: a word such as a node's name finds one because the profile holds a row of that name, as it did when the words were written into the page.
     const found = await waitFor(async () => {
       await search.fill('')

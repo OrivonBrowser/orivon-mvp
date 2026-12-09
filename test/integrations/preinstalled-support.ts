@@ -8,6 +8,7 @@ import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import type { Publisher } from '../../src/integrations/publisher.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { isPassingOutcome } from '../../src/main/preinstalled/run.js'
 import { checkSnapshot } from '../../src/main/preinstalled/snapshot.js'
 import type { PreinstalledSite } from '../../src/main/preinstalled/sites.js'
 
@@ -83,6 +84,21 @@ export function recordedTries (userData: string, origin: string): number {
     return Number(/ (\d+)$/.exec(entry ?? '')?.[1] ?? 0)
   } catch {
     return 0
+  }
+}
+
+/**
+ * Whether the profile's record holds a try of at least one site and none that ended refused for a reason that comes and goes, so the background's rounds over such sites are over:
+ * a packet whose check reads through another (a score provider read through the IPFS reader) is added by a round after the first window, and a spec that looks at what the browser
+ * judges, asks or shows must not run while a provider is still to join.
+ */
+export function retriesAreOver (userData: string): boolean {
+  try {
+    const file = JSON.parse(readFileSync(join(userData, 'integrations', 'preinstalled-sites.json'), 'utf8')) as { origins?: unknown }
+    const outcomes = (Array.isArray(file.origins) ? file.origins : []).filter((each): each is string => typeof each === 'string').map((entry) => entry.split(' ')[1] ?? '')
+    return outcomes.length > 0 && !outcomes.some((outcome) => isPassingOutcome(outcome))
+  } catch {
+    return false
   }
 }
 

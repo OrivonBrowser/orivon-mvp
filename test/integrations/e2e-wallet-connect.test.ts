@@ -28,6 +28,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
+import { retriesAreOver } from './preinstalled-support.js'
 import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
@@ -38,10 +39,13 @@ const LEGACY = 'https://wallet.orivon.eth#eth-legacy'
 const WITH_ADDRESSES = ['addresses']
 /** How long a connection that must not draw a question is given to settle. */
 const SETTLE_MS = 15_000
+/** How long the browser's background rounds over the sites it carries are given to end. */
+const RETRIES_OVER_MS = 90_000
 
 let app: ElectronApplication
 let chrome: Page
 let provider: { server: Server, port: number }
+let userData = ''
 const servers: AppServer[] = []
 /** The origin of the site the tab in front shows. */
 let inFront = ''
@@ -57,6 +61,7 @@ beforeAll(async () => {
   const launched = await launchShell({
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
     seedProfile: async (dir: string) => {
+      userData = dir
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
     }
@@ -64,7 +69,9 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
-}, 120_000)
+  // A score provider the browser carries joins in a round after the first window; the connections below are judged by every provider the profile holds, so the round comes first.
+  expect(await waitFor(() => retriesAreOver(userData), RETRIES_OVER_MS), 'the sites the browser carries are all added or given up on before the first connection').toBe(true)
+}, 120_000 + RETRIES_OVER_MS)
 
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
