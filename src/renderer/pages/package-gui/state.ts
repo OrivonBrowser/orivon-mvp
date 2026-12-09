@@ -3,10 +3,12 @@
 import type { OrivonInternal } from '../shared/bridge.js'
 import { coalesce } from '../shared/coalesce.js'
 import type { FindPackageAnswer, PackageCandidate, PackageCard } from '../integrations/types.js'
+import { vettedIcons } from '../integrations/packages-feed.js'
 
 export type Phase =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'installed', readonly card: PackageCard }
+  /** `icons` are the vetted icons of the installed integrations the card names, by registry id: the mark of a package whose manifest names no picture. */
+  | { readonly kind: 'installed', readonly card: PackageCard, readonly icons: Readonly<Record<string, string>> }
   | { readonly kind: 'missing', readonly candidates: readonly PackageCandidate[] }
   | { readonly kind: 'unavailable' }
 
@@ -85,7 +87,7 @@ export class PackageGuiState {
     const before = this.phase
     if (answer === undefined || !answer.ok) this.phase = { kind: 'unavailable' }
     else if (answer.state === 'installed') {
-      this.phase = { kind: 'installed', card: answer.package }
+      this.phase = { kind: 'installed', card: answer.package, icons: vettedIcons(answer.icons) }
     } else this.phase = { kind: 'missing', candidates: answer.candidates }
     // A package that is no longer drawn here leaves nothing of its page behind.
     if (before.kind === 'installed' && before.card.hasGui && !(this.phase.kind === 'installed' && this.phase.card.hasGui)) void this.hide()

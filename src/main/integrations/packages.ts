@@ -205,7 +205,7 @@ function installedPackages (input: PackagesInput): Held[] {
     .sort(([originA, a], [originB, b]) => placeOf(originA) - placeOf(originB) || Math.min(...a.map((row) => row.installedAt)) - Math.min(...b.map((row) => row.installedAt)))
     .flatMap(([origin, rows]): Held[] => {
       const name = nameOfOrigin(input.names, origin)
-      // An origin whose address gives no name offers no package, and a name two origins could hold is shown once, for the first to hold it.
+      // An origin whose address gives no name offers no package, and a name two origins could hold is shown once, for the origin that comes first in the order above.
       if (name === undefined || named.has(name)) return []
       named.add(name)
       const record = input.names.of(origin)
@@ -258,7 +258,7 @@ function joinedCard (table: Held, installed: Held, input: PackagesInput): Packag
   }
 }
 
-/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones (the build's own packets in its list's order, then the ones a person added in the order their origins were added); a name both hold is one card, at the built-in's place. */
+/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones (the build's own packets in its list's order, then the ones a person added in the order their origins were added, then the build's listed packages whose origin holds nothing); a name both a built-in and an installed package hold is one card, at the built-in's place. */
 export function packagesOf (input: PackagesInput): readonly PackageDetail[] {
   const installed = installedPackages(input)
   const joined = new Set<string>()
