@@ -21,6 +21,9 @@ import type { RecordServer } from './record-server-support.js'
 
 export const HOLDING_TITLE = 'Orivon is asking before this site loads from its server'
 
+/** The page title of each site as its owner's published copy shows it, which a spec waits for to know the site loaded from there. */
+export const PUBLISHED_TITLES = { reask: 'reask from its published copy', plain: 'plain from its published copy', worker: 'worker from its published copy' } as const
+
 /** The files of a site as its owner publishes them on IPFS: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
 export function reaskSite (title: string, id: string, worker = false): Record<string, string> {
   const manifest = { orivonApiVersion: 0, id, name: title, version: '1.0.0', entry: 'index.html', assets: ['app.js', 'sw.js'], capabilities: { net: { tcp: { connect: ['*:*'] } } } }
@@ -119,9 +122,9 @@ export async function startReaskRig (): Promise<ReaskRig> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-reask-tls-'))
   const tls = selfSigned(dir, ['127.0.0.1'])
   const gateway = await startNamedGateway({
-    reask: reaskSite('reask from ipfs', 'eth.orivon.reask'),
-    plain: reaskSite('plain from ipfs', 'eth.orivon.reask.plain'),
-    worker: reaskSite('worker from ipfs', 'eth.orivon.reask.worker', true),
+    reask: reaskSite(PUBLISHED_TITLES.reask, 'eth.orivon.reask'),
+    plain: reaskSite(PUBLISHED_TITLES.plain, 'eth.orivon.reask.plain'),
+    worker: reaskSite(PUBLISHED_TITLES.worker, 'eth.orivon.reask.worker', true),
     swap: reaskSite('swap from ipfs', 'eth.orivon.reask.swap'),
     cache: cachingSite('cache from ipfs', 'eth.orivon.reask.cache')
   })
