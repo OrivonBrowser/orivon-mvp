@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { InternalCaller } from '../../../../../main/pages/internal-ipc.js'
 import { pinningDomain } from '../pinning-domain.js'
-import type { PinningView } from '../pinning-connection.js'
-import type { PinningSetup } from '../pinning-setup.js'
+import type { PinningView } from '../../../pinning/pinning-connection.js'
+import type { PinningSetup } from '../../../pinning/pinning-setup.js'
 
 const CALLER = { contents: {} } as unknown as InternalCaller
 const SET: PinningView = { set: true, host: 'pins.example', persistent: true }
@@ -12,8 +12,8 @@ function harness (): { calls: string[], told: PinningView[], handle: (command: u
   const told: PinningView[] = []
   const made: PinningSetup = {
     view: async () => { calls.push('view'); return SET },
-    connect: async (input) => { calls.push(`connect ${input.url} [${input.gateway}] ${input.token}`); return { ok: true, view: SET } },
-    forget: async () => { calls.push('forget'); return { ok: true, view: { set: false, persistent: true } } }
+    connect: async (input) => { calls.push(`connect ${input.url} [${input.gateway}] ${input.token}`); return { ok: true, outcome: 'kept', view: SET } },
+    forget: async () => { calls.push('forget'); return { ok: true, outcome: 'forgotten', view: { set: false, persistent: true } } }
   }
   const domain = pinningDomain({ setup: () => made, changed: (view) => { told.push(view) } })
   return { calls, told, handle: async (command) => await domain.handle(command, CALLER) }
@@ -27,9 +27,9 @@ describe('the pinning domain', () => {
   it('reads the view, sets a connection up and forgets it, telling the pages of each change', async () => {
     const { calls, told, handle } = harness()
     expect(await handle({ type: 'view' })).toEqual(SET)
-    expect(await handle({ type: 'connect', url: 'https://pins.example/psa', token: 'tk-0123456789' })).toEqual({ ok: true, view: SET })
-    expect(await handle({ type: 'connect', url: 'https://pins.example/psa', gateway: 'https://gw.example', token: 'tk-0123456789' })).toEqual({ ok: true, view: SET })
-    expect(await handle({ type: 'forget' })).toEqual({ ok: true, view: { set: false, persistent: true } })
+    expect(await handle({ type: 'connect', url: 'https://pins.example/psa', token: 'tk-0123456789' })).toEqual({ ok: true, outcome: 'kept', view: SET })
+    expect(await handle({ type: 'connect', url: 'https://pins.example/psa', gateway: 'https://gw.example', token: 'tk-0123456789' })).toEqual({ ok: true, outcome: 'kept', view: SET })
+    expect(await handle({ type: 'forget' })).toEqual({ ok: true, outcome: 'forgotten', view: { set: false, persistent: true } })
     expect(calls).toEqual(['view', 'connect https://pins.example/psa [] tk-0123456789', 'connect https://pins.example/psa [https://gw.example] tk-0123456789', 'forget'])
     expect(told).toHaveLength(3)
   })

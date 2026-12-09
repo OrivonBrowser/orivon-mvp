@@ -2,9 +2,8 @@
 // the request and nowhere else, and no word the person is shown comes from the service's text except a plain error code and the detail of a failed pin,
 // which is cut to plain text first. Pure over the `fetch` it is given.
 
-import { canonicalCid } from '../../../../protocols/ipfs/names.js'
-import { HostedRefused } from '../../../../main/route/hosted-road.js'
-import type { PinFailureKind } from '../../../../main/announce/pin-port.js'
+import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import type { PinFailureKind } from '../../../main/announce/pin-port.js'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -72,7 +71,7 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   timeout: 'the service did not answer in time',
   shape: 'this is not how a pinning service answers',
   redirect: 'the service answered with a redirect, which is not followed',
-  'local-address': 'the road to the service leads to this computer or a local network, or could not be told, so it was not used'
+  'local-address': 'the road to the service leads to this computer or a local network, so it was not used'
 }
 
 const failure = (kind: FailureKind, extra = ''): { readonly ok: false, readonly failure: WireFailure } => ({ ok: false, failure: { kind, words: extra === '' ? FAILURE_WORDS[kind] : `${FAILURE_WORDS[kind]} (${extra})` } })
@@ -105,7 +104,10 @@ async function bodyOf (response: Response): Promise<unknown> {
   } finally {
     await reader.cancel().catch(() => undefined)
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+  const whole = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) { whole.set(chunk, at); at += chunk.byteLength }
+  return JSON.parse(new TextDecoder().decode(whole)) as unknown
 }
 
 /** The status of a refusal read as a kind, with the service's error code when it sent one. */
@@ -148,7 +150,6 @@ export function createPinWire (options: PinWireOptions): PinWire {
       response = await options.fetch(`${base}${path}`, { method, headers, redirect: 'error', signal: stop, ...(body !== undefined && { body: JSON.stringify(body) }) })
     } catch (error) {
       if (stop.aborted) return failure('timeout')
-      if (error instanceof HostedRefused && error.reason !== 'unresolved') return failure('local-address')
       return /redirect/iu.test(error instanceof Error ? error.message : '') ? failure('redirect') : failure('network')
     }
     try {

@@ -42,6 +42,7 @@ export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
   NOSTR_0_1: 'Accounts',
   PASSWORD_0_1: 'Accounts',
   ETHFS_0_1: 'Storage',
+  PINNING_0_1: 'Storage',
   IPFS_0_1: 'Storage',
   IPFS_0_2: 'Storage',
   IPFS_0_3: 'Storage',

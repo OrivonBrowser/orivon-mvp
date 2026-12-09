@@ -145,7 +145,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
   keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(earlierOpenPort !== undefined && { earlierOpenPort }) })
+  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.

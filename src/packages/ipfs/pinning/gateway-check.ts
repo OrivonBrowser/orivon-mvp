@@ -28,7 +28,10 @@ async function bytesOf (response: Response): Promise<Uint8Array | undefined> {
   } finally {
     await reader.cancel().catch(() => undefined)
   }
-  return Buffer.concat(chunks)
+  const whole = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) { whole.set(chunk, at); at += chunk.byteLength }
+  return whole
 }
 
 export async function verifyRoot (fetch: Fetch, gateway: string, cid: string, signal?: AbortSignal, timeoutMs = GATEWAY_MS): Promise<GatewayVerdict> {
@@ -45,7 +48,8 @@ export async function verifyRoot (fetch: Fetch, gateway: string, cid: string, si
     // Only a SHA-256 content id can be checked here; any other is as good as not served.
     if (root.multihash.code !== sha256.code) return 'absent'
     const digest = await sha256.digest(block)
-    return Buffer.from(digest.digest).equals(Buffer.from(root.multihash.digest)) ? 'held' : 'wrong'
+    const same = digest.digest.length === root.multihash.digest.length && digest.digest.every((byte, index) => byte === root.multihash.digest[index])
+    return same ? 'held' : 'wrong'
   } catch {
     return 'absent'
   }

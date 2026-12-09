@@ -9,7 +9,8 @@
 | `listing.ts` | The packet's `PacketListing`, apart from the door so the build's list of packets reads it in plain Node | No |
 | `node-settings-file.ts` | The names of the file an earlier version kept the node's settings in, of its carry into the node's page and of that carry's state file, which the listing names | No |
 | `node-values.ts`, `node-settings-channel.ts` | The values the node keeps (the lookup service it may ask, the relay a published site is reached through, whether published sites stay announced), the rules for what each takes, and what the node's page and the package's own page say to each other about them over a channel of the origin | No |
-| `main/pinning/` | The service, its connection, its setup and its domain ([`README.md`](main/pinning/README.md)) | Only `install-pinning.ts` |
+| `main/pinning/` | What core asks of pinning, as a client of the standard code `PINNING_0_1`: the service and the setup the port and the page use, and the page's domain ([`README.md`](main/pinning/README.md)) | No: it asks the standards router's internal door |
+| `pinning/` | The pinning integration (`ipfs-pinning`), a `network-node` declaration of the packet that answers `PINNING_0_1`: the Pinning Service API wire, the sealed connection, the acts and the setup ([`README.md`](pinning/README.md)) | No |
 | `main/node-settings/` | What core's readers of the node's settings are given (`../../main/announce/node-settings-hook.ts`): the defaults, and what an earlier version kept in the browser's settings, which moves once into the file the node's page then takes (`../../listing.ts` carries it). The node's page keeps the values now (`../../node/settings.ts`) and the package's own page shows and changes them (`../../gui/`). Opening a port on the router is not here: it stays the person's choice in the browser | Only `install-node-settings.ts` |
 | `main/kept-root.ts` | `keepsRootThrough`: whether a site keeps a folder, asked of the store group's `pins` through the router with the site as the caller, so the answer is the list of the space its folders were kept in. The browser's publish flows take it as one question | No: plain TypeScript over the router's door |
 | `main/pinning-slot.ts` | The slot the page's domain reads the connection through | Yes, through the context type |
@@ -23,7 +24,7 @@
 | `renderer/index.ts` | The door: the page's module, the pinning service section and the part that loads it. It says the package has a page of its own as well, which the package page draws above it | No: DOM code over the bridge |
 | `gui/` | The package's own page (`gui.html`, named by the manifest's `package.gui`): the node's three settings as rows in a card, in a style sheet of its own, and its script, which asks the node's page over the channel of the origin (`client.ts`). It reaches nothing else: no preload, no sibling, no browser service | No: a page and its script |
 
-**What it may import.** Core's generic machinery: the credential vault, the hosted road, the internal domain type, the shared page kit and Settings' row kit. It takes what core asks of it from
+**What it may import.** Core's generic machinery: the standards router's door, the internal domain type, the shared page kit and Settings' row kit. It takes what core asks of it from
 [`../../main/announce/pin-port.ts`](../../main/announce/pin-port.ts) and [`../../main/announce/node-settings-hook.ts`](../../main/announce/node-settings-hook.ts) and fills `../../main/announce/release-hook.ts`, `../../main/announce/node-settings-hook.ts` and `../../main/registry-pinning.ts`.
 
 **What it must never import.** Another package, and `../../main/announce/` beyond those four files. **What core must never import** of it: anything but `main/index.ts` and `renderer/index.ts`.

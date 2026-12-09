@@ -327,6 +327,17 @@
       "request": "request"
     }
   },
+  "PINNING_0_1": {
+    "functions": {
+      "connect": "setup",
+      "forget": "setup",
+      "keep": "keep",
+      "name": "read",
+      "release": "keep",
+      "states": "read",
+      "view": "setup"
+    }
+  },
   "PROTOCOL_0_1": {
     "functions": {
       "canonical": "serve",

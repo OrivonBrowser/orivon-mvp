@@ -66,7 +66,8 @@ describe('the official network nodes', () => {
     SEPOLIA_NET_0_1: 'chain',
     HOODI_NET_0_1: 'chain',
     LLM_0_1: 'other',
-    BOLTZ_NET_0_1: 'other'
+    BOLTZ_NET_0_1: 'other',
+    PINNING_0_1: 'other'
   }
 
   it('each say which kind of node they are', () => {

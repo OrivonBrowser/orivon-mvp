@@ -11,7 +11,7 @@ import { IPFS_PACKET } from '../listing.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
 import { pinningDomain } from './pinning/pinning-domain.js'
-import { stillHeldWords } from './pinning/pinning-service.js'
+import { stillHeldWords } from '../pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
@@ -24,8 +24,16 @@ export type { KeepAsk, KeepsRoot } from './kept-root.js'
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']
 
-/** Starts the person's pinning service in `ctx`, and lets Delete ask it to let go of a site's folders. */
-export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs): InstalledPinning {
+export interface IpfsPackageInputs extends PinningInputs {
+  /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
+  readonly folder: string | undefined
+  readonly isPrivate: boolean
+  /** The browser's earlier setting of opening a port on the router, lent once to the node's page; on when absent. */
+  readonly earlierOpenPort?: () => boolean
+}
+
+/** Starts the browser's side of the person's pinning service in `ctx`, and lets Delete ask it to let go of a site's folders. */
+export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageInputs): InstalledPinning {
   const pinning = installPinning(inputs)
   publishPinning(ctx, pinning)
   publishInstalledPinning(ctx, pinning)
