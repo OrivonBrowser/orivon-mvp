@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GUI_IDS } from '../ids.js'
+import { GUI_IDS, PINNING_IDS } from '../ids.js'
 import { IPFS_GUI_PAGE } from '../page.js'
 import { IPFS_GUI, IPFS_GUI_SCRIPT_PATH } from '../paths.js'
 import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, RELAY_HELP } from '../words.js'
@@ -18,6 +18,19 @@ describe('the package\'s own page', () => {
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     for (const id of [GUI_IDS.lookup, GUI_IDS.relay, GUI_IDS.announce]) expect(IPFS_GUI_PAGE).toMatch(new RegExp(`id="${id}"[^>]* disabled`))
+  })
+
+  it('has the pinning form (address, gateway, token, Connect) and the connected lines (host, Forget), each with the id its script finds', () => {
+    for (const id of Object.values(PINNING_IDS)) expect(IPFS_GUI_PAGE, id).toContain(`id="${id}"`)
+    expect(IPFS_GUI_PAGE).toMatch(new RegExp(`<input[^>]*type="password"[^>]*id="${PINNING_IDS.token}"|<input[^>]*id="${PINNING_IDS.token}"[^>]*type="password"`))
+    expect(IPFS_GUI_PAGE).toMatch(new RegExp(`<input[^>]*id="${PINNING_IDS.token}"[^>]*autocomplete="off"`))
+  })
+
+  it('holds no token, address or service of its own in the document: the boxes start empty and off until the browser has answered', () => {
+    for (const id of [PINNING_IDS.url, PINNING_IDS.gateway, PINNING_IDS.token]) {
+      expect(IPFS_GUI_PAGE).toMatch(new RegExp(`id="${id}"[^>]* disabled`))
+      expect(IPFS_GUI_PAGE).not.toMatch(new RegExp(`id="${id}"[^>]* value=`))
+    }
   })
 
   it('loads nothing from outside the bundle: one script of its own path, an inline sheet, no frame, no link, no address', () => {
