@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ENS } from '../../tests/ens-descriptor.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../resolution/offchain-words.js'
 import { defineProtocol } from '../../protocol.js'
@@ -8,7 +8,6 @@ import type { NameResolver } from '../../resolution/providers.js'
 import { createIntegrationNames } from '../integration-names.js'
 import { createNameChains } from '../name-chains.js'
 import { nameRecords } from '../name-records.js'
-import { reportingEthWait } from '../eth-wait.js'
 import type { HostRequest } from '../protocol.js'
 
 type Asked = readonly [name: string, options: unknown]
@@ -68,15 +67,6 @@ describe('a lookup of a name that follows no offchain gateway', () => {
 })
 
 describe('the resolvers that wrap a resolver pass the option on', () => {
-  it('the wait on Ethereum that is reported around a resolution', async () => {
-    const asked: Asked[] = []
-    const wrapped = reportingEthWait(resolverSeeing(asked), vi.fn())
-    await wrapped.resolve('site.eth', undefined, undefined, { ccipRead: false })
-    const quiet = reportingEthWait(resolverSeeing(asked), vi.fn(), () => false)
-    await quiet.resolve('quiet.eth', undefined, undefined, { ccipRead: false })
-    expect(asked).toEqual([['site.eth', { ccipRead: false }], ['quiet.eth', { ccipRead: false }]])
-  })
-
   it('the host\'s own resolver, asked after an installed resolver found nothing', async () => {
     const asked: Asked[] = []
     const names = createIntegrationNames([INSTALLED, OWN], { ask: async () => ({ ownerDefault: null, records: [] }) })

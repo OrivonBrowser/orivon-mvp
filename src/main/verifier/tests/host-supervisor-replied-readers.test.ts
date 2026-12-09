@@ -156,7 +156,6 @@ describe('the row a mount says chose its records', () => {
     const readers = createRepliedReaders()
     const answerer = createCodeCallAnswerer({
       router: () => ({ callInternal: async () => ({ ownerDefault: null, records: [] }) }) as never,
-      providerOf: () => undefined,
       resolverOf: (handle) => handle === 'r1' ? { provider: 'integration:https://names.example#names', namespace: '.eth', code: 'NAMES_0_2' } : undefined,
       handleOf: (provider) => provider,
       hasGroup: () => true,

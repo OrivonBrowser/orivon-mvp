@@ -7,7 +7,7 @@ export interface VerifierAccess {
   start: () => void
   /** Resolves once the host listens, reports it cannot serve, or the wait's bound passes. */
   ready: () => Promise<void>
-  /** Whether the host can resolve this `.eth` name now: an installed integration answers Ethereum reads, or the name is a developer or test-build one. Unset means no. */
+  /** Whether the host can resolve this `.eth` name now: a name resolver that is on stands for the name's group above the engine row, or the name is a developer or test-build one. Unset means no. */
   servesName?: (name: string) => boolean
 }
 

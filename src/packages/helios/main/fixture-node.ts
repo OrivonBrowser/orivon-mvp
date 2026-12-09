@@ -14,7 +14,7 @@ import { countedLogRead, logReadChainOf } from '../integration/log-read-counts.j
 import type { NoteLogRead } from '../integration/log-read-counts.js'
 import { noteLogRead } from './report-section.js'
 import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
-import type { EthTestNetwork } from '../../../protocols/verifier-host/protocol.js'
+import type { EthTestNetwork } from '../integration/eth-vocabulary.js'
 
 /** The codes a stand-in answers: Ethereum's, the test networks' (`browserOnly`: only the wallet and the payments ask them) and Gnosis Chain's. */
 const CODES: readonly string[] = ['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1', 'GNOSIS_NET_0_1']

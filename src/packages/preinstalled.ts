@@ -12,7 +12,7 @@ import { BOLTZ_PACKET } from './boltz/main/index.js'
 import { ENS_PACKET } from './ens/main/index.js'
 import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
-import { HELIOS_FIXTURE_NODE, HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from './helios/main/index.js'
+import { HELIOS_FIXTURE_NODE, HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings, noteHeliosServers } from './helios/main/index.js'
 import type { HeliosInputs } from './helios/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
@@ -48,9 +48,13 @@ export type CarryInputs = HeliosInputs
 
 /**
  * Lends each package's page what an earlier version kept as settings for it. Called once, before the standards install and so before anything can start a host: a host that started before
- * the lend would find the door with no offer. It returns the step that carries the earlier switches into the packages' rows, to run once the standards install has put the rows there.
+ * the lend would find the door with no offer. It returns the step to run once the settings file is read and the standards install has put the rows there: it notes the addresses those settings hold for
+ * the log and report scrub (a key in one stays out of the log until the package's page confirms it holds them), and carries the earlier switches into the packages' rows.
  */
 export function lendEarlierSettings (inputs: CarryInputs): () => void {
   lendHeliosSettings(inputs)
-  return () => { carryHeliosSwitch(inputs) }
+  return () => {
+    noteHeliosServers(inputs)
+    carryHeliosSwitch(inputs)
+  }
 }

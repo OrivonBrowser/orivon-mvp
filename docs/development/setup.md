@@ -121,7 +121,7 @@ named directory is never deleted. To test on your real profile, use `npm start`.
 ## The local nodes' files
 
 The IPFS node, the Swarm node, the Nym tunnel and Gnosis Chain's light client are WebAssembly builds pinned by
-CID in `resources/<name>/<name>.json`. `npm install`, `npm start` and the dev launch fetch each build's files from
+CID in a manifest, `resources/<name>/<name>.json` (`src/packages/helios/gnosis-light-client.json` for the light client the Helios package carries). `npm install`, `npm start` and the dev launch fetch each build's files from
 the IPFS gateways listed in `src/main/verifier/endpoints.ts` into that folder (git ignores them), the builds side
 by side, and keep a file only when its size and sha256 match the pin. A request that receives no byte for 20
 seconds is dropped, so a gateway that is down costs seconds and one that keeps sending is never cut off.
@@ -248,7 +248,7 @@ Settings shows what it is doing.
 
 | Variable | What it does |
 |---|---|
-| `ORIVON_ETH_LIGHT_CLIENT=off` | Keeps the light client from starting, so the run contacts no Ethereum server and every real `.eth` name fails closed. `test/support/launch-electron.mjs` sets it for every smoke and e2e launch unless a test asks otherwise |
+| `ORIVON_ETH_LIGHT_CLIENT=on` | Read by the test launcher only (`test/support/launch-env.mjs`): a smoke or e2e launch starts with the Helios package's rows off, so the run contacts no Ethereum server and every real `.eth` name fails closed, unless a test passes `on`. A normal run reads nothing of it: the light client is switched in its row of the Helios package |
 | `ORIVON_TEST_ROWS_OFF` | A test build only: packages (`orivon.<name>`), or one type of a package's rows (`orivon.<name>/<type>`, and `<type>:<row>` for a load row), whose rows a start turns off. `test/support/launch-electron.mjs` gives every smoke and e2e launch the Ethereum light client's rows and the IPFS node's (its node and the row that reads it, so no real node starts and a fixture address is answered by the gateways at once); `ORIVON_ETH_LIGHT_CLIENT=on` and `ORIVON_TEST_REAL_IPFS_NODE=on` leave them on, and a spec that stands a node in with `ORIVON_TEST_IPFS_NODE` leaves the IPFS node on |
 | `ORIVON_UPDATE_CHECK=off` | Stops the daily look for a newer release (on by default), so the run asks GitHub nothing. `test/support/launch-electron.mjs` sets it for every smoke and e2e launch unless a test asks otherwise |
 | `ORIVON_SECURE_DNS=off` | Replaces the default secure DNS (Quad9, with this computer's DNS as the fallback) with off, so the run asks no DNS provider; a profile that names its own choice keeps it. Set for every smoke and e2e launch like the one above |

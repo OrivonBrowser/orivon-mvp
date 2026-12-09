@@ -1,13 +1,13 @@
-// The host reading a .eth name through the row of its group that main listed: the row is asked with `code-call` and answered with `code-reply`, the proof is the reply's own, the
-// order main sends while the host runs drops what was mounted under the old one, and a website in a tunnel's profile has its name asked on its tunnel's route. Which Ethereum node answers the row is main's and the package's: `ens/integration/tests/resolver-node.test.ts` and `use-nodes.test.ts` hold the order
-// of the person's nodes, the first node's answer unproven and the next node's when the first cannot answer; `main/verifier/tests/ethereum-nodes.test.ts` holds the list main sends.
+// The host reading a .eth name through the row of its group that main listed: the row is asked with `code-call` and answered with `code-reply`, the proof is the reply's own,
+// and a website in a tunnel's profile has its name asked on its tunnel's route. Which Ethereum node answers the row is the package's and the standards': `ens/integration/tests/resolver-node.test.ts`
+// holds the order of the person's nodes, the first node's answer unproven and the next node's when the first cannot answer.
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { toHex } from 'viem'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
-import type { EthProviderEntry, FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
-import { ETH_READONLY_CODE, NAMES_RESOLVE_FN } from '../protocol.js'
+import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
+import { NAMES_RESOLVE_FN } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
@@ -18,8 +18,6 @@ import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>named</h1>' })
 const IPFS_CONTENTHASH = toHex(new Uint8Array([0xe3, 0x01, ...dag.root.bytes]))
-const NODE: EthProviderEntry = { kind: 'node', handle: 'n1', name: 'dRPC' }
-const HELIOS: EthProviderEntry = { kind: 'helios' }
 /** The row `.eth` has once the ENS package is installed: it opens no connection of its own. */
 const ENS_ROW: NameResolverEntry = { ...ETH_ROWS[0] }
 
@@ -94,14 +92,13 @@ async function started (overrides: Partial<HostConfig> = {}, reply?: unknown): P
 }
 
 describe('the host reading a .eth name through its row', () => {
-  it('asks the row main listed, once, for the load of the name, and loads the site from the record it answered, with no Ethereum node of its own asked', async () => {
-    const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
+  it('asks the row main listed, once, for the load of the name, and loads the site from the record it answered', async () => {
+    const { host, made } = await started()
     expect(await get(host, 'named.eth')).toEqual({ status: 200, body: '<h1>named</h1>' })
     const calls = codeCalls(made.posted)
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ provider: 'ens', code: 'NAMES_0_1', fn: NAMES_RESOLVE_FN, args: ['named.eth'], onBehalfOf: 'load of named.eth' })
     expect(calls[0]?.route).toBeUndefined()
-    expect(calls.some((call) => call.code === ETH_READONLY_CODE)).toBe(false)
   })
 
   it('says of the proof only what the row\'s reply says: unproven when it says nothing, proven at its block when it says so', async () => {
@@ -111,21 +108,6 @@ describe('the host reading a .eth name through its row', () => {
     const proven = await started({}, answerOf({ proven: true, block: 7 }))
     await get(proven.host, 'named.eth')
     expect(proofOfPointer(await provenanceOf(proven.host))).toMatchObject({ via: 'integration', provider: 'ENS (installed resolver)', proven: true, block: 7 })
-  })
-
-  it('drops what was mounted under the old order when main sends a new one, so the next load asks the row again under the order as it is', async () => {
-    const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
-    expect((await get(host, 'named.eth')).status).toBe(200)
-    expect(await provenanceOf(host)).not.toBeNull()
-    expect(codeCalls(made.posted)).toHaveLength(1)
-    host.ethProviders([HELIOS, NODE])
-    expect(await provenanceOf(host)).toBeNull()
-    expect((await get(host, 'named.eth')).status).toBe(200)
-    expect(codeCalls(made.posted)).toHaveLength(2)
-    host.ethProviders([NODE, HELIOS])
-    expect(await provenanceOf(host)).toBeNull()
-    expect((await get(host, 'named.eth')).status).toBe(200)
-    expect(codeCalls(made.posted)).toHaveLength(3)
   })
 
   it('drops a reply to a call that is not open, which a host that is not waiting cannot be confused by', async () => {
@@ -144,16 +126,16 @@ describe('the host reading a .eth name through its row', () => {
 
   describe('a website in a tunnel\'s profile', () => {
     it('has its name asked on its tunnel\'s route, and the host starts no client for it', async () => {
-      const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
+      const { host, made } = await started()
       expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
       expect(codeCalls(made.posted).map((call) => call.route)).toEqual(['nym'])
     })
 
-    // A tunnelled website's name is asked on its tunnel's route, never by this computer's own (`tunnel-route.test.ts` holds the same claim with the light client in the host).
+    // A tunnelled website's name is asked on its tunnel's route, never by this computer's own (`tunnel-route.test.ts` holds the same claim for the host's other protocols).
     it('keeps its name on its tunnel\'s route for every tunnel, with the whole browser on a tunnel or not, asking no row on the direct route', async () => {
       for (const tunnel of ['nym', 'socks5', 'integration'] as const) {
         for (const front of [undefined, { port: 1 }]) {
-          const { host, made } = await started({ ethProviders: [NODE, HELIOS], ...(front === undefined ? {} : { front }) })
+          const { host, made } = await started(front === undefined ? {} : { front })
           expect((await get(host, 'named.eth', tunnel)).status, `${tunnel} ${String(front !== undefined)}`).toBe(200)
           expect(codeCalls(made.posted).map((call) => call.route), `${tunnel} ${String(front !== undefined)}`).toEqual([tunnel])
         }

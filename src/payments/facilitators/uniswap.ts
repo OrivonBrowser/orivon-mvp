@@ -59,7 +59,7 @@ export function readPayee (destination: string): { readonly address: string } | 
 
 export interface UniswapDeps {
   readonly now: () => number
-  /** Whether a mainnet receipt can be proven: without the built-in light client the funds would leave and the leg could never be called done. */
+  /** Whether a mainnet receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`src/main/payments/receipts-provable.ts`). When it cannot, the funds would leave and the leg could never be called done. */
   readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null when none does. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>

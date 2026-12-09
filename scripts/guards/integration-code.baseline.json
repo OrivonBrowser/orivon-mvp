@@ -115,7 +115,7 @@
     "src/main/history/favicon-host.ts": 3,
     "src/main/history/history-favicons.ts": 4,
     "src/main/history/history-service.ts": 1,
-    "src/main/index.ts": 45,
+    "src/main/index.ts": 34,
     "src/main/install/app-updates.ts": 4,
     "src/main/install/grant-without-install.ts": 2,
     "src/main/install/integration-install-subsystem.ts": 1,

@@ -46,7 +46,7 @@ export interface DirectTransferDeps {
   readonly now: () => number
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). While off, a test network's asset gets no route. */
   readonly testNetworks: () => boolean
-  /** Whether a receipt on Ethereum mainnet can be proven, which takes the built-in light client. While it cannot, a mainnet asset gets no route: the funds would leave and the leg could never be called done. */
+  /** Whether a receipt on Ethereum mainnet can be proven: provisionally, that the person's first Ethereum node is on and working (`src/main/payments/receipts-provable.ts`). While it cannot, a mainnet asset gets no route: the funds would leave and the leg could never be called done. */
   readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null when none does. A route exists only on that chain, so a signature is never asked for a chain the transaction cannot be built on. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>

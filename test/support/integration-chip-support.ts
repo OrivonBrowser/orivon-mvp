@@ -5,7 +5,7 @@ import type { Check } from './qa-visual.js'
 import { waitFor } from './smoke-helpers.mjs'
 
 /** Whether the chip reads `words` within `timeoutMs`: shown, and with those words. */
-export async function chipReads (chrome: Page, words = 'Asking your Ethereum node...', timeoutMs = 8_000): Promise<boolean> {
+export async function chipReads (chrome: Page, words = 'Asking your name resolver...', timeoutMs = 8_000): Promise<boolean> {
   return await waitFor(async () => await chrome.evaluate((expected) => {
     const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
     return button !== null && !button.hidden && document.querySelector('#integration-chip .integration-chip-text')?.textContent === expected
@@ -19,5 +19,5 @@ export async function chipReads (chrome: Page, words = 'Asking your Ethereum nod
  */
 export async function askHeldNameAgain (chrome: Page, url: string, check: Check): Promise<void> {
   await clickAddressBarRetrying(chrome, url)
-  check('the chip reads "Asking your Ethereum node..." again when the held name is asked for again', await chipReads(chrome))
+  check('the chip reads "Asking your name resolver..." again when the held name is asked for again', await chipReads(chrome))
 }

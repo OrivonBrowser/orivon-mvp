@@ -53,14 +53,13 @@ await loadSubsystemGraphOnce()
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 
 /** The subsystem with a host running. */
-async function launched (lightClientEnabled: () => boolean) {
+async function launched () {
   vi.resetModules()
   vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
   const subsystem = await import('../verifier-subsystem.js')
   await routeEth()
   await subsystem.verifierSubsystem.afterReady?.({} as never)
   subsystem.configureVerifier({
-    lightClientEnabled,
     windows: () => [],
     servedFromCache: () => false
   })
@@ -83,7 +82,7 @@ describe('the verifier host\'s log, as the verifier subsystem forwards it', () =
   it('forks the host with piped output, and what it prints becomes lines of main\'s own log', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      await launched(() => true)
+      await launched()
       expect(forks()[0]?.options).toMatchObject({ serviceName: 'Orivon verifier', stdio: 'pipe' })
       forks()[0]?.stderr.emit('data', Buffer.from('[verifier] swarm: a site mounted in 12 ms\nan uncaught thing\n'))
       expect(warn).toHaveBeenCalledWith('[verifier] swarm: a site mounted in 12 ms')
@@ -96,7 +95,7 @@ describe('the verifier host\'s log, as the verifier subsystem forwards it', () =
   it('writes a failure the host prints every few seconds once, with the number of times it came again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      await launched(() => true)
+      await launched()
       forks()[0]?.stderr.emit('data', Buffer.from('[verifier] light client refresh failed: timeout\n'.repeat(100) + '[verifier] light client synced\n'))
       expect(warn.mock.calls.map(([text]) => String(text)).filter((text) => text.includes('light client') || text.includes('repeated'))).toEqual([
         '[verifier] light client refresh failed: timeout',
@@ -112,7 +111,7 @@ describe('the verifier host\'s log, as the verifier subsystem forwards it', () =
     process.env['ORIVON_VERIFIER_LOG'] = '1'
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      await launched(() => true)
+      await launched()
       forks()[0]?.stderr.emit('data', Buffer.from('[verifier] light client refresh failed: timeout\n'.repeat(100)))
       expect(warn.mock.calls.filter(([text]) => String(text).includes('refresh failed'))).toHaveLength(100)
     } finally {

@@ -1,8 +1,9 @@
 /**
- * Fetches the files of every local node, of the Nym tunnel and of Gnosis Chain's light client: each `resources/<name>/<name>.json`
- * manifest, in a folder named `<something>-node`, `<something>-tunnel` or `<something>-client`, names the files that go into that
- * folder, which git ignores. A node is a WebAssembly component transpiled by jco, and the tunnel and the light client are
- * wasm-bindgen modules; each is published as one IPFS directory, and each file is checked against its pinned size and sha256 before it is kept.
+ * Fetches the files of every local node, of the Nym tunnel and of the light clients: each pin file (a manifest) names the files that go into
+ * `resources/<name>/`, a folder named `<something>-node`, `<something>-tunnel` or `<something>-client` that git ignores. The pin file is
+ * `resources/<name>/<name>.json`, or `src/packages/<package>/<name>.json` for a build a package carries (any package may carry one: the file is
+ * named like the folder it fills, and the package's own folder holds it). A node is a WebAssembly component transpiled by jco, and the tunnel and
+ * the light clients are wasm-bindgen modules; each is published as one IPFS directory, and each file is checked against its pinned size and sha256 before it is kept.
  *
  * `postinstall`, `npm run dev` and `npm start` call it without `--required`: a failed download prints one
  * line and the browser starts, the node then stays off with that reason. Every `package:*` script passes
@@ -33,6 +34,7 @@ import { fetchExitCode, holdsPinned, isPinned, isRequired, keepPinned } from './
 
 const here = dirname(fileURLToPath(import.meta.url))
 const RESOURCES_DIR = join(here, '..', '..', 'resources')
+const PACKAGES_DIR = join(here, '..', '..', 'src', 'packages')
 export const NODE_FOLDER = /^[a-z0-9][a-z0-9-]*-(node|tunnel|client)$/
 const ENDPOINTS_FILE = join(here, '..', '..', 'src', 'main', 'verifier', 'endpoints.ts')
 /** How long a request may go without a byte, before its answer and between the pieces of its body. */
@@ -88,6 +90,7 @@ function messageOf(error) {
  * @param {object} [options]
  * @param {string} [options.directory] The node's folder under resources, for a test to point elsewhere.
  * @param {string} [options.name] The node's name, which is its manifest's file name; the folder's name by default.
+ * @param {string} [options.manifest] The path of the node's pin file, when a package carries it: `<directory>/<name>.json` by default.
  * @param {string} [options.local] A directory to copy from instead of the network.
  * @param {readonly string[]} [options.gateways] Asked in order, for `/ipfs/<cid>/<file>`.
  * @param {readonly string[]} [options.dohEndpoints] Asked in order for a gateway's address when no request reaches it by name.
@@ -98,8 +101,8 @@ function messageOf(error) {
  * @param {() => number} [options.now] The clock, in milliseconds, for a test to replace.
  * @returns {Promise<string[]>}
  */
-export async function fetchLocalNode({ directory, name = basename(directory), local = process.env[dirVariable(name)], gateways, dohEndpoints, fetchImpl = fetch, addressFetch = fetchFromAddress, retry = false, stallMs = STALL_MS, now = Date.now }) {
-  const manifest = JSON.parse(readFileSync(join(directory, `${name}.json`), 'utf8'))
+export async function fetchLocalNode({ directory, name = basename(directory), manifest: manifestPath = join(directory, `${name}.json`), local = process.env[dirVariable(name)], gateways, dohEndpoints, fetchImpl = fetch, addressFetch = fetchFromAddress, retry = false, stallMs = STALL_MS, now = Date.now }) {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const failures = []
   const missing = []
   for (const entry of manifest.files) if (!(await holdsPinned(join(directory, entry.name), entry))) missing.push(entry)
@@ -323,12 +326,33 @@ function fetchFromAddress(url, address, { signal, touch }, redirects = MAX_REDIR
   })
 }
 
-/** The names of the local nodes and tunnels this checkout has a manifest for. */
-export function localNodeNames(resources = RESOURCES_DIR) {
-  return readdirSync(resources, { withFileTypes: true })
+/** The pin files the packages carry: `<package>/<name>.json` in `packages`, for each `name` the node-folder rule accepts. */
+function packagePins(packages) {
+  if (!existsSync(packages)) return []
+  return readdirSync(packages, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => readdirSync(join(packages, entry.name), { withFileTypes: true })
+      .filter((file) => file.isFile() && file.name.endsWith('.json') && NODE_FOLDER.test(file.name.slice(0, -'.json'.length)))
+      .map((file) => ({ name: file.name.slice(0, -'.json'.length), manifest: join(packages, entry.name, file.name) })))
+}
+
+/**
+ * Every local node, tunnel and client this checkout has a pin file for: the name, which is the folder of `resources` its files go into, and the pin file's path. A folder of `resources` that
+ * holds its own `<name>/<name>.json`, and each pin file a package carries. A name pinned twice is an error: two pin files would fill one folder.
+ */
+export function localNodes(resources = RESOURCES_DIR, packages = PACKAGES_DIR) {
+  const inResources = readdirSync(resources, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && NODE_FOLDER.test(entry.name) && existsSync(join(resources, entry.name, `${entry.name}.json`)))
-    .map((entry) => entry.name)
-    .sort()
+    .map((entry) => ({ name: entry.name, manifest: join(resources, entry.name, `${entry.name}.json`) }))
+  const nodes = [...inResources, ...packagePins(packages)].sort((a, b) => a.name.localeCompare(b.name))
+  const twice = nodes.find((node, at) => at > 0 && nodes[at - 1].name === node.name)
+  if (twice !== undefined) throw new Error(`${twice.name} is pinned twice: ${nodes.filter((node) => node.name === twice.name).map((node) => node.manifest).join(' and ')}`)
+  return nodes
+}
+
+/** The names of the local nodes, tunnels and clients this checkout has a pin file for. */
+export function localNodeNames(resources = RESOURCES_DIR, packages = PACKAGES_DIR) {
+  return localNodes(resources, packages).map((node) => node.name)
 }
 
 /**
@@ -336,6 +360,7 @@ export function localNodeNames(resources = RESOURCES_DIR) {
  *
  * @param {object} [options]
  * @param {string} [options.resources] The resources folder, for a test to point elsewhere.
+ * @param {string} [options.packages] The packages folder, whose packages' pin files are read too, for a test to point elsewhere.
  * @param {string} [options.local] A directory to copy every node's files from instead of the network (each node's own variable when absent).
  * @param {readonly string[]} [options.gateways] Asked in order, for `/ipfs/<cid>/<file>`.
  * @param {readonly string[]} [options.dohEndpoints] Asked in order for a gateway's address when no request reaches it by name.
@@ -345,8 +370,8 @@ export function localNodeNames(resources = RESOURCES_DIR) {
  * @param {() => number} [options.now] The clock, in milliseconds, for a test to replace.
  * @returns {Promise<string[]>}
  */
-export async function fetchLocalNodes({ resources = RESOURCES_DIR, ...options } = {}) {
-  const perNode = await Promise.all(localNodeNames(resources).map(async (name) => (await fetchLocalNode({ ...options, directory: join(resources, name), name })).map((failure) => `${name}: ${failure}`)))
+export async function fetchLocalNodes({ resources = RESOURCES_DIR, packages = PACKAGES_DIR, ...options } = {}) {
+  const perNode = await Promise.all(localNodes(resources, packages).map(async ({ name, manifest }) => (await fetchLocalNode({ ...options, directory: join(resources, name), name, manifest })).map((failure) => `${name}: ${failure}`)))
   return perNode.flat()
 }
 

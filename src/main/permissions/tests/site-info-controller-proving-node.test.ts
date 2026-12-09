@@ -73,7 +73,7 @@ describe('the trust of a page whose name an Ethereum node proved', () => {
   })
 
   it('holds the page to a node main no longer holds as to one nobody has rated', async () => {
-    const forgotten = { row: 'node:n123456789abc', name: 'an Ethereum node this browser no longer holds' }
+    const forgotten = { row: 'node:n123456789abc', name: 'a provider this browser no longer holds' }
     const trust = await trustOf(evidence([forgotten]), rated({}))
     expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
   })

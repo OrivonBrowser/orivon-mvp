@@ -13,7 +13,6 @@ import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
 import { createIntegrationNames } from '../integration-names.js'
 import { createNameChains } from '../name-chains.js'
-import { reportingEthWait } from '../eth-wait.js'
 import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
@@ -299,7 +298,7 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
     expect(seen).toEqual({ detail: 'Asking Other eth names', fraction: undefined })
   })
 
-  it('lets the report handed to a resolver wrapped twice over reach the resolver inside, so it says its line in the step the registry opened', async () => {
+  it('lets the report handed to a resolver reach the resolver inside, so it says its line in the step the registry opened', async () => {
     let said: string | undefined
     const progress = new LoadProgress()
     const inner: NameResolver = {
@@ -308,7 +307,7 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
       resolve: async (_name, _signal, report) => { report?.('asking the light client', 0.5); said = progress.snapshot().steps[0]?.detail; return [] }
     }
     const names = createIntegrationNames([ENS_ROW], createNodeAsker((message) => { POSTED.push(message) }))
-    const [protocol] = createNameChains([defineProtocol(ETH, { resolvers: [reportingEthWait(inner, (message) => { POSTED.push(message) })] })], names, ROUTE).protocols
+    const [protocol] = createNameChains([defineProtocol(ETH, { resolvers: [inner] })], names, ROUTE).protocols
     await new ProtocolRegistry([protocol as Protocol]).resolve('bisq.eth', undefined, progress).catch(() => undefined)
     expect(said).toBe('asking the light client')
     expect(progress.snapshot().steps[0]).toMatchObject({ by: 'ENS', stage: 'name' })
@@ -603,7 +602,6 @@ describe('the question "what becomes of this host", asked of a running host', ()
   describe('the walk it leaves for the load that follows', () => {
     const clears: ReadonlyArray<readonly [string, (host: RunningHost) => Promise<unknown>]> = [
       ['a name-forget of the name', async (host) => await host.answer({ kind: 'name-forget', host: 'site.fixturens' })],
-      ['a change of the Ethereum nodes', async (host) => { host.ethProviders([]) }],
       ['a change of the list', async (host) => { host.nameResolvers([{ ...ENTRY }]) }]
     ]
 

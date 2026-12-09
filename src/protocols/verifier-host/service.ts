@@ -17,12 +17,12 @@ import { NAME_ROUTER } from '../name-router.js'
 import { createSchemeRows } from './scheme-rows.js'
 import { loopbackAllowed } from './record-source.js'
 import { fixtureSeamOf, startProtocols } from './protocols.js'
-import { createEthNodes } from './eth-nodes.js'
+import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ANSWERED_ROUTES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
 import { paceOn } from './pace.js'
@@ -133,8 +133,6 @@ export interface RunningHost {
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
-  /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
-  ethProviders: (providers: readonly EthProviderEntry[]) => void
   /** The rows of the groups of name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
   nameResolvers: (resolvers: readonly NameChainEntry[]) => void
   /** The paths of the top-level domains changed: what the host holds is replaced. */
@@ -172,7 +170,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   let order = config.loadOrder ?? DEFAULT_LOAD_ORDER
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
-  const ethNodes = createEthNodes(config.ethProviders, deps.post)
+  const askNode = createNodeAsker(deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
@@ -201,9 +199,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
-  // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
-  const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
+  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, rowReadsIn(undefined))
+  // The installed name resolvers are asked through main by one asker, so call ids never repeat.
+  const names = createIntegrationNames(config.nameResolvers, askNode)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
   // The readers of this process (the URL fence, the server's check of a host, the guard of its lookups) ask the table the browser's readers ask, which holds the sets main sent.
   const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
@@ -402,16 +400,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       answeredRoutes.delete(route)
       latchOf(route === 'browser' ? undefined : route)?.forget()
     },
-    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
+    callProgress: (message) => { askNode.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)
-    },
-    ethProviders: (providers) => {
-      ethNodes.set(providers)
-      // A name resolved through a node the person has since moved is not served again: the walks kept are dropped, and the mounts are made anew, under the order as it is.
-      forgetWalks()
-      for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
     nameResolvers: (resolvers) => {
       names.set(resolvers)
@@ -432,7 +424,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name's page the Web3 row read through the row that left is not served either: it stands at the name's own address, not under the scheme's.
       if (moved.size > 0) for (const { sites: table } of everySites) { table.forgetWhere((host) => hostIsUnder(host, moved)); table.forgetServedVia(left) }
     },
-    codeReply: (reply) => { ethNodes.asker.reply(reply) },
+    codeReply: (reply) => { askNode.reply(reply) },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)
       else shell.receive(message)

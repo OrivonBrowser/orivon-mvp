@@ -1,4 +1,4 @@
-// The waits on a standard code that the verifier host reports (it reads Ethereum inside its own process, where the standards
+// The waits on a standard code that the verifier host reports (a test build's fixture name is held inside its own process, where the standards
 // router cannot see the call), recorded in the call tracker as the calls they stand for.
 
 import type { CallTicket, CallTracker } from '../standards/call-tracker.js'

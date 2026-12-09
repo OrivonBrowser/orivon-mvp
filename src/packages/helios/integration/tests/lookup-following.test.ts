@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
-import { ResolutionError } from '../../resolution/records.js'
-import type { Eip1193Provider, Eip1193Request } from '../../resolution/eth-net-selection.js'
-import { causes } from '../../resolution/eth-call.js'
-import { CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, LOOKUP_CALL, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
-import { EgressRefused } from '../egress.js'
-import { MAX_CALL_LOOKUPS, followingLookups, lightClientEntry, lightClientOnly } from '../lookup-following.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import type { Eip1193Provider, Eip1193Request } from '../../../../protocols/resolution/eth-net-selection.js'
+import { causes } from '../../../../protocols/resolution/eth-call.js'
+import { CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, LOOKUP_CALL, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
+import { EgressRefused } from '../../../../protocols/verifier-host/egress.js'
+import { MAX_CALL_LOOKUPS, followingLookups } from '../lookup-following.js'
 
 const BLOCK = '0x100'
 
@@ -115,15 +115,5 @@ describe('followingLookups', () => {
     const error = await followingLookups(chain(), request).request({ method: 'eth_call', params: [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'], ccipRead: true }).catch((reason: unknown) => reason)
     expect(error).toBeInstanceOf(ResolutionError)
     expect(request).not.toHaveBeenCalled()
-  })
-})
-
-describe('the light client as a node of the person\'s order', () => {
-  it('proves its answers, and follows an offchain lookup in one call told to', () => {
-    expect(lightClientEntry(chain(), gateway())).toMatchObject({ id: 'helios', proven: true, followsOffchain: 'whole-call' })
-  })
-
-  it('is the only node of a selection of its own', () => {
-    expect(lightClientOnly(chain(), gateway())({ host: 'bisq.eth' }).map((entry) => entry.id)).toEqual(['helios'])
   })
 })

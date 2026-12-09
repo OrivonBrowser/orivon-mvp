@@ -1,5 +1,5 @@
 // A name resolver's `code-call` may name the tunnel of the website it serves, so main serves the call and every call inside it as it serves that website;
-// a call to an Ethereum node names none.
+// a call over the Ethereum read-only code is refused whole, with a tunnel or without.
 
 import { describe, expect, it } from 'vitest'
 import { isFromHost } from '../host-messages.js'
@@ -27,9 +27,9 @@ describe('isFromHost code-call, for the tunnel a name resolver\'s call serves', 
     expect(isFromHost({ ...asked, route })).toBe(false)
   })
 
-  it('refuses a tunnel on a call to an Ethereum node, which the host routes itself: only a name resolver\'s call is a call that serves a website', () => {
+  it('refuses a call over the Ethereum read-only code, with a tunnel or without: only a name resolver\'s call is a call that serves a website', () => {
     const node = { type: 'code-call', id: 3, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'a1b2c3' }
-    expect(isFromHost(node)).toBe(true)
+    expect(isFromHost(node)).toBe(false)
     expect(isFromHost({ ...node, route: 'nym' })).toBe(false)
   })
 })

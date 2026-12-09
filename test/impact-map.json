@@ -203,7 +203,7 @@
     { "prefix": ".github/workflows/live-session.yml", "run": [] },
     { "prefix": "resources", "run": ["window", "extensions", "toolbar", "shell-pages", "packages/extensions", "packages/wallet", "packages/ipfs", "packages/swarm", "packages/search", "packages/helios"] },
     { "prefix": "resources/swarm-node", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm"] },
-    { "prefix": "resources/gnosis-light-client", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm"] },
+    { "prefix": "src/packages/helios/gnosis-light-client.json", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm"] },
     { "prefix": "resources/ipfs-node", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm"] },
     { "prefix": "resources/preinstalled-sites", "run": ["integrations", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions"] },
     { "prefix": "resources/nym-tunnel", "run": [] },
