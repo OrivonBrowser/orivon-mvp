@@ -224,6 +224,12 @@ export interface ConfirmExplainText {
   readonly folded: string[]
 }
 
+/**
+ * The line of a sheet that names the installed Crypto that read the request, as `readBy` holds it: "Read by <name>, <level>", with "(as it names itself)" after the name when it claims one
+ * the browser or another provider holds. It is matched whole from its start, so a name that only begins with `name`, or a line that only mentions it, does not pass.
+ */
+export const readByLine = (name: string): RegExp => new RegExp(`^Read by ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: \\(as it names itself\\))?, `)
+
 /** The words on the sheet, by part. */
 export async function readConfirm (page: Page): Promise<ConfirmText> {
   return await page.evaluate(() => {
