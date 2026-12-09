@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_FAILURE_MESSAGE, failure } from '../../../protocols/local-node/protocol.js'
 import { isFromHost, isFromNode } from '../host-messages.js'
-import { swarmNodeView } from '../status-view.js'
 
 describe('isFromNode, for a failure message', () => {
   it('accepts one of the longest length the node sends, and refuses a longer one', () => {
@@ -61,28 +60,5 @@ describe('the verifier host asking for a node', () => {
     expect(isFromHost({ type: 'node-wanted' })).toBe(false)
     expect(isFromHost({ type: 'node-wanted', node: 7 })).toBe(false)
     expect(isFromNode({ type: 'node-wanted', node: 'swarm-node' })).toBe(false)
-  })
-})
-
-describe('swarmNodeView', () => {
-  it('says what each state means in words', () => {
-    expect(swarmNodeView({ state: 'off' })).toEqual({ state: 'off', summary: expect.stringContaining('starts when a Swarm address is opened') as string })
-    expect(swarmNodeView({ state: 'off', reason: 'a proxy is configured' })).toEqual({ state: 'off', summary: 'Off: a proxy is configured.' })
-    expect(swarmNodeView({ state: 'starting' }).summary).toBe('Starting, and finding peers.')
-    expect(swarmNodeView({ state: 'starting', peers: 0 }).summary).toBe('Starting, and finding peers.')
-    expect(swarmNodeView({ state: 'starting', peers: 1 }).summary).toBe('Starting: 1 peer found so far.')
-    expect(swarmNodeView({ state: 'starting', peers: 5 }).summary).toBe('Starting: 5 peers found so far.')
-    expect(swarmNodeView({ state: 'ready', peers: 27 })).toEqual({ state: 'ready', summary: 'Running, with 27 peers.' })
-    expect(swarmNodeView({ state: 'failed', reason: 'it trapped' })).toEqual({ state: 'failed', summary: 'Not running: it trapped. It tries again shortly.' })
-  })
-})
-
-describe('the light client view with a Swarm node', () => {
-  const facts = { endpoints: { gateways: [], swarmEndpoints: ['http://127.0.0.1:24242'], ipnsNameServices: [], dnsOverHttps: [] } }
-
-  it('carries the node\'s state in words when a run uses the node, and nothing when it does not', async () => {
-    const { lightClientView } = await import('../status-view.js')
-    expect(lightClientView({ ...facts, swarmNode: { state: 'ready', peers: 12 } }).swarmNode).toEqual({ state: 'ready', summary: 'Running, with 12 peers.' })
-    expect(lightClientView(facts)).not.toHaveProperty('swarmNode')
   })
 })

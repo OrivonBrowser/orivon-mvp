@@ -190,20 +190,7 @@ export function applyLoadOrder (rows: readonly LoadRow[]): (entries: readonly In
   }
 }
 
-/**
- * The rows that took over from an earlier build's node row and gateways row (`taken`, which may hold the rows other packages took over too), set as the one-choice source of
- * the node card the caller serves means them: `node` asks the gateways before using them, `gateways` skips the node. `record` is the record type of that card; only the rows of
- * `taken` of that record type count, a row that reads only the network being a gateways row and any other a node row. Every other row, a taken row of another record type among
- * them, and the order are left as they are.
- */
-export const useNodeCardSource = (record: string, source: 'node' | 'gateways', taken: readonly CarriedRow[]) => (entries: readonly IntegrationEntry[]): RegistryEdit => {
-  const ids = new Set(taken.map((carry) => carry.to))
-  const networkOnly = new Map(entries.filter((entry) => ids.has(entry.id) && entry.key === record).map((entry) => [entry.id, loadFactsOf(entry)?.networkOnly === true]))
-  const mode = (gateways: boolean): LoadRow['mode'] => source === 'node' ? (gateways ? 'ask' : 'on') : (gateways ? 'on' : 'off')
-  return applyLoadOrder(loadOrderOf(entries).map((row) => networkOnly.has(row.id) ? { id: row.id, mode: mode(networkOnly.get(row.id) === true) } : row))(entries)
-}
-
-/** `rows` as the Networks view reads them: the row of a packet that took over from an earlier row stands under the id the earlier row had. */
+/** `rows` as the earlier build's choices read them: the row of a packet that took over from an earlier row stands under the id the earlier row had. */
 export const asEarlierRows = (rows: readonly LoadRow[], taken: readonly CarriedRow[]): LoadRow[] =>
   rows.map((row) => { const carry = taken.find((each) => each.to === row.id); return carry === undefined ? row : { id: carry.from, mode: row.mode } })
 

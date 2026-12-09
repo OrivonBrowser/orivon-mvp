@@ -1,16 +1,16 @@
 // What the Swarm package page knows of storage on Swarm: the view main last gave (the node's state, the batches it holds, the uploads). The page only asks and shows.
-import type { StorageView } from '../../../main/verifier/swarm-storage.js'
+import type { PageStorageView } from '../main/swarm-storage-domain.js'
 import type { OrivonInternal } from '../../../renderer/pages/shared/bridge.js'
 import type { SettingsPart } from '../../../renderer/pages/settings/settings-parts.js'
 
 interface Private { readonly unavailable: 'private' }
 
 const isPrivate = (reply: unknown): reply is Private => typeof reply === 'object' && reply !== null && (reply as Private).unavailable === 'private'
-const isView = (reply: unknown): reply is StorageView => typeof reply === 'object' && reply !== null && typeof (reply as StorageView).node === 'string' && Array.isArray((reply as StorageView).batches)
+const isView = (reply: unknown): reply is PageStorageView => typeof reply === 'object' && reply !== null && typeof (reply as PageStorageView).node === 'string' && Array.isArray((reply as PageStorageView).batches)
 
 export class SwarmStoragePart implements SettingsPart {
   /** Null until main has answered. */
-  view: StorageView | null = null
+  view: PageStorageView | null = null
   /** A private window shows nothing of this computer's node. */
   isPrivate = false
   /** Whether main said the wallet of an earlier version's node was left where it was, because moving it here failed. It stays said for as long as the page is open. */

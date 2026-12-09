@@ -88,11 +88,11 @@ export interface DisplayReading {
   readonly scaleFactor: number
 }
 
-/** One node Orivon runs, as the Available networks popup shows it: words and a flag, never an address or a message. */
+/** One card of the Available networks popup, as it shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which node: `ipfs`, `swarm`, `nym` or `gnosis`. */
+  /** Which card: `nym`, the name of a node a package of the build carries, or `installed` for any other node. */
   readonly id: string
-  /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off` or `Not running`. */
+  /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off`, `Not running`, `Needs setup` or `Needs your OK`. */
   readonly status: string
   /** How the card counts: `ok`, `busy`, `bad` or `idle`. */
   readonly tone: string

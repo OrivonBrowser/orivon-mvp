@@ -13,7 +13,7 @@ export type NetworksCommand =
   | { type: 'view' }
   /** Moves one card's switch. The reply says whether it moved; the new cards follow as a push. */
   | { type: 'setSwitch', id: string, on: boolean }
-  /** "Report this problem" on a card that failed, or on an integration's card: `id` is a node card's name or the integration's row id. It names the failure only: main keeps the note it made for it, and opens the report at that note, or at none when it made none. No reply. */
+  /** "Report this problem" on a card that failed, or on an integration's card: `id` is a card's id (a node's row id or the tunnel's) or an integration's row id. It names the failure only: main keeps the note it made for it, and opens the report at that note, or at none when it made none. No reply. */
   | { type: 'reportProblem', id: string }
   /** How tall the rendered cards are, so the popup sizes to them. Advisory: the panel clamps it. */
   | { type: 'contentHeight', height: number }

@@ -70,6 +70,15 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(p.view).toEqual(LISTED)
   })
 
+  it('keeps the node\'s facts main added to its view, and takes them again from the view a change publishes', async () => {
+    const facts = { ...VIEW, peers: 8, plainKeyLeft: true }
+    const { part: p } = part([facts])
+    await p.load()
+    expect(p.view).toEqual(facts)
+    expect(p.handle('swarmStorage.changed', { ...VIEW, peers: 9 })).toBe(true)
+    expect(p.view).toEqual({ ...VIEW, peers: 9 })
+  })
+
   it('shows what it showed when main does not answer', async () => {
     const { part: p, redraws } = part([VIEW, new Error('closed')])
     await p.load()
