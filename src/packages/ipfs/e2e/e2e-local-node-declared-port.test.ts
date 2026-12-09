@@ -2,6 +2,7 @@
 // a fixture packet declares that port in `tcp.listen.local` and its page holds it, relaying each connection to a fixture gateway on another port, and the build's reader is offered by the
 // same packet (as the IPFS package offers its node and its reader), so the two are of one origin, the only one the broker lets reach a port the node's declaration holds; an ipfs:// address loads through the node's port with no other source on the way (every public gateway the reader declares is a refused connection,
 // so none can answer). A node that answers by pointing at a port the pattern does not list is not followed: that port's gateway holds the whole site, is never asked, and the page does not load.
+// Settings' line for the node, on the same two integrations, names the port its declaration lists.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-declared-port.test.ts
 import { createServer } from 'node:http'
@@ -16,6 +17,7 @@ import { NODE_API_PORT } from '../node/declaration.js'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { listFixtureIpfsNode } from '../../../../test/integrations/ipfs-port-listing.js'
 import { gatewayEnvOf } from '../../../../test/support/ipfs-gateway-names.js'
+import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 
 const TITLE = 'declared port fixture'
 const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>declared</body>` }
@@ -74,5 +76,22 @@ it('[local-node-declared-port] the IPFS reader does not follow a node that point
     pointing.close()
     pointing.closeAllConnections()
     await unlisted.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[local-node-declared-port] Settings names the port the IPFS node holds, the one its declaration names', async () => {
+  const node = await startFixtureGateway({ site: SITE })
+  const listing = await listNodeAndReader(Number(new URL(node.url).port))
+  const launched = await launchShell({ env: { ...listing.env, ...NO_GATEWAYS } })
+  try {
+    const settings = await openSettings(launched.app, launched.chrome, '/web3')
+    let listed = ''
+    await waitFor(async () => { listed = (await settings.locator('#row-web3-servers .value').textContent().catch(() => '')) ?? ''; return /IPFS node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
+    const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
+    expect(nodePort, `Settings names the port the IPFS node holds, the one its declaration names: ${listed}`).toBe(NODE_API_PORT)
+  } finally {
+    await closeElectronApp(launched.app)
+    listing.dispose()
+    await node.close()
   }
 }, QA_TEST_TIMEOUT_MS)

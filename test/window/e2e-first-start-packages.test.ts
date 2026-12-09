@@ -1,5 +1,5 @@
 // What the packages a build carries meet on a fresh profile's first start: the pass that adds them runs before the first window, and the score provider it ends with is read
-// at its name, an `.eth` address, through the IPFS reader. The pass runs before the verifier is configured, so that read is refused for a passing reason and the retry after the first window adds the
+// at its name, an `.eth` address, through the content reader another package of the same pass adds. The pass runs before the verifier is configured, so that read is refused for a passing reason and the retry after the first window adds the
 // provider; the retry's read has to end before the check's answer time. The subject is the check itself, so the spec reads the check's own line (its outcome and its time), never the length of the
 // whole pass: how long the other packages take depends on how loaded the machine is.
 import { afterAll, expect, it } from 'vitest'
@@ -24,7 +24,7 @@ it('adds the score provider a build carries after the first start of a profile, 
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     expect(await waitFor(() => mainOutput(app).includes('[orivon][startup] ')), 'the start printed its line').toBe(true)
-    // The provider is read over `ipfs://` through the IPFS reader, another packet of the same pass, so the pass refuses it for a passing reason and the retry after the first window adds it (`RETRY_WAITS_MS`).
+    // The provider is read at its name through a content reader, another packet of the same pass, so the pass refuses it for a passing reason and the retry after the first window adds it (`RETRY_WAITS_MS`).
     expect(await waitFor(() => checksOf(mainOutput(app)).some((check) => check.outcome === 'answered'), 90_000), 'the retry checked the score provider and it answered').toBe(true)
     const output = mainOutput(app)
     const checks = checksOf(output)

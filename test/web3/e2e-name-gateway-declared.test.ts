@@ -17,10 +17,9 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, tabViews, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { installResolver, ORIGIN } from '../integrations/resolver-install-support.js'
-import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 
 const SITE = 'fixturens-resolver.eth'
@@ -36,16 +35,6 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEO
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-/** The content identifier the fixture gateway gives `PAGE`: the same for the same files, so the resolver's table can name it before the rig that serves both exists. */
-async function pageIdentifier (): Promise<string> {
-  const probe = await startFixtureGateway({ page: PAGE }, {})
-  try {
-    return probe.roots['page']!
-  } finally {
-    await probe.close()
-  }
-}
 
 /** Writes the grant item the way the install question's answer does; the seam says whether the row had a record to write it to. */
 async function setGateways (app: ElectronApplication, on: boolean): Promise<boolean> {
@@ -80,11 +69,11 @@ async function stayed (chrome: Page, address: string): Promise<{ ok: boolean, in
 
 it('opens an address under a gateway a resolver declared as the name, only while its row is on and the person accepted the gateways', async () => {
   await runPhase('name-gateway-declared', async (check) => {
-    const cid = await pageIdentifier()
+    const { page: root } = await rigRootsOf({ page: PAGE })
     const resolver = await withDeclaredTree(fixturensResolverFiles({
       title: 'Declared gateway names',
       gateways: [{ host: GATEWAY_HOST, namespace: '.fixturens' }],
-      names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } }
+      names: { [NAME]: pageAnswer(root) }
     }))
     const rig = await startRig({ resolver, page: PAGE }, {})
     const links = createServer((_request, response) => {

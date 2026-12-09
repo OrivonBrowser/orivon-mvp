@@ -1,6 +1,6 @@
 // A page can never reach a port a local node holds. The node keeps what it fetched, so a page that could time
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
-// is the one its declaration lists, and the install grants the node that listener: a fixture node is listed (with the build's IPFS reader in its packet, which brings the node's row that Settings reads) whose page holds the port its declaration lists and relays each connection to a
+// is the one its declaration lists, and the install grants the node that listener: a fixture node is listed whose page holds the port its declaration lists and relays each connection to a
 // stand-in server on another port, the install's grant serves the node's host that port and refuses it the next one, and a page in a tab asks the node's port, and asks a control server
 // beside it. Only the control answers; the stand-in, which anything that got through the node's port would reach, never sees the page. The same page, granted `tcp.connect` to every loopback port,
 // asks through `orivon.net` as well: the broker holds the node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
@@ -10,8 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import type { Page } from 'playwright'
-import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
 const AS_PAGE_SCRIPT = '__as-page-script.js'
@@ -37,7 +36,7 @@ const answering = (seen: string[], connections: { count: number } = { count: 0 }
   return server
 }
 
-it('cancels a page\'s request to the port the IPFS node holds, and no other loopback request', async () => {
+it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s request to the port a local node\'s declaration lists, and no other loopback request', async () => {
   await runPhase('local-node-port-gate', async (check) => {
     const scripts = asPageScripts()
     const pageServer = createServer((request, response) => {
@@ -53,26 +52,19 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
     const standInConnections = { count: 0 }
     const standIn = answering(standInSeen, standInConnections)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
-    let listing: Awaited<ReturnType<typeof listFixtureIpfsNode>> | undefined
+    let listing: Awaited<ReturnType<typeof listFixtureNode>> | undefined
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
-      listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn), reader: true })
+      listing = await listFixtureNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn) })
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 
-      await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
-      let settings: Page | undefined
-      await waitFor(() => { settings = running.windows().find((w) => w.url().startsWith('orivon://settings')); return settings !== undefined })
-      if (settings === undefined) throw new Error('Settings did not open')
-      const servers = settings.locator('#row-web3-servers .value')
-      let listed = ''
-      await waitFor(async () => { listed = (await servers.textContent().catch(() => '')) ?? ''; return /IPFS node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
-      const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
-      check(`Settings names the port the IPFS node holds (${String(nodePort)}), the one its declaration names`, nodePort === FIXTURE_NODE_PORT)
+      // The port the node's declaration lists, which its page holds: the grants below read it from the page itself.
+      const nodePort = FIXTURE_NODE_PORT
       const grants = await probeFixtureGrants(app, nodePort)
       check(`the install granted the node a listener at the port its declaration lists, which its page holds, and refused it the next (${JSON.stringify(grants)})`, grants.started && grants.listed.ok && !grants.unlisted.ok && grants.unlisted.code === 'denied')
 
