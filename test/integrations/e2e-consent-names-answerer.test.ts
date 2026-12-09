@@ -56,8 +56,8 @@ async function consentNames (label: string, code: string, folderName: string, fi
       check('the second copy is switched off', await waitFor(async () => /^off/i.test(((await rowNamed(page, SPARE).first().locator('.row-health').textContent().catch(() => null)) ?? '').trim())))
       // The rows that are off, read from the page: the copy, and whatever else the build lists for the code that is off in this run.
       const shown = (await rowFacts(page, code)).map((row) => ({ name: row.name.trim(), off: /^off/i.test(row.health.trim()) }))
-      const off = shown.filter((row) => row.off).map((row) => row.name)
-      check(`the rows that are off include the copy (${JSON.stringify(shown)})`, off.includes(SPARE))
+      const readOnlyOff = shown.filter((row) => row.off).map((row) => row.name)
+      check(`the rows that are off include the copy (${JSON.stringify(shown)})`, readOnlyOff.includes(SPARE))
 
       // The path over the code's rows: the page that asks, each row the page lists (an off one said to be off), and the node that answers; no other step.
       const strip = page.locator('.nodes > .path-strip')
@@ -66,6 +66,11 @@ async function consentNames (label: string, code: string, folderName: string, fi
       const isStep = (title: string): boolean => title.startsWith('A site asks for ') || title.startsWith('Answered by ') || shown.some((row) => row.off ? title === `${row.name} is off` : title === row.name)
       check(`every step is the asking page, a row the page lists, or the answer (${JSON.stringify(steps)})`, steps.length > 0 && steps.every(isStep))
       check(`an off row is drawn as off and never as the one that answers (${JSON.stringify(steps)})`, steps.includes(`${SPARE} is off`) && !steps.includes(SPARE) && !(await strip.getAttribute('aria-label') ?? '').includes(SPARE))
+
+      // The code's whole group lists the rows that serve it in full, among them the ones the build starts off: the question names none of those either.
+      const whole = (await rowFacts(page, code.replace(/_READONLY$/, ''))).map((row) => ({ name: row.name.trim(), off: /^off/i.test(row.health.trim()) }))
+      const off = [...new Set([...readOnlyOff, ...whole.filter((row) => row.off).map((row) => row.name)])].filter((name) => name !== '')
+      check(`the rows that are off include more than the copy (${JSON.stringify(whole)})`, off.length > 1)
 
       await registerBareSite(app, site.origin, 'names-answerer')
       const view = await visit(app, chrome, `${site.origin}/`)
