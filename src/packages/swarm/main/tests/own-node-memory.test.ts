@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { OWN_NODE_FILE } from '../../integration/declaration.js'
 import { reportOfView } from '../../integration/own-node-wire.js'
 import { NO_REMEMBERED_NODE, OWN_NODE_MEMORY_FILE, fileOwnNodeMemory, memoryOwnNodeMemory } from '../own-node-memory.js'
 import { createOwnNodeRelay } from '../own-node-relay.js'
@@ -52,6 +53,24 @@ describe('what the browser remembers of the node the person named, between runs'
       expect(fileOwnNodeMemory(folder).read()).toEqual({ chosen: 'own', place: undefined })
     }
     writeFileSync(path, JSON.stringify({ version: 1, chosen: 'something', host: '', port: 1733 }))
+    expect(fileOwnNodeMemory(folder).read()).toEqual(NO_REMEMBERED_NODE)
+  })
+
+  it('reads the setting file an earlier version kept until its own file exists, so the first run after the update is covered, and never reads it over its own', () => {
+    const folder = profile()
+    expect(fileOwnNodeMemory(folder).read()).toEqual(NO_REMEMBERED_NODE)
+    writeFileSync(join(folder, OWN_NODE_FILE), JSON.stringify({ version: 1, chosen: 'own', url: 'http://127.0.0.1:1733' }))
+    expect(fileOwnNodeMemory(folder).read()).toEqual({ chosen: 'own', place: { host: '127.0.0.1', port: 1733 } })
+    // A node on the internet has no place on this computer, and a setting that is no setting is no node.
+    writeFileSync(join(folder, OWN_NODE_FILE), JSON.stringify({ version: 1, chosen: 'own', url: 'https://bee.example.org' }))
+    expect(fileOwnNodeMemory(folder).read()).toEqual({ chosen: 'own', place: undefined })
+    for (const text of ['not json', JSON.stringify({ version: 2, chosen: 'own', url: 'http://127.0.0.1:1733' }), JSON.stringify({ version: 1, chosen: 'own' })]) {
+      writeFileSync(join(folder, OWN_NODE_FILE), text)
+      expect(fileOwnNodeMemory(folder).read()).toEqual(NO_REMEMBERED_NODE)
+    }
+    // Its own file, once there, is the word, even when it says there is no node.
+    writeFileSync(join(folder, OWN_NODE_FILE), JSON.stringify({ version: 1, chosen: 'own', url: 'http://127.0.0.1:1733' }))
+    fileOwnNodeMemory(folder).write(NO_REMEMBERED_NODE)
     expect(fileOwnNodeMemory(folder).read()).toEqual(NO_REMEMBERED_NODE)
   })
 

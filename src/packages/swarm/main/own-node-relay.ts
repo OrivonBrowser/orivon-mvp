@@ -9,18 +9,13 @@ import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
 import type { NodeKind } from '../publisher/ports.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import type { OwnNodePlace } from '../../../main/sessions/own-node-place.js'
-import { memoryOwnNodeMemory, sameRemembered } from './own-node-memory.js'
+import { memoryOwnNodeMemory, placeOfUrl, sameRemembered } from './own-node-memory.js'
 import type { OwnNodeMemory } from './own-node-memory.js'
 
 /** Where the node the view names listens, when that is this computer or a home network (a node on the internet is an ordinary website to a page): what the gate that keeps every page away from it is told. */
 export function placeOfView (view: OwnNodeView | undefined): OwnNodePlace | undefined {
   if (view === undefined || view.road !== 'local' || view.url === undefined) return undefined
-  try {
-    const url = new URL(view.url)
-    return { host: url.hostname, port: url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port) }
-  } catch {
-    return undefined
-  }
+  return placeOfUrl(view.url)
 }
 
 /** How long a request waits for the page's answer: a check asks a node that may be slow, and a page that never answers leaves the person's box as it was. */
