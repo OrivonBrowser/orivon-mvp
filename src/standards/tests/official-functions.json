@@ -395,6 +395,22 @@
       "upload": "publish"
     }
   },
+  "SWARM_0_4": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedGet": "read",
+      "feedUpdate": "publish",
+      "get": "read",
+      "pin": "keep",
+      "pins": "keep",
+      "unpin": "keep",
+      "upload": "publish",
+      "uploadBegin": "publish",
+      "uploadChunk": "publish",
+      "uploadStatus": "publish"
+    }
+  },
   "THORNODE_NET_0_1": {
     "functions": {
       "depositStatus": "status",

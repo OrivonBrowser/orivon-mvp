@@ -1,6 +1,6 @@
 // What stands between a listed folder and its upload while the browser's own code answers Swarm's publish group: the check before publishing and the person's
 // yes on the sheet the browser draws, and the yes to pointing a feed at a reference that was not uploaded here. The publisher (`../../publisher/`) calls these through
-// `ConfirmUpload` and `ConfirmTarget`; once the standard marks the group `confirmEachCall` the core gate does both before any call reaches it and this file is not asked.
+// `ConfirmUpload` and `ConfirmTarget`. The core gate of `confirmEachCall` never runs for a group the browser answers itself, so this file is what asks and checks; the gate reads nothing of what a call publishes.
 // Tied to Electron only through the question panel its caller hands in as `ask`.
 
 import type { AnsweredByMode } from '../../../../standards/agent-modes.js'

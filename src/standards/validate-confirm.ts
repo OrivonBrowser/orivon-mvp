@@ -10,7 +10,7 @@ import { checkList, strictObject, type Json } from './validate-support.js'
 /** Checks the mark a group declares on its own, with the flags and the section of the group it is on. */
 export function checkConfirmShape (value: unknown, group: Json, path: string, errors: string[]): void {
   if (value === undefined) return
-  const mark = strictObject(value, path, ['functions'], ['address', 'scan'], errors)
+  const mark = strictObject(value, path, ['functions'], ['address'], errors)
   if (mark === null) return
   const names = checkList(mark.functions, `${path}.functions`, MAX_CONFIRMED_FUNCTIONS, errors)
   names?.forEach((name, index) => {
@@ -18,8 +18,6 @@ export function checkConfirmShape (value: unknown, group: Json, path: string, er
   })
   if (names !== null && new Set(names).size !== names.length) errors.push(`${path}.functions: names a function twice`)
   if (mark.address !== undefined && !isUsableName(mark.address)) errors.push(`${path}.address: must be the name of an argument`)
-  if (mark.scan !== undefined && mark.scan !== true) errors.push(`${path}.scan: must be true when present`)
-  if (mark.scan === true && mark.address === undefined) errors.push(`${path}.scan: there is nothing to check without an \`address\``)
   // A section that confirms every call already does it on a sheet of its own (the Account's, the payment's); a second question would ask twice.
   const floor = typeof group.section === 'string' && Object.hasOwn(RISK_FLOORS, group.section) ? RISK_FLOORS[group.section as keyof typeof RISK_FLOORS] : undefined
   if (floor?.confirmEachCall === true) errors.push(`${path}: the section "${String(group.section)}" confirms every call on a sheet of its own`)

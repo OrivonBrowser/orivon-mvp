@@ -88,8 +88,6 @@ export interface ConfirmEachCallSpec {
   readonly functions: readonly string[]
   /** The argument, of each listed function that takes one by this name, that holds the address the call publishes or names: the question shows it and a Yes is kept for it. It is a string. */
   readonly address?: string
-  /** The address names content the calling site keeps on this computer and the call publishes: the browser checks it before publishing, and asks the question only when the check lets it go on. Needs `address`. */
-  readonly scan?: true
 }
 
 export interface GroupSpec {

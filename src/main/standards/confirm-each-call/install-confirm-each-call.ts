@@ -1,10 +1,9 @@
-// Puts the question a call of a "confirm each call" group raises into this process: the check before publishing, the question panel in the tab the call came from and the
+// Puts the question a call of a "confirm each call" group raises into this process: the question panel in the tab the call came from and the
 // book the person's yes is kept in. Called once by `install-standards.ts`. Tied to Electron through the question panel (`../../publish-scan/ask-in-tab.ts`).
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { YesBook } from '../../announce/yes-book.js'
 import { askInTab } from '../../publish-scan/ask-in-tab.js'
-import { checkBeforePublish } from '../../publish-scan/check-before-publish.js'
 import type { SubsystemContext } from '../../registry.js'
 import type { StandardsService } from '../standards-service.js'
 import { createConfirmGate } from './confirm-gate.js'
@@ -21,7 +20,6 @@ export interface ConfirmEachCallInputs {
 export function installConfirmEachCall (ctx: SubsystemContext, standards: StandardsService, { yes, answeredByMode, retirementsOf }: ConfirmEachCallInputs): void {
   const gate = createConfirmGate({
     yes,
-    check: checkBeforePublish,
     ask: askInTab,
     // The header names a site; an integration that makes the call for itself is named by what it is installed as.
     originOf: (principal) => {
