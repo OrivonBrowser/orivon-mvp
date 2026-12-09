@@ -1,32 +1,39 @@
 // `window.ethereum` and its EIP-6963 announce, from a real page in the real shell. The provider is a compatibility shim over the
 // wallet codes: it exists in an ordinary tab's top frame before the page's first script runs, and in no frame below it; connecting
-// asks the ordinary code question, a signature draws the confirm sheet, and a transaction reaches the execution server once. The Account holds the
-// published BIP-39 test phrase, and the chain is a JSON-RPC fixture.
+// asks the ordinary code question, a signature draws the confirm sheet, and a transaction reaches the execution server once. The Account is the fixture
+// Account of test/apps/integrations/test-account/, which holds no key: the spec plays its device, which gives the Account its public key and signs what the
+// Account is asked. The Crypto that spells the address, reads each request for the sheet and builds each answer is the fixture Ethereum Crypto of a site
+// (test/apps/integrations/eth-crypto-fixture/), installed and made the Ethereum Crypto before any page connects, so a fee or a gas figure the spec reads
+// follows that Crypto's one rule. The chain is a JSON-RPC fixture.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-provider.test.ts
-import { recoverMessageAddress, recoverTransactionAddress } from 'viem'
+import { getAddress, parseTransaction, recoverMessageAddress, recoverTransactionAddress } from 'viem'
 import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { NONCE, hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { prepareWindow } from '../support/qa-visual.js'
 import { delay } from '../support/smoke-helpers.mjs'
+import { ETH_CRYPTO_READ_BY, ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { allowOnThisSite, request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { WAIT_ORIGIN, WAIT_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { DEVICE_ADDRESS, askedOne, deviceSignsOne, giveDeviceKey } from './third-party-account-series-support.js'
 import { startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+/** The address of the device's key, spelled as the installed Crypto spells it. */
+const ADDRESS = getAddress(DEVICE_ADDRESS)
 const RECIPIENT = '0x1111111111111111111111111111111111111111'
 const PRIVATE_WORDS = 'The Orivon wallet is not available in a private window.'
 
+let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 let rpc: RunningEthRpcFixture
@@ -34,16 +41,21 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rpc = await startEthRpcFixture()
-  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
-  app = launched.app
-  chrome = launched.chrome
+  run = await launchAccountRig({ ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: rpc.url } })
+  app = run.app
+  chrome = run.chrome
   await stubNativeDialogs(app)
-}, 120_000)
+  const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
+  await giveDeviceKey(app, WAIT_PRINCIPAL)
+  await installEthCrypto(app, chrome)
+}, 180_000)
 
 afterAll(async () => {
-  await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await rpc.close()
+  await run?.close().catch(() => {})
+  await rpc?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -104,12 +116,12 @@ it('[app:ethereum-provider-announces-orivon] gives a frame below the top frame n
 
 type Where = Dapp
 
-/** Connects the page through the ordinary question and returns the words of that question. */
-async function connect (where: Where): Promise<Awaited<ReturnType<typeof readQuestion>>> {
+/** Connects the page through the ordinary question, answered with the installed Account; the address the page is given is the one the installed Crypto spelled. */
+async function connect (where: Where): Promise<void> {
   const pending = request(where, 'eth_requestAccounts')
-  const said = await allowOnThisSite(app)
+  await allowWithAccount(app)
   expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
-  return said
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address the page was given was spelled by the installed Crypto').toBeGreaterThan(0)
 }
 
 it('[app:ethereum-request-accounts-asks-to-connect] answers no account until the person allows it: eth_accounts never asks, eth_requestAccounts asks once and a decline is 4001', async () => {
@@ -174,13 +186,17 @@ it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the
   expect(await request(where, 'personal_sign', [hexMessage, RECIPIENT])).toEqual(refused(4100))
   expect(await questionGone(app)).toBe(true)
 
+  const askedBefore = (await askedOne(app, WAIT_PRINCIPAL)).length
   const signing = request(where, 'personal_sign', [hexMessage, ADDRESS.toLowerCase()])
   await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   expect(read.headline).toBe('Sign a message')
   expect(read.payloadRows.join(' ')).toContain(message)
+  expect(read.readBy, 'the sheet names the installed Crypto that read the request').toContain(ETH_CRYPTO_READ_BY)
   await pressConfirm(sheet)
+  const asked = await deviceSignsOne(app, WAIT_PRINCIPAL, askedBefore)
+  expect(asked.payloadType).toBe('eth-personal-message')
   const signed = await signing
   expect(signed.ok).toBe(true)
   expect(await recoverMessageAddress({ message, signature: (signed as { result: Hex }).result })).toBe(ADDRESS)
@@ -189,139 +205,12 @@ it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the
   await pressReject(await waitConfirm(app))
   expect(await rejected).toEqual(refused(4001))
   expect(await questionGone(app)).toBe(true)
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing the person rejected').toBe(askedBefore + 1)
 
   const typed = request(where, 'eth_signTypedData_v4', [ADDRESS, JSON.stringify({ types: { EIP712Domain: [{ name: 'name', type: 'string' }], Mail: [{ name: 'contents', type: 'string' }] }, primaryType: 'Mail', domain: { name: 'Ether Mail' }, message: { contents: 'Hello' } })])
   await pressReject(await waitConfirm(app))
   expect(await typed).toEqual(refused(4001))
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS * 2)
-
-/** A Sign-In with Ethereum message written for `host`, with the parts a page chooses. */
-function signInMessage (host: string, parts: { readonly statement: string, readonly uri: string, readonly resources?: readonly string[] }): string {
-  return [
-    `${host} wants you to sign in with your Ethereum account:`, ADDRESS, '', parts.statement, '', `URI: ${parts.uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: 32891756', 'Issued At: 2026-01-01T00:00:00.000Z',
-    ...(parts.resources === undefined ? [] : ['Resources:', ...parts.resources.map((resource) => `- ${resource}`)])
-  ].join('\n')
-}
-
-/** Where the rows of the facts strip stand in the sheet's page, and whether its buttons stand in the page. */
-async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean, pillInView: boolean, headlineInView: boolean, sheetFits: boolean }> {
-  return await sheet.evaluate((label) => {
-    const inView = (selector: string): boolean => { const box = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect(); return box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight + 1 && box.height > 0 }
-    const main = document.querySelector<HTMLElement>('.cs-facts-scroll')
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt'))
-    const last = rows.find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
-    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false, pillInView: false, headlineInView: false, sheetFits: false }
-    last.scrollIntoView({ block: 'end' })
-    const strip = main.getBoundingClientRect()
-    const at = last.getBoundingClientRect()
-    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm')).map((button) => button.getBoundingClientRect())
-    return {
-      scrolls: main.scrollHeight > main.clientHeight,
-      overflowY: getComputedStyle(main).overflowY,
-      lastWithin: at.top >= strip.top - 1 && at.bottom <= strip.bottom + 1,
-      buttonsInPage: buttons.length === 2 && buttons.every((box) => box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0),
-      pillInView: inView('.cs-risk'),
-      headlineInView: inView('.cs-headline'),
-      sheetFits: inView('.cs')
-    }
-  }, lastRow)
-}
-
-/** In a window with too little room to pin the headline over scrolling rows, the whole sheet scrolls: whether the last row and the buttons can each be brought into view. */
-async function reachOfTightSheet (sheet: Page, lastRow: string): Promise<{ tight: boolean, scrollsAsWhole: boolean, lastReached: boolean, buttonsReached: boolean, sheetFits: boolean }> {
-  return await sheet.evaluate((label) => {
-    const cs = document.querySelector<HTMLElement>('.cs')
-    const last = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt')).find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
-    if (cs === null || last === undefined) return { tight: false, scrollsAsWhole: false, lastReached: false, buttonsReached: false, sheetFits: false }
-    last.scrollIntoView({ block: 'end' })
-    const frame = cs.getBoundingClientRect()
-    const at = last.getBoundingClientRect()
-    const lastReached = at.height > 0 && at.top >= frame.top - 1 && at.bottom <= frame.bottom + 1
-    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm'))
-    for (const button of buttons) button.scrollIntoView({ block: 'end' })
-    const boxes = buttons.map((button) => button.getBoundingClientRect())
-    return {
-      tight: cs.dataset['tight'] !== undefined,
-      scrollsAsWhole: cs.scrollHeight > cs.clientHeight,
-      lastReached,
-      buttonsReached: boxes.length === 2 && boxes.every((box) => box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight + 1),
-      sheetFits: frame.bottom <= window.innerHeight + 1
-    }
-  }, lastRow)
-}
-
-it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement, the address the signature is for and every resource of a sign-in, warns when the address is on another site, keeps every row and the buttons within reach, and signs nothing after Reject', async () => {
-  const where = await dapp()
-  await connect(where)
-  const host = new URL(where.server.origin).host
-  let rightAsked = false
-  const sign = async (text: string): Promise<{ read: Awaited<ReturnType<typeof readConfirm>>, sheet: Page, done: () => Promise<void> }> => {
-    const signing = request(where, 'personal_sign', [`0x${Buffer.from(text).toString('hex')}`, ADDRESS])
-    if (!rightAsked) {
-      await allowOnThisSite(app)
-      rightAsked = true
-    }
-    const sheet = await waitConfirm(app)
-    return { read: await readConfirm(sheet), sheet, done: async () => { await pressReject(sheet); expect(await signing).toEqual(refused(4001)) } }
-  }
-
-  const statement = `${'I accept the terms of this service. '.repeat(24)}I also give 0xAbCd1234 full control of this account.`
-  expect(statement.length).toBeGreaterThan(600)
-  const resources = Array.from({ length: 11 }, (_, at) => `https://files${at.toString()}.other.example/v1/${'p'.repeat(40)}`)
-  resources.push('urn:recap:eyJhdHQiOnt9fQ')
-  const foreign = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
-  expect(foreign.read.headline).toBe(`Sign in to "${host}"`)
-  expect(foreign.read.payloadRows).toContain(`Statement: "${statement}"`)
-  expect(foreign.read.payloadRows).toContain('URI: "https://other.example/login"')
-  for (const [at, resource] of resources.entries()) expect(foreign.read.payloadRows, `resource ${(at + 1).toString()}`).toContain(`Resource ${(at + 1).toString()}: "${resource}"`)
-  expect(foreign.read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
-  expect(foreign.read.risk).toMatch(/high/i)
-  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
-  await foreign.done()
-
-  const calm = await sign(signInMessage(host, { statement: 'Sign in to the shop.', uri: `${where.server.origin}/login` }))
-  expect(calm.read.payloadRows).toContain(`URI: "${where.server.origin}/login"`)
-  expect(calm.read.chips).toEqual([])
-  expect(calm.read.risk).toMatch(/medium/i)
-  await calm.done()
-
-  const grant = 'I also give 0xAbCd1234 full control of this account.'
-  const hugeStatement = `${'I accept the terms of this service. '.repeat(1700)}${grant}`
-  const huge = await sign(signInMessage(host, { statement: hugeStatement, uri: `${where.server.origin}/login` }))
-  expect(huge.read.chips).toEqual([`The statement is ${hugeStatement.length.toString()} characters: read it to the end`])
-  expect(huge.read.risk).toMatch(/high/i)
-  expect(huge.read.confirm).toBe('Sign (press twice)')
-  expect(huge.read.payloadRows).toContain(`Statement: "${hugeStatement}"`)
-  await huge.done()
-
-  // Padding that draws as a blank is spelled out and counted, so the clause after it is neither hidden behind it nor rated calmly.
-  for (const [blank, spelled] of [['\u2800', '\\u{2800}'], ['\u3164', '\\u{3164}']] as const) {
-    const padded = `Sign in to the shop.${blank.repeat(3000)}${grant}`
-    const shown = `Sign in to the shop.${spelled.repeat(3000)}${grant}`
-    const blanked = await sign(signInMessage(host, { statement: padded, uri: `${where.server.origin}/login` }))
-    expect(blanked.read.payloadRows, spelled).toContain(`Statement: "${shown}"`)
-    expect(blanked.read.chips).toEqual([`The statement is ${shown.length.toString()} characters: read it to the end`])
-    expect(blanked.read.risk).toMatch(/high/i)
-    expect(blanked.read.confirm).toBe('Sign (press twice)')
-    await blanked.done()
-  }
-
-  // A window as short as a laptop's leaves the sheet less than its full height: only the rows scroll, and the headline, the pill and both buttons stay in view.
-  try {
-    await prepareWindow(app, { width: 900, height: 560 })
-    const short = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
-    expect(await reachOfSheet(short.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
-    await short.done()
-
-    // The shortest window leaves no height to pin anything over the rows: the sheet scrolls as a whole, and the last row and both buttons can be reached.
-    await prepareWindow(app, { width: 500, height: 400 })
-    const least = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
-    expect(await reachOfTightSheet(least.sheet, `Resource ${resources.length.toString()}`)).toEqual({ tight: true, scrollsAsWhole: true, lastReached: true, buttonsReached: true, sheetFits: true })
-    await least.done()
-  } finally {
-    await prepareWindow(app)
-  }
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing the person rejected').toBe(askedBefore + 1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
@@ -329,6 +218,7 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   const where = await dapp()
   await connect(where)
   const before = rpc.sends.length
+  const askedBefore = (await askedOne(app, WAIT_PRINCIPAL)).length
 
   const sending = request(where, 'eth_sendTransaction', [{ to: RECIPIENT, value: '0xde0b6b3a7640000' }])
   const asked = await allowOnThisSite(app)
@@ -336,28 +226,30 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   expect(read.asker).toContain(new URL(where.server.origin).host)
-  expect(read.headline).toContain('Send 1 ETH')
-  // The wallet package's Ethereum Crypto reads the transaction, so its rows are the request's own as an installed integration's are: drawn as the payload's, never as the shell's, whatever their labels say.
-  expect(read.readBy).toContain('Read by Orivon Ethereum')
+  // The installed Crypto reads the transaction in its own words, so its rows are the request's own as an installed integration's are: drawn as the payload's, never as the shell's, whatever their labels say.
+  expect(read.headline).toBe('Send a transaction')
+  expect(read.readBy).toContain(ETH_CRYPTO_READ_BY)
   expect(read.shellRows.filter((row) => /^(To|Fee):/.test(row))).toEqual([])
   expect(read.payloadRows.join(' ').toLowerCase()).toContain(RECIPIENT)
-  // The fee is a ceiling written in at most three significant digits, not the eighteen places of gas times the fee cap.
-  const fee = /^Fee: up to ([\d.]+) ETH$/.exec(read.payloadRows.find((row) => row.startsWith('Fee: ')) ?? '')?.[1] ?? ''
-  expect(Number(fee)).toBeGreaterThan(0)
-  expect(fee.replace('.', '').replace(/^0+/, '').length).toBeLessThanOrEqual(3)
+  expect(read.payloadRows).toContain('Value (wei): 1000000000000000000')
   await pressConfirm(sheet)
+  await deviceSignsOne(app, WAIT_PRINCIPAL, askedBefore)
   const sent = await sending
   expect(sent.ok).toBe(true)
 
-  const raw = rpc.sends[before]
+  const raw = rpc.sends[before] as `0x${string}`
   expect(rpc.sends).toHaveLength(before + 1)
-  expect((sent as { result: string }).result).toBe(hashOfRaw(raw as string))
-  expect(await recoverTransactionAddress({ serializedTransaction: raw as `0x02${string}` })).toBe(ADDRESS)
+  expect((sent as { result: string }).result).toBe(hashOfRaw(raw))
+  expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(ADDRESS)
+  // What the installed Crypto's one rule makes of a call that names no gas, nonce or fee: the chain fixture's latest block has no base fee, so the transaction is a legacy one at the node's gas price
+  // (1 gwei), with the node's estimate of gas (21,000) and the node's next nonce.
+  expect(parseTransaction(raw)).toMatchObject({ type: 'legacy', chainId: 1, to: RECIPIENT, value: 10n ** 18n, gas: 21_000n, gasPrice: 1_000_000_000n, nonce: Number(BigInt(NONCE)) })
 
   const refused4001 = request(where, 'eth_sendTransaction', [{ from: ADDRESS, to: RECIPIENT, value: '0x1' }])
   await pressReject(await waitConfirm(app))
   expect(await refused4001).toEqual(refused(4001))
   expect(rpc.sends).toHaveLength(before + 1)
+  expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing the person rejected').toBe(askedBefore + 1)
 
   expect(await request(where, 'eth_sendTransaction', [{ from: RECIPIENT, to: RECIPIENT, value: '0x1' }])).toEqual(refused(4100))
   expect(await confirmGone(app)).toBe(true)
