@@ -54,7 +54,7 @@ async function call (app: ElectronApplication, name: 'install' | 'update', ...ar
 
 /** What a site is asked for `kind` over `capabilities`: the words the row of the install question must carry. */
 function wordsOf (capabilities: Record<string, unknown>, kind: CapabilityKind): string | undefined {
-  const declaration = { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: [], capabilities } as unknown as Integration
+  const declaration = { type: 'network-node', id: 'node', name: 'Node page', codes: [], capabilities } as unknown as Integration
   return offerCapability(principalManifest(declaration, '1.0.0'), kind)?.message
 }
 

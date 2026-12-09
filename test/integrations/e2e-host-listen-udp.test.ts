@@ -1,4 +1,4 @@
-// A page host that listens or binds a datagram socket, measured. The page of a Bitcoin node site (test/apps/integrations/node-pages/btc/)
+// A page host that listens or binds a datagram socket, measured. The page of the node fixture site (test/apps/integrations/node-pages/btc/)
 // asks `orivonIntegration.net` for a listener and for a datagram socket at both scopes. The broker answers them for the integration as it
 // does for a site: with no grant of the kind held, each is `denied`, and the host's `net` carries the members a page's `orivon.net`
 // has for them. Nothing here is a grant of the site: the integration's own principal is the one asked about.
@@ -36,7 +36,7 @@ it('[app:integration-host-listen-and-udp-need-a-grant] a page host that holds no
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       try {
-        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Bitcoin node site')))
+        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Node page site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
         if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
         const started = await seam<{ ok: boolean }>(app, 'start', NODE)
@@ -72,7 +72,7 @@ it('[host-listen-and-udp-served-with-a-grant] a page host listens and binds insi
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       try {
-        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Bitcoin node site')))
+        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Node page site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])
         if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
         const started = await seam<{ ok: boolean }>(app, 'start', NODE)
