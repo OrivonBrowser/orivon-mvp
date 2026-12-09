@@ -296,10 +296,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'SWARM_0_3.batches': 'writes',
   'SWARM_0_4.get': 'sends',
   'SWARM_0_4.feedGet': 'sends',
-  // The publish group takes the files themselves, in pieces, and uploads them; a feed update is signed from this computer, and batches reads the node's batches.
+  // The publish group takes the files themselves, in pieces, uploads them and reports an upload's progress; a feed update is signed from this computer, and batches reads the node's batches.
   'SWARM_0_4.uploadBegin': 'writes',
   'SWARM_0_4.uploadChunk': 'writes',
   'SWARM_0_4.upload': 'writes',
+  'SWARM_0_4.uploadStatus': 'writes',
   'SWARM_0_4.feedCreate': 'writes',
   'SWARM_0_4.feedUpdate': 'writes',
   'SWARM_0_4.batches': 'writes',

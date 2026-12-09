@@ -407,7 +407,8 @@
       "unpin": "keep",
       "upload": "publish",
       "uploadBegin": "publish",
-      "uploadChunk": "publish"
+      "uploadChunk": "publish",
+      "uploadStatus": "publish"
     }
   },
   "THORNODE_NET_0_1": {

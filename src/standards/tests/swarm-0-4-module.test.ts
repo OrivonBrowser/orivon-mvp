@@ -17,7 +17,14 @@ describe('SWARM_0_4: the files go in, never an IPFS content id', () => {
     expect(argsOf('uploadChunk')).toEqual(['uploadId', 'bytes'])
     expect(argsOf('upload')).toEqual(['uploadId'])
     expect(swarm.functions['uploadChunk']?.args[1]?.type).toEqual({ kind: 'bytes', maxBytes: 983040 })
+    expect(argsOf('uploadStatus')).toEqual(['uploadId'])
     expect(swarm.functions['uploadBegin']?.args[1]?.type).toMatchObject({ kind: 'integer', min: 1, max: 64 * 1024 * 1024 })
+  })
+
+  it('lets a site rejoin an upload through uploadStatus, which answers what upload answers, and says a second upload of an id already sent is invalid', () => {
+    expect(swarm.functions['uploadStatus']?.group).toBe('publish')
+    expect(swarm.functions['uploadStatus']?.result).toEqual(swarm.functions['upload']?.result)
+    expect(swarm.behaviour?.text).toContain('A second upload of an id already sent is invalid')
   })
 
   it('takes no content id anywhere: a Swarm reference is what pin, unpin and a feed name', () => {
@@ -40,6 +47,7 @@ describe('SWARM_0_4: the files go in, never an IPFS content id', () => {
     expect(upload).not.toHaveProperty('scan')
     expect(registry.confirmFor('SWARM_0_4', 'feedUpdate', ['site', 'ab'.repeat(32)])).toMatchObject({ group: 'publish', address: 'ab'.repeat(32) })
     for (const fn of ['uploadBegin', 'uploadChunk']) expect(registry.confirmFor('SWARM_0_4', fn, ['x', 1]), fn).toBeNull()
+    expect(registry.confirmFor('SWARM_0_4', 'uploadStatus', ['up-1']), 'a rejoin asks nothing').toBeNull()
     for (const fn of ['feedCreate', 'batches']) expect(registry.confirmFor('SWARM_0_4', fn, fn === 'batches' ? [] : ['x']), fn).toBeNull()
   })
 
