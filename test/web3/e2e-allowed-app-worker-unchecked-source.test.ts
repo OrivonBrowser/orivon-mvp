@@ -2,10 +2,10 @@
 // shell served can be registered where it runs. The shell also serves a script a server answered once the person has said yes
 // to loading the site from that server, and a worker made of that script must not outlive the choice: it would answer the
 // site's pages, from its own cache, after the person went back to a source that is checked.
-// `swap.eth` loads from IPFS, where the person gives it the broad grant and where it registers no worker; its content.https
+// `swap.eth` loads from its checked source (the content its owner published, which the browser verifies), where the person gives it the broad grant and where it registers no worker; its content.https
 // record names a server whose page registers a worker of its own.
 //   - The person moves it to the server and presses Load from the server;
-//   - the person then moves it back to IPFS: the tab shows the IPFS page, no worker is left at the origin, and the server is
+//   - the person then moves it back to the checked source: the tab shows the checked page, no worker is left at the origin, and the server is
 //     asked nothing more.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
@@ -14,8 +14,7 @@ import { ABSENCE_SETTLE_MS, waitFor, waitForTab } from '../support/smoke-helpers
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { pageValue } from './first-visit-support.js'
-import { chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
-import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { CHECKED_SOURCE, chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, PUBLISHED_TITLES, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS + LOAD_TIMEOUT_MS * 8
 
@@ -42,7 +41,7 @@ it('[app:allowed-app-worker-from-unchecked-source-never-outlives-the-choice] lea
       await stubNativeDialogs(running)
       const userData = profileDirOf(running) as string
 
-      check('swap.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'swap.eth', 'swap from ipfs'))
+      check('swap.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'swap.eth', PUBLISHED_TITLES.swap))
       check('it runs in the session websites run in, as an app', await waitFor(async () => await runsWhereWebsitesRun(running, 'https://swap.eth/') && await pageValue(running, 'https://swap.eth/', 'typeof window.orivon === "object"') === true, 30_000))
       check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
       check('the tab shows the holding page', await onHoldingPage(chrome))
@@ -61,8 +60,8 @@ it('[app:allowed-app-worker-from-unchecked-source-never-outlives-the-choice] lea
       console.log(`[note] the page's own worker registration ended as ${JSON.stringify(note)}; the server was asked ${JSON.stringify(rig.swap.requests.map((request) => request.path))}`)
 
       const askedBefore = rig.swap.requests.length
-      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, IPFS_GATEWAYS))
-      check('the tab shows the page IPFS gave', (await waitForTab(chrome, { title: 'swap from ipfs' }, LOAD_TIMEOUT_MS)).ok)
+      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, CHECKED_SOURCE))
+      check('the tab shows the page its published copy gave', (await waitForTab(chrome, { title: PUBLISHED_TITLES.swap }, LOAD_TIMEOUT_MS)).ok)
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       const shown = (await chrome.evaluate(() => document.title)) + ' | ' + String(await pageValue(running, 'https://swap.eth/', 'document.title'))
       check(`the page is never the server's (${shown})`, !shown.includes(SERVER_TITLES.swap))

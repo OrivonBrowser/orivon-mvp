@@ -3,11 +3,11 @@
 // once the person has said yes to loading the site from it, and a worker that keeps what it fetches (a progressive web app does)
 // then holds the server's page in its cache. That page must not answer the site after the person goes back to a source that is
 // checked: it would be shown under the app's grants while the person believes the site is checked again.
-// `cache.eth` loads from IPFS, where the person gives it the broad grant and where its page registers such a worker; its
+// `cache.eth` loads from its checked source (the content its owner published, which the browser verifies), where the person gives it the broad grant and where its page registers such a worker; its
 // content.https record names a server whose page is another one.
 //   - The person moves it to the server: nothing of the server's has been answered yet, so the worker stays;
 //   - the person presses Load from the server: the tab shows the server's page, and the worker kept it;
-//   - the person then moves it back to IPFS: the tab shows the IPFS page, no cache holds the server's, the server is asked
+//   - the person then moves it back to the checked source: the tab shows the checked page, no cache holds the server's, the server is asked
 //     nothing more, and the app's page registers its worker again.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
@@ -16,8 +16,7 @@ import { ABSENCE_SETTLE_MS, waitFor, waitForTab } from '../support/smoke-helpers
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { pageValue } from './first-visit-support.js'
-import { chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
-import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { CHECKED_SOURCE, chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, PUBLISHED_TITLES, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS + LOAD_TIMEOUT_MS * 8
 const ORIGIN = 'https://cache.eth/'
@@ -61,7 +60,7 @@ it('[app:allowed-app-worker-cache-from-unchecked-source-never-answers-after-the-
       await stubNativeDialogs(running)
       const userData = profileDirOf(running) as string
 
-      check('cache.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'cache.eth', 'cache from ipfs'))
+      check('cache.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'cache.eth', PUBLISHED_TITLES.cache))
       const workerReady = async (): Promise<boolean> => await runsWhereWebsitesRun(running, ORIGIN) && await pageValue(running, ORIGIN, 'typeof window.orivon === "object" && document.body.dataset.sw === "registered"') === true
       check('its caching worker registers on the app\'s own page, in the session websites run in', await waitFor(workerReady, 30_000))
       check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
@@ -77,8 +76,8 @@ it('[app:allowed-app-worker-cache-from-unchecked-source-never-answers-after-the-
       console.log(`[note] the server was asked ${JSON.stringify(rig.cache.requests.map((request) => request.path))}`)
 
       const askedBefore = rig.cache.requests.length
-      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, IPFS_GATEWAYS))
-      check('the tab shows the page IPFS gave', (await waitForTab(chrome, { title: 'cache from ipfs' }, LOAD_TIMEOUT_MS)).ok)
+      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, CHECKED_SOURCE))
+      check('the tab shows the page its published copy gave', (await waitForTab(chrome, { title: PUBLISHED_TITLES.cache }, LOAD_TIMEOUT_MS)).ok)
       check('the page registers its worker again', await waitFor(async () => await pageValue(running, ORIGIN, 'document.body.dataset.sw ?? null') === 'registered' && await registrations(running) === 1, 30_000))
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       const shown = (await chrome.evaluate(() => document.title)) + ' | ' + String(await pageValue(running, ORIGIN, 'document.title'))

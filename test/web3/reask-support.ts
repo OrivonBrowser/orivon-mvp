@@ -21,7 +21,10 @@ import type { RecordServer } from './record-server-support.js'
 
 export const HOLDING_TITLE = 'Orivon is asking before this site loads from its server'
 
-/** The files of a site as its owner publishes them on IPFS: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
+/** The page title of each site as its owner's published copy shows it, which a spec waits for to know the site loaded from there. */
+export const PUBLISHED_TITLES = { reask: 'reask from its published copy', plain: 'plain from its published copy', worker: 'worker from its published copy', swap: 'swap from its published copy', cache: 'cache from its published copy' } as const
+
+/** The files of a site as its owner publishes them: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
 export function reaskSite (title: string, id: string, worker = false): Record<string, string> {
   const manifest = { orivonApiVersion: 0, id, name: title, version: '1.0.0', entry: 'index.html', assets: ['app.js', 'sw.js'], capabilities: { net: { tcp: { connect: ['*:*'] } } } }
   return {
@@ -71,7 +74,7 @@ function swapServerFiles (): Record<string, string> {
   return {
     '/': index,
     '/index.html': index,
-    '/.well-known/orivon.json': reaskSite('swap from ipfs', 'eth.orivon.reask.swap')['.well-known/orivon.json']!,
+    '/.well-known/orivon.json': reaskSite(PUBLISHED_TITLES.swap, 'eth.orivon.reask.swap')['.well-known/orivon.json']!,
     '/app.js': `document.body.dataset.ran = 'server'
 navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { document.body.dataset.sw = 'registered' }, (error) => { document.body.dataset.sw = 'failed: ' + error })`,
     '/sw.js': `self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(caches.open('server').then((cache) => cache.addAll(['/', '/index.html', '/app.js']))) })
@@ -86,7 +89,7 @@ function cacheServerFiles (): Record<string, string> {
   return {
     '/': index,
     '/index.html': index,
-    '/.well-known/orivon.json': cachingSite('cache from ipfs', 'eth.orivon.reask.cache')['.well-known/orivon.json']!,
+    '/.well-known/orivon.json': cachingSite(PUBLISHED_TITLES.cache, 'eth.orivon.reask.cache')['.well-known/orivon.json']!,
     '/app.js': 'document.body.dataset.ran = "server"'
   }
 }
@@ -119,11 +122,11 @@ export async function startReaskRig (): Promise<ReaskRig> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-reask-tls-'))
   const tls = selfSigned(dir, ['127.0.0.1'])
   const gateway = await startNamedGateway({
-    reask: reaskSite('reask from ipfs', 'eth.orivon.reask'),
-    plain: reaskSite('plain from ipfs', 'eth.orivon.reask.plain'),
-    worker: reaskSite('worker from ipfs', 'eth.orivon.reask.worker', true),
-    swap: reaskSite('swap from ipfs', 'eth.orivon.reask.swap'),
-    cache: cachingSite('cache from ipfs', 'eth.orivon.reask.cache')
+    reask: reaskSite(PUBLISHED_TITLES.reask, 'eth.orivon.reask'),
+    plain: reaskSite(PUBLISHED_TITLES.plain, 'eth.orivon.reask.plain'),
+    worker: reaskSite(PUBLISHED_TITLES.worker, 'eth.orivon.reask.worker', true),
+    swap: reaskSite(PUBLISHED_TITLES.swap, 'eth.orivon.reask.swap'),
+    cache: cachingSite(PUBLISHED_TITLES.cache, 'eth.orivon.reask.cache')
   })
   const https = await startRecordServer({ files: { '/': page(SERVER_TITLES.https), '/index.html': page(SERVER_TITLES.https) }, tls })
   const http = await startRecordServer({ files: { '/': page(SERVER_TITLES.http) } })
@@ -180,7 +183,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
   }
 }
 
-interface LoadingView { choice: string | null }
+interface LoadingView { choice: string | null, candidates?: ReadonlyArray<{ row: string, checks: string, off: boolean }> }
 interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null>, setLoadFrom: (row: string | null) => Promise<boolean> }
 
 /** The most characters a path can have on Windows: Electron's binary declares no long-path support, so Chromium's cache code is refused a longer one. */
@@ -241,11 +244,14 @@ export function tracing (check: (name: string, pass: boolean, detail?: string) =
   }
 }
 
+/** What `chooseLoadFrom` is asked for when it means the source that checks the bytes: the first row on the site's list that the person's order has on and that verifies what it loads. The list is the page's own, so no row is named here; a site with no such row is a choice that fails. */
+export const CHECKED_SOURCE = { firstVerified: true } as const
+
 /**
  * Chooses `row` for the site in the tab, as the site info's Load from does; the tab then loads again. The reload closes the popover
  * as it answers, so an attempt that loses the answer opens it again and finds the choice stored.
  */
-export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, row: string): Promise<boolean> {
+export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, row: string | typeof CHECKED_SOURCE): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
     try {
       await chrome.waitForTimeout(600)
@@ -255,8 +261,11 @@ export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, ro
       await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
       const chosen = await popup.evaluate(async (wanted) => {
         const bridge = (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo
-        if ((await bridge.trust())?.loading?.choice === wanted) return true
-        return await bridge.setLoadFrom(wanted)
+        const loading = (await bridge.trust())?.loading
+        const target = typeof wanted === 'string' ? wanted : loading?.candidates?.find((candidate) => candidate.checks === 'verified' && !candidate.off)?.row
+        if (target === undefined) return false
+        if (loading?.choice === target) return true
+        return await bridge.setLoadFrom(target)
       }, row)
       return chosen
     } catch (error) {

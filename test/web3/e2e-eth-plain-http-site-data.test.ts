@@ -1,18 +1,18 @@
-// A .eth name that keeps data in this browser is offered its plain-HTTP server, not loaded from it, when its IPFS files cannot be had: the
+// A .eth name that keeps data in this browser is offered its plain-HTTP server, not loaded from it, when its content files cannot be had: the
 // origin's storage is the same whichever record loaded the name, and a page anyone on the network can change would read it.
-//   - `kept.eth` loads from IPFS and writes to its local storage; on the next run its owner has removed the contenthash and only the
+//   - `kept.eth` loads from its published content and writes to its local storage; on the next run its owner has removed the contenthash and only the
 //     http record is left, and with the HTTP row On the tab shows the page that offers the server, the server is asked nothing, and
 //     pressing the offer loads the server's page;
 //   - `fresh.eth`, never opened, has the same records and keeps nothing: it loads from the HTTP server with no offer.
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { assertNoElectronSurvivors, launchElectron, profileDirOf, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { launchPhase, profileOf, startRig } from './app-update-support.js'
 import { pageValue } from './first-visit-support.js'
 import { startRecordServer } from './record-server-support.js'
 import { tracing } from './reask-support.js'
@@ -23,10 +23,10 @@ const OFFER_TITLE = 'Cannot check this site right now'
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
-/** The files of a site as its owner publishes them on IPFS: a page that writes to its local storage and says it ran. */
-const ipfsSite = (title: string): Record<string, string> => ({
+/** The files of a site as its owner publishes them: a page that writes to its local storage and says it ran. */
+const publishedSite = (title: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}<script src="app.js"></script></body>`,
-  'app.js': 'localStorage.setItem("seen", "yes"); document.body.dataset.ran = "ipfs"'
+  'app.js': 'localStorage.setItem("seen", "yes"); document.body.dataset.ran = "published"'
 })
 
 afterAll(async () => {
@@ -36,46 +36,36 @@ afterAll(async () => {
 it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP server of a site that keeps data, fetches nothing from it first, and loads a site that keeps nothing', async () => {
   await runPhase('eth-plain-http-site-data', async (record) => {
     const check = tracing(record)
-    const gateway = await startNamedGateway({ kept: ipfsSite('kept from ipfs'), fresh: ipfsSite('fresh from ipfs') })
+    const rig = await startRig({ kept: publishedSite('kept from its content'), fresh: publishedSite('fresh from its content') }, {})
     const keptServer = await startRecordServer({ files: { '/': page('kept from http'), '/more.html': page('kept more from http') } })
     const freshServer = await startRecordServer({ files: { '/': page('fresh from http') } })
-    const fixtures = JSON.stringify({
-      'kept.eth': { contenthash: `ipfs://${gateway.roots['kept']!}`, 'content.http': keptServer.url },
-      'fresh.eth': { contenthash: `ipfs://${gateway.roots['fresh']!}`, 'content.http': freshServer.url }
-    })
-    /** The names once their owners have removed the IPFS record. */
-    const httpOnly = JSON.stringify({ 'kept.eth': { 'content.http': keptServer.url }, 'fresh.eth': { 'content.http': freshServer.url } })
+    const names = {
+      'kept.eth': { contenthash: 'kept', 'content.http': keptServer.url },
+      'fresh.eth': { contenthash: 'fresh', 'content.http': freshServer.url }
+    }
+    /** The names once their owners have removed the content record. */
+    const httpOnly = { 'kept.eth': { 'content.http': keptServer.url }, 'fresh.eth': { 'content.http': freshServer.url } }
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
     let app: ElectronApplication | undefined
-    const launch = async (fixturesJson: string, reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
-      const started = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        ...(reuse === undefined ? {} : { reuseProfile: reuse }),
-        seedProfile: async (profile: string) => {
-          await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } }))
+    const launch = async (phaseNames: Record<string, Record<string, string>>, reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
+      const started = await launchPhase(rig, {
+        names: phaseNames,
+        ...(reuse === undefined ? {} : { reuse }),
+        seed: async (profile: string) => {
+          const file = join(profile, 'settings.json')
+          const settings = JSON.parse(await readFile(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+          await writeFile(file, JSON.stringify({ ...settings, values: { ...settings.values, 'web3.loadOrder': order } }))
         },
-        env: {
-          ORIVON_TEST_ETH_FIXTURES: fixturesJson,
-          ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1',
-          ...ipfsGatewayEnv(gateway),
-          ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
-          ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'
-        }
+        env: { ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1', ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
-      const listening = await waitFor(async () => await started.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(async () => await shellWindowCount(started) === 2)
-      const chrome = findChrome(started)
-      await waitForAddressBarStable(chrome)
-      return { app: started, chrome }
+      return { app: started, chrome: findChrome(started) }
     }
     try {
-      const first = await launch(fixtures)
+      const first = await launch(names)
       app = first.app
-      const userData = profileDirOf(app) as string
+      const userData = profileOf(app)
       await clickAddressBarRetrying(first.chrome, 'kept.eth')
-      check('kept.eth loads from IPFS', (await waitForTab(first.chrome, { title: 'kept from ipfs' }, LOAD_TIMEOUT_MS)).ok)
+      check('kept.eth loads from its content', (await waitForTab(first.chrome, { title: 'kept from its content' }, LOAD_TIMEOUT_MS)).ok)
       check('and its page wrote to local storage', await waitFor(async () => await pageValue(app as ElectronApplication, 'https://kept.eth/', 'localStorage.getItem("seen")') === 'yes', 20_000))
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
@@ -103,7 +93,7 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await Promise.all([keptServer.close(), freshServer.close()])
-      await gateway.close().catch(() => {})
+      await rig.close().catch(() => {})
     }
   })
 }, TEST_TIMEOUT_MS)
