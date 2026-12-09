@@ -1,5 +1,6 @@
 // Visual QA of keeping a published site at a pinning service, in light and in dark, audited, compared with a machine-local pixel baseline and written to
-// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the form of the IPFS package's page before a service is named; the form after a
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the form of the IPFS package's own page (drawn in the node declaration's session, its pinning
+// section scrolled into view) before a service is named; the form after a
 // service did not take the token, with the refusal under the token and what was typed in the address kept; the section once a service is connected; the
 // sheet that asks for the person's yes and names the service; and a site's row in Settings > Web3sites with one published folder in each state the
 // service can hold it in. The service, the IPFS node and the site are stand-ins of the suite, and every place a port is drawn is left out of the comparison.
@@ -28,7 +29,10 @@ import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../../../../test/support/web3site-data-support.js'
 import { openWeb3site } from '../../../../test/support/web3sites-support.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { IPFS_GUI } from '../gui/paths.js'
+import { IPFS_PACKET } from '../listing.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -37,6 +41,17 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const SHORT = `${CID.slice(0, 8)}...${CID.slice(-6)}`
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }]
+const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
+
+/** The package's own page, drawn in the node declaration's session over the package page's body: its pinning section is the form, once the pinning integration has said what it keeps. */
+async function openSection (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await openPackagePage(app, chrome, 'orivon.ipfs')
+  expect(await waitFor(() => drawnPage(app, IPFS_GUI_URL) !== undefined, 60_000)).toBe(true)
+  const page = drawnPage(app, IPFS_GUI_URL) as Page
+  await page.waitForSelector('#pinning-form, #pinning-connected', { state: 'attached' })
+  await page.waitForSelector('#pinning-connect', { state: 'visible' })
+  return page
+}
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app, TALL)
@@ -75,25 +90,32 @@ async function rectOf (app: ElectronApplication, settings: Page, selector: strin
   return first as Rect
 }
 
-/** The section at the top of the page, nothing focused and the pointer in the empty margin, so no control wears its hover or focus look. */
+/** The pinning section at the top of the package's own page, nothing focused and the pointer in the empty margin, so no control wears its hover or focus look. */
 async function rest (settings: Page): Promise<void> {
-  await settings.evaluate(() => { window.scrollTo(0, 0); const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+  await settings.evaluate(() => {
+    const heading = [...document.querySelectorAll('h2')].find((each) => each.textContent === 'Pinning service')
+    if (heading === undefined) throw new Error('the page has no Pinning service heading')
+    heading.scrollIntoView({ block: 'start' })
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  })
   await settings.mouse.move(1270, 20)
 }
 
 for (const scheme of SCHEMES) {
   it(`the IPFS package page shows the pinning service form, a refused token and the connected service (${scheme})`, async () => {
     const service = await startFixturePinningService()
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
+    // The node's declaration draws the package's page, and a test build leaves it off unless a stand-in node is named.
+    const standIn = await startNamedGateway({})
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_IPFS_NODE: standIn.url } })
     try {
       await runPhase('visual states of the form, the refusal and the connection', async (check) => {
-        const settings = await openPackagePage(app, chrome, 'orivon.ipfs')
-        await settings.waitForSelector('#pinning-connect')
+        const settings = await openSection(app, chrome)
         await prepareWindow(app, TALL)
         await rest(settings)
         await state(check, app, `pinning-setting-empty-${scheme}`, {
-          expected: 'orivon://integrations/GUI/orivon.ipfs is open in the package page: no Settings sidebar, a thin header band with the IPFS mark in a round-cornered tile at its left, the bold title "IPFS", under it the name "orivon.ipfs" in code type and the words "From ipfs.orivon.eth" with its verified mark, and the buttons "Info" and "Integrations" at its right. Under the header the top of the body is the own page of the package, laid over it, with the heading "Your IPFS node" (its heading, a grey sentence that the settings are kept by this package, and three rows in a card: the lookup service switch, the relay text box and the keep-announced switch) and, under that page the section "Pinning service" scrolling by itself has an intro sentence that says a pinning service keeps a copy of a site you published so it stays reachable while this computer is off, that you choose it and pay it, and that Orivon asks it nothing until you connect one. The row "Pinning service" has a long help paragraph, and under it a form with three labelled fields: "Service address", "Gateway address, if the service has one" and "Access token" (its characters would show as dots), each empty with a grey placeholder, and a primary button "Connect". The row "Which service" follows with its help, which names two example services. Nothing is cut off or overlapping.',
-          action: 'Opened orivon://integrations/GUI/orivon.ipfs in a test build with no pinning service connected.'
+          expected: 'orivon://integrations/GUI/orivon.ipfs is open in the package page: no Settings sidebar, a thin header band with the IPFS mark in a round-cornered tile at its left, the bold title "IPFS", under it the name "orivon.ipfs" in code type and the words "From ipfs.orivon.eth" with its verified mark, and the buttons "Info" and "Integrations" at its right. Under the header the body is the own page of the package, laid over it and scrolled by itself to its end: the bottom of the card of the node's settings is at the top, and under it the section "Pinning service" with its heading and an intro sentence that says a pinning service keeps a copy of a site you published so it stays reachable while this computer is off, that you choose it and pay it, and that Orivon asks it nothing until you connect one. The row "Pinning service" has a long help paragraph, and under it in the same row a form with three labelled fields: "Service address", "Gateway address, if the service has one" and "Access token" (its characters would show as dots), each empty with a grey placeholder, and a primary button "Connect". The row "Which service" follows with its help, which names two example services. Nothing is cut off or overlapping.',
+          action: 'Opened orivon://integrations/GUI/orivon.ipfs in a test build with a stand-in IPFS node and no pinning service connected, and scrolled the package\'s own page to its pinning section, which is the end of the page.'
         })
 
         await settings.fill('#pinning-url', service.url)
@@ -114,7 +136,7 @@ for (const scheme of SCHEMES) {
 
         await settings.fill('#pinning-token', service.token)
         await settings.click('#pinning-connect')
-        check('the service is connected', await waitFor(async () => (await settings.locator('#pinning-host').count()) === 1))
+        check('the service is connected', await waitFor(async () => await settings.locator('#pinning-connected').isVisible()))
         await rest(settings)
         await state(check, app, `pinning-setting-connected-${scheme}`, {
           expected: 'The same section with the form replaced by the connection: a line "Connected to 127.0.0.1:" and the port, a muted line "Its gateway, used to check a folder is served: 127.0.0.1:" and the port, a muted line "The token is kept in this computer\'s system keyring.", a muted line that forgetting the service does not remove what it holds, and a small button "Forget this service". No field and no token are shown.',
@@ -124,7 +146,7 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
-      await service.close()
+      await Promise.all([service.close(), standIn.close()])
     }
   }, QA_TEST_TIMEOUT_MS)
 }
@@ -190,14 +212,13 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       expect(await verifierListening(app)).toBe(true)
       await runPhase('visual state of a site row with a folder in each pin state', async (check) => {
-        const form = await openPackagePage(app, chrome, 'orivon.ipfs')
-        await form.waitForSelector('#pinning-connect')
+        const form = await openSection(app, chrome)
         await form.fill('#pinning-url', service.url)
         await form.fill('#pinning-gateway-url', service.url)
         await form.fill('#pinning-token', service.token)
         await form.click('#pinning-connect')
         await answerQuestion(app, 'Allow')
-        expect(await waitFor(async () => (await form.locator('#pinning-host').count()) === 1)).toBe(true)
+        expect(await waitFor(async () => await form.locator('#pinning-connected').isVisible())).toBe(true)
         await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://integrations/GUI/')
 
         const { site, view } = await openSite(app, chrome, 'qa-pins', GRANTS)
