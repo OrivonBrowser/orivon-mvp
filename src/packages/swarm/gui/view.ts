@@ -5,7 +5,7 @@ import { daysLeftWords, sizeWords, stateWords } from '../../../protocols/swarm-n
 import type { BatchState } from '../../../protocols/swarm-node/storage-plan.js'
 import type { GuiBatch, GuiUpload, GuiView } from '../gui-channel.js'
 import type { OwnNodeForm } from './own-node-form.js'
-import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_ASKING, OWN_BUILTIN, OWN_CHECK, OWN_FORGET, OWN_LISTED, OWN_NONE_NAMED, OWN_NO_STORAGE, OWN_OWN, OWN_TOKEN_KEPT, OWN_TOKEN_NONE, OWN_TOKEN_THIS_RUN, UPLOAD_SITE, UPLOAD_STATE } from './words.js'
+import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_ASKING, OWN_BUILTIN, OWN_CHECK, OWN_FORGET, OWN_LISTED, OWN_NONE_NAMED, OWN_NOT_ASKED, OWN_NO_STORAGE, OWN_OWN, OWN_TOKEN_KEPT, OWN_TOKEN_NONE, OWN_TOKEN_THIS_RUN, UPLOAD_SITE, UPLOAD_STATE } from './words.js'
 
 type Child = Node | string | null | undefined | false
 
@@ -43,12 +43,12 @@ function batchRow (batch: GuiBatch): HTMLElement {
 
 /**
  * The batches of the node that publishes, or why there are none. The browser's own node that holds no storage says so, and one that is not running says the list needs it; a person who chose a node of their
- * own is shown that node's batches, and told when they name none or the node lists none.
+ * own is shown that node's batches, and told when they name none, when it has not been asked yet (`asked`: opening the page asks it nothing) or when it lists none.
  */
-export function drawBatches (box: HTMLElement, view: GuiView): void {
+export function drawBatches (box: HTMLElement, view: GuiView, asked = true): void {
   const own = view.own.chosen === 'own'
   if (own && !view.own.named) box.replaceChildren(h('p', { className: 'muted', textContent: OWN_NONE_NAMED }))
-  else if (view.batches.length === 0) box.replaceChildren(h('p', { className: 'muted', textContent: own ? OWN_NO_STORAGE : view.node.state === 'ready' ? NO_STORAGE : LIST_NEEDS_NODE }))
+  else if (view.batches.length === 0) box.replaceChildren(h('p', { className: 'muted', textContent: own ? asked ? OWN_NO_STORAGE : OWN_NOT_ASKED : view.node.state === 'ready' ? NO_STORAGE : LIST_NEEDS_NODE }))
   else box.replaceChildren(...own ? [h('p', { className: 'muted', textContent: OWN_LISTED })] : [], h('ul', { className: 'storage-batches' }, ...view.batches.map(batchRow)))
 }
 

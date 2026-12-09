@@ -46,6 +46,8 @@ drawOwn = createOwnDrawing({
 }, form, { forget: () => { void form.forget() } })
 
 let current: GuiView | null = null
+/** Whether the batches have been read since the page opened. The node of the person's own is asked for them only then: opening the page asks it nothing. */
+let asked = false
 let watching: ReturnType<typeof setInterval> | undefined
 
 function show (view: GuiView): void {
@@ -53,14 +55,14 @@ function show (view: GuiView): void {
   current = view
   status.textContent = ''
   drawNode(nodeLine, view)
-  drawBatches(batches, view)
+  drawBatches(batches, view, asked)
   const going = drawUploads(uploadsRow, uploadsList, view)
   refresh.disabled = false
   form.take(view.own)
   if (going && watching === undefined) watching = setInterval(() => { void look() }, UPLOAD_RECHECK_MS)
   if (!going && watching !== undefined) { clearInterval(watching); watching = undefined }
-  // A node that finished starting while the list was empty has a list to read now, and so has a node that publishes since the person chose another, or named another.
-  const started = before !== null && before.node.state !== 'ready' && view.node.state === 'ready' && view.batches.length === 0
+  // A browser's own node that finished starting while the list was empty has a list to read now, and so has a node that publishes since the person chose another, or named another.
+  const started = before !== null && view.own.chosen !== 'own' && before.node.state !== 'ready' && view.node.state === 'ready' && view.batches.length === 0
   const moved = before !== null && (before.own.chosen !== view.own.chosen || before.own.url !== view.own.url)
   if (started || moved) void read()
 }
@@ -87,13 +89,18 @@ async function open (): Promise<void> {
   refresh.disabled = true
   drawNode(nodeLine, null)
   await look()
-  if (current !== null) await read()
+  // The node of the person's own is asked when they press the button, not by the page opening.
+  if (current !== null && current.own.chosen !== 'own') await read()
 }
 
 async function read (): Promise<void> {
   const outcome = await client.read()
-  if (outcome.ok) show(outcome.view)
-  else status.textContent = outcome.reason ?? NODE_SILENT
+  if (outcome.ok) {
+    asked = true
+    show(outcome.view)
+  } else {
+    status.textContent = outcome.reason ?? NODE_SILENT
+  }
 }
 
 address.addEventListener('input', () => {
@@ -108,6 +115,6 @@ found(own.own).addEventListener('click', () => { void form.choose('own') })
 refresh.addEventListener('click', () => { void (current === null ? open() : read()) })
 client.onChanged(show)
 
-// Until the node's page has answered, the page only says it is checking. The first look starts nothing, and neither does the read that follows: the browser's own node is asked for its batches only while it runs.
+// Until the node's page has answered, the page only says it is checking. The first look starts nothing, and neither does the read that follows: the browser's own node is asked for its batches only while it runs, and the person's own node only once they press the button.
 drawOwn()
 void open()

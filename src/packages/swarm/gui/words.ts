@@ -30,6 +30,8 @@ export const LIST_NEEDS_NODE = 'The list needs the Swarm node to be running.'
 export const OWN_LISTED = 'The storage of your own node:'
 export const OWN_NONE_NAMED = 'You chose a node of your own, but named none, so there is no storage to list.'
 export const OWN_NO_STORAGE = 'Your node lists no storage, or did not answer.'
+/** What the storage row says before the person has asked their node: it is not asked by opening the page. */
+export const OWN_NOT_ASKED = 'Your node is asked for its storage when you press Check again.'
 
 export const UPLOAD_STATE = { sending: 'Uploading', paused: 'Waiting', done: 'Published', failed: 'Not published' } as const
 export const UPLOAD_SITE = 'A folder'

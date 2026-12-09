@@ -3,7 +3,7 @@ import { FakeNode } from '../../../../renderer/tests/fake-dom.js'
 import type { GuiBatch, GuiUpload, GuiView } from '../../gui-channel.js'
 import { OwnNodeForm } from '../own-node-form.js'
 import { createOwnDrawing, drawBatches, drawNode, drawUploads, nodeWords } from '../view.js'
-import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_LISTED, OWN_NONE_NAMED, OWN_NO_STORAGE } from '../words.js'
+import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_LISTED, OWN_NONE_NAMED, OWN_NOT_ASKED, OWN_NO_STORAGE } from '../words.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what the page is made of.
 beforeEach(() => {
@@ -85,6 +85,14 @@ describe('the batches while the person\'s own node publishes', () => {
       drawBatches(asNode(box), { ...VIEW, node: { state }, own: OWN })
       expect(box.textContent, state).toBe(OWN_NO_STORAGE)
     }
+  })
+
+  it('says their node is asked when they press the button, not by opening the page, until the page has asked it', () => {
+    const box = el()
+    drawBatches(asNode(box), { ...VIEW, own: OWN }, false)
+    expect(box.textContent).toBe(OWN_NOT_ASKED)
+    drawBatches(asNode(box), { ...VIEW, own: OWN }, true)
+    expect(box.textContent).toBe(OWN_NO_STORAGE)
   })
 
   it('says none is named when they chose their own node and named none, and lists nothing of the browser\'s own node', () => {
