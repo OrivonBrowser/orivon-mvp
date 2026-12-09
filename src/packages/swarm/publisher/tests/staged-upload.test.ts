@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import { tarOf } from '../../../../protocols/swarm-node/site-tar.js'
+import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
+import type { NodeApi, PostedReference, UploadRequest } from '../node-api.js'
+import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE } from '../page-words.js'
+import { Staging } from '../staged.js'
+import { createStagedUpload } from '../staged-upload.js'
+import type { StagedUploadDeps } from '../staged-upload.js'
+import { UploadJobs } from '../uploads.js'
+import { useErrorMakers } from '../words.js'
+
+useErrorMakers({ refusal: (reason) => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words) => Object.assign(new Error(words), { code: 'unavailable' }) })
+
+const BATCH = 'ab'.repeat(32)
+const REFERENCE = 'ef'.repeat(32)
+const stamp = (over: Partial<Stamp> = {}): Stamp => ({ batchId: BATCH, usable: true, propagating: false, exists: true, depth: 20, bucketDepth: 16, utilization: 0, ttlSeconds: 41 * 86_400, ...over })
+const text = (value: string): Uint8Array => new TextEncoder().encode(value)
+const ARCHIVE = tarOf([{ path: 'index.html', bytes: text('<h1>hi</h1>') }])
+
+function world (over: Partial<StagedUploadDeps> = {}): { flow: ReturnType<typeof createStagedUpload>, staging: Staging, sent: UploadRequest[], hold: { answer: () => Promise<PostedReference>, stamps: Stamp[], stampsOk: boolean } } {
+  const sent: UploadRequest[] = []
+  const hold = { answer: async (): Promise<PostedReference> => ({ ok: true, reference: REFERENCE }), stamps: [stamp()], stampsOk: true }
+  const node = {
+    stamps: async () => hold.stampsOk ? { ok: true as const, stamps: hold.stamps } : { ok: false as const },
+    upload: async (request: UploadRequest) => { sent.push(request); return await hold.answer() }
+  } as unknown as NodeApi
+  const staging = new Staging({ now: Date.now })
+  const flow = createStagedUpload({ staging, node, nodeReady: async () => undefined, check: async () => undefined, jobs: new UploadJobs({ now: Date.now }), now: Date.now, ...over })
+  return { flow, staging, sent, hold }
+}
+
+const stage = (staging: Staging, space = 'site', id = 'u1', archive = ARCHIVE): void => {
+  staging.begin(space, id, archive.length)
+  staging.add(space, id, archive)
+}
+const call = (space = 'site', ms = 60_000): { space: string, ms: number } => ({ space, ms })
+
+describe('uploading what a site handed over', () => {
+  it('sends the files as one collection under the batch and answers the reference, the bytes and the files', async () => {
+    const { flow, staging, sent } = world()
+    stage(staging)
+    expect(await flow.upload(call(), 'u1')).toEqual({ verdict: 'ok', reference: REFERENCE, bytes: 11, files: 1 })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.batchId).toBe(BATCH)
+    expect(sent[0]?.index).toBe(true)
+    expect(sent[0]?.tar).toEqual(ARCHIVE)
+  })
+
+  it('sends nothing for an id never begun, one another space began, one sent already and an archive not whole', async () => {
+    const { flow, staging, sent } = world()
+    await expect(flow.upload(call(), 'nothing')).rejects.toMatchObject({ code: 'invalid' })
+    stage(staging, 'other', 'u1')
+    await expect(flow.upload(call('site'), 'u1')).rejects.toMatchObject({ code: 'invalid' })
+    staging.begin('site', 'u2', ARCHIVE.length)
+    await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ code: 'unavailable', message: NOT_WHOLE })
+    stage(staging, 'site', 'u3')
+    await flow.upload(call(), 'u3')
+    await expect(flow.upload(call(), 'u3')).rejects.toMatchObject({ code: 'invalid' })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('sends nothing, and says why, when the check blocks, and the verdict is what a rejoin answers too', async () => {
+    const { flow, staging, sent } = world({ check: async () => ({ verdict: 'exclude', paths: ['.env'] }) })
+    stage(staging)
+    expect(await flow.upload(call(), 'u1')).toEqual({ verdict: 'exclude', paths: ['.env'] })
+    expect(await flow.status(call(), 'u1')).toEqual({ verdict: 'exclude', paths: ['.env'] })
+    expect(sent).toHaveLength(0)
+  })
+
+  it('sends nothing for an archive that is not a folder it takes, and for a node that does not run', async () => {
+    const bad = world()
+    stage(bad.staging, 'site', 'u1', text('x'.repeat(600)))
+    await expect(bad.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
+    const down = world({ nodeReady: async () => '' })
+    stage(down.staging)
+    await expect(down.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: NODE_DOWN })
+    expect(bad.sent.length + down.sent.length).toBe(0)
+  })
+
+  it('says to choose a node of one\'s own when the browser\'s has no storage, in one short line, and sends nothing', async () => {
+    const { flow, staging, sent, hold } = world()
+    hold.stamps = []
+    stage(staging)
+    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: BATCH_WORDS['no-batch'] })
+    expect(BATCH_WORDS['no-batch']).toMatch(/Swarm package.*node of your own/)
+    stage(staging, 'site', 'u2')
+    hold.stampsOk = false
+    await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ message: NOT_LISTED })
+    expect(sent).toHaveLength(0)
+    for (const words of [...Object.values(BATCH_WORDS), ...Object.values(FAILED_WORDS), NODE_DOWN, NOT_LISTED, NOT_WHOLE]) expect(words.length).toBeLessThanOrEqual(80)
+  })
+
+  it('answers uploading while the node takes its time, and a rejoin gets the reference once it is done', async () => {
+    let finish: (posted: PostedReference) => void = () => {}
+    const { flow, staging, hold } = world()
+    hold.answer = async () => await new Promise<PostedReference>((resolve) => { finish = resolve })
+    stage(staging)
+    expect(await flow.upload(call('site', 5_020), 'u1')).toEqual({ verdict: 'uploading', state: 'sending' })
+    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'invalid' })
+    expect(await flow.status(call('site', 5_020), 'u1')).toEqual({ verdict: 'uploading', state: 'sending' })
+    finish({ ok: true, reference: REFERENCE })
+    expect(await flow.status(call(), 'u1')).toEqual({ verdict: 'ok', reference: REFERENCE, bytes: 11, files: 1 })
+    expect(await flow.status(call(), 'u1')).toMatchObject({ verdict: 'ok' })
+  })
+
+  it('tells a failed upload in short words, each time it is asked after, and never to another space', async () => {
+    const { flow, staging, hold } = world()
+    hold.answer = async () => ({ ok: false, because: 'no-peer' })
+    stage(staging)
+    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: FAILED_WORDS['no-peer'] })
+    await expect(flow.status(call(), 'u1')).rejects.toMatchObject({ message: FAILED_WORDS['no-peer'] })
+    await expect(flow.status(call('other'), 'u1')).rejects.toMatchObject({ code: 'invalid' })
+    await expect(flow.status(call(), 'never-sent')).rejects.toMatchObject({ code: 'invalid' })
+  })
+})

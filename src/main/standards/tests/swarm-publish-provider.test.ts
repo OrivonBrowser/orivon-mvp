@@ -46,8 +46,9 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
     const publisher = publisherOf()
     const provider = createSwarmPublishProvider(publisher as never, env)
     const call = { caller: SITE, origin: SITE, sender: 9, ms: 20_000, signal }
-    expect(await provider.call('SWARM_0_2', 'upload', [CID], ctx)).toEqual({ verdict: 'declined' })
-    expect(publisher['upload']).toHaveBeenCalledWith(call, CID)
+    // The old upload by IPFS content id is not answered by the publisher: no address of IPFS content ever goes to Swarm.
+    expect(await failure(provider.call('SWARM_0_2', 'upload', [CID], ctx))).toBe('unavailable')
+    expect(publisher['upload']).not.toHaveBeenCalled()
     await provider.call('SWARM_0_2', 'feedCreate', ['site'], ctx)
     expect(publisher['feedCreate']).toHaveBeenCalledWith(call, 'site')
     await provider.call('SWARM_0_2', 'feedUpdate', ['site', REFERENCE], ctx)

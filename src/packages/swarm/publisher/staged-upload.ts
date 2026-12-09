@@ -1,0 +1,136 @@
+// Uploading the folder a site handed over in pieces. The person said yes at the browser's gate before any of this ran, so the order here is only what the page owes: the
+// archive must be whole and inside the bounds, the node must run, the package's own check must pass, and a batch with room must exist; only then is a collection sent. An upload
+// is of the space that began it. It runs apart from the call that asked, because the network may take longer than a call is given: the call answers `uploading`, and the site
+// rejoins with `uploadStatus`, which answers what `upload` answers now. A refusal is the answer, never an error; what the site may not ask is `invalid`, the same for an id it never
+// began, one another space began and one already sent.
+
+import { hasErrorDocument, hasIndexDocument, tarLength, tarOf } from '../../../protocols/swarm-node/site-tar.js'
+import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
+import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../../../protocols/swarm-node/upload-plan.js'
+import type { NodeApi } from './node-api.js'
+import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE, TOO_MUCH } from './page-words.js'
+import { REPLY_MARGIN_MS } from './ports.js'
+import type { NotUploaded, Uploaded } from './ports.js'
+import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
+import type { UploadJob, UploadJobs } from './uploads.js'
+import { asOrivonError, refused, unavailable } from './words.js'
+
+/** How long what an upload came to is kept, for a site that rejoins it. */
+const REMEMBER_MS = 10 * 60_000
+
+/** The call an upload is asked in: the space it is for and how long the call has. */
+export interface UploadCall {
+  readonly space: string
+  readonly ms: number
+}
+
+export interface StagedUploadDeps {
+  readonly staging: Staging
+  /** The browser's own node. */
+  readonly node: NodeApi
+  /** Words that say why the node cannot take a request now, or undefined when it can: it starts the node when nothing has. */
+  readonly nodeReady: () => Promise<string | undefined>
+  /** The package's check of the files; what it answers when the upload must not go on. */
+  readonly check: (files: readonly TarFile[], signal: AbortSignal) => Promise<NotUploaded | undefined>
+  readonly jobs: UploadJobs
+  readonly now: () => number
+  /** The longest an upload may run, in ms. */
+  readonly ceilingMs?: number
+}
+
+export interface StagedUpload {
+  readonly upload: (call: UploadCall, id: string) => Promise<Uploaded>
+  readonly status: (call: UploadCall, id: string) => Promise<Uploaded>
+}
+
+type Settled = { readonly ok: true, readonly value: Uploaded } | { readonly ok: false, readonly error: unknown }
+
+interface Sent {
+  readonly flow: Promise<Uploaded>
+  readonly phase: () => 'sending' | 'paused'
+  settled?: Settled
+  settledAt?: number
+}
+
+async function within (flow: Promise<Uploaded>, ms: number): Promise<Uploaded | undefined> {
+  if (ms <= 0) return undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([flow, new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ms) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
+  const sent = new Map<string, Sent>()
+  const forget = (): void => {
+    for (const [key, entry] of sent) if (entry.settledAt !== undefined && deps.now() - entry.settledAt >= REMEMBER_MS) sent.delete(key)
+  }
+
+  /** The batch the files are stamped with, or why none can be, in the words a page may say. */
+  async function batchFor (needed: number, signal: AbortSignal): Promise<string> {
+    const listed = await deps.node.stamps(signal)
+    if (!listed.ok) return unavailable(NOT_LISTED)
+    const choice = chooseBatch(listed.stamps, needed, 'builtin')
+    return choice.ok ? choice.batch.batchId : unavailable(BATCH_WORDS[choice.why])
+  }
+
+  async function run (archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void): Promise<Uploaded> {
+    const read = readArchive(archive)
+    if (!read.ok) return unavailable(ARCHIVE_WORDS[read.why])
+    const files = read.files
+    if (files.length === 0) return unavailable(ARCHIVE_WORDS['not-an-archive'])
+    const why = await deps.nodeReady()
+    if (why !== undefined) return unavailable(why === '' ? NODE_DOWN : why)
+    const verdict = await deps.check(files, signal)
+    if (verdict !== undefined) return verdict
+    const sizes = files.map((file) => file.bytes.length)
+    if (tarLength(sizes) > NODE_UPLOAD_CAP_BYTES) return unavailable(TOO_MUCH)
+    const batchId = await batchFor(uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal)
+    const paths = files.map((file) => file.path)
+    const tar = tarOf(files)
+    const content = sizes.reduce((sum, size) => sum + size, 0)
+    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: undefined, node: 'builtin' }, async (stop) => await deps.node.upload({ tar, batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), signal: stop }))
+    started(job)
+    const end = await job.done
+    return end.ok ? { verdict: 'ok', reference: end.reference, bytes: end.bytes, files: end.files } : unavailable(FAILED_WORDS[end.because])
+  }
+
+  /** What `entry` answers a call that has `ms` to wait: what it came to, or that it goes on. */
+  async function answer (entry: Sent, ms: number): Promise<Uploaded> {
+    if (entry.settled !== undefined) {
+      if (entry.settled.ok) return entry.settled.value
+      throw asOrivonError(entry.settled.error)
+    }
+    const done = await within(entry.flow, ms - REPLY_MARGIN_MS).catch((error: unknown): never => { throw asOrivonError(error) })
+    return done ?? { verdict: 'uploading', state: entry.phase() }
+  }
+
+  return {
+    async upload (call, id) {
+      forget()
+      const key = Staging.key(call.space, id)
+      if (sent.has(key)) return refused()
+      const taken = deps.staging.take(call.space, id)
+      if (!taken.ok) return taken.why === 'incomplete' ? unavailable(NOT_WHOLE) : refused()
+      const signal = AbortSignal.timeout((deps.ceilingMs ?? 900_000) + 120_000)
+      let job: UploadJob | undefined
+      const entry: Sent = {
+        flow: run(taken.bytes, key, signal, (started) => { job = started }).then(
+          (value) => { entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
+          (error: unknown): never => { entry.settled = { ok: false, error }; entry.settledAt = deps.now(); throw error }
+        ),
+        phase: () => job?.phase() ?? 'sending'
+      }
+      entry.flow.catch(() => {})
+      sent.set(key, entry)
+      return await answer(entry, call.ms)
+    },
+    async status (call, id) {
+      forget()
+      const entry = sent.get(Staging.key(call.space, id))
+      return entry === undefined ? refused() : await answer(entry, call.ms)
+    }
+  }
+}

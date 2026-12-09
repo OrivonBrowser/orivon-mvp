@@ -2,6 +2,8 @@
 // It passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/swarm/ is imported from outside it but that listing, which the build's list of packets
 // reads in plain Node. Tied to Electron through the pages' internal channel.
 import type { Broker } from '../../../broker/broker-contracts.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
@@ -12,6 +14,9 @@ import type { SwarmPublishStats } from '../publisher/stats.js'
 import type { UploadJobs } from '../publisher/uploads.js'
 import { configureSwarmStorage, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
+import { SWARM_NODE_ID } from '../integration/declaration.js'
+import { viewsOf } from '../integration/upload-report.js'
+import type { JobView } from '../publisher/uploads.js'
 import { lendPreviousNode } from './move/install-move.js'
 import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
 import { followNodeRow } from './node-follows-row.js'
@@ -47,7 +52,12 @@ export interface SwarmPackageDeps {
 export function registerSwarmPackage ({ isPrivate, publish, folder, broker, integrations }: SwarmPackageDeps): { readonly swarmStorage: InternalDomain, readonly swarmOwnNode: InternalDomain } {
   // What the page shows of the node beside the storage: the peers the node reports and whether a key of an earlier version is still kept in plain hex.
   const nodeFacts = (): { readonly peers: number | undefined, readonly plainKeyLeft: boolean } => ({ peers: peersOf(swarmPublishNode.state()), plainKeyLeft: swarmPlainKeyLeft() })
-  configureSwarmStorage({ changed: () => { publish('swarmStorage.changed', withNodeFacts(swarmStorage.view(), nodeFacts()), PAGES) }, uploads: () => installedPublisher()?.jobs.view() ?? [] })
+  // The uploads the node's page makes are told by the page (`../integration/upload-report.ts`): sizes and phases, never a reference.
+  let reported: readonly JobView[] = []
+  const changed = (): void => { publish('swarmStorage.changed', withNodeFacts(swarmStorage.view(), nodeFacts()), PAGES) }
+  configureSwarmStorage({ changed, uploads: () => reported })
+  const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
+  if (node !== null) lendHostReport(node, (report) => { reported = viewsOf(report); changed() })
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.

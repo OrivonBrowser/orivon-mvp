@@ -27,7 +27,7 @@ describe('the Swarm package\'s declaration', () => {
     // The card of the package on the shelf is drawn from this block alone, and the page it names is a file the manifest lists.
     expect(read.manifest.package).toEqual({ summary: SWARM_SUMMARY, gui: SWARM_GUI })
     expect(read.manifest.assets).toContain(SWARM_GUI)
-    expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3'] })
+    expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4'] })
     expect(SWARM_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['GNOSIS_NET_0_1'])
     expect(SWARM_NODE_DECLARATION.capabilities?.net?.tcp?.connect).toContain(`localhost:${String(SWARM_API_PORT)}`)
     expect(SWARM_NODE_DECLARATION.capabilities?.secrets).toEqual({})

@@ -2,7 +2,7 @@
 // none. Its sockets are `orivonIntegration.net`, its files this page's own storage, its chain the package's own call of `GNOSIS_NET_0_1`.
 import type { CodeHandle, OrivonIntegrationHost } from '../../../contracts/index.js'
 import manifest from '../../../../resources/swarm-node/swarm-node.json'
-import { SWARM_API_PORT, SWARM_CHAIN_CODE } from './declaration.js'
+import { SWARM_API_PORT, SWARM_CHAIN_CODE, SWARM_ENDPOINT } from './declaration.js'
 import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode } from '../node/import-offered.js'
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
@@ -18,6 +18,16 @@ import { createKeptStore } from '../reader/kept-chunks.js'
 import { createFeedGet, createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
+import { createPin } from './pin.js'
+import { createPublishing } from './publishing.js'
+import { sendUploadReport } from './upload-report.js'
+import { checkStaged } from '../publisher/check-staged.js'
+import { createNodeApi } from '../publisher/node-api.js'
+import { NODE_DOWN } from '../publisher/page-words.js'
+import { Staging } from '../publisher/staged.js'
+import { createStagedUpload } from '../publisher/staged-upload.js'
+import { UploadJobs } from '../publisher/uploads.js'
+import { useErrorMakers } from '../publisher/words.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
@@ -97,5 +107,23 @@ surface.provide('SWARM_0_2', { get })
 // The third code adds the newest update of a feed, read through the node for each call.
 const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_3', { get, feedGet })
-surface.onForget(reader.forget)
+
+// The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
+useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+const staging = new Staging({ now: Date.now })
+const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: async (url, init) => await fetch(url, init) })
+const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
+const flow = createStagedUpload({
+  staging,
+  node,
+  nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
+  check: checkStaged,
+  jobs,
+  now: Date.now
+})
+const publishing = createPublishing({ staging, flow, node, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
+const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
+setInterval(() => { staging.sweep() }, 30_000)
+surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
 void api.hold()
