@@ -58,6 +58,7 @@ describe('the official network nodes', () => {
     SWARM_0_1: 'network',
     SWARM_0_2: 'network',
     SWARM_0_3: 'network',
+    SWARM_0_4: 'network',
     ETHFS_0_1: 'network',
     ETH_NET_0_1: 'chain',
     BTC_NET_0_1: 'chain',

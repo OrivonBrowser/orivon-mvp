@@ -294,6 +294,19 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'SWARM_0_3.feedCreate': 'writes',
   'SWARM_0_3.feedUpdate': 'writes',
   'SWARM_0_3.batches': 'writes',
+  'SWARM_0_4.get': 'sends',
+  'SWARM_0_4.feedGet': 'sends',
+  // The publish group takes the files themselves, in pieces, and uploads them; a feed update is signed from this computer, and batches reads the node's batches.
+  'SWARM_0_4.uploadBegin': 'writes',
+  'SWARM_0_4.uploadChunk': 'writes',
+  'SWARM_0_4.upload': 'writes',
+  'SWARM_0_4.feedCreate': 'writes',
+  'SWARM_0_4.feedUpdate': 'writes',
+  'SWARM_0_4.batches': 'writes',
+  // The keep group holds a Swarm reference's files on the node that publishes.
+  'SWARM_0_4.pin': 'writes',
+  'SWARM_0_4.unpin': 'writes',
+  'SWARM_0_4.pins': 'writes',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
@@ -342,6 +355,9 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'SWARM_0_2.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
   'SWARM_0_3.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_3.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
+  'SWARM_0_4.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_4.publish': 'Can send data out through Swarm (upload files, update a feed)',
+  'SWARM_0_4.keep': 'Can send data out through Swarm (keep and let go of a reference\'s files)',
   'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
