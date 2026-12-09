@@ -4,7 +4,8 @@
 // words with Continue off; editing the text or the asset clears an answer; an address in the query never fills the form. Continue opens the payment sheet on the wallet's own tab, asked by
 // Your wallet with the same account, and Cancel ends it with nothing signed. A private window draws one notice and main answers no send request. The report counts the lookups by how they
 // ended and holds neither a name nor an account. The Account that pays is the fixture Account of test/apps/integrations/test-account/ and the Ethereum Crypto the fixture Crypto of a site
-// (test/apps/integrations/eth-crypto-fixture/), so the form names the one account that can pay Ethereum and says that no account can pay Bitcoin; the private window cases run on the wallet package's Account.
+// (test/apps/integrations/eth-crypto-fixture/), so the form names the one account that can pay Ethereum and says that no account can pay Bitcoin; a second run gives the Account Bitcoin keys and the Bitcoin Crypto of a fixture site
+// (test/apps/integrations/btc-crypto-fixture/), so the form names the account that pays a Bitcoin send; the private window cases run on the wallet package's Account.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
-import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS } from '../integrations/fixture-wallet-support.js'
+import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS, FIXTURE_BITCOIN_ADDRESS } from '../integrations/fixture-wallet-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
@@ -199,6 +200,47 @@ it('looks a name or an address up in the Send view and shows the account in full
     await sending.close()
   }
 }, QA_TEST_TIMEOUT_MS * 10)
+
+it('names the Bitcoin account that pays a Bitcoin send, its address and where it comes from, and Continue turns on once a recipient and an amount stand', async () => {
+  const sending = await startSendRig(rpc.url, {}, { fixtures: true, bitcoin: true })
+  let app: ElectronApplication | undefined
+  try {
+    const profile = await sending.install()
+    app = await sending.launch(profile)
+    const wallet = await openSendView(app, findChrome(app), '/send', sending.lines)
+
+    // The one Account holds both kinds of key, so both coins are paid from it, each from its own address.
+    const context = await ask(wallet, { type: 'send.context' })
+    const from = context['from'] as Record<string, { label: string, address: string }>
+    expect(from['ETH_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_ADDRESS })
+    expect(from['BTC_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_BITCOIN_ADDRESS })
+    expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toContain('BTC')
+    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ADDRESS)
+
+    // The asset decides the coin and the line it pays from: the Account in full, and no word that no account can send.
+    await wallet.selectOption('#send-asset', 'BTC')
+    expect(await textOf(wallet, '.send-unit')).toBe('BTC')
+    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_BITCOIN_ADDRESS)
+    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ACCOUNT_LINE)
+    expect(await textOf(wallet, '.send-from')).not.toContain('No account can send')
+    expect(await continueOff(wallet)).toBe(true)
+
+    // The name on Bitcoin is its Bitcoin address; Continue needs the amount as well, and then turns on.
+    await lookUp(wallet, 'pay.eth')
+    expect(await cardOf(wallet)).toMatchObject({ name: 'pay.eth', account: BITCOIN })
+    expect(await continueOff(wallet)).toBe(true)
+    await wallet.fill('#send-amount', '0.001')
+    expect(await continueOff(wallet)).toBe(false)
+
+    // The line follows the asset back to Ethereum.
+    await wallet.selectOption('#send-asset', 'ETH')
+    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ADDRESS)
+    expect(await textOf(wallet, '.send-from')).not.toContain(FIXTURE_BITCOIN_ADDRESS)
+  } finally {
+    if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+    await sending.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 5)
 
 it('in a private window draws one notice in place of the form, whether or not the Account is allowed there, and main answers no send request', async () => {
   for (const allowed of [false, true]) {
