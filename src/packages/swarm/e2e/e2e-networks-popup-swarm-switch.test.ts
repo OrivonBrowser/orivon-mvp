@@ -9,6 +9,9 @@ import { readInstalledEntries } from '../../../main/integrations/registry-store.
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { SWARM_ROW, loadRowMode } from '../../../../test/support/load-order-support.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { SWARM_NODE_ID } from '../integration/declaration.js'
+import { SWARM_PACKET } from '../listing.js'
 import { cardOf, openPopup, popupOf, settingsFile } from '../../../../test/support/networks-popup-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -16,6 +19,9 @@ import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** The Swarm node's card in the popup: its row's id. */
+const SWARM_CARD = `${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`
 
 /** The state the profile's file holds for the row the Swarm package declares: the one the Swarm card's switch moves. */
 async function savedSwarmRow (app: ElectronApplication): Promise<string | undefined> {
@@ -28,8 +34,8 @@ it('moves the Swarm switch by the row of the Swarm package, and Settings and Int
   try {
     const popup = await openPopup(app, chrome)
 
-    await popup.locator('.card[data-id="swarm"] .switch').click()
-    expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
+    await popup.locator(`.card[data-id="${SWARM_CARD}"] .switch`).click()
+    expect(await waitFor(async () => (await cardOf(popup, SWARM_CARD))?.on === false)).toBe(true)
     // The switch moves the Swarm package's row of the load order, kept in the registry's file, and writes no setting of its own.
     expect(await waitFor(async () => await savedSwarmRow(app) === 'off')).toBe(true)
     expect((await settingsFile(app))['web3.swarmNode']).toBeUndefined()
@@ -54,8 +60,8 @@ it('moves the Swarm switch by the row of the Swarm package, and Settings and Int
     expect(again).toBe(true)
     const reopened = popupOf(app) as Page
     await reopened.waitForSelector('.card')
-    await reopened.locator('.card[data-id="swarm"] .switch').click()
-    expect(await waitFor(async () => (await cardOf(reopened, 'swarm'))?.on === true)).toBe(true)
+    await reopened.locator(`.card[data-id="${SWARM_CARD}"] .switch`).click()
+    expect(await waitFor(async () => (await cardOf(reopened, SWARM_CARD))?.on === true)).toBe(true)
     // Back On, the row is On in the registry's file again, and still no setting of its own is kept.
     expect(await waitFor(async () => await savedSwarmRow(app) === 'on')).toBe(true)
     expect((await settingsFile(app))['web3.swarmNode']).toBeUndefined()

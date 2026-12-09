@@ -24,7 +24,7 @@ export const swarmStorage: Section = {
       id: 'swarm-storage-batches',
       label: 'Your storage',
       help: 'The node\'s state and what it holds: how much a batch can take, how full it is and how long it lasts. Space is counted by the fullest part of a batch, so one holds less than its size says before it is full.',
-      keywords: ['swarm', 'storage', 'batch', 'postage', 'stamp', 'capacity', 'days', 'expired', 'full', 'node', 'running', 'start', 'wallet'],
+      keywords: ['swarm', 'storage', 'batch', 'postage', 'stamp', 'capacity', 'days', 'expired', 'full', 'node', 'running', 'start', 'wallet', 'key', 'unprotected', 'secret'],
       control: { type: 'custom', wide: true, render: renderBatches },
       visible: (state) => !hidden(state)
     },

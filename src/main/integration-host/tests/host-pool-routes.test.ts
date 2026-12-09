@@ -74,6 +74,20 @@ describe('hosts keyed by declaration and route', () => {
     expect(pool.adapterOf(principalOf('node'), 'socks5')).toBeUndefined()
   })
 
+  it('tells the process of the host that runs now, for the host of its own and for each route, and none for a host that is not running', async () => {
+    const { pool } = setup()
+    expect(pool.processInfoOf(principalOf('node'))).toBeUndefined()
+    await own(pool, 'node')
+    await on(pool, 'node', 'nym')
+    expect(pool.processInfoOf(principalOf('node'))).toEqual({ pid: 1000, startedAt: expect.any(Number) as number })
+    expect(pool.processInfoOf(principalOf('node'), 'nym')).toEqual({ pid: 1001, startedAt: expect.any(Number) as number })
+    expect(pool.processInfoOf(principalOf('node'), 'socks5')).toBeUndefined()
+    expect(pool.processInfoOf(principalOf('other'))).toBeUndefined()
+    await pool.sleep(principalOf('node'), 'nym')
+    expect(pool.processInfoOf(principalOf('node'), 'nym'), 'an instance put to sleep has no process').toBeUndefined()
+    expect(pool.processInfoOf(principalOf('node'))?.pid, 'and the host of its own keeps its own').toBe(1000)
+  })
+
   it('refuses an instance of a host that is not an installed one, and throws for one that would run in the background', async () => {
     const { pool } = setup()
     expect(await pool.acquire(principalOf('node'), () => specOf('node', { route: 'nym', kind: 'on-the-fly' }), 'nym')).toEqual({ ok: false, reason: 'unknown' })

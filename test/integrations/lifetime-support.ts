@@ -68,7 +68,7 @@ const NAMES = (probe: boolean): Record<string, string> => probe ? { [PROBE_SITE]
 const READER_ADDED_MS = 45_000
 
 /** Whether the profile holds a row of the IPFS package's reader, which reads the address each site here is served from: a site is installed once it does. */
-async function readerAdded (app: ElectronApplication): Promise<boolean> {
+export async function readerAdded (app: ElectronApplication): Promise<boolean> {
   const reader = packetRowId(IPFS_PACKET, IPFS_DECLARATION_ID)
   return await waitFor(() => readInstalledEntries(profileOf(app)).some((entry) => entry.id === reader || entry.id.startsWith(`${reader}@`)), READER_ADDED_MS)
 }

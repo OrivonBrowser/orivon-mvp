@@ -39,6 +39,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       check('the page has no Settings sidebar', await page.locator('.sidebar, .nav-item').count() === 0)
       check(`the header names the site the package updates from, as an added package's does (${JSON.stringify(await page.locator('.gui-meta').textContent())})`, (await page.locator('.gui-origin').textContent()) === 'From ipfs.orivon.eth')
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'IPFS' && (await page.locator('.gui-name').textContent()) === 'orivon.ipfs')
+      check('the header draws the package\'s mark, the icon its packet ships, and not a letter tile', await waitFor(async () => await page.locator('.gui-head img.gui-mark.service-mark').count() === 1) && await page.locator('.gui-head .letter-tile').count() === 0)
       await page.waitForSelector('#row-pinning-service .pinning-form')
       check('the Pinning service section is drawn under the package\'s own page', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Pinning service' && await page.locator('#gui-slot').count() === 1)
       expect(await waitFor(() => drawnPage(running, IPFS_GUI_URL) !== undefined, 60_000)).toBe(true)
@@ -49,6 +50,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       page = await openPackagePage(running, chrome, 'orivon.swarm')
       await page.waitForSelector('#row-swarm-storage-batches')
       check('orivon.swarm shows the Swarm storage section', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Swarm storage')
+      check('the Swarm header draws the package\'s mark too', await waitFor(async () => await page.locator('.gui-head img.gui-mark.service-mark').count() === 1) && await page.locator('.gui-head .letter-tile').count() === 0)
 
       // A name nothing holds, and a name that is not one: the same words, and no card.
       for (const name of ['com.example.nothing', 'Not_A_Package']) {

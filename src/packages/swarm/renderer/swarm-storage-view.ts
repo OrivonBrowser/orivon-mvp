@@ -29,12 +29,17 @@ function batchRow (batch: BatchView): HTMLElement {
 /** What the batches row says when the wallet an earlier version's node kept could not be carried over: its files were left where they were. */
 export const EARLIER_WALLET_WORDS = 'The wallet your earlier Swarm node kept was not carried over: its files were left where they were. Anything held by that wallet is still there.'
 
+/** What the node's section adds while a key from an earlier version is kept unprotected. */
+export const PLAIN_KEY_WORDS = 'A key from an earlier version is still kept unprotected on this computer until Orivon can seal it with the system\'s secret store.'
+
 export function renderBatches (state: SettingsState): HTMLElement {
   const part = state.part<SwarmStoragePart>('swarmStorage')
   part.shown()
   const view = part.view
   if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
   const node = h('p', { className: 'muted storage-node', textContent: view.nodeWhy === undefined ? NODE_WORDS[view.node] : `${NODE_WORDS[view.node]} ${view.nodeWhy}` })
+  const peers = typeof view.peers === 'number' ? [h('p', { className: 'muted storage-peers', id: 'storage-peers', textContent: `Peers: ${String(view.peers)}` })] : []
+  const key = view.plainKeyLeft === true ? [h('p', { className: 'muted storage-key-note', id: 'storage-key-note', role: 'status', textContent: PLAIN_KEY_WORDS })] : []
   const left = part.earlierWalletLeft ? [h('p', { className: 'muted storage-earlier', textContent: EARLIER_WALLET_WORDS })] : []
   const problem = view.problem === undefined ? null : h('p', { className: 'problem', role: 'status', id: 'storage-problem', textContent: view.problem })
   // The node is the package's page: it runs when a Swarm address or a publish needs it, and nothing here can start it, so the one button reads the node again.
@@ -43,7 +48,7 @@ export function renderBatches (state: SettingsState): HTMLElement {
   const list = view.batches.length === 0
     ? h('p', { className: 'muted', id: 'storage-batches', textContent: view.node === 'ready' ? 'The node holds no storage.' : 'The list needs the Swarm node to be running.' })
     : h('ul', { className: 'storage-batches', id: 'storage-batches' }, ...view.batches.map(batchRow))
-  return h('div', { className: 'storage-node-view' }, node, ...left, problem, actions, list)
+  return h('div', { className: 'storage-node-view' }, node, ...peers, ...key, ...left, problem, actions, list)
 }
 
 const UPLOAD_CLASS: Readonly<Record<UploadView['phase'], string>> = { sending: 'is-waiting', paused: 'is-warn', done: 'is-ok', failed: 'is-bad' }
