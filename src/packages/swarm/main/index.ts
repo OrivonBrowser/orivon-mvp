@@ -30,6 +30,7 @@ export { SWARM_PACKET }
 export { installSwarmPublisher } from './publishing/install-publisher.js'
 export type { PublisherInputs } from './publishing/install-publisher.js'
 export { installedPublisher } from './publishing/installed.js'
+export { OLD_UPLOAD_WORDS } from './publishing/old-codes.js'
 export type { FeedKeys, SwarmPublisher, SwarmPublishStats }
 
 /** The pages that draw the package: its GUI is the package page. */

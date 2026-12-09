@@ -77,7 +77,7 @@ export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS, placed: (pl
     counts: () => counted,
     lent: () => waiting === undefined ? {} : { [REQUEST_VALUE]: waiting.text },
     take (report) {
-      counted = countsOfReport(report) ?? counted
+      counted = countsOfReport(report, counted) ?? counted
       const held = viewOfReport(report)
       if (held === undefined) return
       view = held

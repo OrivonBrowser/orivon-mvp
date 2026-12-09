@@ -12,8 +12,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { createOwnNodeKeeper } from './own-node.js'
 import { createOwnNodeCounts } from './own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
-import { countsReportOf } from './own-node-wire.js'
-import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
+import { tellCounts } from './own-node-wire.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -32,6 +31,7 @@ import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { NODE_DOWN } from '../publisher/page-words.js'
 import { Staging } from '../publisher/staged.js'
+import type { StagedUploadDeps } from '../publisher/staged-upload.js'
 import { createStagedUpload } from '../publisher/staged-upload.js'
 import { UploadJobs } from '../publisher/uploads.js'
 import { useErrorMakers } from '../publisher/words.js'
@@ -57,9 +57,7 @@ const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
 const ownVault = createPageVault({ store, secrets: surface.secrets })
 void ownVault.ready().catch(() => {})
 const OWN_NODE_KEY = 'own-node'
-const counts = createOwnNodeCounts(() => {
-  void fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: countsReportOf(counts.reading()) }) }).catch(() => {})
-})
+const counts = createOwnNodeCounts(() => { tellCounts(counts.reading()) })
 const keeper = createOwnNodeKeeper({
   storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) }, remove: () => { window.localStorage.removeItem(OWN_NODE_KEY) } },
   vault: ownVault,
@@ -150,21 +148,24 @@ const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
 keepReporting(jobs)
+// The node the person chose, read when an upload begins and when the batches are listed: both follow the same choice.
+const chosen: NonNullable<StagedUploadDeps['chosen']> = () => {
+  const kind = keeper.chosen()
+  const handle = kind === 'own' ? keeper.handle() : undefined
+  return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+}
 const flow = createStagedUpload({
   staging,
   node,
-  chosen: () => {
-    const kind = keeper.chosen()
-    const handle = kind === 'own' ? keeper.handle() : undefined
-    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
-  },
+  chosen,
   nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
   check: checkStaged,
   jobs,
   now: Date.now,
-  counted: counts.uploaded
+  counted: counts.uploaded,
+  verdicted: counts.verdicted
 })
-const publishing = createPublishing({ staging, flow, node, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 setInterval(() => { staging.sweep() }, 30_000)

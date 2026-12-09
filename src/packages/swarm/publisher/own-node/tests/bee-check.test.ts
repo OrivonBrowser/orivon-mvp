@@ -81,13 +81,9 @@ describe('whether an address answers as a Swarm node', () => {
     expect(await checkBeeNode(node({ '/health': huge }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
   })
 
-  it('says a name leads inside when the fetch refuses it', async () => {
-    expect(await checkBeeNode(node({ '/health': new NodeRefused('inside') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
-  })
-
-  it('says a name connected inside when the answer came from there, or went by a proxy there, and that where it connected could not be told apart', async () => {
-    expect(await checkBeeNode(node({ '/health': new NodeRefused('unobserved') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unjudged' })
-    expect(await checkBeeNode(node({ '/health': new NodeRefused('elsewhere') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
+  it('says nothing answered when a request was not made for another address, and when the browser refused to dial the address (the broker\'s check holds that a name leading inside is refused)', async () => {
+    expect(await checkBeeNode(node({ '/health': new NodeRefused() }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
+    expect(await checkBeeNode(node({ '/health': new Error('the connection was not allowed') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
   })
 
   it('gives up when the signal ends', async () => {
