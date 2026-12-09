@@ -346,7 +346,7 @@ export interface DiagnosticsFacts {
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
-  /** The sections the installed packages add under their own names, as they stood when the report was made (`package-sections.ts`). */
+  /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
   readonly packages: Readonly<Record<string, ReportSection>>
   readonly loads: readonly LoadReading[]
   readonly crashes: readonly CrashRecord[]

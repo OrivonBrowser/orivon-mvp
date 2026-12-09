@@ -5,7 +5,10 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { registerReportSection } from '../../../main/diagnostics/package-sections.js'
 import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
 import { HELIOS_DECLARATION_ID } from '../integration/declaration.js'
-import { createLogReadCounts, logReadOfReport } from '../integration/log-read-counts.js'
+import { createLogReadCounts, LOG_READ_CHAINS, LOG_READ_OUTCOMES, logReadOfReport } from '../integration/log-read-counts.js'
+
+/** Every key the section holds, and no word: it states counts only. */
+const SECTION_WORDS: readonly string[] = ['logReads', ...LOG_READ_CHAINS, ...LOG_READ_OUTCOMES]
 
 const counts = createLogReadCounts()
 
@@ -14,7 +17,7 @@ export const noteLogRead = counts.note
 
 /** Registers the section under `name` and takes the reports of the page of the package at `origin`. */
 export function installReportSection (name: string, origin: string): void {
-  registerReportSection(name, () => ({ logReads: counts.read() }))
+  registerReportSection(name, () => ({ logReads: counts.read() }), SECTION_WORDS)
   const principal = integrationPrincipal(origin, HELIOS_DECLARATION_ID)
   if (principal === null) return
   lendHostReport(principal, (report) => {

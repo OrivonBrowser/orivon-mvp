@@ -1,14 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { buildDiagnostics, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_TLS_LISTENERS, tlsListenerReadings } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { MAX_AGENT_MODES } from '../agent-summary.js'
+import { clearReportSections, registerReportSection } from '../package-sections.js'
 import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
 
 describe('buildDiagnostics', () => {
+  registerReportSection('example', () => ({}), ['calls', 'answered', 'failed', 'state', 'ready'])
   const diagnostics = buildDiagnostics(FACTS)
+  afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
@@ -266,9 +269,10 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/bank\.example|SECRET_9_9|keep my notes/)
   })
 
-  it('lists the sections packages add under their names, in order, and states each again within the limits of a section', () => {
+  it('lists the sections packages add under their names, in order, and states each again within the limits of a section and the words its package registered', () => {
     expect(diagnostics.packages).toEqual({ example: { calls: { answered: 3, failed: 1 }, state: 'ready' } })
-    const wider = { zeta: { reads: 1 }, alpha: { reads: 2, site: 'https://bank.example/account', list: [1] }, beta: { reads: 3 } }
+    for (const name of ['zeta', 'alpha', 'beta']) registerReportSection(name, () => ({}), ['reads', 'site', 'list'])
+    const wider = { zeta: { reads: 1 }, alpha: { reads: 2, site: 'https://bank.example/account', list: [1] }, beta: { reads: 3 }, gamma: { reads: 4 } }
     const report = buildDiagnostics({ ...FACTS, packages: wider as never })
     expect(Object.keys(report.packages)).toEqual(['beta', 'zeta'])
     expect(JSON.stringify(report.packages)).not.toContain('bank.example')

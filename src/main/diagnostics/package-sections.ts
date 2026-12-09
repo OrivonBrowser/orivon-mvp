@@ -1,9 +1,11 @@
 // What a package adds to the bug report: a section under its own name, a small object of counts and states that its main side registers and that is read each time a report is made. Core
-// names no package here: a package says its name when it registers, and the report lists the sections under one key, ordered by that name.
+// names no package here: a package says its name when it registers, and the report lists the sections under one key, ordered by that name. Only a package's main side, shipped code, registers a section.
 //
-// A section is the package's own reading and is held to the rules of every value of a report: only finite numbers, switches and short fixed words (letters, digits, `.`, `_` and `-`, so no address,
-// path, name with a scheme or sentence can be one), a few levels deep, a few dozen keys and a couple of kilobytes in all. A section that breaks a rule or whose reader throws is left out, and the log says
-// once why (never what the section held): a report that cannot read a package is still a report. What stays is scrubbed of every noted secret, as every value of a report is.
+// The guard closes keys and words. A package registers, with its reader, every key and every string value its section may hold (letters, digits, `_` and `-`, so no host, address, path or sentence can be
+// declared); a key or a string that is not in that list leaves the section out. A number is a count or a measure: the guard checks only that it is finite, so a number that would identify something (a block,
+// a port, a chain id) is the reader's to keep out, and a section that states one breaks the privacy notice. Beyond the words, a section is held to a few levels deep, a few dozen keys and a couple of
+// kilobytes in all. A section that breaks a rule, holds a noted secret, or whose reader throws is left out whole, and the log says once why (never what the section held): a report that cannot read a
+// package is still a report.
 import { scrubDeep } from './secret-scrub.js'
 
 /** A value of a section: a count or a measure, a switch, or a fixed word. Never a list: a report states what the package counted, not what a site asked. */
@@ -35,9 +37,18 @@ export const SECTION_LIMITS = {
 
 const PACKAGE_NAME = /^[a-z][a-z0-9-]{0,31}$/
 const KEY = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/
-const WORD = /^[A-Za-z0-9._-]{1,32}$/
+const WORD = /^[A-Za-z0-9_-]{1,32}$/
 
-const readers = new Map<string, SectionReader>()
+const NOT_WITHIN = 'it is not within the limits of a section'
+const NOT_DECLARED = 'it holds a key or a word its package did not declare'
+
+/** A registered section: how to read it, and every key and word it may hold. */
+interface Registered {
+  readonly read: SectionReader
+  readonly words: readonly string[]
+}
+
+const registered = new Map<string, Registered>()
 /** What the log has already said about each section, so a report made again does not say it again. */
 const told = new Set<string>()
 
@@ -47,8 +58,14 @@ function tell (name: string, why: string): void {
   console.log(`[report] the section of package ${name} is left out: ${why}`)
 }
 
-/** A copy of `value` if it is an object of the allowed shape within the limits, or undefined. */
-function copyOf (value: unknown, level: number, budget: { keys: number }): ReportSection | undefined {
+/** What `copyOf` counts and notes as it goes: the keys so far, and whether it met a key or a word that was not declared. */
+interface Budget {
+  keys: number
+  undeclared: boolean
+}
+
+/** A copy of `value` if it is an object of the allowed shape within the limits and holds only the keys and words in `words`, or undefined. */
+function copyOf (value: unknown, level: number, budget: Budget, words: readonly string[]): ReportSection | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value) || level > SECTION_LIMITS.depth) return undefined
   const proto: unknown = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return undefined
@@ -59,71 +76,112 @@ function copyOf (value: unknown, level: number, budget: { keys: number }): Repor
   const copy: Record<string, SectionValue> = {}
   for (const [key, entry] of entries) {
     if (!KEY.test(key)) return undefined
-    if (typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry)) || (typeof entry === 'string' && WORD.test(entry))) {
+    if (!words.includes(key)) {
+      budget.undeclared = true
+      return undefined
+    }
+    if (typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry))) {
       copy[key] = entry
       continue
     }
-    const inner = copyOf(entry, level + 1, budget)
+    if (typeof entry === 'string') {
+      if (!WORD.test(entry) || !words.includes(entry)) {
+        budget.undeclared = true
+        return undefined
+      }
+      copy[key] = entry
+      continue
+    }
+    const inner = copyOf(entry, level + 1, budget, words)
     if (inner === undefined) return undefined
     copy[key] = inner
   }
   return copy
 }
 
-/** The section `value` is, within the limits, or undefined. */
-export function boundedSection (value: unknown): ReportSection | undefined {
-  const copy = copyOf(value, 1, { keys: 0 })
-  return copy === undefined || Buffer.byteLength(JSON.stringify(copy)) > SECTION_LIMITS.bytes ? undefined : copy
+/** The section `value` is, within the limits and the keys and words in `words`, or the words that say why it is not. */
+function readingOf (value: unknown, words: readonly string[]): ReportSection | string {
+  const budget: Budget = { keys: 0, undeclared: false }
+  const copy = copyOf(value, 1, budget, words)
+  if (copy === undefined) return budget.undeclared ? NOT_DECLARED : NOT_WITHIN
+  return Buffer.byteLength(JSON.stringify(copy)) > SECTION_LIMITS.bytes ? NOT_WITHIN : copy
 }
 
-/** `sections` as a report states them: each within the limits (one that is not is left out) and by package name in order. A reader that knows more than a section may hold cannot put it in a report. */
+/** The section `value` is, within the limits and holding only the keys and words in `words`, or undefined. */
+export function boundedSection (value: unknown, words: readonly string[]): ReportSection | undefined {
+  const reading = readingOf(value, words)
+  return typeof reading === 'string' ? undefined : reading
+}
+
+/**
+ * `sections` as a report states them: each within the limits and the words its package registered (one that is not, or whose package registered none, is left out, and the log says why) and by package
+ * name in order. A reader that knows more than a section may hold cannot put it in a report.
+ */
 export function statedSections (sections: Readonly<Record<string, unknown>>): Readonly<Record<string, ReportSection>> {
   const stated: Record<string, ReportSection> = {}
   for (const name of Object.keys(sections).sort()) {
-    const section = boundedSection(sections[name])
-    if (section !== undefined) stated[name] = section
+    const words = registered.get(name)?.words
+    if (words === undefined) {
+      tell(name, 'its package registered no section')
+      continue
+    }
+    const reading = readingOf(sections[name], words)
+    if (typeof reading === 'string') tell(name, reading)
+    else stated[name] = reading
   }
   return stated
 }
 
 /**
- * Registers `read` as the section of the package `name` (lower-case letters, digits and hyphens, a letter first), in place of the one it registered before. Answers whether it was taken: a name that
- * is not one, or a sixty-fifth package, is refused and the log says so.
+ * Registers `read` as the section of the package `name` (lower-case letters, digits and hyphens, a letter first), in place of the one it registered before. `words` is every key and every string value
+ * the section may hold, each of letters, digits, `_` and `-` (at most 32): a section that holds any other is left out. Answers whether it was taken: a name that is not one, a word that is not
+ * one, or a sixty-fifth package, is refused and the log says so.
  */
-export function registerReportSection (name: string, read: SectionReader): boolean {
+export function registerReportSection (name: string, read: SectionReader, words: readonly string[]): boolean {
   if (!PACKAGE_NAME.test(name)) {
     console.log('[report] a section was refused: its package name is not one')
     return false
   }
-  if (!readers.has(name) && readers.size >= SECTION_LIMITS.sections) {
+  if (!words.every((word) => WORD.test(word))) {
+    tell(name, 'a word it declares is not a plain word')
+    return false
+  }
+  if (!registered.has(name) && registered.size >= SECTION_LIMITS.sections) {
     tell(name, 'too many packages have a section')
     return false
   }
-  readers.set(name, read)
+  registered.set(name, { read, words: [...words] })
   return true
 }
 
 /** The sections as they stand now, by package name in order, for the `packages` key of a report. A section that cannot be read, or breaks a limit, is absent; nothing here throws. */
 export function packageSections (): Readonly<Record<string, ReportSection>> {
   const sections: Record<string, ReportSection> = {}
-  for (const name of [...readers.keys()].sort()) {
-    const read = readers.get(name)
-    if (read === undefined) continue
-    let section: ReportSection | undefined
+  for (const name of [...registered.keys()].sort()) {
+    const own = registered.get(name)
+    if (own === undefined) continue
+    let reading: ReportSection | string
     try {
-      section = boundedSection(read())
+      reading = readingOf(own.read(), own.words)
     } catch {
       tell(name, 'its reader threw')
       continue
     }
-    if (section === undefined) tell(name, 'it is not within the limits of a section')
-    else sections[name] = scrubDeep(section)
+    if (typeof reading === 'string') {
+      tell(name, reading)
+      continue
+    }
+    if (JSON.stringify(scrubDeep(reading)) !== JSON.stringify(reading)) {
+      tell(name, 'it held a noted secret')
+      continue
+    }
+    sections[name] = reading
   }
   return sections
 }
 
 /** Forgets every section and what the log said of them; for a test. */
 export function clearReportSections (): void {
-  readers.clear()
+  registered.clear()
   told.clear()
 }
