@@ -232,7 +232,7 @@ describe('importing what the browser offers', () => {
       expect(taken).toEqual([{ setting: OWN, token: 'tok-9f2c7a1e5b3d' }])
       expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
       expect([...kept.keys()]).toEqual([KEY_SECRET_NAME])
-      expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual([OWN_NODE_FILE, 'keys/swarm.key', 'postage/b.bin'])
+      expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual(['keys/swarm.key', 'postage/b.bin', OWN_NODE_FILE])
     })
 
     it('leaves nothing of the earlier node and says it holds nothing, when the node the person named cannot be kept', async () => {
