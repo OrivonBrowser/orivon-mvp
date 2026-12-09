@@ -10,7 +10,7 @@ the History page and the importer read and write through the same database,
 `attach-history.ts` and `install-history.ts` write down each page a tab reaches (a local file by its path, a file with a host not at all), and
 `history-ids.ts` and `history-actions.ts` what it may do to rows it names by id (open, copy, forget,
 bring back a closed tab), `favicon-host.ts` the key an icon is kept under, and `history-domain.ts` what the
-History page may ask.
+History page may ask, and the schemes and domains its list tells the page to badge (read from the installed integrations by the caller, never here).
 
 **What it depends on.** `node:sqlite` (Node's own, so no native package: Rule 8); `electron` (the
 recorder, on `WebContents`); [`../settings/`](../settings/) (the two settings);

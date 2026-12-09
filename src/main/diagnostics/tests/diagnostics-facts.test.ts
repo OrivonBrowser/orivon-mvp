@@ -485,23 +485,23 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the Swarm node by where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {
-    const reading = { key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting' } }
-    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { purchases: { bought: 1, declined: 2 }, batch: 'waiting', batchId: 'cd'.repeat(32), amount: 123 } }
+    const reading = { key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { batch: 'waiting' } }
+    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { batch: 'waiting', batchId: 'cd'.repeat(32), amount: 123 } }
     const stated = buildDiagnostics({ ...FACTS, swarmNode: wider }).swarmNode
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['key', 'plainLeft', 'chainCalls', 'broadcasts', 'storage'])
     expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa|cdcdcdcd|123/)
   })
 
-  it('leaves out a refusal reason and a purchase outcome that never happened, as it leaves out a function the node never called', () => {
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'kept', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 1, refused: { 'no-purchase': 0, replay: 2, value: 0 } }, storage: { purchases: { bought: 0, declined: 1, failed: 0 }, batch: 'none' } } }).swarmNode
+  it('leaves out a refusal reason that never happened, as it leaves out a function the node never called', () => {
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'kept', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 1, refused: { 'no-purchase': 0, replay: 2, value: 0 } }, storage: { batch: 'none' } } }).swarmNode
     expect(stated.broadcasts).toEqual({ allowed: 1, refused: { replay: 2 } })
-    expect(stated.storage).toEqual({ purchases: { declined: 1 }, batch: 'none' })
+    expect(stated.storage).toEqual({ batch: 'none' })
   })
 
   it('copies what the node counted, so a later call does not change a report already built', () => {
     const calls: Record<string, Record<string, number>> = { blockNumber: { ok: 1 } }
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } } }).swarmNode
+    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } } }).swarmNode
     calls['blockNumber']!['ok'] = 99
     expect(stated.chainCalls).toEqual({ blockNumber: { ok: 1 } })
   })

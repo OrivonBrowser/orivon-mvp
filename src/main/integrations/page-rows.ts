@@ -44,6 +44,9 @@ export interface ModuleFacts {
   readonly coreAnswered?: true
 }
 
+/** What the Standards page reads of the module of a standard's code to place the row in a section: the integration type that implements it, the kind of node it defines, and who may ask for it. */
+export type PageModule = Pick<ModuleFacts, 'kind' | 'nodeKind' | 'browserOnly' | 'coreAnswered'>
+
 export interface PageHealth {
   readonly status: IntegrationHealth['status']
   readonly reason?: string
@@ -117,6 +120,8 @@ export interface PageRow {
   readonly icon?: string
   /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
   readonly code?: string
+  /** The module of the code, set on a standard's row whose code a module of the browser defines; absent for an installed code. */
+  readonly module?: PageModule
   /** The sites and integrations that hold a grant of a standard that is off, which the broker refuses. Set by the domain (`./standard-holders.ts`) on a standard row that is off and has holders, not by `pageList`. */
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
@@ -165,7 +170,7 @@ export interface PageGroup {
   readonly kind: GroupKind
   /** Whether the key keeps one default row, which is a different thing from the row that is active. */
   readonly keepsDefault: boolean
-  /** 'Ethereum network · ETH_NET_0_1_READONLY'; null for a type with one list. */
+  /** 'Alpha network · ALPHA_NET_0_1_READONLY'; null for a type with one list. */
   readonly heading: string | null
   /** A key the browser knows a code for and no row serves: neither one of its own nor one listed under another key. */
   readonly empty: boolean
@@ -279,6 +284,13 @@ export function siteOf (origin: string): string {
 function standardCodeOf (entry: IntegrationEntry): string | undefined {
   if (entry.type !== 'standard') return undefined
   return entry.declaration?.type === 'standard' ? entry.declaration.code : codeOfStandardId(entry.id)
+}
+
+/** The facts of the module of the browser that defines `code`, which the Standards page places its row by; undefined for a code no module of the browser defines (an installed code). */
+function moduleOfCode (code: string | undefined, modules: readonly ModuleFacts[]): PageModule | undefined {
+  const found = code === undefined ? undefined : modules.find((module) => module.code === moduleCodeOf(code))
+  if (found === undefined) return undefined
+  return { kind: found.kind, ...(found.nodeKind === undefined ? {} : { nodeKind: found.nodeKind }), ...(found.browserOnly === true ? { browserOnly: true as const } : {}), ...(found.coreAnswered === true ? { coreAnswered: true as const } : {}) }
 }
 
 /** The module a code belongs to: the code without its profile. */
@@ -420,6 +432,7 @@ export function pageList (
     const facts = entry.builtIn ? undefined : loadFactsOf(entry)
     const rowNote = facts?.worded === true ? facts.note : undefined
     const code = standardCodeOf(entry)
+    const module = moduleOfCode(code, modules)
     const search = searchFactsOf(entry, servesScheme)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
@@ -450,6 +463,7 @@ export function pageList (
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
       ...(code === undefined ? {} : { code }),
+      ...(module === undefined ? {} : { module }),
       ...(search === undefined ? {} : { search }),
       ...(uses.length === 0 ? {} : { uses })
     }

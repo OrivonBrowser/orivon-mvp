@@ -3,9 +3,7 @@
 // folder fails the bundled-marks test in `../tests/icon-vetting.test.ts` until its line is here.
 export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'anthropic.png': '9008b9ad94489c9b2f637bde5735dfb8590428afd8019a61e4c29004226cacab',
-  'arweave.png':'ea04b3c12476de9e68addb4d3254d99b503f4d80e232efb07d6baa9d8ca1c28f',
   'bitcoin.png': '27ee1afd5adbaa1f197c1b6a44e613721307bd9e37b079e99cf24576f02a8641',
-  'bittorrent.png': '39fe611873ea6516ed6a5f049d71033bdc731c212200143d0dc2083025818a81',
   'boltz.svg': 'ce71ee9a1953ef1c9a381f6fed477dfb12b309b57d46cfd06629710150dc799c',
   'claude.png': '9a12c7934800130d8ea5cb6a8ba9d8af2d73bdc870d248c926438ff64a042598',
   'ens.svg': 'd6eaf4d1c3b4d86ba58f5673ccbf255b29cc5672c7dbeb4c793c18bb4932256b',

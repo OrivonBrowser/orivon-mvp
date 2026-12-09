@@ -1,7 +1,9 @@
-// What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
-// failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
-// works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
+// What each row reports about itself: working, starting, needs setup (with the words the Health view shows) or failing. A
+// condition a service registered for the rows it runs comes first (`own-conditions.ts`: its switch in Settings, its node or
+// tunnel), then a protocol row's integration, then the row's host. A row that works on its own but uses a code nothing can
+// answer needs setup for that code, so the Health view can offer to find one.
 import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import type { StandardModule } from '../../standards/module-format.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
@@ -16,18 +18,15 @@ import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import { heldOffWords } from './held-node.js'
 import { UNREAD_SERVER_WORDS, serverUnread } from './unread-server.js'
 import { declarationIdOf } from '../../integrations/load-rows.js'
-import type { NymState } from '../route/nym-status.js'
-import { isNetworkNodeRow } from '../network-nodes/builtins.js'
-import { isModelRowId } from '../standards/model-providers/connection.js'
-import type { RowCondition } from '../standards/model-providers/model-service.js'
-import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
-
-export type HealthSettingKey = 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
+import { needsSetup, STARTING, WORKING } from './own-conditions.js'
+import type { Own, OwnConditionSource } from './own-conditions.js'
 
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
-  readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly nym: { readonly state: () => NymState }
+  /** What the services that run rows say of them (`own-conditions.ts`). */
+  readonly ownConditions: OwnConditionSource
+  /** The module that defines a code, read for the words it gives for what waits on the code ("your <name> node"), its title and whether the core answers it; undefined for a code no module defines (`StandardRegistryView.lookup`). */
+  readonly waitWordsOf: (code: string) => Pick<StandardModule, 'waitWords' | 'title' | 'coreAnswered'> | undefined
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
@@ -41,12 +40,6 @@ export interface HealthSources {
   readonly lacksOf?: (principal: Principal) => ReadonlyArray<{ readonly code: string, readonly missing: readonly string[] }>
   /** Why an installed Account is answered by no new key, in words that give the way out, when it is (`AccountKeyPins.heldBack`). */
   readonly keysHeldBack?: (principal: Principal) => string | undefined
-  /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
-  readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
-  /** Why a model connection's row is not working, when it is not (`ModelService.conditionOf`). */
-  readonly modelCondition?: (rowId: string) => RowCondition | undefined
-  /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
-  readonly paymentCondition?: (rowId: string) => { readonly reason: string, readonly since: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   readonly now?: () => number
@@ -68,54 +61,16 @@ export interface BuiltinHealth {
   readonly onChange: (listener: () => void) => () => void
 }
 
-export const TURNED_OFF = 'Turned off in Settings'
-
-type Own =
-  | { readonly status: 'working' | 'starting' }
-  | { readonly status: 'needs-setup', readonly reason: string, readonly startFailed?: true }
-  | { readonly status: 'failing', readonly reason: string, readonly since?: number, readonly strikes?: number }
-
-const WORKING: Own = { status: 'working' }
-const STARTING: Own = { status: 'starting' }
-const needsSetup = (reason: string, startFailed?: true): Own => ({ status: 'needs-setup', reason, ...(startFailed === true ? { startFailed } : {}) })
-const failing = (reason: string): Own => ({ status: 'failing', reason })
-
-const NOUNS: Readonly<Record<string, string>> = {
-  ETH_NET: 'Ethereum node',
-  BTC_NET: 'Bitcoin node',
-  BOLTZ_NET: 'Boltz node',
-  THORNODE_NET: 'THORChain node',
-  ETH: 'Ethereum wallet',
-  BTC: 'Bitcoin wallet',
-  IPFS: 'IPFS node',
-  SWARM: 'Swarm node',
-  NAMES: 'name resolver',
-  WEB3_SCORE: 'Web3 Score provider',
-  LLM: 'language model',
-  ETH_PRICE: 'Ether price source',
-  BTC_PRICE: 'Bitcoin price source',
-  CRYPTO_ACCESS: 'cryptocurrency support'
-}
-
-/** What a person looks for to meet a use of `code`: "Ethereum node" for `ETH_NET_0_1_READONLY`. */
-export function nounFor (code: string): string {
-  return NOUNS[parseStandardCode(code)?.name ?? ''] ?? `provider of ${code}`
-}
-
-function nymHealth (sources: HealthSources): Own {
-  if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
-  const state = sources.nym.state()
-  switch (state.state) {
-    case 'connecting': return STARTING
-    case 'failed': return failing(state.reason)
-    case 'unavailable': return needsSetup(state.reason)
-    case 'off': case 'idle': case 'ready': return WORKING
-  }
-}
-
-function socks5Health (sources: HealthSources): Own {
-  const address = sources.settings.get('network.route.proxy')
-  return typeof address === 'string' && address !== '' ? WORKING : needsSetup('No address in Settings')
+/**
+ * What a person looks for to meet a use of `code`: "<name> node" for a node code, the words its module gives for what waits on it without
+ * the leading "your". A code the core answers has nothing a person sets up beside the browser, so its module's title says what is missing, as a lower-case phrase.
+ * A code no module describes is named by the code.
+ */
+export function nounFor (code: string, waitWordsOf: HealthSources['waitWordsOf']): string {
+  const parsed = parseStandardCode(code)
+  const found = waitWordsOf(code) ?? (parsed?.profile === undefined ? undefined : waitWordsOf(`${parsed.name}_${parsed.major}_${parsed.minor}`))
+  if (found === undefined) return `provider of ${code}`
+  return found.coreAnswered === true ? found.title.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) : found.waitWords.replace(/^your /, '')
 }
 
 /** Whether `entry` is a row of the load order that a protocol integration brought: its records are read by asking that integration. */
@@ -129,22 +84,9 @@ function protocolRowHealth (entry: IntegrationEntry, sources: HealthSources): Ow
   return serves(owner, sources) ? WORKING : needsSetup(`${owner.name}, which reads it, is not running`)
 }
 
-/** The row's own condition, before what it uses. */
+/** The row's own condition, before what it uses: what the service that runs it says, else its protocol's integration, else its host. */
 function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
-  // A payment stuck at one of this facilitator's legs is its card; the row's own switch and node come first for every other row.
-  const stuck = entry.type === 'payment' ? sources.paymentCondition?.(entry.id) : undefined
-  if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
-  switch (entry.id) {
-    case NYM_ID: return nymHealth(sources)
-    case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
-    default: return isProtocolRow(entry) ? protocolRowHealth(entry, sources) : isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
-  }
-}
-
-/** A node of the main process works until three calls inside ten minutes found no server (or, for the price node, no Ethereum read) to answer them, and works again once it answers. */
-function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
-  const failure = sources.nodeCondition?.(entry.id)
-  return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
+  return sources.ownConditions.read(entry) ?? (isProtocolRow(entry) ? protocolRowHealth(entry, sources) : hostedHealth(entry, sources))
 }
 
 /**
@@ -179,15 +121,7 @@ function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | 
   const instead = answersInstead(entry, sources)
   const functions = lack.missing.length === 1 ? `the function ${lack.missing[0] as string}` : `the functions ${lack.missing.join(', ')}`
   const answer = instead === undefined ? 'nothing else answers them' : `${instead.name} answers them instead`
-  return needsSetup(`it lacks ${functions} of ${lack.code}, which Orivon added after it was built, so Orivon skips it for ${nounFor(lack.code)} calls and ${answer}`)
-}
-
-/** A model connection works until its key is refused or missing (it then waits for the person) or the service fails it (the plan or balance spent, too many requests, the service down), and works again once it answers. */
-function modelHealth (entry: IntegrationEntry, sources: HealthSources): Own {
-  const condition = sources.modelCondition?.(entry.id)
-  if (condition === undefined) return WORKING
-  if (condition.state === 'needs-sign-in') return needsSetup(condition.words)
-  return { status: 'failing', reason: condition.words, since: condition.since, strikes: condition.strikes }
+  return needsSetup(`it lacks ${functions} of ${lack.code}, which Orivon added after it was built, so Orivon skips it for ${nounFor(lack.code, sources.waitWordsOf)} calls and ${answer}`)
 }
 
 /** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works, unless it lacks a function of a code it declares. */
@@ -261,15 +195,18 @@ function healthReader (sources: HealthSources): BuiltinHealth['healthOf'] {
     if (own.status === 'starting') return own
     const caller = entry.principal ?? 'internal:browser'
     const { unmet } = neededUses(entryUses(entry), (code) => answered(code, caller, sources))
-    return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code)}`, code: unmet.code }
+    return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code, sources.waitWordsOf)}`, code: unmet.code }
   }
 }
 
 export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
   return {
-    onChange: sources.onChange,
+    onChange: (listener) => {
+      const stops = [sources.onChange(listener), sources.ownConditions.onChange(listener)]
+      return () => { for (const stop of stops) stop() }
+    },
     healthOf: healthReader(sources),
-    listedHealthOf: healthReader({ ...sources, paymentCondition: () => undefined }),
+    listedHealthOf: healthReader({ ...sources, ownConditions: { ...sources.ownConditions.listed, listed: sources.ownConditions.listed } }),
     serves: (entry) => serves(entry, sources)
   }
 }

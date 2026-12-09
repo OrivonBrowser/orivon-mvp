@@ -6,6 +6,7 @@ import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { exposeClaudeCodeForTests, testProgramCandidates } from '../dev/dev-claude-code.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { publishClaudeCode } from '../registry-claude-code.js'
 import type { SubsystemContext } from '../registry.js'
 import { childEnvironment } from './claude-code/child-env.js'
@@ -17,6 +18,7 @@ import { diskProbe } from './claude-code/managed-policy.js'
 import { preflight } from './claude-code/preflight.js'
 import { runProgram } from './claude-code/run-program.js'
 import type { CallLedger } from './model-providers/call-ledger.js'
+import { registerModelConditions } from './model-providers/model-conditions.js'
 import type { Catalogue } from './model-providers/model-lists.js'
 import { createModelHealth } from './model-providers/model-health.js'
 import type { ModelPlaces } from './model-providers/model-service.js'
@@ -63,6 +65,7 @@ export function installClaudeCode (ctx: SubsystemContext, standards: StandardsSe
   setInterval(() => { void service.sweep().catch((error: unknown) => { console.error('[claude-code] ending idle sessions failed:', error) }) }, SWEEP_MS).unref()
   app.once('will-quit', () => { void service.endAll().catch((error: unknown) => { console.error('[claude-code] ending sessions at quit failed:', error) }) })
   publishClaudeCode(ctx, service)
+  registerModelConditions(ownConditionsOf(ctx), service)
   exposeClaudeCodeForTests(service)
   return service
 }

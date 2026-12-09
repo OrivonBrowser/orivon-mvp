@@ -431,6 +431,35 @@ describe('createTabSetup', () => {
       expect(next.listenerCount('dom-ready')).toBe(0)
     })
 
+    it('follows the tab when its view is retired on an empty page instead of destroyed, and the retired view\'s loads after that end nothing', () => {
+      const next = successor({ url: '', loading: true })
+      const { contents, cancels, setup } = rig({ successor: () => next })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).not.toHaveBeenCalled()
+      contents.emit('did-navigate')
+      contents.emit('dom-ready')
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).not.toHaveBeenCalled()
+      expect(contents.listenerCount('dom-ready')).toBe(0)
+      next.emit('dom-ready')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      next.emit('did-navigate')
+      next.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the cover when the tab itself loads an empty page in the contents it still holds', () => {
+      const { contents, cancels, setup } = rig({ successor: () => undefined })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
     it('ends the cover at once when the tab holds no contents after its own are destroyed (it was closed)', () => {
       const { contents, cancels, setup } = rig()
       const screens = setup(asContents(contents), ADDRESS)!

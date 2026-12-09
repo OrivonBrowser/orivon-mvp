@@ -26,7 +26,9 @@ import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { paymentsTestNetwork } from '../verifier/test-seam.js'
-import { providePaymentsFeed } from '../wallet/payments-feed.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
+import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
+import { registerStuckPayments } from './stuck-conditions.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { provideSiteNonces } from '../wallet/site-nonces.js'
@@ -366,6 +368,7 @@ export const paymentsSubsystem: Subsystem = {
         return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }
       }
     }, made.onChange)
+    registerStuckPayments(ownConditionsOf(ctx), paymentsFeed)
   }
 }
 

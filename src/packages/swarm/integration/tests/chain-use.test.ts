@@ -20,7 +20,7 @@ describe('the node\'s chain over the package\'s own call', () => {
     expect(await odd.answer('blockNumber', [], new AbortController().signal)).toEqual({ ok: false, failure: 'unavailable' })
   })
 
-  it('sends no transaction while no purchase has opened the gate, and never reaches the chain with it', async () => {
+  it('sends no transaction: the gate refuses every one, and none reaches the chain', async () => {
     const call = vi.fn(async () => '0xhash')
     const chain = createNodeChain(call)
     expect(await chain.answer('sendRawTransaction', ['0x02f8'], new AbortController().signal)).toEqual({ ok: false, failure: 'denied' })

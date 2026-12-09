@@ -1,5 +1,5 @@
 // The mark of a built-in integration beside its name, or the letter tile when it names none or the build bundles none.
-// The ids are the ones main sends (`src/main/integrations/builtins/marks.ts`); each file is in `assets/integrations/`, whose
+// The ids are the ones main sends (each built-in row names its own in `NewBuiltIn.icon`); each file is in `assets/integrations/`, whose
 // README says where it came from, except Nym's, which the tunnel list already bundles.
 import { h } from './dom.js'
 import { letterTile } from './letter-tile.js'
@@ -7,9 +7,7 @@ import { letterTile } from './letter-tile.js'
 /** The bundled marks by id. A file of the folder that no id names fails the unit test of this table. */
 export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   anthropic: new URL('../../assets/integrations/anthropic.png', import.meta.url).href,
-  arweave: new URL('../../assets/integrations/arweave.png', import.meta.url).href,
   bitcoin: new URL('../../assets/integrations/bitcoin.png', import.meta.url).href,
-  bittorrent: new URL('../../assets/integrations/bittorrent.png', import.meta.url).href,
   boltz: new URL('../../assets/integrations/boltz.svg', import.meta.url).href,
   claude: new URL('../../assets/integrations/claude.png', import.meta.url).href,
   ens: new URL('../../assets/integrations/ens.svg', import.meta.url).href,

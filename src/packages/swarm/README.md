@@ -1,12 +1,12 @@
 # `src/packages/swarm/`: the Swarm package
 
 **What it is.** A built-in package, `orivon.swarm`, and not core ([`../README.md`](../README.md) says what that means). It holds what the page
-`orivon://integrations/GUI/orivon.swarm` asks of the browser: the node's wallet, the purchase of storage, the batches, the uploads under way and the Swarm node of the person's own.
+`orivon://integrations/GUI/orivon.swarm` asks of the browser: the node's state, the batches it holds, the uploads under way and the Swarm node of the person's own. It buys no storage.
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
-| `main/index.ts` | The door: `registerSwarmPackage` gives the internal domains the page asks and tells the page when the storage changed | Yes, through the question a purchase is asked in |
-| `main/swarm-storage-domain.ts` | What the page may ask of the storage: view, read, start, quote and buy, and the question that stands before a payment | Yes, through that question |
+| `main/index.ts` | The door: `registerSwarmPackage` gives the internal domains the page asks and tells the page when the storage changed | Yes, through the pages' internal channel |
+| `main/swarm-storage-domain.ts` | What the page may ask of the storage: view, read and start. It has no command that prices or buys | Yes, through the pages' internal channel |
 | `main/own-node-domain.ts` | What the page may ask of the node the person named: view, check, choose and forget | No |
 | `main/node-follows-row.ts` | Keeps the node's rows as the person's Swarm row says: Off while that row is Off, is not read (the package's `bzz` row is off, idle beside another `bzz://` reader or revoked) or is not there, and only the rows it switched Off go back, to the state they had, when the row is on and read again | Yes, through the registry service |
 | `main/held-node-rows.ts` | The rows that follower switched Off, kept in the profile's folder so a restart tells its Off from the person's | Only through the folder |
@@ -31,9 +31,9 @@ is a keystore in the page's files whose password the principal's `secrets` seals
 password, and tells the browser, which then removes the earlier files. What the node rebuilds (chunk cache, upload jobs, peer list) is left out, and a key left in plain hex becomes a keystore on the way. The page does not
 start the node while the door answers "not ready" (the browser cannot seal yet; the page asks again, `../../integrations/offer-wait.ts`), so the node never makes a wallet of its own on the empty storage. The node starts only when the earlier node was carried in or there is none: a carry the page could not finish (the offer unreadable, a copy error, the browser not told) leaves the node down, with the
 condition "The earlier node could not be carried" and a closed reason, the earlier files where they are, and nothing recorded, so the next start asks again and a failure that was transient heals by itself. A move the browser itself refuses (the keystore does not open with the password, no key is found, the secret cannot be sealed) is recorded and keeps every earlier file, and the door answers "failed" with the reason's code, never "none": the node stays down with that code as the reason on the report and on the wallet section, and each later start looks again, so it starts once what refused is gone.
-Core reads the node at the loopback port the installed declaration lists (`../../main/verifier/page-node.ts`), with no branch on Swarm. The page does not yet answer a purchase or draw the node's wallet.
+Core reads the node at the loopback port the installed declaration lists (`../../main/verifier/page-node.ts`), with no branch on Swarm.
 
-**What is still in core, and why.** The storage itself (the wallet, the node's quote, the batches: `../../main/verifier/swarm-storage.ts`) and the own node's service (`../../main/swarm-publish/own-node/`)
+**What is still in core, and why.** The storage the page lists (the node's state and the batches: `../../main/verifier/swarm-storage.ts`) and the own node's service (`../../main/swarm-publish/own-node/`)
 run in the browser's main process, and the package's internal domains reach them. Publishing a site to Swarm builds and calls the own node on every upload, reads its words and its read-back, and counts its outcomes in its own report, so those files stay with the publishing code
 until the package's page takes the storage and the own node over, drawn as any package's page is.
 

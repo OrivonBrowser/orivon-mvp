@@ -6,13 +6,14 @@ import { setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, entriesOf, findEntry } from '../../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../../integrations/registry-model.js'
+import { ORIVON_MARK } from './marks.js'
 
 export const NYM_ID = 'builtin:nym'
 export const SOCKS5_ID = 'builtin:socks5'
 
 export const tunnelsSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: NYM_ID, type: 'tunnel', key: BROWSER_SCOPE, name: 'Nym mixnet', installedAt: 0 },
-  { builtIn: true, id: SOCKS5_ID, type: 'tunnel', key: BROWSER_SCOPE, name: 'Your own SOCKS5 address', installedAt: 0 }
+  { builtIn: true, id: NYM_ID, type: 'tunnel', key: BROWSER_SCOPE, name: 'Nym mixnet', icon: 'nym', installedAt: 0 },
+  { builtIn: true, id: SOCKS5_ID, type: 'tunnel', key: BROWSER_SCOPE, name: 'Your own SOCKS5 address', icon: ORIVON_MARK, installedAt: 0 }
 ]
 
 /** The built-in tunnel a value of `network.route.kind` chooses; anything but `socks5` is Nym, as the setting's default is (`integration` names an installed tunnel, and with none active it reads as Nym). */

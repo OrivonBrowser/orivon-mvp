@@ -21,6 +21,7 @@ and its names under `orivon.` are the browser's alone. Core organises integratio
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
 | `preinstalled.ts` | `PREINSTALLED_PACKETS`: the packets the build pre-installs, one line for each, importing that package's door. It is no package: core imports this list, so no file of core names a packet's package, and it is the one file here that imports other packages |
+| `featured-apps.ts` | `FEATURED_APPS`: the apps Orivon Featured offers, as data (id, name, the address each opens at, one line). It is no package: core imports this list, and it imports nothing |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
 
 A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/`, `thorchain/` and `boltz/` have `integration/`).
@@ -33,6 +34,6 @@ package needs from core it takes from core's own directories, and what core asks
 so the dependency runs from the package to core and never the other way.
 
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`, and `boltz/` imports the Boltz client `../payments/clients/boltz.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.
-**What core must never import.** Anything of a package but its two doors, and of `src/packages/` outside the packages, only `preinstalled.ts`.
+**What core must never import.** Anything of a package but its two doors, and of `src/packages/` outside the packages, only `preinstalled.ts` and `featured-apps.ts`.
 
 **Not here.** What is core's in this build and planned to leave, as [`ADR-TBD`](../../docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) lists it: the AI (the model connections, Claude Code, the agent), the Nym tunnel, the payment facilitators and executors, EthFS's upload node, and the services behind the pages of the IPFS and Swarm packages. The verifier host, the node library (`../protocols/local-node/`), the registry and the load walk are core's generic machinery and stay.

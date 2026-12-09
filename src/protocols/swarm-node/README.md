@@ -4,7 +4,7 @@
 [`../../packages/swarm/`](../../packages/swarm/) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
 [`node-key.ts`](node-key.ts) makes the keystore of the data directory core keeps, [`key-files.ts`](key-files.ts) names the key's files (it stays because
 `node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](chain-mapper.ts) maps the node's chain reads to calls,
-[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads when buying storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads of storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
 declaration lists ([`page-node.ts`](../../main/verifier/page-node.ts)).
@@ -25,15 +25,14 @@ in ([`../../packages/swarm/integration/`](../../packages/swarm/integration/)) is
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page, in any
 session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)),
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
-serves reads until the person buys storage (no upload endpoint works without a postage batch), and the routes that write (`/bzz`,
-`/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's. A reply from a
+serves reads, and the routes that write (`/bzz`,
+`/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's (no upload endpoint works without a postage batch, and the browser buys none). A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
-The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
-else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
-reaches a provider as a call of the browser, never of a page. `eth_sendRawTransaction` is one of the nine, so a
-compromised node could broadcast a transaction signed with its own key, which is the only key it holds; the
-browser signs nothing for it, and a gate (below) lets through only the transactions of a purchase the person
-confirmed. That key is sealed (below), and the options that would let the node sign or send without being asked
+The node asks the chain for nine functions and can ask as often as it likes: the Swarm package's page answers the nine and nothing
+else, at most eight at a time, each once and bounded in time ([`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts)),
+as its own calls of `GNOSIS_NET_0_1` on the grant the person gave it. `eth_sendRawTransaction` is one of the nine, so a
+compromised node could try to broadcast a transaction signed with its own key, which is the only key it holds; the
+browser signs nothing for it, and a gate (below) refuses every transaction the node tries to send. That key is sealed (below), and the options that would let the node sign or send without being asked
 are off (below).
 
 **What lets the node sign or send by itself, and what `config.ts` sets.** Each option is Ant's own, read from the
@@ -50,7 +49,7 @@ behind an empty wallet.
 | `--no-disk-cache` | field 216, used at 631 | A chunk database is opened and a pin has somewhere to be kept | passed |
 | `--no-control-socket` | field 91, used at 530 | A second way to command the node besides its loopback API | passed |
 | `blockchain-rpc-endpoint` (YAML) | read at 1537 into `gnosis_rpc_url`; `can_stamp` is `rpc_url.is_some()` at 1711 | Absent, the node has no upload runtime and no chain context at all | a name that never resolves, only the sign that a chain is configured: the component has no HTTP client, so the chain import answers every call |
-| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../local-node/service.ts`](../local-node/service.ts)) |
+| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../../packages/swarm/integration/node-page.ts`](../../packages/swarm/integration/node-page.ts)) |
 | `--chequebook-deposit-plur` | field 366 | The amount an automatic chequebook is funded with | not reached with `--no-auto-chequebook` |
 | `--rescan-chain-history` | field 348 | Reads the wallet history again at start | not passed; with the scan off it does nothing |
 
@@ -129,42 +128,29 @@ password file is deleted at once, because it protects nothing.
 decides on the raw bytes of every `eth_sendRawTransaction` before the router sees it. The transaction is read strictly
 ([`../../main/verifier/signed-transaction.ts`](../../main/verifier/signed-transaction.ts): a legacy transaction with an EIP-155 `v`, or
 an EIP-1559 one with an empty access list; the other types, a `v` of 27 or 28, a high `s` and bytes after the transaction are
-refused) and its sender is recovered from the signature. It passes only when the person confirmed a purchase whose window
-is open, the sender is the node's own wallet, the chain is Gnosis Chain (100), no xDAI is attached, the gas and the price per
-gas are within 1,000,000 and 50 gwei, and the call is one the purchase names, once: the xBZZ token's `approve` of the postage
-stamp contract for at most the purchase's cost, then the contract's `createBatch` with the confirmed depth, amount and immutability
-(or, for a top-up, `topUp` and `increaseDepth` of the confirmed batch). The calls are the fork's own builders in `crates/ant-chain/src/tx.rs`
+refused) and its sender is recovered from the signature. It lets nothing through: the browser buys no storage for the node, so every transaction is refused, and the
+first reason that applies names it: bytes that are not a transaction or a type it reads no part of, another chain than Gnosis Chain (100), a sender other than the node's own
+wallet, xDAI attached, a contract other than the xBZZ token and the postage stamp contract, gas or a price per gas over 1,000,000 and 50 gwei, an access list, a call of those two
+contracts that is none of the four a purchase of storage makes, and, last, one of those four (`no-purchase`). The calls are the fork's own builders in `crates/ant-chain/src/tx.rs`
 (`erc20_approve_calldata` 288, `postage_create_batch_calldata` 313, `postage_top_up_calldata` 336, `postage_increase_depth_calldata` 346;
 the chain id is at 36), the two addresses are at `crates/ant-chain/src/lib.rs` 86 and 89 and the bucket depth 16 at `funding.rs` 40;
-[`postage.ts`](postage.ts) holds their selectors and readers:
+[`postage.ts`](postage.ts) holds their selectors and readers, so that the gate can name a call it refuses:
 
 | Contract | Address | Call | Selector |
 |---|---|---|---|
 | xBZZ token | `0xdbf3ea6f5bee45c02255b2c26a16f300502f68da` | `approve(address,uint256)` | `095ea7b3` |
-| xBZZ token | the same | `balanceOf(address)` (read by the browser, never sent) | `70a08231` |
 | postage stamp | `0x45a1502382541cd610cc9068e88727426b696293` | `createBatch(address,uint256,uint8,uint8,bytes32,bool)` | `5239af71` |
 | postage stamp | the same | `topUp(bytes32,uint256)` | `b67644b9` |
 | postage stamp | the same | `increaseDepth(bytes32,uint8)` | `47aab79b` |
 
-The window is six minutes from the person's yes (the node's own bound on a whole purchase is five), a step passes once, and the
-last 64 broadcasts that passed are remembered so that one sent again is refused. A refusal is answered `denied`, which main
-turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it.
+A refusal is answered `denied`, which main turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it, and
+counts none as passed.
 
-**Storage: the wallet, a price and a purchase.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
-its xDAI and xBZZ by a read of `GNOSIS_NET_0_1`, answered by its provider, the Helios package by default ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
-[`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a site with images, a site with video and a large collection, as batch depths 17, 18, 20
-and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
-95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
-durations, the words for a balance, a price, the time left and the batch's state, and the readers of the node's quote and of
-`/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) asks the node for a price
-(`/v0/storage/quote`), believes it only when it names the keystore's address, the depth of the size and the days that were asked, and a price equal to
-its amount per chunk shifted by its depth (the figure the gate's ceiling is computed from, so the price shown is the most the node can be let spend),
-and buys only after the browser's own question
-(naming the size, the time, the cost and the wallet, and saying it cannot be refunded) is answered yes: it opens the gate's window for exactly that purchase,
-posts `/v0/storage/buy`, and closes the window in every ending. The wallet is funded by the person's ordinary send to its
-address; the node's own swap of xDAI for xBZZ is not allowed through the gate, so Buy is offered only when the wallet already holds
-both coins. After the purchase the network needs about 70 seconds to learn of the batch; the sheet counts them down, then lists
-the batch from `/stamps` with the room it holds and the days it has left.
+**Storage: the batches.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and the list of batches
+needs room. [`storage-plan.ts`](storage-plan.ts) holds what is shown: the room a batch of a depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
+95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the words for a size, the time left and the batch's state, and the reader of
+`/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) lists the batches the node holds from `/stamps` with the room each has and the days it has left. It buys
+none: no integration buys storage for the browser's own node, so a site publishes onto storage bought on it before, or through the person's own Swarm node.
 
 **What an upload costs before a chequebook.** A light node pays the peers it sends chunks to with credit they give for time
 (pseudosettle) and, past that, with SWAP cheques from a chequebook; the node is started with `--no-auto-chequebook`, so it has
@@ -215,13 +201,11 @@ after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
 where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate passed and
-those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
-`not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate in the browser's own process passed and
+those it refused, counted by reason (a test build feeds that gate: the page that runs the node has a gate of its own, whose counts the report does not read), and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
 
-**Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
-([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI). With
-`ORIVON_SWARM_NODE_DIR` naming a build that has the chain import, it also starts that node under Node with JSPI, a chain
-endpoint that does not resolve and an answerer that reads from one public Gnosis RPC (`ORIVON_SWARM_NODE_CHAIN_RPC`), and holds
-one chain call for five seconds, or for each figure of `ORIVON_SWARM_NODE_HOLDS_MS` (0 is a control), reading the peers every second.
+**Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network
+([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-live.test.ts), never in CI), and
+`ORIVON_SWARM_CHAIN_LIVE=1` reads the node's `/chainstate` through the browser's Gnosis Chain light client
+([`e2e-swarm-node-chain-state-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-chain-state-live.test.ts)). `ORIVON_SWARM_NODE_DIR` names a build of the node that is not yet pinned.

@@ -48,6 +48,8 @@ export interface Row {
   readonly below?: (state: SettingsState) => HTMLElement | null
   /** Words a person might search for that the label and help do not use. */
   readonly keywords?: readonly string[]
+  /** More search words that depend on what the profile holds (the names of its rows): searched with `keywords`, read at each search. */
+  readonly keywordsFor?: (state: SettingsState) => readonly string[]
   readonly control: Control
   /** A heading shown above this row when it is the first of its group. */
   readonly group?: string

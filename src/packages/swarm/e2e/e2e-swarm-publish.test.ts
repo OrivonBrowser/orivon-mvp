@@ -2,7 +2,7 @@
 // for the Swarm node that records every request: a page granted `publish` of SWARM_0_2 asks to upload a folder, the browser checks it, asks the
 // person, and only then reads the files and sends them, under the person's batch, as a collection that holds exactly the folder's files. Nothing
 // reaches the node before the person says yes, on a Not now, for a folder with a secret in it, for a folder another site keeps, or with no storage
-// bought. An upload that outlasts the call is joined by the next call; a feed is made and updated with a key the browser holds, and the chunk the node
+// to publish onto. An upload that outlasts the call is joined by the next call; a feed is made and updated with a key the browser holds, and the chunk the node
 // is handed verifies as the reader checks it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-publish.test.ts
@@ -218,7 +218,7 @@ it('[app:swarm-code-publish-after-the-persons-yes] does not take Publish anyway 
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing when no storage is bought, with a notice that says where to buy it, and lists the batches without their ids', async () => {
+it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing when the node holds no storage, with a notice that says what to do instead, and lists the batches without their ids', async () => {
   const start = await reading()
   const { site, view } = await newSite('swarm-no-batch')
   const cid = await keepFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
@@ -236,7 +236,7 @@ it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing
     const panel = await waitQuestion(app)
     const said = await readQuestion(panel)
     expect(said.title).toBe('Publishing to Swarm is not ready')
-    expect(said.message).toMatch(/No Swarm storage has been bought yet\. Open the Swarm package in Integrations/)
+    expect(said.message).toMatch(/holds no storage to publish onto\. Open the Swarm package in Integrations/)
     await answerQuestion(app, 'OK')
     expect(await none).toEqual({ ok: false, code: 'unavailable' })
     expect(await callOnce(site, view, 'feedCreate', ['no-storage'])).toEqual({ ok: false, code: 'unavailable' })

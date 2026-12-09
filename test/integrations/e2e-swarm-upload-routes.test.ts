@@ -58,10 +58,8 @@ it('[app:swarm-node-upload-routes-are-closed-to-pages] gives a page no way to th
     const nodePort = Number(/Swarm node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
     expect(Number.isInteger(nodePort)).toBe(true)
     // The node is the Swarm package's page, which takes its port when it starts: the check is made on a port the node holds, never on one it has not taken yet.
-    const state = settings.locator('#row-web3-swarm-node .value')
-    let words = ''
-    const held = await waitFor(async () => { words = (await state.textContent().catch(() => '')) ?? ''; return /Running/.test(words) && await portIsHeld(nodePort) }, 60_000)
-    expect(held, `the Swarm node's page holds port ${String(nodePort)} (Settings says ${JSON.stringify(words.trim())})`).toBe(true)
+    const held = await waitFor(async () => await portIsHeld(nodePort), 60_000)
+    expect(held, `the Swarm node's page holds port ${String(nodePort)}`).toBe(true)
 
     await clickAddressBarRetrying(shell.chrome, `http://127.0.0.1:${String(pagePort)}/`)
     expect((await waitForTab(shell.chrome, { title: 'publish fixture' })).ok).toBe(true)

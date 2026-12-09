@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { NewBuiltIn, NewInstalled } from '../../../integrations/registry-edit.js'
 import { setState } from '../../../integrations/registry-edit.js'
-import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
+import { createOwnConditions, failing } from '../own-conditions.js'
+import type { Own, OwnConditions } from '../own-conditions.js'
+import { officialWaitWords } from './official-wait-words.test-helpers.js'
 import { integrationProblem } from '../integration-problems.js'
 import { createRemovalHold, heldCondition } from '../../integration-host/removal-hold.js'
 import { usesFactsOf } from '../uses-facts.js'
-import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
+import type { HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { ENS_PACKET_ROW_ID as ENS_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
@@ -52,15 +54,16 @@ const describeBuiltins = (env: Parameters<typeof describedBuiltins>[0]): Array<N
 const browser = (entry: IntegrationEntry): boolean => entry.builtIn || entry.origin === NODES_ORIGIN || entry.origin === HELIOS_ORIGIN
 
 interface World {
-  settings: Partial<Record<HealthSettingKey, unknown>>
-  nym: NymState
+  /** What the services that run rows say of them, by row id: the condition a service registers (`own-conditions.ts`). */
+  own: Map<string, Own>
+  /** The same, told on the pages of the browser and to no site that lists the integrations (`listed: false`). */
+  unlisted: Map<string, Own>
   providers: ReadonlySet<string>
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
   lacks: Map<string, Array<{ code: string, missing: string[] }>>
   keysHeldBack: Map<string, string>
-  nodes: Map<string, { reason: string, since: number, strikes: number }>
 }
 
 /** The Ethereum Crypto as the browser adds it from its package's site: the wallet the facilitators and the direct transfer sign Ethereum payments through. */
@@ -79,17 +82,24 @@ const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['
 
 function world (): World {
   return {
-    settings: { 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
-    nym: { state: 'idle' },
+    own: new Map(),
+    unlisted: new Map(),
     providers: new Set(),
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3://, eth:// and bzz:// integrations with the rows they declare, the `.eth` resolver, the Ethereum and Bitcoin Cryptos, the THORNode node and the Boltz node).
     entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), ensPacketRow(), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
-    keysHeldBack: new Map(),
-    nodes: new Map()
+    keysHeldBack: new Map()
   }
+}
+
+/** The registry a fixture service fills from `w.own` and `w.unlisted`, as a service that runs rows registers its own. */
+function conditionsOf (w: World): OwnConditions {
+  const conditions = createOwnConditions()
+  conditions.register({ matches: (entry) => w.own.has(entry.id), read: (entry) => w.own.get(entry.id) })
+  conditions.register({ matches: (entry) => w.unlisted.has(entry.id), read: (entry) => w.unlisted.get(entry.id), listed: false })
+  return conditions
 }
 
 /** Switches the Ethereum node's row on or off, as a person does in Integrations. */
@@ -99,15 +109,14 @@ function ethereumNode (w: World, state: 'on' | 'off'): void {
 
 function builtinHealthOver (w: World, now = () => 1000) {
   const sources: HealthSources = {
-    settings: { get: (key) => w.settings[key] },
-    nym: { state: () => w.nym },
+    ownConditions: conditionsOf(w),
+    waitWordsOf: officialWaitWords,
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
     hosted: (principal) => w.hosted.get(principal),
     lacksOf: (principal) => w.lacks.get(principal) ?? [],
     keysHeldBack: (principal) => w.keysHeldBack.get(principal),
-    nodeCondition: (rowId) => w.nodes.get(rowId),
     onChange: () => () => {},
     now
   }
@@ -125,7 +134,7 @@ describe('the health of a row Orivon turned off', () => {
     const of = healthOver(w)
     w.revoked = new Map([[NYM_ID, 'It sent addresses away.']])
     expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.nym = { state: 'failed', reason: 'it stopped' }
+    w.own.set(NYM_ID, failing('it stopped'))
     expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
@@ -163,8 +172,7 @@ describe('the health of an integration that waits for the person to accept its p
   const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] },
-      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
+      ownConditions: conditionsOf(w), waitWordsOf: officialWaitWords, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
       hasProvider: () => true, hosted: (who) => w.hosted.get(who), onChange: () => () => {}, now: () => 1000
     })
     return () => health.healthOf(w.entries.find((entry) => entry.principal === principal) as IntegrationEntry)
@@ -208,35 +216,13 @@ describe('a row turned off while failing', () => {
     const of = healthOver(w, () => clock)
     const ref = { id: NYM_ID, key: 'browser' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.nym = { state: 'failed', reason: 'it stopped' }
+    w.own.set(NYM_ID, failing('it stopped'))
     expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
     expect(of(NYM_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
     expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 10000 })
-  })
-})
-
-describe('the health of the tunnels', () => {
-  it('reads the Nym switch and the tunnel, and the address of the own tunnel when it is the one in use', () => {
-    const w = world()
-    const of = healthOver(w)
-    expect(of(NYM_ID)).toEqual({ status: 'working' })
-    w.nym = { state: 'connecting' }
-    expect(of(NYM_ID)).toEqual({ status: 'starting' })
-    w.nym = { state: 'failed', reason: 'no gateway' }
-    expect(of(NYM_ID)).toMatchObject({ status: 'failing', reason: 'no gateway' })
-    w.nym = { state: 'unavailable', cause: 'not-in-build', reason: 'This build has no Nym' }
-    expect(of(NYM_ID)).toEqual({ status: 'needs-setup', reason: 'This build has no Nym' })
-    w.settings['network.nym.enabled'] = false
-    expect(of(NYM_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
-
-    w.settings['network.route.kind'] = 'socks5'
-    w.entries = (setState(w.entries, { id: SOCKS5_ID, key: 'browser' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(SOCKS5_ID)).toEqual({ status: 'needs-setup', reason: 'No address in Settings' })
-    w.settings['network.route.proxy'] = '127.0.0.1:9050'
-    expect(of(SOCKS5_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -345,15 +331,18 @@ describe('what a row uses', () => {
     expect(of(ENS_ID)).toEqual({ status: 'working' })
   })
 
-  it('names what a person looks for', () => {
-    expect(nounFor('ETH_NET_0_1_READONLY')).toBe('Ethereum node')
-    expect(nounFor('BTC_NET_0_1')).toBe('Bitcoin node')
-    expect(nounFor('NAMES_0_1')).toBe('name resolver')
-    expect(nounFor('BOLTZ_NET_0_1')).toBe('Boltz node')
-    expect(nounFor('THORNODE_NET_0_1')).toBe('THORChain node')
-    expect(nounFor('ETH_0_1')).toBe('Ethereum wallet')
-    expect(nounFor('BTC_0_1')).toBe('Bitcoin wallet')
-    expect(nounFor('XMR_0_1')).toBe('provider of XMR_0_1')
+  it('names what a person looks for from the words of the module that defines the code', () => {
+    const noun = (code: string): string => nounFor(code, officialWaitWords)
+    expect(noun('ETH_NET_0_1_READONLY')).toBe('Ethereum node')
+    expect(noun('BTC_NET_0_1')).toBe('Bitcoin node')
+    expect(noun('NAMES_0_1')).toBe('name resolver')
+    expect(noun('BOLTZ_NET_0_1')).toBe('Boltz node')
+    expect(noun('THORNODE_NET_0_1')).toBe('THORChain node')
+    expect(noun('ETH_0_1')).toBe('Ethereum wallet')
+    expect(noun('BTC_0_1')).toBe('Bitcoin wallet')
+    expect(noun('GNOSIS_NET_0_1')).toBe('Gnosis node')
+    expect(noun('ETHFS_0_1')).toBe('EthFS storage')
+    expect(noun('XMR_0_1')).toBe('provider of XMR_0_1')
   })
 })
 
@@ -629,45 +618,39 @@ describe('the health of the built-in Bitcoin and prices nodes', () => {
   })
 })
 
-describe('the health of the built-in EthFS node', () => {
-  it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
+describe('the health of a row a service reports failing', () => {
+  it('reads the failure the service registered, with when it began and how many times, and a failure of one row does not fail another', () => {
     const w = world()
     const of = healthOver(w)
     expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(ETHFS_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    w.own.set(ETHFS_NODE_ID, failing('did not answer 3 times', 900, 3))
     expect(of(ETHFS_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(BITCOIN_ROW_ID)).toEqual({ status: 'working' })
-    w.nodes.clear()
+    w.own.clear()
     expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
   })
 })
 
-describe('the health of a facilitator whose leg a payment is stuck at', () => {
-  it('is failing with the payment\'s words, and the row works again once the payment goes on', () => {
+describe('the health of a row whose condition is not told to a site', () => {
+  const stuck = failing('a payment is stuck: it is waiting for your signature', 7, 1)
+
+  it('is the condition the pages of the browser show, and the row works again once the service has no word', () => {
     const w = world()
-    const stuck = new Map<string, { reason: string, since: number }>()
-    const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] },
-      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
-    })
+    const health = builtinHealthOver(w)
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
     expect(health.healthOf(row).status).toBe('working')
-    stuck.set(row.id, { reason: 'a payment is stuck: it is waiting for your signature', since: 7 })
+    w.unlisted.set(row.id, stuck)
     expect(health.healthOf(row)).toMatchObject({ status: 'failing', reason: 'a payment is stuck: it is waiting for your signature', since: 7 })
-    stuck.clear()
+    w.unlisted.clear()
     expect(health.healthOf(row).status).toBe('working')
   })
 
-  it('is not what a site that may list the integrations reads: the listed health of the row is its own, with no payment in it', () => {
+  it('is not what a site that may list the integrations reads: the listed health of the row is its own, with no such condition in it', () => {
     const w = world()
-    const stuck = new Map<string, { reason: string, since: number }>()
-    const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] },
-      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
-    })
+    const health = builtinHealthOver(w)
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
     const before = health.listedHealthOf(row)
-    stuck.set(row.id, { reason: 'a payment is stuck: your refund is waiting for your signature', since: 7 })
+    w.unlisted.set(row.id, stuck)
     expect(health.healthOf(row)).toMatchObject({ status: 'failing', since: 7 })
     expect(health.listedHealthOf(row)).toEqual(before)
     expect(health.listedHealthOf(row)).toEqual({ status: 'working' })
@@ -676,12 +659,9 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     expect(health.listedHealthOf(row)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
-  it('leaves a row of another type alone', () => {
+  it('leaves a row the registration does not match alone', () => {
     const w = world()
-    const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] },
-      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
-    })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')
+    w.unlisted.set('builtin:other-row', stuck)
+    expect(builtinHealthOver(w).healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

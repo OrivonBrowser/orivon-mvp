@@ -2,7 +2,7 @@ import type { Section } from '../../../renderer/pages/settings/model.js'
 import type { SwarmOwnNodePart } from './swarm-own-node-part.js'
 import { renderOwnNode } from './swarm-own-node-view.js'
 import type { SwarmStoragePart } from './swarm-storage-part.js'
-import { renderBatches, renderBuy, renderUploads, renderWallet } from './swarm-storage-view.js'
+import { renderBatches, renderUploads } from './swarm-storage-view.js'
 
 const hidden = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => state.part<SwarmStoragePart>('swarmStorage').isPrivate || state.part<SwarmOwnNodePart>('swarmOwnNode').isPrivate
 const publishing = (state: Parameters<NonNullable<Section['rows'][number]['visible']>>[0]): boolean => (state.part<SwarmStoragePart>('swarmStorage').view?.uploads.length ?? 0) > 0
@@ -10,37 +10,21 @@ const publishing = (state: Parameters<NonNullable<Section['rows'][number]['visib
 export const swarmStorage: Section = {
   id: 'swarm-storage',
   title: 'Swarm storage',
-  intro: 'Space on Swarm is paid for with xBZZ, from a wallet the Swarm node keeps on this computer. A site published to Swarm needs some.',
+  intro: 'A site published to Swarm is kept on storage that someone paid for. This browser\'s own Swarm node buys none: it holds only what was bought on it before, and a site can be published through a Swarm node of your own instead.',
   rows: [
     {
       id: 'swarm-storage-private',
       label: 'Not in a private window',
-      help: 'The node and its wallet belong to this computer, not to a private window. Open this page in an ordinary window to buy storage.',
+      help: 'The node belongs to this computer, not to a private window. Open this page in an ordinary window to see its storage.',
       keywords: ['swarm', 'private'],
       control: { type: 'info', text: () => '' },
       visible: hidden
     },
     {
-      id: 'swarm-storage-wallet',
-      label: "The node's wallet",
-      help: 'To pay for storage, send xBZZ and about 0.02 xDAI (for fees) to this address on Gnosis Chain, from an account of yours, with the wallet\'s ordinary send. The node holds this wallet\'s key, so send only what you mean to spend on storage. The node can spend from it only on a purchase you confirm here: everything else it tries to send is refused.',
-      keywords: ['swarm', 'wallet', 'address', 'xbzz', 'xdai', 'bzz', 'fund', 'balance', 'gnosis', 'bee', 'node'],
-      control: { type: 'custom', wide: true, render: renderWallet },
-      visible: (state) => !hidden(state)
-    },
-    {
-      id: 'swarm-storage-buy',
-      label: 'Buy storage',
-      help: 'A size and how long it lasts. You see the price first, and the browser asks before anything is paid. A purchase cannot be refunded, and the storage is not kept past its end.',
-      keywords: ['swarm', 'storage', 'buy', 'purchase', 'postage', 'stamp', 'batch', 'price', 'quote', 'publish', 'xbzz'],
-      control: { type: 'custom', wide: true, render: renderBuy },
-      visible: (state) => !hidden(state)
-    },
-    {
       id: 'swarm-storage-batches',
       label: 'Your storage',
-      help: 'What the node holds, how much a batch can take, how full it is and how long it lasts. Space is counted by the fullest part of a batch, so one holds less than its size says before it is full.',
-      keywords: ['swarm', 'storage', 'batch', 'postage', 'stamp', 'capacity', 'days', 'expired', 'full'],
+      help: 'The node\'s state and what it holds: how much a batch can take, how full it is and how long it lasts. Space is counted by the fullest part of a batch, so one holds less than its size says before it is full.',
+      keywords: ['swarm', 'storage', 'batch', 'postage', 'stamp', 'capacity', 'days', 'expired', 'full', 'node', 'running', 'start', 'wallet'],
       control: { type: 'custom', wide: true, render: renderBatches },
       visible: (state) => !hidden(state)
     },

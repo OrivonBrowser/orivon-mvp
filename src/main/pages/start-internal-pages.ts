@@ -6,6 +6,7 @@ import { allLocalPartitions } from '../local-files/partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
+import { addressBadgesOf } from '../integrations/address-badges.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { unpackedDeps } from '../unpacked/unpacked-deps.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
@@ -215,7 +216,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       runImport: (window) => { services.commands.run('import.open', window) },
       exportFile: exportBookmarksToFile
     }),
-    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyAddress: copyAddressLogged }),
+    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyAddress: copyAddressLogged }, () => addressBadgesOf(integrations.entries(), (entry) => turnedOffReason(integrations, entry))),
     import: importDomain(importHost(services, (phase) => { services.internalPages.publish('import.progress', phase, ['import']) })),
     downloads: downloadsDomain(services.downloads, downloadsHost(services)),
     newTabBackground: backgroundDomain(services.newTabBackground, {

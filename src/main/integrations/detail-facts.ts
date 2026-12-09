@@ -13,6 +13,7 @@ import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { browserCallsOf } from './browser-calls.js'
 import type { DetailFacts, LevelFact, SiteCodeGrant } from './entry-detail.js'
+import type { RowActionLookup } from './row-actions.js'
 import { useGroupSettings } from './use-groups.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
@@ -28,8 +29,8 @@ export interface DetailFactsSources {
   /** The broker as it is now, for what is read at each ask: the broker is published after the pages start. Absent, no integration shows a limit. */
   readonly brokerNow?: () => Pick<Broker, 'use' | 'app'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
-  readonly restarts: ReadonlyMap<string, () => Promise<void>>
-  readonly clears?: ReadonlyMap<string, () => Promise<void>>
+  readonly restarts: RowActionLookup
+  readonly clears?: RowActionLookup
   /** Whether the router passes over the host of this principal now; read at each ask, since the hosts start after the pages. */
   readonly skipped?: DetailFacts['skipped']
   /** Whether a row that is on can answer now; read at each ask, since Health starts after the pages. */

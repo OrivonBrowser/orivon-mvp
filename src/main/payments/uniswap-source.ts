@@ -10,7 +10,7 @@ import { PAYMENT_KEY } from './facilitator-registry.js'
 import { ETHEREUM_USES } from './facilitator-uses.js'
 
 /** The row the registry lists for the built-in Uniswap facilitator. */
-export const uniswapRow = (): NewBuiltIn => ({ builtIn: true, id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, name: UNISWAP_NAME, uses: ETHEREUM_USES, installedAt: 0 })
+export const uniswapRow = (): NewBuiltIn => ({ builtIn: true, id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, name: UNISWAP_NAME, icon: 'uniswap', uses: ETHEREUM_USES, installedAt: 0 })
 
 export interface UniswapSourceDeps {
   readonly now: () => number

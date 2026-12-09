@@ -3,7 +3,7 @@
 // own Featured row is a public place that offers packages to anyone. A test build may name more origins in `ORIVON_TEST_FEATURED_ORIGINS`, a list
 // separated by commas, so a spec can be a Featured app from this computer; the variable is read only where the compiled-in flag the developer grant
 // uses is set, and scripts/check-dev-grant-absent.mjs looks for its name in an ordinary build.
-import { FEATURED_APPS } from './builtins/catalogue.js'
+import { FEATURED_APPS } from '../../packages/featured-apps.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

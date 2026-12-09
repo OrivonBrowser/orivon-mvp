@@ -307,12 +307,10 @@ says false until the node has read its options again. `fellBack` names the word 
 and no node has fallen back, for the sheet. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
 router the person forwards by hand keeps pointing at it; a private session keeps none.
 
-Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
-only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
-([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase
-(the wallet read by [`swarm-storage-chain.ts`](swarm-storage-chain.ts), the node's quote, the question, the gate's window, the node's
-purchase and the batch it follows), and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it, with the
-question drawn by the browser.
+Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets none through: the browser buys no
+storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-storage.ts`](swarm-storage.ts) reads the node's state, the batches
+it lists (`/stamps`) and the uploads under way, and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it.
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

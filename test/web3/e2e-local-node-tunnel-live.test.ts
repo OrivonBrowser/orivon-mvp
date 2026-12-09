@@ -34,7 +34,7 @@ const SITE = 'ipns://docs.ipfs.tech/'
 const WIDE_CID = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 /** The Swarm node's name among the browser's processes; the IPFS node has none. */
 const SWARM_NODE_NAME = 'Orivon Swarm node'
-/** The manifest chunk of a published Swarm site (test/web3/e2e-swarm-node-live.test.ts). */
+/** The manifest chunk of a published Swarm site (src/packages/swarm/e2e/e2e-swarm-node-live.test.ts). */
 const SWARM_CHUNK = '03b80b08353b288c08b161fcf0e904eff3001c88006bcc7087290929197eb69f'
 
 const summary = (sockets: readonly Socket[]): string => {

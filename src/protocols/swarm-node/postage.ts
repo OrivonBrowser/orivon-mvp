@@ -1,4 +1,4 @@
-// What the Swarm node asks of Gnosis Chain to pay for storage: the chain, the two contracts, the four calls and how their calldata reads.
+// What the Swarm node asks of Gnosis Chain to pay for storage: the chain, the two contracts, the four calls and how their calldata reads, so the broadcast gate can name a call it refuses.
 // Each value is the node's own, from the fork's `crates/ant-chain` (lib.rs 86 and 89 for the contracts, tx.rs 34 for the chain id, tx.rs 293, 326,
 // 341 and 351 for the signatures the selectors are of, funding.rs 40 for the bucket depth). Pure: bytes and bigints in, plain values out.
 
@@ -16,8 +16,7 @@ export const SELECTORS = {
   approve: '095ea7b3',
   createBatch: '5239af71',
   topUp: 'b67644b9',
-  increaseDepth: '47aab79b',
-  balanceOf: '70a08231'
+  increaseDepth: '47aab79b'
 } as const
 
 export interface Approve { readonly spender: string, readonly amount: bigint }
@@ -87,14 +86,4 @@ export function readIncreaseDepth (data: Uint8Array): IncreaseDepth | null {
   const id = wordAt(data, 2, 0)
   const depth = smallWord(wordAt(data, 2, 1), 255)
   return id === undefined || depth === undefined ? null : { batchId: hex(id), depth }
-}
-
-/** What a batch of `depth` holding `amountPerChunk` per chunk costs in PLUR (xBZZ has 16 decimals): the amount for each of the 2^depth chunks. */
-export function planCost (amountPerChunk: bigint, depth: number): bigint {
-  return amountPerChunk << BigInt(depth)
-}
-
-/** The data of `balanceOf(address)` for `address`, as the chain reads an `eth_call`. */
-export function balanceOfCall (address: string): Uint8Array {
-  return Uint8Array.from(Buffer.from(`${SELECTORS.balanceOf}${address.slice(2).toLowerCase().padStart(64, '0')}`, 'hex'))
 }

@@ -5,7 +5,7 @@
 // have no proving node here, so it fails closed on the verifier's own error page, which also proves the name never reached DNS (a name no resolver
 // rule routed would fail as "not found"). A page
 // that loaded is kept in History under the address the bar showed it by, `ipfs://<name>`, and an entry kept before a network was
-// learned for the name, `https://<name>.og`, carries the OG mark.
+// learned for the name, `https://<name>.og`, carries the mark of the `.og` name resolver's domain.
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -89,12 +89,12 @@ it('opens a .og name from verified IPFS content, shows it as its name, fails an 
       const visited = listed ? await rowOf('og fixture').first().locator('.url').textContent() : null
       check(`the page that loaded is in History under its name (${String(visited)})`, visited !== null && visited.includes('fixture.og'))
       const mark = listed ? await rowOf('seeded og page').first().locator('.site-mark.protocol').evaluate((element) => ({ text: element.textContent, title: element.getAttribute('title') })) : undefined
-      check(`an entry kept at https://seeded.og carries the OG mark (${JSON.stringify(mark)})`, mark?.text === 'OG' && mark.title === 'A .og name')
+      check(`an entry kept at https://seeded.og carries the .og mark (${JSON.stringify(mark)})`, mark?.text === '.og' && mark.title === 'A .og name')
 
       expect(page).toMatchObject({ origin: 'https://fixture.og', protocol: 'https:', secure: true, subtle: 'object', ran: 'ran', script: 200 })
       expect(refusal).toContain('.og')
       expect(visited).toContain('fixture.og')
-      expect(mark).toEqual({ text: 'OG', title: 'A .og name' })
+      expect(mark).toEqual({ text: '.og', title: 'A .og name' })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()

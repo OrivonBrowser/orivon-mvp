@@ -42,7 +42,7 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
   codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3'],
   local: true,
   background: true,
-  uses: [{ code: SWARM_CHAIN_CODE, why: 'Reads Gnosis Chain for the node, and sends the purchases of storage you confirm.' }],
+  uses: [{ code: SWARM_CHAIN_CODE, why: 'Reads Gnosis Chain for the node. The browser buys no storage: the page refuses any transaction the node tries to send.' }],
   capabilities: {
     net: {
       tcp: {

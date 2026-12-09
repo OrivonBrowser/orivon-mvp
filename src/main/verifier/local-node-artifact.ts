@@ -3,9 +3,9 @@
 // resources/<name>/<name>.json). This is the early, cheap refusal: a
 // start that finds a wrong file ends before a process is forked. It is not
 // what makes the run safe. The glue is JavaScript that runs unsandboxed in a
-// utility process, which reads each file once and runs only the bytes it
-// hashed (src/protocols/local-node/component.ts), so a file changed after
-// this check is refused there.
+// page, which reads each file once and runs only the bytes it hashed
+// (src/protocols/local-node/pinned-file.ts, component-source.ts), so a file
+// changed after this check is refused there.
 
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
