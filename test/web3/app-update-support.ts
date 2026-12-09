@@ -117,6 +117,11 @@ export interface PhaseOptions {
   readonly scheme?: 'light' | 'dark'
   /** Whether the launch has the service-worker watcher (`resumeWorkers` of `launchElectron`); off unless given. A spec whose site has a service worker that answers its pages asks for it. */
   readonly resumeWorkers?: boolean
+  /**
+   * How long the verifier host's start is held, in milliseconds. The launch then returns at once, before the host listens and without starting it, so a spec can type an
+   * address in the first moments after the launch; a launch with none returns once the host listens.
+   */
+  readonly startDelayMs?: number
 }
 
 /** The account that controls the fixture names of a spec whose site installs integrations: the install proves who publishes the site by it, so its rows are not stopped as an unproven publisher's are. */
@@ -126,7 +131,7 @@ export const SITE_PUBLISHER = `0x${'a1'.repeat(20)}`
 export const ownedByPublisher = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, SITE_PUBLISHER]))
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers, startDelayMs }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
@@ -145,13 +150,15 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
       await seed?.(dir)
     },
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...(startDelayMs === undefined ? {} : { ORIVON_TEST_VERIFIER_START_DELAY_MS: String(startDelayMs) }), ...env }
   })
   const running = launched.get(rig)
   running?.push(app)
   app.once('close', () => { running?.splice(running.indexOf(app), 1) })
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
+  if (startDelayMs === undefined) {
+    const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+    if (!listening) throw new Error('the verifier host never reported listening')
+  }
   await waitFor(async () => await shellWindowCount(app) === 2)
   await waitForAddressBarStable(findChrome(app))
   // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).
