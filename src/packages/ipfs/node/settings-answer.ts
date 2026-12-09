@@ -13,8 +13,8 @@ export interface SettingsChannel {
 const NOT_ACCEPTED = 'not-accepted'
 const NOT_KEPT = 'not-kept'
 
-/** Starts answering `channel` from `store`. */
-export function answerSettings (channel: SettingsChannel, store: NodeSettingsStore): void {
+/** Starts answering `channel` from `store`; `changed` is told after each answer that changed a value, so whatever reads the values besides the pages looks again at once. */
+export function answerSettings (channel: SettingsChannel, store: NodeSettingsStore, changed?: () => void): void {
   channel.addEventListener('message', (event) => {
     const ask = askOf(event.data)
     if (ask === undefined) return
@@ -29,6 +29,8 @@ export function answerSettings (channel: SettingsChannel, store: NodeSettingsSto
     }
     const view = store.view()
     channel.postMessage({ id: ask.id, ok: true, view })
-    if (JSON.stringify(view) !== JSON.stringify(before)) channel.postMessage({ id: SETTINGS_CHANGED, ok: true, view })
+    if (JSON.stringify(view) === JSON.stringify(before)) return
+    channel.postMessage({ id: SETTINGS_CHANGED, ok: true, view })
+    changed?.()
   })
 }

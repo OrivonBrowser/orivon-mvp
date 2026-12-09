@@ -9,6 +9,8 @@
 
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
+import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
+import { askNodeToListen, nodeReachReported } from '../announce/node-reach-hook.js'
 import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { nodesRunThroughTunnel } from './node-route.js'
@@ -77,14 +79,23 @@ export function ipfsNodeState (): IpfsNodeState {
 }
 
 /**
- * What the announcer is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and the browser does not see its answer,
- * so the announcer reads a way that exists while the installed node is read from, a router that answers nothing of its own, and a port it has no number for. Provisional: the page's answer
- * reaches the announcer once the announce flow runs in the package.
+ * What the announcer is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and tells the package how that went
+ * (`../announce/node-reach-hook.ts`): the announcer reads a way that exists while the installed node is read from, and the router's answer, the port, how the node was started and
+ * whether it was sent back from punching as the page last said them. Before the page has said anything the router is asked of nothing and no port is known.
  */
 export const ipfsRouterWay = {
   opens: (): boolean => readFromNode() && declaredNodeOf(rows(), NODE_CODE) !== undefined,
   yes: async (): Promise<void> => {},
-  reach: { mapping: (): { readonly state: 'off' } => ({ state: 'off' }), tunnel: nodesRunThroughTunnel, settled: (): boolean => true, port: (): undefined => undefined }
+  reach: {
+    mapping: (): MappingState => nodeReachReported()?.mapping ?? { state: 'off' },
+    tunnel: nodesRunThroughTunnel,
+    settled: (): boolean => nodeReachReported()?.settled ?? true,
+    port: (): number | undefined => nodeReachReported()?.port,
+    via: (): 'port' | 'punch' | 'none' => nodeReachReported()?.via ?? 'none',
+    punchable: (): boolean => nodeReachReported()?.punchable ?? false,
+    fellBack: (): PunchFailure | 'none' => nodeReachReported()?.fellBack ?? 'none',
+    punchFailed: (cause: PunchFailure): boolean => askNodeToListen(cause)
+  }
 }
 
 /** Whether the person has set a relay the node can publish through: what a page that asks to announce a site is told is missing when not. */

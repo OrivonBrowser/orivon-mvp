@@ -38,6 +38,8 @@ import { startPageNode } from './start.js'
 import { createOpenPortChoice } from './open-port-choice.js'
 import { createPunchPort } from './punch-port.js'
 import { createPublishPort } from './publish-port.js'
+import { createReporter } from './report.js'
+import { OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { portStoreIn } from './publish-port-store.js'
 import { routerMapper } from './router-port.js'
 import { createPageFs } from './storage/page-fs.js'
@@ -67,7 +69,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // The node's settings are this page's own: kept in its storage, answered to the package's page over the channel of the origin, and read here for the routing the component starts with.
   // A switch turned while it runs starts the component again.
   const settings = createNodeSettingsStore(window.localStorage)
-  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings)
+  // A value the person changes is told to the browser's side at once, and the router's port follows the switch for announcing.
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick() })
   const routing = createRoutingChoice({
     ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
     log: (line) => { console.log(line) }
@@ -91,7 +94,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // start options that follow from the answer. A start again goes through the lifecycle, which starts the component at the next connection.
   const publishing = createPublishPort({
     openPort: openChoice.on,
-    announcing: () => true,
+    announcing: () => settings.view().keepAnnounced,
     held: () => true,
     mapper: routerMapper({ router: host.router, log: (line) => { console.log(line) } }),
     node: { restart: async () => { await lifecycle.whileStopped(async () => {}) }, ensure: async () => {}, recycle: () => { void lifecycle.whileStopped(async () => {}) }, state: () => ({ state: lifecycle.running() ? 'ready' : 'off' }) },
@@ -102,6 +105,18 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
+  // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and is told if the announcer asks it to listen on its port.
+  const reporter = createReporter({
+    settings,
+    publishing,
+    post: async (body) => (await fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).ok,
+    values: async () => {
+      const answer = await fetch(OFFER_VALUES)
+      return answer.status === 200 ? ((await answer.json()) as { readonly values?: Readonly<Record<string, string>> }).values : undefined
+    },
+    log: (line) => { console.log(line) }
+  })
+  let stopReporting = (): void => {}
   // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
   // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
   // the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
@@ -114,8 +129,13 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     settings: settings.take,
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
-  }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
-  window.addEventListener('pagehide', () => { stopWatching(); void publishing.stop(); void lifecycle.close() })
+  }).then(async (end) => {
+    if (!nodeMayStart(end)) return
+    await lifecycle.hold()
+    // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's.
+    stopReporting = reporter.watch()
+  })
+  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); void publishing.stop(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.

@@ -15,6 +15,10 @@ import { stillHeldWords } from '../pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
+import { installNodeReport } from './node-report/take-node-report.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
+import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 
 export { IPFS_PACKET }
@@ -44,9 +48,14 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
   // What core reads of the node's settings (whether published sites stay announced, the relay) is read through the hook this fills, from the file an earlier version kept in the profile.
   // The node's page keeps the settings now and takes that file once (`../listing.ts` carries it), so the hook holds the defaults after the move.
-  installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
+  const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
+  // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports, and is lent beside the
+  // earlier choice the cause the announcer asked it to listen for.
+  const report = installNodeReport({ settings: () => settings })
+  const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
+  if (node !== null) lendHostReport(node, report.take)
   // The node's page keeps the person's earlier choice of opening a port once, at its first start: its host is lent the browser's setting until then (`./node-settings/earlier-open-port.ts`).
-  lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort)
+  lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort, report.values)
   return pinning
 }
 

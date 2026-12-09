@@ -3,10 +3,11 @@
 import { OFFER_NOT_READY } from '../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../integrations/host-offer-wire.js'
 import { offerFailed } from './host-offer.js'
-import type { HostOffer, OfferFailed, OfferMaker, OfferValues } from './host-offer.js'
+import type { HostOffer, OfferFailed, OfferMaker, OfferReport, OfferValues } from './host-offer.js'
 
 const makers = new Map<string, OfferMaker[]>()
 const valueReaders = new Map<string, OfferValues>()
+const reportTakers = new Map<string, OfferReport>()
 
 /** Lends the host of `principal` an offer at each of its starts, for as long as `make` answers one. A host lent several is offered all of them as one. */
 export function lendHostOffer (principal: string, make: OfferMaker): void {
@@ -68,8 +69,19 @@ export function hostValuesOf (principal: string): OfferValues | undefined {
   return valueReaders.get(principal)
 }
 
+/** Lends the host of `principal` a door to tell its package about itself, for as long as the host runs: `take` is handed each report the page makes (`withReport`). */
+export function lendHostReport (principal: string, take: OfferReport): void {
+  reportTakers.set(principal, take)
+}
+
+/** Who takes what `principal`'s host reports, or undefined for a host with none. */
+export function hostReportOf (principal: string): OfferReport | undefined {
+  return reportTakers.get(principal)
+}
+
 /** Takes every maker and every reader of values away; for a test. */
 export function clearHostOffers (): void {
   makers.clear()
   valueReaders.clear()
+  reportTakers.clear()
 }
