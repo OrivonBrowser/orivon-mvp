@@ -1,16 +1,14 @@
 // Settings > Web3sites end to end: the two lists ("Kept offline", "Using permissions"), a row with its icon, name and
 // domain, the panel it opens onto, and what a row keeps while the page is drawn again. A site that holds a permission
-// is made with the test seam's grant; a site kept offline is a Web3site published to the fixture gateway, visited and
-// allowed on its first visit.
+// is made with the test seam's grant; a site kept offline is a Web3site whose bundle the profile holds, kept with its grants
+// as an allowed first visit leaves it.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { devGrant, grantRequest, keepSiteOffline, keptSiteFiles, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import type { Grant } from '../../src/contracts/index.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -158,21 +156,19 @@ it('lists the sites kept offline with their version, a site that never held a pe
   await runPhase('settings-web3sites-kept-offline', async (check) => {
     const longVersion = `1.4.0-beta.2.${'20261026.'.repeat(10)}abcdef`
     const longName = `Kept long ${'name with many words '.repeat(7)}`.trim()
-    const gateway = await startNamedGateway({
-      alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7')),
-      bare: await withDeclaredTree(keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0')),
-      long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion)),
-      silent: await withDeclaredTree(keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {}))
-    })
+    const sites = {
+      alpha: keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7'),
+      bare: keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0'),
+      long: keptSiteFiles('web3sites.e2e.long', longName, longVersion),
+      silent: keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {})
+    }
     let app: ElectronApplication | undefined
     try {
-      const started = await launched({ env: gatewayEnv(gateway.url) })
+      const started = await launched()
       app = started.app
       const running = app
-      const userData = await startVerifierHost(running)
       const chrome = started.chrome
-      for (const key of ['alpha', 'bare', 'long']) await keepOffline(running, chrome, userData, gateway.roots[key] as string)
-      await keepOffline(running, chrome, userData, gateway.roots['silent'] as string, { asks: false })
+      for (const [key, files] of Object.entries(sites)) await keepSiteOffline(running, `https://${key}.web3sites-e2e.orivon.test`, files)
       const page = await openSettings(running, chrome, '/apps')
       await page.waitForSelector('li.w3s-site')
 
@@ -210,7 +206,6 @@ it('lists the sites kept offline with their version, a site that never held a pe
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
     }
   })
 }, TEST_TIMEOUT_MS * 2)

@@ -1,7 +1,7 @@
 // Visual QA of Settings > Web3sites: both lists filled, one row open, its data exported, and both lists empty, each in light and in dark,
 // audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
-// (npm run qa:report lists them). The sites kept offline are published to the fixture gateway and allowed on their
-// first visit; the sites using permissions are made with the test seam's grant.
+// (npm run qa:report lists them). The sites kept offline are kept in the profile with their grants, as an allowed
+// first visit leaves them; the sites using permissions are made with the test seam's grant.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -23,9 +23,7 @@ import { captureState, checkState, prepareWindow, type Check, type StateSpec } f
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab, exportButton, importButton, removeChoice, removeChoices, visitInNewTab } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { devGrant, grantRequest, keepSiteOffline, keptSiteFiles, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { feedText } from '../integrations/catalogue-support.js'
 import { keepCatalogueFeed, seedInstalledIntegrations } from '../integrations/seed-support.js'
 
@@ -67,18 +65,17 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 for (const scheme of SCHEMES) {
   it(`Settings > Web3sites looks right with both lists filled, and with a row open (${scheme})`, async () => {
-    const gateway = await startNamedGateway({
-      alpha: await withDeclaredTree(keptSiteFiles('web3sites.visual.alpha', 'Kept alpha site', '1.0.0')),
-      bare: await withDeclaredTree(keptSiteFiles('web3sites.visual.bare', 'Kept bare site', '2.1.0'))
-    })
+    const keptSites = {
+      alpha: keptSiteFiles('web3sites.visual.alpha', 'Kept alpha site', '1.0.0'),
+      bare: keptSiteFiles('web3sites.visual.bare', 'Kept bare site', '2.1.0')
+    }
     const exportFolder = mkdtempSync(join(tmpdir(), 'orivon-web3sites-visual-'))
     const exportPath = join(exportFolder, 'web3sites-export-visual.orivon-site.zip')
-    const { app, chrome } = await launchShell({ scheme, env: gatewayEnv(gateway.url) })
+    const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual states of Settings > Web3sites with sites', async (check) => {
-        const userData = await startVerifierHost(app)
         check('the shell has its windows', await waitFor(async () => await shellWindowCount(app) >= 2))
-        for (const key of ['alpha', 'bare']) await keepOffline(app, chrome, userData, gateway.roots[key] as string)
+        for (const [key, files] of Object.entries(keptSites)) await keepSiteOffline(app, `https://${key}.web3sites-visual.orivon.test`, files)
         await devGrant(app, grantRequest('http://127.0.0.1:47621', manifestOf('app.orivon.web3sites-visual.first', 'Permissions first site')))
         await devGrant(app, grantRequest('http://127.0.0.1:47622', manifestOf('app.orivon.web3sites-visual.second', 'A second site that names itself with many more words than a row has room for, and then goes on to say a great deal more about itself than anyone will ever read')))
         const settings = await openSettings(app, chrome, '/apps')
@@ -123,7 +120,6 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
-      await gateway.close()
       rmSync(exportFolder, { recursive: true, force: true })
     }
   }, QA_TEST_TIMEOUT_MS * 3)

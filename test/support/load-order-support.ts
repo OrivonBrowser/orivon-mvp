@@ -12,6 +12,7 @@ import { WEB3_ROW_ID } from '../../src/packages/web3/integration/declaration.js'
 import { encodeLoadOrder, loadEntryId, loadTableOf, BUILTIN_ROW_IDS } from '../../src/protocols/resolution/load-order.js'
 import type { LoadRow, TableSource } from '../../src/protocols/resolution/load-order.js'
 import { dragRowBefore } from './list-drag-support.js'
+import { REAL_IPFS_NODE } from './launch-env.mjs'
 
 interface StoredChoice { readonly id?: unknown, readonly key?: unknown, readonly order?: unknown, readonly state?: unknown }
 
@@ -37,6 +38,8 @@ export const FRESH_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'http', mode: 'off' }
 ]
 export const FRESH_ROW_IDS: readonly string[] = FRESH_LOAD_ORDER.map((row) => row.id)
+/** The launch environment under which a profile's ladder starts in the modes `FRESH_LOAD_ORDER` lists: the rows a test build turns off by default are left on. */
+export const FRESH_LOAD_ENV: Readonly<Record<string, string>> = REAL_IPFS_NODE
 
 /** The saved load order of the profile `userData`, or undefined when the registry has not been written yet. */
 export function savedLoadOrderOf (userData: string): string | undefined {
