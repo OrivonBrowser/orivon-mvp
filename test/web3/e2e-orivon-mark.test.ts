@@ -5,19 +5,18 @@
 // and never on Web?; one without the grant gets a gray Web? with no "!" and nothing is asked.
 // The drawing is read through the debugger's DOM domain (the page cannot reach it); a press is the pointer's own, which the
 // browser sees as input, and a script's click is not. The provider is a plain static server, as a static build of
-// web3-score-manager is, and the one `.eth` name resolves to a site a fixture gateway holds, so nothing leaves the machine.
+// web3-score-manager is, and the one `.eth` name resolves to a site the web3 update rig's content store holds, so nothing leaves the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-orivon-mark.test.ts
 import { afterAll, expect, it } from 'vitest'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { launchShell, visit } from '../support/qa-helpers.js'
+import { visit } from '../support/qa-helpers.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
+import { providerSeed } from './rig-content-support.js'
 import { MARKS_FILE, bucketFile, bucketOf, listen } from './score-provider-support.js'
 import { blockFont } from './orivon-mark-font.js'
 import { facesWhen, fontsOf, pageOf, SCRIPT_ROUTES } from './orivon-mark-support.js'
@@ -35,7 +34,7 @@ const WARNED = id('d4')
 const UNJUDGED = id('e5')
 /** A name the provider judged for another name, so its level does not count here, and warns about: Web? that wears the "!". */
 const NAMED = 'counted-elsewhere.eth'
-/** The site `NAMED` leads to: a name is proven by reading the root block of what it names, so a gateway holds one. */
+/** The site `NAMED` leads to: a name is proven by reading the root of what it names, so the rig's content store holds one. */
 const NAMED_SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>counted elsewhere</title><body>counted elsewhere</body>' }
 
 afterAll(async () => {
@@ -134,9 +133,8 @@ async function pressMark (page: Page, name: string): Promise<void> {
 }
 
 it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-the-trust-grant] [app:mark-result-says-when-a-provider-warns] [app:mark-press-opens-the-browsers-card] [app:mark-element-is-bounded] a page\'s orivon-mark elements are drawn by the browser from what the person\'s providers judged, need the grant, tell a granted page when a provider warns, open the browser\'s card on a person\'s press only, and are bounded', async () => {
-  const gateway = await startNamedGateway({ named: NAMED_SITE })
-  const namedCid = gateway.roots['named']!
-  const namedId = `cid:${namedCid}`
+  const rig = await startRig({ named: NAMED_SITE }, {})
+  const namedId = `cid:${rig.gateway.roots['named']!}`
   const asked: string[] = []
   const entries = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
@@ -161,16 +159,13 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
 
   try {
     await runPhase('orivon-mark', async (check) => {
-      const { app, chrome } = await launchShell({
-        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [NAMED]: `ipfs://${namedCid}` }), ...ipfsGatewayEnv(gateway) },
-        seedProfile: async (dir: string) => {
-          await mkdir(dir, { recursive: true })
-          await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
-        }
+      const app = await launchPhase(rig, {
+        names: { [NAMED]: 'named' },
+        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' },
+        seed: providerSeed(`http://127.0.0.1:${String(provider.port)}/score`)
       })
+      const chrome = findChrome(app)
       try {
-        const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as unknown as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-        if (!listening) throw new Error('the verifier host never reported listening')
         // A page that declared trust.score and was never granted it: Web? everywhere, and the provider is asked about no subject.
         await grantApp(app, denied.origin, manifest, [{ capability: 'secrets', patterns: [] }])
         const askedBefore = websiteAsks().length
@@ -487,6 +482,6 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
   } finally {
     await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }) })
     for (const server of [granted, denied, plain]) await server.close()
-    await gateway.close()
+    await rig.close()
   }
 }, TEST_TIMEOUT_MS)
