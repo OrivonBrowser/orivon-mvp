@@ -15,7 +15,7 @@ describe('isFromHost code-call', () => {
   })
 
   it.each([
-    ['a read of the latest block over the Ethereum read-only code, which the host may no longer ask', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
+    ['a read of the latest block over the Ethereum read-only code, which the host may not ask', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
     ['a call with a transaction and options over the Ethereum read-only code', { code: 'ETH_NET_0_1_READONLY', fn: 'call', args: [{ to: '0x0000000000000000000000000000000000000001', data: new Uint8Array([1, 2]) }, '0x10', { ccipRead: true }] }],
     ['no arguments over the Ethereum read-only code', { code: 'ETH_NET_0_1_READONLY', fn: 'chainId', args: [] }],
     ['another code', { code: 'ETH_NET_0_1' }],

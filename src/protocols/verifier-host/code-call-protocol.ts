@@ -8,9 +8,8 @@ import type { TunnelRoute } from './protocol.js'
 /** The longest `onBehalfOf` a call may carry. */
 export const MAX_ON_BEHALF_OF = 300
 
-/** The most arguments and the longest time one call to a name resolver may carry. */
+/** The most arguments one call to a name resolver may carry. */
 export const MAX_CODE_CALL_ARGS = 8
-export const MAX_CODE_CALL_MS = 60_000
 /** The most provider handles one reply names, and the longest handle. A handle is made by main: lower case letters and digits, so it names a provider and nothing else. */
 export const MAX_PROVIDER_HANDLES = 16
 export const PROVIDER_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
@@ -24,11 +23,10 @@ export const CODE_CALL_FAILURES: readonly CodeCallFailure[] = ['unavailable', 't
 /** The answer to `code-call` `id`, or why there is none. */
 export type CodeReplyMessage =
   /**
-   * `proven`, `block`: what the provider that answered said of the answer (`StandardRouter` `proof: 'with'`), which a call to a name resolver never asks. Absent: it said nothing.
    * `provedBy`: the handles main gives the providers whose answers the resolver's own reads were made through, at most `MAX_PROVIDER_HANDLES` of them, one that no provider main handed out holds among them
    * (`UNNAMED_READER`) standing for each provider past that. Absent: no read of the resolver went through a provider.
    */
-  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: true, readonly block?: number, readonly provedBy?: readonly string[] }
+  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly provedBy?: readonly string[] }
   | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
 /** The lane of a `code-call` whose answer the person waits on: the load of a page they asked to open, never a frame's or a file's. Absent: any other call. */

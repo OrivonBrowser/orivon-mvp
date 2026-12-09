@@ -190,7 +190,7 @@ servers for data. None of them is trusted to be right; each of them sees what it
   hand you a wrong name record or a wrong byte without the check failing. The light client's root
   of trust is a chain checkpoint shipped with each release, or one fetched from two beacon servers that agreed
   (`ADR-0092`).
-- The Ethereum light client is switched in its row of the Helios package; with it off, no `.eth` name loads.
+- The Ethereum light client is switched in its row of the Helios package; with it off and no other Ethereum node on, no `.eth` name loads.
 
 ## Apps
 

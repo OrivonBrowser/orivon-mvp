@@ -4,7 +4,7 @@
 
 import { USE_LIMITS } from '../../contracts/index.js'
 import type { StepReport } from '../resolution/progress.js'
-import { CODE_CALL_FAILURES, MAX_CODE_CALL_MS } from './protocol.js'
+import { CODE_CALL_FAILURES, MAX_NAMES_CALL_MS } from './protocol.js'
 import type { CodeCallFailure, FromHost, ToHost, TunnelRoute } from './protocol.js'
 
 type CalledCode = Extract<FromHost, { type: 'code-call' }>['code']
@@ -46,11 +46,8 @@ export interface NodeCall {
   readonly lane?: Extract<FromHost, { type: 'code-call' }>['lane']
   /** The tunnel whose profile the website this call is made for lives in. Absent: the website is in no tunnel's profile. */
   readonly route?: TunnelRoute
-  /**
-   * Told what the node that answered said of its answer, when main sent it (`code-reply` `proven`), and the handles of the providers a name resolver's own reads went through
-   * (`provedBy`): once, before the call resolves.
-   */
-  readonly proof?: (said: { readonly proven: boolean, readonly block?: number, readonly provedBy?: readonly string[] }) => void
+  /** Told the handles of the providers a name resolver's own reads went through (`code-reply` `provedBy`, absent when main named none): once, before the call resolves. */
+  readonly proof?: (said: { readonly provedBy?: readonly string[] }) => void
   /** The step the load lists for this call: the provider's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -96,7 +93,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
       const id = next++
       const place: Place = call.lane === 'page' ? 'page' : 'other'
       const queue = queues[place]
-      const deadlineMs = Math.max(1, Math.min(MAX_CODE_CALL_MS, Math.floor(call.deadlineMs)))
+      const deadlineMs = Math.max(1, Math.min(MAX_NAMES_CALL_MS, Math.floor(call.deadlineMs)))
       const askedAt = Date.now()
       return await new Promise<unknown>((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -145,7 +142,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
       pending.delete(message.id)
       if (Date.now() > held.until) held.reject(new NodeCallFailed('timeout', 'the node answered after its deadline'))
       else if (message.ok) {
-        try { held.proof?.({ proven: message.proven === true, ...(message.block === undefined ? {} : { block: message.block }), ...(message.provedBy === undefined ? {} : { provedBy: message.provedBy }) }) } catch { /* what a reader does with the proof is not the call's failure */ }
+        try { held.proof?.(message.provedBy === undefined ? {} : { provedBy: message.provedBy }) } catch { /* what a reader does with the proof is not the call's failure */ }
         held.resolve(message.value)
       }
       else held.reject(new NodeCallFailed(CODE_CALL_FAILURES.includes(message.code) ? message.code : 'unavailable', `the node answered ${message.code}`))

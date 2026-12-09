@@ -19,7 +19,7 @@ describe('whether a payment\'s receipt may be read from a node that proves its a
     expect(receiptsProvableFrom([row()], health('needs-setup'))).toBe(false)
   })
 
-  it('reads the first row of the person\'s order that is on', () => {
+  it('reads the first row of the person\'s order that is on, as the rule stands for now: provisional, since no row declares that it proves its answers', () => {
     const first = row({ id: 'first#chain', order: 0 })
     const second = row({ id: 'second#chain', order: 1 })
     expect(receiptsProvableFrom([second, first], { healthOf: (entry) => ({ status: entry.id === 'first#chain' ? 'failing' : 'working' }) as never })).toBe(false)

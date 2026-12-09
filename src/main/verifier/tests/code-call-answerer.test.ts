@@ -71,7 +71,7 @@ describe('the answerer of the verifier host\'s calls', () => {
   })
 
   it.each([
-    ['the Ethereum read-only code, which the host may no longer ask, whatever the handle and the function', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
+    ['the Ethereum read-only code, which the host may not ask, whatever the handle and the function', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
     ['another code', { code: 'ETH_NET_0_1' }],
     ['a party that is not a load', { onBehalfOf: 'the browser' }]
   ])('refuses %s as denied', async (_what, change) => {

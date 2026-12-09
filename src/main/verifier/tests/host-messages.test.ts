@@ -52,7 +52,7 @@ describe('isFromHost code-wait', () => {
 
   it.each([
     ['a code the host does not wait on', { code: 'IPFS_0_1' }],
-    ['the Ethereum read-only code, which the host no longer waits on', { code: 'ETH_NET_0_1_READONLY' }],
+    ['the Ethereum read-only code, which is not a code the host waits on', { code: 'ETH_NET_0_1_READONLY' }],
     ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
     ['a fetch for a host with a capital or a slash', { onBehalfOf: 'fetch for Evil.example/x' }],
     ['a fetch for no host', { onBehalfOf: 'fetch for ' }],
