@@ -131,12 +131,21 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       end()
     }
     const visitOrigin = originFromUrl(address)
+    /** Set by `watchReady` once it follows the tab: switches the watch to the contents the tab holds now, which it does when those are not these. */
+    let followTab: (() => void) | undefined
+    /** Whether the tab holds other contents than the ones this visit began in: its view was swapped, and these are the retired view's (parked on an empty page, not destroyed). */
+    const retired = (): boolean => {
+      const held = deps.liveContents(window, tabId)
+      return held !== undefined && held !== contents
+    }
     const onNavigation = (details: { isMainFrame: boolean, isSameDocument: boolean, url?: string }): void => {
       if (!details.isMainFrame || details.isSameDocument) return
       // The page loads, reloads and follows its own links as an ordinary website while it is asked about: only leaving the origin is the person moving on.
       if (visitOrigin !== null && details.url !== undefined && originFromUrl(details.url) === visitOrigin) return
       // The empty page this visit put in place of the app's is not the person moving on, however late it arrives.
       if (blankOutstanding && details.url === BLANK_URL) { blankOutstanding = false; return }
+      // A tab whose view was swapped retires the old view by loading an empty page into it: that is the swap the watch follows, the same as the old view's destruction, not the person moving on.
+      if (followTab !== undefined && retired()) { followTab(); return }
       moveOn()
     }
     const live = (): boolean => !moved && !ended && !contents.isDestroyed()
@@ -188,6 +197,11 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
         watched = next
         committed = loading = false
         watch(next)
+      }
+      // The view the tab began in may be retired without being destroyed: the watch then goes to the tab's new contents once, and the retired view's loads after that are no concern of it.
+      if (follow) {
+        let handedOver = false
+        followTab = () => { if (handedOver) return; handedOver = true; onReplaced() }
       }
       const watch = (target: WebContents): void => {
         target.on('did-navigate', onCommit)
