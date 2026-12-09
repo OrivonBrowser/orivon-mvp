@@ -148,7 +148,7 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
     return verdict
   }
 
-  /** A name for what the findings were: the same findings, in the same files and lines, are the same question to the person. */
+  /** The name an answer is kept under: what was read and what was found in it, the same files and lines, so the same name holding other files is a new question. */
   function findingsKey (name: string, findings: readonly Finding[]): string {
     const lines = findings.filter((finding) => finding.severity === 'block').map((finding) => `${finding.kind}\t${finding.path}\t${String(finding.line ?? '')}`).sort()
     return `source\n${createHash('sha256').update(name).update('\n').update(lines.join('\n')).digest('hex')}`
