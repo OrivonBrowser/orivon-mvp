@@ -1,7 +1,7 @@
 // A site's cookies, local storage and IndexedDB (a Blob, a Date, a Map, compound keys, and a store of 10 MB) leave as
 // files and come back: exported to a folder, cleared out of the session, imported, and the reopened site reads
-// identical values. Run for a loopback site in the shared default session and for an IPFS app kept offline, which runs in the
-// session websites run in. A 10 MB store crosses the document in 4 MiB pages. Driven through the test seam.
+// identical values. Run for a loopback site in the shared default session and for an app kept offline at a site a protocol serves,
+// which runs in the session websites run in. A 10 MB store crosses the document in 4 MiB pages. Driven through the test seam.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { existsSync } from 'node:fs'
@@ -13,9 +13,9 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
-import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
+import { seedFixtureProtocol } from '../integrations/seed-support.js'
+import { keepSiteOffline } from '../support/web3sites-kept-support.js'
+import { pageValue, pinPath } from '../web3/first-visit-support.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { SiteStorageSeam, StoragePeek } from '../../src/main/site-storage/site-storage-test-seam.js'
@@ -173,11 +173,11 @@ async function pageSizes (dir: string): Promise<number[]> {
 }
 
 async function roundTrip (
-  app: ElectronApplication, check: Check, site: { origin: string, host: string, typed: string, partition: string | undefined, first: (chrome: Chrome) => Promise<string>, seededAs?: RegExp }
+  app: ElectronApplication, check: Check, site: { origin: string, host: string, typed: string, partition: string | undefined, first: (chrome: Chrome) => Promise<string> }
 ): Promise<void> {
   const chrome = findChrome(app)
   const seeded = await site.first(chrome)
-  check(`the site seeded its storage (${seeded.slice(0, 40)})`, (site.seededAs ?? /^fresh:/).test(seeded))
+  check(`the site seeded its storage (${seeded.slice(0, 40)})`, /^fresh:/.test(seeded))
   const digest = seeded.slice(seeded.indexOf(':') + 1)
   await closeSiteTab(app, chrome, site.origin)
   const cookiesBefore = await cookiesOf(app, site.partition, site.host)
@@ -247,43 +247,26 @@ it('copies the storage of a site in the shared default session out and back', as
 
 it('copies the storage of a site kept offline, in the session websites run in, out and back', async () => {
   await runPhase('site-storage-copy-kept-offline', async (check) => {
-    const gateway = await startNamedGateway({
-      kept: await withDeclaredTree({
+    // A site a protocol serves: an app kept there runs where websites run.
+    const host = 'storage.fixproto.orivon'
+    const origin = `https://${host}`
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], seedProfile: seedFixtureProtocol })
+      const running = app
+      const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+      await waitFor(async () => await shellWindowCount(running) === 2)
+      await waitForAddressBarStable(findChrome(running))
+      await keepSiteOffline(running, origin, {
         'index.html': PAGE.replace('<title>loading</title>', '<title>loading</title><link rel="orivon-manifest" href="/.well-known/orivon.json">'),
         'site.js': SITE_SCRIPT,
         '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'site.storage.copy', name: 'Kept storage copy app', version: '1.0.0', entry: 'index.html', assets: ['site.js'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
       })
-    })
-    let app: ElectronApplication | undefined
-    try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)} })
-      const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(async () => await shellWindowCount(running) === 2)
-      const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
-      const root = gateway.roots['kept']!
-      const origin = `https://${root}.ipfs.orivon`
-      await runCommand(chrome, 'tab.new')
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
-      await waitQuestion(running, 60_000)
-      await answerQuestion(running, 'Grant all')
-      check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
-      await roundTrip(running, check, {
-        origin,
-        host: `${root}.ipfs.orivon`,
-        typed: `ipfs://${root}/`,
-        partition: undefined,
-        // The kept app runs where websites run, so the first page (an ordinary website while the question is open) and the app the tab
-        // reloads as share one session: the page that seeds it titles itself `fresh:`, and the app that finds it there `restored:`.
-        seededAs: /^(fresh|restored):/,
-        first: async () => await readTitle(running, `${origin}/`)
-      })
+      check('the app is pinned', existsSync(pinPath(userData, origin)))
+      // The kept app runs where websites run, so its storage is the shared session's.
+      await roundTrip(running, check, { origin, host, typed: `${origin}/`, partition: undefined, first: async (chrome) => await visitAndRead(running, chrome, `${origin}/`, `${origin}/`) })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
     }
   })
 }, TEST_TIMEOUT_MS)
