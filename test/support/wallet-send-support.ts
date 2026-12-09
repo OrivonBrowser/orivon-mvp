@@ -1,11 +1,13 @@
 // What the specs of the wallet page's Send view share: a rig whose Orivon's ENS answers `pay.eth` and `nobody.eth` from the test build's fixture names and whose installed name resolver answers
 // `shop.fixturens` (installed from a fixture `.eth` name in a run of its own, as the payment-account specs do), the Ethereum fixture chain a payment needs, and the readers of the form and its card.
 // Started with `fixtures`, the rig also serves the fixture Account (test/apps/integrations/test-account/) and the fixture Ethereum Crypto (test/apps/integrations/eth-crypto-fixture/), installs both in
-// the run that installs the resolver, and gives the Account's device key again in every run, so the only account that pays is the fixture Account's and the spec plays its device.
+// the run that installs the resolver, and gives the Account's device key again in every run, so the only account that pays is the fixture Account's and the spec plays its device. With `bitcoin` as well
+// the Account serves Bitcoin keys and the Bitcoin Crypto is the fixture Crypto of a site (test/apps/integrations/btc-crypto-fixture/), so the form pays Bitcoin from the fixture Account too.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
+import { BTC_CRYPTO_ORIGIN, BTC_CRYPTO_SITE, btcCryptoSite, giveBitcoinKeys } from '../integrations/btc-crypto-support.js'
 import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite } from '../integrations/eth-crypto-support.js'
 import { installFixtureWallet } from '../integrations/fixture-wallet-support.js'
 import { paymentsEnv } from '../integrations/payments-support.js'
@@ -33,7 +35,7 @@ const CLAIM = { by: "Orivon's ENS resolver", proven: false, block: 7 }
 
 export interface SendRig {
   readonly rig: Rig
-  /** The codes whose lines the Send form pays from once the Wallet System has read them: both coins with the build's Account, Ethereum alone with the fixture Account. */
+  /** The codes whose lines the Send form pays from once the Wallet System has read them: both coins with the build's Account, Ethereum alone with the fixture Account, and both with the fixture Account that serves Bitcoin keys. */
   readonly lines: readonly string[]
   /** Starts a run that installs the resolver and ends it, keeping the profile for the runs that follow. */
   install: () => Promise<string>
@@ -46,21 +48,22 @@ export interface SendRig {
  * The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name, and `accounts` adds to (or replaces) the names it answers a payment account for.
  * With `fixtures` the shell pays from the fixture Account through the fixture Ethereum Crypto, and the built-in Account holds no account.
  */
-export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}, options: { readonly fixtures?: boolean } = {}): Promise<SendRig> {
+export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}, options: { readonly fixtures?: boolean, readonly bitcoin?: boolean } = {}): Promise<SendRig> {
   const fixtures = options.fixtures === true
+  const bitcoin = fixtures && options.bitcoin === true
   const resolver = await withDeclaredTree(fixturensResolverFiles({
     codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
     claim: CLAIM,
     accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() }, ...accounts }
   }))
-  const rig = await startRig({ resolver, ...(fixtures ? { keys: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })), ethcrypto: await ethCryptoSite() } : {}) }, {})
+  const rig = await startRig({ resolver, ...(fixtures ? { keys: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true, bitcoin })), ethcrypto: await ethCryptoSite(), ...(bitcoin ? { btccrypto: await btcCryptoSite() } : {}) } : {}) }, {})
   // The resolver's site is controlled by an account, so its install proves who publishes it and its row is kept; so are the fixture Account's and the fixture Crypto's.
   const owned = (site: string): { contenthash: string, owner: string } => ({ contenthash: `ipfs://${rig.gateway.roots[site] ?? ''}`, owner: SITE_PUBLISHER })
-  const names = { [RESOLVER_SITE]: owned('resolver'), ...(fixtures ? { [WAIT_SITE]: owned('keys'), [ETH_CRYPTO_SITE]: owned('ethcrypto') } : {}), 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
+  const names = { [RESOLVER_SITE]: owned('resolver'), ...(fixtures ? { [WAIT_SITE]: owned('keys'), [ETH_CRYPTO_SITE]: owned('ethcrypto'), ...(bitcoin ? { [BTC_CRYPTO_SITE]: owned('btccrypto') } : {}) } : {}), 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
   const env = { ...paymentsEnv(rpcUrl), ...(fixtures ? { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '' } : {}), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names) }
   return {
     rig,
-    lines: fixtures ? ['ETH_0_1'] : ['ETH_0_1', 'BTC_0_1'],
+    lines: fixtures && !bitcoin ? ['ETH_0_1'] : ['ETH_0_1', 'BTC_0_1'],
     async install () {
       const app = await launchPhase(rig, { names: {}, env })
       await stubNativeDialogs(app)
@@ -73,8 +76,9 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       await answerQuestion(app, 'Add to browser')
       expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000)).toBe(true)
       if (fixtures) {
-        for (const [origin, id] of [[WAIT_ORIGIN, 'keys'], [ETH_CRYPTO_ORIGIN, 'ethcrypto']] as const) await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
-        await installFixtureWallet(app, findChrome(app))
+        const origins = [[WAIT_ORIGIN, 'keys'], [ETH_CRYPTO_ORIGIN, 'ethcrypto'], ...(bitcoin ? [[BTC_CRYPTO_ORIGIN, 'btccrypto']] : [])] as const
+        for (const [origin, id] of origins) await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
+        await installFixtureWallet(app, findChrome(app), { bitcoin })
       }
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       return profile
@@ -84,6 +88,7 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       await stubNativeDialogs(app)
       // The host of the fixture Account holds no key of its own: the device's is given again in each run, before the form reads the account it pays from.
       if (fixtures) await giveDeviceKey(app, WAIT_PRINCIPAL)
+      if (bitcoin) await giveBitcoinKeys(app, WAIT_PRINCIPAL)
       return app
     },
     close: async () => { await rig.close() }
