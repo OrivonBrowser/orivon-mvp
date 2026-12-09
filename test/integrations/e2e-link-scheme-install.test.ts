@@ -54,7 +54,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The link scheme rows the spec's installs added, as `[name, key, state]` in the order of their rows: the rows of the packets of this build (the wallet's `bitcoin:` links), which every profile holds from its first start, are left out. */
+/** The link scheme rows the spec's installs added, as `[name, key, state]` in the order of their rows: the rows of the packages of this build (the link schemes they declare), which every profile holds from its first start, are left out. */
 const linkRows = (userData: string): Array<[string, string, string]> =>
   installedRows(userData).filter((entry) => entry.type === 'link-scheme').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
 

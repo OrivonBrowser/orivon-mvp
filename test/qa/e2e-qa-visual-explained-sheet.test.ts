@@ -1,7 +1,7 @@
 // Visual QA of the confirmation sheet of a contract call a Web3 Score provider explains: the provider's words in a frame of their
 // own under its name, and for a call that makes others the sentence of each, in a window with room and in a tight one, in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The sheet is made by the
-// wallet's own pure readers from the bytes of a real transaction, so what is drawn is what a person would be shown.
+// Wallet System's own pure readers from the bytes of a real transaction, so what is drawn is what a person would be shown.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -80,7 +80,7 @@ const MULTICALL_DATA = encodeFunctionData({
   ]]
 } as never)
 
-/** The sheet the wallet draws for a call to a contract none of its readers claimed, whose function the provider explains: made by its own readers from the transaction's bytes. */
+/** The sheet the Wallet System draws for a call to a contract none of its readers claimed, whose function the provider explains: made by its own readers from the transaction's bytes. */
 function explainedSpec (to: string, data: string, functions: readonly ScoreFunction[]): ConfirmSpec {
   const transaction = serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 11_626, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, gas: 106_000n, to: to as `0x${string}`, data: data as `0x${string}` })
   const payload = ethPayload('eth-transaction', hexToBytes(transaction.slice(2)))
