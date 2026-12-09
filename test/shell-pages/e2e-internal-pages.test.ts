@@ -12,6 +12,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } 
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { isPacketHostUrl } from '../support/preinstalled-packets.js'
+import { BUILTIN_MODULES } from '../../src/renderer/pages/package-gui/builtin-modules.js'
 
 let server: Server
 let siteUrl = ''
@@ -31,6 +32,11 @@ afterAll(async () => {
 })
 
 const TEST_TIMEOUT_MS = 60_000
+
+/** A built-in package that has a page, and a row of it: the rows the page draws are the ones Settings' search finds, whichever package the build holds. */
+const PACKAGE_MODULE = BUILTIN_MODULES.find((module) => module.sections.some((section) => section.rows.length > 0))
+const PACKAGE_ROW = PACKAGE_MODULE?.sections.flatMap((section) => section.rows)[0]
+if (PACKAGE_MODULE === undefined || PACKAGE_ROW === undefined) throw new Error('the build holds no built-in package page with a row, so Settings\' search has none to find')
 
 const internalPages = (app: ElectronApplication): Page[] => app.windows().filter((w) => w.url().startsWith('orivon://'))
 const settingsPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://settings'))
@@ -99,11 +105,11 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
     await page.locator('.link-btn', { hasText: 'Reset' }).click()
     expect(await waitFor(async () => await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource) === 'system')).toBe(true)
 
-    // Swarm storage and the pinning service are the pages of their packages: Settings does not list them, and its search finds their rows and opens the package page.
-    await page.fill('input[type=search]', 'pinning')
-    expect(await page.locator('.hit-section', { hasText: 'IPFS package' }).count()).toBeGreaterThan(0)
-    await page.locator('.hit', { hasText: 'IPFS package' }).first().click()
-    expect((await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })).ok).toBe(true)
+    // What a built-in package's page holds is not listed by Settings, and its search finds the rows and opens the package page.
+    await page.fill('input[type=search]', PACKAGE_ROW.label)
+    expect(await page.locator('.hit-section', { hasText: `${PACKAGE_MODULE.title} package` }).count()).toBeGreaterThan(0)
+    await page.locator('.hit', { hasText: `${PACKAGE_MODULE.title} package` }).first().click()
+    expect((await waitForTab(chrome, { address: `orivon://integrations/GUI/${PACKAGE_MODULE.name}` })).ok).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

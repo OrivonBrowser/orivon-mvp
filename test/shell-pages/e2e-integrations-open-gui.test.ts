@@ -8,13 +8,36 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { packagePage } from '../support/package-gui-support.js'
+import { addSite, packageSiteFiles, packagePage } from '../support/package-gui-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const guiOf = (name: string): string => `orivon://integrations/GUI/${name}`
+
+/** Two sites that each offer a package with a page of its own (a fixture protocol, a manifest naming the page), so each package has its GUI and the page that opened is told from the one before. */
+const FIRST = { site: 'pkgopena.eth', name: 'com.example.opena', title: 'Opena', scheme: 'fixopena' }
+const SECOND = { site: 'pkgopenb.eth', name: 'com.example.openb', title: 'Openb', scheme: 'fixopenb' }
+
+/** The shell with both packages added through the one question an install asks, on the rig that serves their sites. */
+async function launchedWithPackages (): Promise<{ app: ElectronApplication, chrome: Page, close: () => Promise<void> }> {
+  const rig = await startRig({
+    first: await withDeclaredTree(packageSiteFiles({ appId: FIRST.name, scheme: FIRST.scheme, title: FIRST.title, gui: true })),
+    second: await withDeclaredTree(packageSiteFiles({ appId: SECOND.name, scheme: SECOND.scheme, title: SECOND.title, gui: true }))
+  }, {})
+  try {
+    const app = await launchPhase(rig, { names: { [FIRST.site]: 'first', [SECOND.site]: 'second' }, owners: ownedByPublisher(FIRST.site, SECOND.site) })
+    expect(await addSite(app, `https://${FIRST.site}`, 1), 'the first package is added').toBe(true)
+    expect(await addSite(app, `https://${SECOND.site}`, 2), 'the second package is added').toBe(true)
+    return { app, chrome: findChrome(app), close: async () => { await rig.close() } }
+  } catch (error) {
+    await rig.close()
+    throw error
+  }
+}
 
 const card = (page: Page, name: string) => page.locator(`.pwo-cap[data-package="${name}"]`)
 
@@ -28,30 +51,31 @@ async function guiPageOf (app: ElectronApplication, name: string): Promise<Page>
 }
 
 it('opens the GUI page of a package from the shelf, from "See all packages" and from its Info page', async () => {
-  const { app, chrome } = await launchShell()
+  const { app, chrome, close } = await launchedWithPackages()
   try {
     // The shelf of the index.
     let page = await openIntegrations(app, chrome)
-    await card(page, 'orivon.ipfs').waitFor()
+    await card(page, FIRST.name).waitFor()
     expect(packagePage(app)).toBeUndefined()
-    await card(page, 'orivon.ipfs').getByRole('link', { name: 'Open GUI of IPFS' }).click()
-    await guiPageOf(app, 'orivon.ipfs')
+    await card(page, FIRST.name).getByRole('link', { name: `Open GUI of ${FIRST.title}` }).click()
+    await guiPageOf(app, FIRST.name)
 
     // The list of every package: another package, so the page that opened is told from the one before.
     page = await openIntegrations(app, chrome, '/packages')
-    await card(page, 'orivon.swarm').waitFor()
-    await card(page, 'orivon.swarm').getByRole('link', { name: 'Open GUI of Swarm' }).click()
-    await guiPageOf(app, 'orivon.swarm')
+    await card(page, SECOND.name).waitFor()
+    await card(page, SECOND.name).getByRole('link', { name: `Open GUI of ${SECOND.title}` }).click()
+    await guiPageOf(app, SECOND.name)
 
     // The Info page.
-    page = await openIntegrations(app, chrome, '/package/orivon.ipfs')
+    page = await openIntegrations(app, chrome, `/package/${FIRST.name}`)
     await page.locator('.pwo-hero').waitFor()
     await page.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' }).click()
-    await guiPageOf(app, 'orivon.ipfs')
+    await guiPageOf(app, FIRST.name)
 
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
+    await close()
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
@@ -59,7 +83,7 @@ it('moves the shelf of packages sideways for a vertical turn of the wheel over i
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome)
-    await card(page, 'orivon.ipfs').waitFor()
+    await page.locator('.pwo-cap').first().waitFor()
     const shelf = page.locator('.pwo-shelf')
     const content = page.locator('.content')
     const metrics = async (): Promise<{ left: number, top: number, room: number, scrollable: number }> => await page.evaluate(() => {
