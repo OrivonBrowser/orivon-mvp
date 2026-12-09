@@ -12,7 +12,7 @@ export function setPinningReader (next: typeof reader): void {
 
 let refresher: () => Promise<void> = async () => {}
 
-/** What asks the service whether one is set, which no counted answer tells (a person may set one on the package's page between two asks): set once by the IPFS package. */
+/** What asks the service whether one is set, which no counted answer tells (a person may set one on the package's page between two asks): set once with the reader. */
 export function setPinningRefresh (next: typeof refresher): void {
   refresher = next
 }
