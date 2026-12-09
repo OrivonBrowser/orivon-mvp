@@ -1,25 +1,33 @@
 // What a dApp does with `window.ethereum` after it connects: reads the chain through the wallet, and follows the connection with the
 // events EIP-1193 defines. Reads go to the browser's Ethereum network code under the grant the connect gave, and the chain is a JSON-RPC
 // fixture; events come from a long poll main ends itself, so a connection turned off in the site info, or by the page, is heard by the
-// page's listeners and by no other page's.
+// page's listeners and by no other page's. The Account is the fixture Account of test/apps/integrations/test-account/ (it holds no key: the spec gives it
+// the public key of a device), and the Crypto that spells its address and answers `window.ethereum` is the fixture Ethereum Crypto of a site
+// (test/apps/integrations/eth-crypto-fixture/), installed and made the Ethereum Crypto before any page connects.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-events.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { getAddress } from 'viem'
 import { ACCOUNT, ANSWER, BALANCE, BLOCK_HASH, CODE, HEAD, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, SEND_MINED, hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { connectDapp, heard, heardAccounts, listen } from './ethereum-events-support.js'
+import { FIXTURE_ACCOUNT_NAME, WAIT_ORIGIN, WAIT_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { DEVICE_ADDRESS, giveDeviceKey } from './third-party-account-series-support.js'
 import { closeSiteInfo, openSiteInfo, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+/** The address of the device's key, spelled as the installed Crypto spells it. */
+const ADDRESS = getAddress(DEVICE_ADDRESS)
 
+let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 let rpc: RunningEthRpcFixture
@@ -27,16 +35,21 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rpc = await startEthRpcFixture()
-  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
-  app = launched.app
-  chrome = launched.chrome
+  run = await launchAccountRig({ ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: rpc.url } })
+  app = run.app
+  chrome = run.chrome
   await stubNativeDialogs(app)
-}, 120_000)
+  const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
+  await giveDeviceKey(app, WAIT_PRINCIPAL)
+  await installEthCrypto(app, chrome)
+}, 180_000)
 
 afterAll(async () => {
-  await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await rpc.close()
+  await run?.close().catch(() => {})
+  await rpc?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -46,7 +59,10 @@ async function dapp (): Promise<Dapp> {
   return { server, view: await visit(app, chrome, `${server.origin}/`) }
 }
 
-const connect = async (where: Dapp): Promise<void> => { await connectDapp(app, where, ADDRESS) }
+const connect = async (where: Dapp): Promise<void> => {
+  await connectDapp(app, where, ADDRESS, FIXTURE_ACCOUNT_NAME)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address the page was given was spelled by the installed Crypto').toBeGreaterThan(0)
+}
 
 it('[app:ethereum-reads-after-connect] answers 4100 to a read before the connect, and after it reads the chain as a node answers, under the connect\'s own grant, until the connection is revoked', async () => {
   const where = await dapp()

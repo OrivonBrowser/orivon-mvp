@@ -5,6 +5,7 @@ import { hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
@@ -140,6 +141,17 @@ export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 
       await rig.close()
     }
   }
+}
+
+/** The name the fixture Account gives itself. */
+export const FIXTURE_ACCOUNT_NAME = 'Fixture Keys'
+
+/** Answers the question of a wallet code with the installed Account named `name`, picked among those that could answer, and Allow on this site. */
+export async function allowWithAccount (app: ElectronApplication, name = FIXTURE_ACCOUNT_NAME): Promise<void> {
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: name }).first().click()
+  await answerQuestion(app, 'Allow on this site')
 }
 
 export interface InstallResult { readonly outcome: string, readonly message?: string, readonly reason?: string }
