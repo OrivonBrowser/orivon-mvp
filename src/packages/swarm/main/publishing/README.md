@@ -7,6 +7,7 @@ profile. An upload is the Swarm node's page's, behind the gate's yes (`../../int
 | File | What it is | Tied to Electron? |
 |---|---|---|
 | `install-publisher.ts` | Builds the process's publisher over the question panel, the Swarm node and the secret store, and gives the report the reader of what it did | Yes: the panel's tab, `safeStorage`, the profile folder |
+| `old-codes.ts` | The words the older codes' `upload` answers with, which name `SWARM_0_4`: the browser's provider for those codes imports them from the package | No |
 | `installed.ts` | The publisher the process runs, for the parts of the shell that reach what it keeps without being handed it: the Delete of a site (its feed keys) | No |
 | `confirm.ts` | What says yes before a feed is pointed at a reference not uploaded here (the person's yes on the sheet, a yes kept per caller, reference and network, the mode's yes) | No: its question panel is handed in |
 | `yes-sheet.ts` | The sheet that asks the person for their yes to pointing a feed at a reference not uploaded here, and the notice: pure over what they are given | No |
