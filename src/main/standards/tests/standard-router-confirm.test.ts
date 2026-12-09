@@ -82,13 +82,10 @@ describe('a call of a function its group marks confirmEachCall', () => {
     expect(asked[0]).toMatchObject({ caller: TOOL, root: SITE, sender: 7 })
   })
 
-  it.each([
-    ['declined', 'denied'],
-    ['unscanned', 'unavailable']
-  ] as Array<[ConfirmVerdict, string]>)('is refused %s with %s, and the integration is sent nothing', async (verdict, refusal) => {
+  it('is refused denied when the person says no, and the integration is sent nothing', async () => {
     const node = provider()
-    const router = build([module()], node, () => async () => verdict)
-    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe(refusal)
+    const router = build([module()], node, () => async () => 'declined')
+    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('denied')
     expect(node.calls).toEqual([])
   })
 

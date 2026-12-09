@@ -9,7 +9,7 @@ import { wordsFor } from './router-words.js'
 
 /**
  * Nothing (at once, with no turn of the event loop spent) when the call is not one the person confirms, else the question as a promise that ends when the call may go on and
- * rejects when it may not: `denied` for a No, a closed question or content the check held back, `unavailable` for content that could not be read, for an asker that fails and for
+ * rejects when it may not: `denied` for a No or a closed question, `unavailable` for an asker that fails and for
  * none installed, except that a function whose result says its refusals as verdicts (`ConfirmedCall.refusal`) is answered with the refusal as its value, which the promise then holds; the refusals of `wait` (the call's own time, its asker's leaving) as they are. `wait` waits for the person's answer for as long as the call has. A call that is
  * not marked is not delayed, and the router asks before it counts the call as asking anyone: the calls that outlive their page count on the order they run in. `refused` is told when the call ends here, for the meter to take the call back.
  */
@@ -68,6 +68,5 @@ async function put (
   }
   if (verdict === 'go') return undefined
   if (typeof verdict === 'object') return verdict
-  const refusal = verdict === 'declined' ? 'denied' : 'unavailable'
-  throw fail(refusal, wordsFor(refusal))
+  throw fail('denied', wordsFor('denied'))
 }
