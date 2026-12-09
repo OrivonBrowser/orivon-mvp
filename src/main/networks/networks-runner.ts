@@ -1,21 +1,17 @@
-// Wires the Available networks source to the live nodes: the verifier host's changes, the IPFS and Swarm nodes,
-// the Nym tunnel and Electron's process metrics, and tells diagnostics where to read the nodes' state for a report. The
-// decisions are networks-source.ts's and networks-view.ts's.
+// Wires the Available networks source to the live things: the registry's node rows with their health and their hosts' processes, the Nym tunnel and Electron's process metrics,
+// and tells diagnostics where to read the cards' state for a report. The decisions are networks-source.ts's, node-rows.ts's and networks-view.ts's.
 
 import { app } from 'electron'
-import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
-import { asEarlierRows, loadOrderOf, useModeOfEarlier, useNodeCardSource } from '../integrations/builtins/loading.js'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
-import { nodeCardSourcesOf } from '../verifier/host-config.js'
-import { ipfsNode } from '../verifier/ipfs-node.js'
+import { withBuiltInRows } from '../integrations/installed-icons.js'
+import { isLocalNode, localNodes, useNode } from '../integrations/node-readers.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
-import { swarmNode, swarmPlainKeyLeft } from '../verifier/swarm-node-subsystem.js'
-import { nodeTraffic, onVerifierChange } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
+import { nodeRowsOf } from './node-rows.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
@@ -35,36 +31,68 @@ function readMetrics (): readonly ProcessMetric[] {
   }))
 }
 
+/** The icons the install vetted for the node rows, read again at each change of the registry; a change of them is told to the popup. */
+function createNodeIcons (ctx: SubsystemContext): { readonly of: (id: string) => string | undefined, readonly onChange: (listener: () => void) => () => void } {
+  let icons: ReadonlyMap<string, string> = new Map()
+  const listeners = new Set<() => void>()
+  const signature = (urls: ReadonlyMap<string, string>): string => JSON.stringify([...urls])
+  const read = (): void => {
+    const entries = ctx.integrations?.entries() ?? []
+    ctx.integrationInstall?.icons.urlsFor(withBuiltInRows(localNodes(entries), entries)).then((urls) => {
+      if (signature(urls) === signature(icons)) return
+      icons = urls
+      for (const listener of listeners) listener()
+    }).catch((error: unknown) => { console.warn(`[networks] the icons of the nodes were not read: ${String(error)}`) })
+  }
+  ctx.integrations?.onChange(read)
+  read()
+  return { of: (id) => icons.get(id), onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+}
+
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   const carried = carriedOriginsOf(ctx)
+  const icons = createNodeIcons(ctx)
   const source = createNetworksSource({
-    loadOrder: {
-      nodeSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : nodeCardSourcesOf(ctx.integrations),
-      rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : asEarlierRows(loadOrderOf(ctx.integrations.entries()), ctx.integrationInstall?.rowCarries ?? []),
-      useNodeCardSource: (card, source) => ctx.integrations?.change(useNodeCardSource(card, source, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
-      useRowMode: (from, mode) => ctx.integrations?.change(useModeOfEarlier(from, mode, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
-      // The switch moves rows of the built-in choices and of the installed list; the record of what was allowed is not written by it.
+    nodes: {
+      list: () => ctx.integrations === undefined || ctx.integrationHealth === undefined ? [] : nodeRowsOf({
+        entries: () => ctx.integrations?.entries() ?? [],
+        revocationOf: ctx.integrations.revocationOf,
+        healthOf: (entry) => ctx.integrationHealth?.healthOf(entry) ?? { status: 'working' },
+        summaryOf: (origin) => origin === undefined ? undefined : ctx.integrationInstall?.packageNames.of(origin)?.info?.summary,
+        iconOf: icons.of,
+        processOf: (principal) => ctx.integrationHost?.processInfoOf(principal),
+        carried
+      }),
+      use: (id, on) => ctx.integrations?.change(useNode(id, on, ctx.integrations.revocationOf)).ok ?? false,
+      // The switch moves rows of the installed list; the record of what was allowed is not written by it.
       unusable: () => (ctx.integrations?.blockedFiles() ?? []).some((file) => file !== GRANTS_FILE),
-      onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
+      onChange: (listener) => {
+        const stops = [ctx.integrations?.onChange(listener), ctx.integrationHealth?.onChange(listener), icons.onChange(listener)]
+        return () => { for (const stop of stops) stop?.() }
+      }
     },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
-    lightClient: { onChange: onVerifierChange },
-    ipfs: ipfsNode,
-    swarm: swarmNode,
-    swarmPlainKeyLeft,
-    traffic: nodeTraffic,
     nodesThroughTunnel: nodesRunThroughTunnel,
     nym: nymSourceFor(ctx),
     tunnel: tunnelSourceFor(ctx),
     integrations: {
-      // The nodes and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person.
-      list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => (entry.builtIn && entry.type !== 'account') || ctx.integrationHealth === undefined
-        ? []
-        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry), ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}), ...(carried(entry.origin) ? { shipped: true as const } : {}) }]),
+      // The nodes that run on this computer and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person. A node's card has no button to
+      // accept a publisher, so one that waits for that stays here too.
+      list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => {
+        if ((entry.builtIn && entry.type !== 'account') || ctx.integrationHealth === undefined) return []
+        const health = ctx.integrationHealth.healthOf(entry)
+        if (isLocalNode(entry) && health.status !== 'needs-ok') return []
+        return [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health, ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}), ...(carried(entry.origin) ? { shipped: true as const } : {}) }]
+      }),
       onChange: (listener) => ctx.integrationHealth?.onChange(listener) ?? (() => {})
     },
     metrics: readMetrics
   })
-  setNetworkReader(source.states)
+  // A report names a card by what the build knows of it: Nym, a node a package of the build carries by its name, any other installed node only as installed.
+  setNetworkReader(() => source.states().map((state) => {
+    if (state.id === 'nym') return state
+    const row = ctx.integrations?.entries().find((entry) => entry.id === state.id)
+    return { ...state, id: row !== undefined && carried(row.origin) ? row.name : 'installed' }
+  }))
   return source
 }

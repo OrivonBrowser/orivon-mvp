@@ -6,6 +6,7 @@
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { TunnelKind } from '../route/route-state.js'
+import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
@@ -169,6 +170,8 @@ export interface HostPool {
   routeOfPort: (port: HostPort) => TunnelKind | undefined
   /** The adapter of the process that runs the host of `principal` (the instance on `route`, when one is given) now, if one does. */
   adapterOf: (principal: Principal, route?: TunnelKind) => HostProcessAdapter | undefined
+  /** The process that runs the host of `principal` (the instance on `route`, when one is given) now, with the time it was forked: undefined while none runs (never started, asleep, crashed). */
+  processInfoOf: (principal: Principal, route?: TunnelKind) => ProcessInfo | undefined
   /** The principals whose host holds a view now, each once, whatever number of instances it has. */
   live: () => readonly Principal[]
   /**
@@ -463,6 +466,10 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     adapterOf: (principal, route) => {
       const entry = entries.get(hostIdOf(principal, route))
       return entry !== undefined && holdsView(entry) ? entry.adapter : undefined
+    },
+    processInfoOf: (principal, route) => {
+      const entry = entries.get(hostIdOf(principal, route))
+      return entry !== undefined && holdsView(entry) ? entry.supervisor.processInfo() : undefined
     },
     live: () => [...new Set([...entries.values()].filter(holdsView).map((entry) => entry.spec.principal))],
     checkMemory,

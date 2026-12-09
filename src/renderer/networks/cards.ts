@@ -3,13 +3,14 @@
 // keyboard keeps it and nothing flickers. Every text goes in through textContent, never markup.
 
 import type { NetworkCard, NetworksView } from '../../main/networks/networks-view.js'
-import { serviceMark } from '../pages/shared/service-icon.js'
+import { serviceMark, vettedIcon } from '../pages/shared/service-icon.js'
 import { createSwitch } from '../pages/shared/grant-rows.js'
 
 interface Drawn {
   readonly root: HTMLElement
   /** The service's mark beside the name; hidden for a card with none, and when the file does not load. */
   readonly mark: HTMLImageElement
+  readonly does: HTMLElement
   readonly status: HTMLElement
   readonly control: HTMLButtonElement
   readonly note: HTMLElement
@@ -55,18 +56,21 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
     report.hidden = true
     report.addEventListener('click', () => { onReport(card.id) })
     const metrics = element('dl', 'metrics')
-    root.append(head, element('p', 'card-does', card.does), note, report, metrics)
-    return { root, mark, status, control, note, report, metrics, shown: '', markSrc: '' }
+    const does = element('p', 'card-does')
+    root.append(head, does, note, report, metrics)
+    return { root, mark, does, status, control, note, report, metrics, shown: '', markSrc: '' }
   }
 
   function fill (entry: Drawn, card: NetworkCard): void {
-    const src = serviceMark(card.icon) ?? ''
+    const src = serviceMark(card.icon) ?? vettedIcon(card.iconUrl) ?? ''
     if (src !== entry.markSrc) {
       entry.markSrc = src
       if (src === '') entry.mark.removeAttribute('src')
       else entry.mark.src = src
       entry.mark.hidden = src === ''
     }
+    entry.does.textContent = card.does
+    entry.does.hidden = card.does === ''
     entry.status.textContent = card.status
     entry.status.dataset['tone'] = card.tone
     entry.control.disabled = card.disabled

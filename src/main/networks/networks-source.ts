@@ -1,21 +1,21 @@
-// The Available networks popup's one door: gathers what the three nodes say (the IPFS
-// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card or an integration that failed so a report can be about it,
-// and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
-// every source comes in.
+// The Available networks popup's one door: gathers what the nodes that run on this computer say (each installed node row, and the Nym tunnel), builds the view from it, notes a card or an
+// integration that failed so a report can be about it, and moves a card's switch by the rows or the setting Integrations and Settings use for the same thing, so they never disagree.
+// Electron-free: every source comes in.
 
-import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SettingValue } from '../settings/schema.js'
 import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { typeWords } from '../integrations/install-refusals.js'
 import { integrationNotes } from '../integrations/integration-problems.js'
+import type { ProblemRow } from '../integrations/integration-problems.js'
 import { problemOf } from './networks-problems.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
-import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
+import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
 export interface ProcessMetric {
@@ -26,24 +26,30 @@ export interface ProcessMetric {
   readonly cpuPercent: number | undefined
 }
 
-export interface LocalNodeSource {
-  readonly state: () => LocalNodeState
-  readonly processInfo: () => ProcessInfo | undefined
-  readonly onChange: (listener: () => void) => () => void
+/** One network node that runs on this computer, as the registry and the integration host say it. */
+export interface NodeRow {
+  /** The row's id, `<origin>#<declarationId>`. */
+  readonly id: string
+  readonly name: string
+  readonly summary?: string
+  readonly iconUrl?: string
+  readonly health: IntegrationHealth
+  readonly on: boolean
+  /** A row of "Load sites from" reads through the node. */
+  readonly read: boolean
+  /** Its host process, while one runs. */
+  readonly processInfo?: ProcessInfo
+  readonly shipped?: true
 }
 
 export interface NetworksEnv {
   readonly now?: () => number
-  /** The load order, which the registry of integrations holds: its rows, what the IPFS card reads of them, the way to give a node card's rows the one-choice source, and when it changes. */
-  readonly loadOrder: {
-    readonly rows: () => readonly LoadRow[]
-    /** Whether the node is the source its network is read from and whether the network-only rows (gateways) are On, as the rows the integrations declare say it: the host's own answers. */
-    readonly nodeSources: () => { readonly node: boolean, readonly gateways: boolean }
-    /** Moves the rows of the record type the card `card` is named for, as the one-choice source of its node means them, and leaves every other row and the order as they are. False when the registry refused. */
-    readonly useNodeCardSource: (card: NetworkId, source: 'node' | 'gateways') => boolean
-    /** Sets the row that took over from the earlier row `from` (the id `rows` gives it) and leaves every other row and the order as they are. False while no row took over, or when the registry refused. */
-    readonly useRowMode: (from: string, mode: 'on' | 'off') => boolean
-    /** Whether a file of the registry cannot be used, so the changes above would be refused: the two nodes' cards hold their switches and say why. */
+  /** The nodes that run on this computer, as rows: each installed network node row that says it runs here. */
+  readonly nodes: {
+    readonly list: () => readonly NodeRow[]
+    /** Sets the node `id` On or Off as its switch means it: the rows that read through it, or its own row when none does. False when the registry refused. */
+    readonly use: (id: string, on: boolean) => boolean
+    /** Whether a file of the registry cannot be used, so `use` would be refused: the nodes' cards hold their switches and say why. */
     readonly unusable?: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }
@@ -54,16 +60,6 @@ export interface NetworksEnv {
     readonly isHeld?: (key: NetworkSettingKey) => boolean
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
-  /** The verifier host's changes: a node's card follows what the host reads from it. */
-  readonly lightClient: {
-    readonly onChange: (listener: () => void) => () => void
-  }
-  readonly ipfs: LocalNodeSource
-  readonly swarm: LocalNodeSource
-  /** Whether a key an earlier version left in plain hex is still on this computer: the Swarm node's card says so while it is. Left out: it never does. */
-  readonly swarmPlainKeyLeft?: () => boolean
-  /** What the verifier host has read from a local node, by the node's name. */
-  readonly traffic: (node: 'ipfs-node' | 'swarm-node') => { readonly active: number, readonly bytes: number }
   readonly nym: {
     readonly state: () => NymState
     readonly tunnels: () => { readonly connecting: number, readonly ready: number }
@@ -99,28 +95,14 @@ export type NetworkSettingKey = 'network.nym.enabled' | 'network.route.kind' | '
 
 const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
-/** What each process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
-const SERVICE_NAMES: Readonly<Record<'ipfs' | 'swarm' | 'nym', string>> = {
-  ipfs: 'Orivon IPFS node',
-  swarm: 'Orivon Swarm node',
-  nym: 'Orivon Nym tunnel'
-}
+/** What the Nym tunnel's process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
+const NYM_SERVICE = 'Orivon Nym tunnel'
 
-/** Whether the order holds the row `id` and it is not Off: a card reads a row that is not in the order (its package is not in the registry, or its row not yet added) as Off, whatever the card is. */
-const rowIsOn = (order: readonly LoadRow[], id: string): boolean => order.some((row) => row.id === id && row.mode !== 'off')
-
-/** The earlier id of the load-order row the Swarm card's switch moves: the row of the package that took over from it (`NetworksEnv.loadOrder.useRowMode`). */
-const SWARM_ROW = 'swarm-node'
-
-/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. The two nodes' switches are no setting: they move rows of the load order (`NetworksEnv.loadOrder`). */
-export function switchSetting (id: Exclude<NetworkId, 'ipfs' | 'swarm'>, on: boolean): { readonly key: string, readonly value: boolean } {
+/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. Only the Nym card has one: a node's switch moves rows (`NetworksEnv.nodes.use`). */
+export function switchSetting (id: 'nym', on: boolean): { readonly key: string, readonly value: boolean } {
   switch (id) {
     case 'nym': return { key: 'network.nym.enabled', value: on }
   }
-}
-
-export function isNetworkId (value: unknown): value is NetworkId {
-  return value === 'ipfs' || value === 'swarm' || value === 'nym'
 }
 
 export interface NetworksSource {
@@ -128,7 +110,7 @@ export interface NetworksSource {
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
-  /** Where each node stands, for a bug report: the word on its card, its tone and its switch, Nothing is measured and no problem is noted. */
+  /** Where each card stands, for a bug report: the word on it, its tone and its switch, by the card's id (`nym` or a node row's id). Nothing is measured and no problem is noted. */
   readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
@@ -138,9 +120,9 @@ export interface NetworksSource {
   readonly onChange: (listener: () => void) => () => void
 }
 
-function processFactsOf (info: ProcessInfo | undefined, serviceName: string, metrics: readonly ProcessMetric[]): ProcessFacts | undefined {
+function processFactsOf (info: ProcessInfo | undefined, serviceName: string | undefined, metrics: readonly ProcessMetric[]): ProcessFacts | undefined {
   if (info === undefined) return undefined
-  const metric = (info.pid === undefined ? undefined : metrics.find((candidate) => candidate.pid === info.pid)) ?? (info.pid === undefined ? metrics.find((candidate) => candidate.serviceName === serviceName) : undefined)
+  const metric = (info.pid === undefined ? undefined : metrics.find((candidate) => candidate.pid === info.pid)) ?? (info.pid === undefined ? serviceName === undefined ? undefined : metrics.find((candidate) => candidate.serviceName === serviceName) : undefined)
   return {
     startedAt: info.startedAt,
     ...(metric === undefined ? {} : { memoryKb: metric.memoryKb }),
@@ -175,24 +157,34 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     const integration = env.tunnel?.integrationName()
     const kind = env.tunnel?.defaultKind() ?? savedKind(env.settings.get('network.route.kind'))
     const through = env.nodesThroughTunnel() ? throughOf(kind, integration) : undefined
-    const node = (source: LocalNodeSource, traffic: 'ipfs-node' | 'swarm-node', serviceName: string): NodeFacts => {
-      const process = processFactsOf(source.processInfo(), serviceName, metrics)
-      return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
-    }
-    const order = env.loadOrder.rows()
-    const sources = env.loadOrder.nodeSources()
-    const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
+    const unusable = env.nodes.unusable?.() === true
+    const nymProcess = processFactsOf(env.nym.processInfo(), NYM_SERVICE, metrics)
     return {
       now: now(),
       integrations: env.integrations?.list() ?? [],
-      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: sources.node, gatewaysOn: sources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
-      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: rowIsOn(order, SWARM_ROW), ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
+      nodes: env.nodes.list().map((row): NodeFacts => {
+        const process = processFactsOf(row.processInfo, undefined, metrics)
+        return {
+          id: row.id,
+          name: row.name,
+          ...(row.summary === undefined ? {} : { summary: row.summary }),
+          ...(row.iconUrl === undefined ? {} : { iconUrl: row.iconUrl }),
+          health: row.health,
+          on: row.on,
+          read: row.read,
+          started: row.processInfo !== undefined,
+          ...(through === undefined ? {} : { through }),
+          ...(process === undefined ? {} : { process }),
+          ...(unusable ? { unusable: true as const } : {}),
+          ...(row.shipped === true ? { shipped: true as const } : {})
+        }
+      }),
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
 
   /** The note made for each card that failed in the view last built, and the words and time it was made at. A press on "Report this problem" names only the card. */
-  const noted = new Map<NetworkId, { readonly id: string, readonly words: string, readonly at: number }>()
+  const noted = new Map<string, { readonly id: string, readonly words: string, readonly at: number }>()
 
   /**
    * Notes every card that failed, and forgets the note of one that did not: only what the person is shown is noted. A failure
@@ -212,9 +204,13 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     }
   }
 
-  /** The view with the cards of the integrations that failed flagged once a report about each was noted; an integration that works again is forgotten. */
+  /**
+   * The view with the cards of the integrations that failed flagged once a report about each was noted; an integration that works again is forgotten. A node's card is noted as
+   * an integration is, by its row's id with the health's reason, so the Integrations page's Health view and the popup share its one note.
+   */
   function noteIntegrations (read: NetworkFacts, view: NetworksView): NetworksView {
-    integrationNotes.sync(read.integrations, read.now)
+    const nodes = read.nodes.map((node): ProblemRow => ({ id: node.id, name: node.name, typeWords: typeWords('network-node'), health: node.health, ...(node.shipped === true ? { shipped: true as const } : {}) }))
+    integrationNotes.sync([...read.integrations, ...nodes], read.now)
     return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
   }
 
@@ -223,14 +219,11 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   let watching = false
   const subscribe = (listener: () => void): (() => void) => {
     const stops = [
-      env.lightClient.onChange(listener),
-      env.ipfs.onChange(listener),
-      env.swarm.onChange(listener),
+      env.nodes.onChange(listener),
       env.nym.onChange(listener),
       ...(env.nym.onRoutesChange === undefined ? [] : [env.nym.onRoutesChange(listener)]),
       ...(env.tunnel === undefined ? [] : [env.tunnel.onChange(listener)]),
       ...(env.integrations === undefined ? [] : [env.integrations.onChange(listener)]),
-      env.loadOrder.onChange(listener),
       env.settings.onChange(({ key }) => { if (WATCHED.has(key)) listener() })
     ]
     return () => { for (const stop of stops) stop() }
@@ -256,13 +249,12 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const read = facts([])
       return buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on }))
     },
-    reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
+    reportPath: (id) => id === 'nym' ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {
-      if (!isNetworkId(id) || typeof on !== 'boolean') return false
+      if (typeof id !== 'string' || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)
       if (card === undefined || card.disabled) return false
-      if (id === 'ipfs') return env.loadOrder.useNodeCardSource(id, on ? 'node' : 'gateways')
-      if (id === 'swarm') return env.loadOrder.useRowMode(SWARM_ROW, on ? 'on' : 'off')
+      if (id !== 'nym') return env.nodes.use(id, on)
       const change = switchSetting(id, on)
       return env.settings.set(change.key, change.value).ok
     },

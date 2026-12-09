@@ -1,6 +1,6 @@
-// The Available networks popup in the running shell: it lists the three nodes Orivon runs on this computer, each with
-// its status and a switch; the Nym switch writes the setting Settings uses for the same thing, so it shows it moved (the IPFS and Swarm
-// switches write rows of the load order, in the specs of their packages); the switches are held while a file of the registry cannot be used;
+// The Available networks popup in the running shell: it lists a card for each network node that runs on this computer (each installed row that says so) and one for the Nym tunnel, each with
+// its status and a switch; the Nym switch writes the setting Settings uses for the same thing, so it shows it moved (a node's switch writes rows of the load order,
+// in the specs of the packages whose nodes these are); no node card stands while a file of the registry cannot be used and no package was added;
 // the dot on the toolbar button says nothing runs while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
@@ -23,7 +23,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('lists the three nodes in order, each with a status word and a switch, under a heading and one plain line', async () => {
+it('lists a card for each node that runs on this computer, then the Nym tunnel, each with a status word and a switch, under a heading and one plain line', async () => {
   // With Helios on, no package of the build waits for an Ethereum node, so no integration card shows and the dot is the nodes' alone.
   const { app, chrome } = await launchShell({ env: { ...REAL_IPFS_NODE, ORIVON_ETH_LIGHT_CLIENT: 'on' } })
   try {
@@ -31,12 +31,15 @@ it('lists the three nodes in order, each with a status word and a switch, under 
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
     const read = await cards(popup)
-    expect(read.map((card) => card.name)).toEqual(['IPFS node', 'Swarm node', 'Nym tunnel'])
-    for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
-    expect(await popup.locator('#cards .card .switch').count()).toBe(3)
-    // Each card wears the mark of the service it is, drawn from a file this build bundles (the popup's CSP allows nothing else).
-    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === 3)).toBe(true)
-    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(['ipfs', 'swarm', 'nym'])
+    // A node's card is its row's: the id is the row's, `<origin>#<declarationId>`, and the Nym tunnel's card is last.
+    expect(read.length).toBeGreaterThanOrEqual(2)
+    expect(read.slice(0, -1).every((card) => card.id.includes('#') && card.name !== '')).toBe(true)
+    expect(read.at(-1)?.id).toBe('nym')
+    for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running', 'Needs setup', 'Needs your OK']).toContain(card.status)
+    expect(await popup.locator('#cards .card .switch').count()).toBe(read.length)
+    // Each card wears its mark: a node the icon its install vetted, the Nym tunnel a file this build bundles (the popup's CSP allows nothing else).
+    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === read.length)).toBe(true)
+    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(read.map((card) => card.id))
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
     expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')
@@ -48,7 +51,7 @@ it('lists the three nodes in order, each with a status word and a switch, under 
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('holds the IPFS and Swarm switches and points to Integrations, Health while a list of built-in choices cannot be used, and moves nothing', async () => {
+it('draws no node while a list of built-in choices cannot be used and no package was added, and refuses a switch press for a node, moving nothing', async () => {
   const newerChoices = (dir: string): void => {
     mkdirSync(join(dir, 'integrations'), { recursive: true })
     writeFileSync(join(dir, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
@@ -56,20 +59,15 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
   const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE, seedProfile: newerChoices })
   try {
     const popup = await openPopup(app, chrome)
-    expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
-    // The packages are not added while a list cannot be used, so no row of the order reads through the node: its card stands Off, and held.
-    expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: false, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
-    // The Swarm switch moves a row of the same registry, so it is held with the same words, and with no Swarm row in the order its card stands Off as the IPFS card does.
-    expect(await cardOf(popup, 'swarm')).toMatchObject({ on: false, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
-    // The switches are held, and a press that reaches main anyway is refused: the file is as it was written.
-    for (const id of ['ipfs', 'swarm']) expect(await popup.evaluate(async (card) => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch(card, false), id)).toBe(false)
+    // The packages are not added while a list cannot be used, so no row stands for a node on this computer: the Nym tunnel's card is the only one. (The held switch of a node that is there is a unit of the source.)
+    expect((await cards(popup)).map((card) => card.id)).toEqual(['nym'])
+    // A press for a node that reaches main anyway is refused: the file is as it was written.
+    for (const id of ['https://nodes.example#node', 'ipfs', 'swarm']) expect(await popup.evaluate(async (card) => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch(card, false), id)).toBe(false)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     expect(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).toBe(JSON.stringify({ version: 2, entries: [] }))
     // Another switch of the popup, one that writes a setting and no row, moves as ever.
     await popup.locator('.card[data-id="nym"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
-    expect((await cardOf(popup, 'ipfs'))?.on).toBe(false)
-    expect((await cardOf(popup, 'swarm'))?.on).toBe(false)
     await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {
     await closeElectron(app)

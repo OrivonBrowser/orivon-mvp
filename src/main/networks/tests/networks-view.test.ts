@@ -1,102 +1,105 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
-import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
+import type { IntegrationFacts, NetworkFacts, NodeFacts } from '../networks-view.js'
 
 const NOW = 1_000_000_000_000
+
+/** A node that runs on this computer, as its row says: switched on, working, and no host process yet. */
+const node = (id: string, over: Partial<NodeFacts> = {}): NodeFacts => ({ id, name: `Node ${id}`, health: { status: 'working' }, on: true, read: true, started: false, ...over })
 
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
     integrations: [],
-    ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
-    swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
+    nodes: [node('https://one.example#node'), node('https://two.example#node')],
     nym: { enabled: true, inUse: true, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } },
     ...over
   }
 }
 
 const card = (view: ReturnType<typeof buildNetworksView>, id: string) => view.cards.find((candidate) => candidate.id === id)
+const ONE = 'https://one.example#node'
+const only = (over: Partial<NodeFacts>): NetworkFacts => facts({ nodes: [node(ONE, over)] })
+const WORDS_FILE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
 
-describe('the three cards', () => {
-  it('are the IPFS node, the Swarm node and the Nym tunnel, in that order, and no light client', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['IPFS node', 'Swarm node', 'Nym tunnel'])
+describe('the cards', () => {
+  it('are one for each node row that runs on this computer, in the registry\'s order, then the Nym tunnel', () => {
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Node https://one.example#node', 'Node https://two.example#node', 'Nym tunnel'])
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.id)).toEqual(['https://one.example#node', 'https://two.example#node', 'nym'])
+    expect(buildNetworksView(facts({ nodes: [] })).cards.map((entry) => entry.id)).toEqual(['nym'])
   })
 
-  it('carry the mark of the service each stands for, whatever state it is in', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.icon)).toEqual(['ipfs', 'swarm', 'nym'])
-    const off = buildNetworksView(facts({ nym: { enabled: false, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } }))
-    expect(off.cards.map((entry) => entry.icon)).toEqual(['ipfs', 'swarm', 'nym'])
+  it('draw a node with the words and the icon its package and its install gave, and the Nym tunnel with its bundled mark', () => {
+    const view = buildNetworksView(only({ summary: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA' }))
+    expect(card(view, ONE)).toMatchObject({ does: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA' })
+    expect(card(view, ONE)).not.toHaveProperty('icon')
+    expect(card(view, 'nym')?.icon).toBe('nym')
+    expect(card(buildNetworksView(only({})), ONE)).toMatchObject({ does: '' })
   })
 
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
     const view = buildNetworksView(facts())
-    for (const id of ['ipfs', 'swarm']) {
-      expect(card(view, id)).toMatchObject({ status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a page needs it.', metrics: [] })
-    }
+    expect(card(view, ONE)).toMatchObject({ status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a page needs it.', metrics: [] })
     expect(card(view, 'nym')).toMatchObject({ status: 'Asleep', note: expect.stringContaining('starts when a site') as string })
     expect(view.dot).toBe('none')
   })
 })
 
-describe('the IPFS and Swarm cards', () => {
-  it('show requests in flight, data read and the process for a node that is ready, and peers for Swarm only', () => {
-    const view = buildNetworksView(facts({
-      ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 }, traffic: { active: 2, bytes: 3 * 1024 * 1024 }, process: { memoryKb: 100 * 1024, startedAt: NOW - 30_000 } },
-      swarm: { enabled: true, state: { state: 'ready', peers: 17 }, traffic: { active: 0, bytes: 900 } }
-    }))
-    expect(card(view, 'ipfs')).toMatchObject({ status: 'Running', tone: 'ok' })
-    expect(card(view, 'ipfs')?.metrics).toEqual([
-      { label: 'Requests now', value: '2' },
-      { label: 'Data read this session', value: '3.0 MB' },
-      { label: 'Memory', value: '100 MB' },
-      { label: 'Running for', value: '30 s' }
-    ])
-    expect(card(view, 'swarm')?.metrics).toEqual([
-      { label: 'Peers', value: '17' },
-      { label: 'Requests now', value: '0' },
-      { label: 'Data read this session', value: '900 bytes' }
-    ])
+describe('the card of a node', () => {
+  it('shows the memory, CPU and running time of its host process while it runs', () => {
+    const view = buildNetworksView(only({ started: true, process: { memoryKb: 100 * 1024, cpuPercent: 4.4, startedAt: NOW - 30_000 } }))
+    expect(card(view, ONE)).toMatchObject({ status: 'Running', tone: 'ok', on: true, disabled: false })
+    expect(card(view, ONE)?.metrics).toEqual([{ label: 'Memory', value: '100 MB' }, { label: 'CPU', value: '4%' }, { label: 'Running for', value: '30 s' }])
+    expect(view.dot).toBe('green')
   })
 
-  it('says Starting while the node finds its peers, and Not running with the reason when it failed', () => {
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'starting', peers: 2 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')).toMatchObject({ status: 'Starting', tone: 'busy' })
-    expect(card(buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'it trapped' }, traffic: { active: 0, bytes: 0 } } })), 'ipfs')).toMatchObject({ status: 'Not running', tone: 'bad', note: 'it trapped.' })
+  it('says Starting while its host starts, and Not running with the reason when it failed, which turns the dot red', () => {
+    expect(card(buildNetworksView(only({ health: { status: 'starting' } })), ONE)).toMatchObject({ status: 'Starting', tone: 'busy' })
+    const failed = buildNetworksView(only({ health: { status: 'failing', reason: 'it trapped', since: 1, strikes: 3 } }))
+    expect(card(failed, ONE)).toMatchObject({ status: 'Not running', tone: 'bad', note: 'it trapped.' })
+    expect(failed.dot).toBe('red')
+    expect(failed.integrations).toEqual([])
   })
 
-  it('says Off with the reason when the node is off for one (a tunnel for the whole browser, say), without counting it as failed', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off', reason: 'all of Orivon\'s traffic goes through the tunnel' }, traffic: { active: 0, bytes: 0 } } }))
-    expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', tone: 'idle', note: 'all of Orivon\'s traffic goes through the tunnel.' })
+  it('says Not running for a node Orivon could not start, and Needs setup, with what it waits for, for one that waits for the person', () => {
+    expect(card(buildNetworksView(only({ health: { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true } })), ONE)).toMatchObject({ status: 'Not running', tone: 'bad', note: 'Could not start in the background.' })
+    expect(card(buildNetworksView(only({ health: { status: 'needs-setup', reason: 'no Gnosis node' } })), ONE)).toMatchObject({ status: 'Needs setup', tone: 'busy', note: 'no Gnosis node.' })
+    expect(card(buildNetworksView(only({ health: { status: 'needs-ok', reason: 'new publisher' } })), ONE)).toMatchObject({ status: 'Needs your OK', tone: 'busy', note: 'new publisher.' })
+  })
+
+  it('says Off with the reason when its health says it is off for one, without counting it as failed', () => {
+    const view = buildNetworksView(only({ health: { status: 'off', reason: 'Turned off by Orivon' } }))
+    expect(card(view, ONE)).toMatchObject({ status: 'Off', tone: 'idle', note: 'Turned off by Orivon.' })
     expect(view.dot).toBe('none')
   })
 
-  it('holds the IPFS switch and says why while a file of the registry cannot be used, whatever else the card says', () => {
-    const held = { unusable: true, gatewaysOn: false, traffic: { active: 0, bytes: 0 } }
-    const words = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
-    const running = card(buildNetworksView(facts({ ipfs: { ...held, enabled: true, state: { state: 'ready', peers: 3 } } })), 'ipfs')
-    expect(running).toMatchObject({ on: true, disabled: true, note: words })
-    expect(card(buildNetworksView(facts({ ipfs: { ...held, enabled: false, state: { state: 'off' } } })), 'ipfs')).toMatchObject({ on: false, disabled: true, note: expect.stringMatching(/^Switched off: .* A file of your integrations cannot be used/) as string })
-    expect(card(buildNetworksView(facts({ ipfs: { ...held, enabled: true, state: { state: 'failed', reason: 'it trapped' } } })), 'ipfs')).toMatchObject({ disabled: true, note: `it trapped. ${words}` })
-    expect(card(buildNetworksView(facts()), 'ipfs')).toMatchObject({ disabled: false })
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')).toMatchObject({ disabled: false })
+  it('holds the switch and says why while a file of the registry cannot be used, whatever else the card says', () => {
+    expect(card(buildNetworksView(only({ unusable: true, started: true })), ONE)).toMatchObject({ on: true, disabled: true, status: 'Running', note: WORDS_FILE })
+    expect(card(buildNetworksView(only({ unusable: true, on: false })), ONE)).toMatchObject({ on: false, disabled: true, note: expect.stringMatching(/^Switched off: .* A file of your integrations cannot be used/) as string })
+    expect(card(buildNetworksView(only({ unusable: true, health: { status: 'failing', reason: 'it trapped', since: 1, strikes: 3 } })), ONE)).toMatchObject({ disabled: true, note: `it trapped. ${WORDS_FILE}` })
+    expect(card(buildNetworksView(only({})), ONE)).toMatchObject({ disabled: false })
   })
 
-  it('says what a switched-off node means for the person', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } }, swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
-    expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('public gateways') as string })
-    expect(card(view, 'swarm')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('the Swarm row is Off') as string })
+  it('says one thing of a node that is switched off, whoever made it: the rows that read through it are Off', () => {
+    const view = buildNetworksView(facts({ nodes: [node(ONE, { on: false }), node('https://two.example#node', { on: false, health: { status: 'off' } })] }))
+    for (const entry of view.cards.slice(0, 2)) {
+      expect(entry).toMatchObject({ status: 'Off', tone: 'idle', on: false, note: `Switched off: the rows that read through it are Off in ${LOAD_ORDER_PLACE.words}, so nothing is read from it.` })
+    }
+    expect(view.dot).toBe('none')
   })
 
-  it('names the table, not the gateways, when the node is off and the gateways row is not On', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
-    const note = card(view, 'ipfs')?.note ?? ''
-    expect(note).toContain(LOAD_ORDER_PLACE.words)
-    expect(note).not.toContain('public gateways')
+  it('does not call a node a gateways matter: the words never say a source takes over from it', () => {
+    expect(card(buildNetworksView(only({ on: false })), ONE)?.note).not.toContain('gateway')
   })
 
-  it('keeps saying the gateways answer while their row is On', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
-    expect(card(view, 'ipfs')?.note).toBe('Switched off: ipfs:// pages load through public gateways, which learn which sites you open.')
+  it('says only that it is off for a node no row reads through, and is Off, not needing setup, while the rows that read through it are Off', () => {
+    expect(card(buildNetworksView(only({ on: false, read: false })), ONE)?.note).toBe('Switched off.')
+    expect(card(buildNetworksView(only({ on: false, health: { status: 'needs-setup', reason: `Turned off in ${LOAD_ORDER_PLACE.words}`, heldOff: true } })), ONE)).toMatchObject({ status: 'Off', tone: 'idle' })
+  })
+
+  it('shows a node that is off by its health while its switch stands on, as Off', () => {
+    expect(card(buildNetworksView(only({ health: { status: 'needs-setup', reason: 'x', heldOff: true } })), ONE)).toMatchObject({ status: 'Off' })
   })
 })
 
@@ -167,7 +170,7 @@ describe('the dot on the toolbar button', () => {
   })
 
   it('is read from the cards of a view', () => {
-    expect(buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(buildNetworksView(only({ health: { status: 'failing', reason: 'x', since: 1, strikes: 3 } })).dot).toBe('red')
   })
 })
 
@@ -188,45 +191,26 @@ describe('the words for sizes and processes', () => {
 })
 
 describe('a node while the whole browser is on a tunnel', () => {
-  const through = (over: Partial<NetworkFacts['ipfs']>): NetworkFacts['ipfs'] => ({ enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, through: { name: 'Nym', seen: "Nym's exit" }, ...over })
+  const through = (name: string, seen: string, over: Partial<NodeFacts> = {}): NetworkFacts => only({ through: { name, seen }, ...over })
 
   it('says it runs through Nym and why that is slower, in plain words', () => {
-    const view = buildNetworksView(facts({ ipfs: through({ state: { state: 'ready', peers: 0 } }) }))
-    expect(card(view, 'ipfs')).toMatchObject({ status: 'Running', tone: 'ok', note: expect.stringMatching(/^Connected through Nym: .*not your address\. This is slower than a direct connection\.$/) as string })
+    const view = buildNetworksView(through('Nym', "Nym's exit", { started: true }))
+    expect(card(view, ONE)).toMatchObject({ status: 'Running', tone: 'ok', note: expect.stringMatching(/^Connected through Nym: .*not your address\. This is slower than a direct connection\.$/) as string })
   })
 
   it('says it starts through Nym and takes a little while, and that a sleeping node will connect through it', () => {
-    expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'starting' } }) })), 'ipfs')).toMatchObject({ status: 'Starting', note: 'Starting through Nym: the first connection takes a little while.' })
-    expect(card(buildNetworksView(facts({ swarm: through({}) })), 'swarm')).toMatchObject({ status: 'Asleep', note: 'Asleep: it starts when a page needs it. It then connects through Nym.' })
+    expect(card(buildNetworksView(through('Nym', "Nym's exit", { health: { status: 'starting' } })), ONE)).toMatchObject({ status: 'Starting', note: 'Starting through Nym: the first connection takes a little while.' })
+    expect(card(buildNetworksView(through('Nym', "Nym's exit")), ONE)).toMatchObject({ status: 'Asleep', note: 'Asleep: it starts when a page needs it. It then connects through Nym.' })
   })
 
-  it('says in plain words that a key from an earlier version is still kept unprotected, whatever else the Swarm card says, and says it of no other card', () => {
-    const kept = { plainKeyLeft: true }
-    const words = expect.stringContaining('still kept unprotected on this computer until Orivon can seal it') as string
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Running', note: words })
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')?.note).toMatch(/^Asleep: it starts when a page needs it\. A key from an earlier version/)
-    expect(card(buildNetworksView(facts({ swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Off', note: words })
-    expect(card(buildNetworksView(facts({ swarm: { ...through({}), ...kept } })), 'swarm')?.note).toMatch(/It then connects through Nym\. A key from an earlier version/)
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')?.note).toBeUndefined()
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, plainKeyLeft: false } })), 'swarm')?.note).toBeUndefined()
-    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'ipfs')?.note ?? '').not.toContain('unprotected')
+  it('names the person\'s own tunnel when that is the one, and the tunnel the person installed as its peers see it', () => {
+    expect(card(buildNetworksView(through('your tunnel', 'your tunnel', { started: true })), ONE)?.note).toMatch(/^Connected through your tunnel: /)
+    expect(card(buildNetworksView(through('Relay tunnel', 'Relay tunnel', { started: true })), ONE)?.note).toBe('Connected through Relay tunnel: its peers see Relay tunnel, not your address. This is slower than a direct connection.')
   })
 
-  it('names the person\'s own tunnel when that is the one', () => {
-    const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'your tunnel', seen: 'your tunnel' }, state: { state: 'ready', peers: 0 } }) }))
-    expect(card(view, 'ipfs')?.note).toMatch(/^Connected through your tunnel: /)
-  })
-
-  it('names the tunnel the person installed, as its peers see it', () => {
-    const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'Relay tunnel', seen: 'Relay tunnel' }, state: { state: 'ready', peers: 0 } }) }))
-    expect(card(view, 'ipfs')?.note).toBe('Connected through Relay tunnel: its peers see Relay tunnel, not your address. This is slower than a direct connection.')
-  })
-
-  it('keeps the reason it is off or failed, and says nothing of a tunnel when the node connects directly', () => {
-    expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'off', reason: 'the tunnel cannot carry it' } }) })), 'ipfs')).toMatchObject({ status: 'Off', note: 'the tunnel cannot carry it.' })
-    expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'failed', reason: 'it stopped' } }) })), 'ipfs')).toMatchObject({ status: 'Not running', note: 'it stopped.' })
-    const direct = { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 } as const, traffic: { active: 0, bytes: 0 } }
-    expect(card(buildNetworksView(facts({ ipfs: direct })), 'ipfs')?.note).toBeUndefined()
+  it('keeps the reason it failed, and says nothing of a tunnel when the node connects directly', () => {
+    expect(card(buildNetworksView(through('Nym', "Nym's exit", { health: { status: 'failing', reason: 'it stopped', since: 1, strikes: 3 } })), ONE)).toMatchObject({ status: 'Not running', note: 'it stopped.' })
+    expect(card(buildNetworksView(only({ started: true })), ONE)?.note).toBeUndefined()
   })
 })
 
@@ -281,8 +265,8 @@ describe('the integrations that do not work', () => {
   it('turns the toolbar dot amber while a card waits for the person, and red for a node that failed', () => {
     const waiting = [fact('a', { status: 'needs-setup', reason: 'no Bitcoin node' })]
     expect(buildNetworksView(facts({ integrations: waiting })).dot).toBe('amber')
-    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('amber')
-    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(buildNetworksView(facts({ integrations: waiting, nodes: [node(ONE, { started: true })] })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: waiting, nodes: [node(ONE, { health: { status: 'failing', reason: 'x', since: 1, strikes: 3 } })] })).dot).toBe('red')
     expect(dotOf([], [{ tone: 'busy' }])).toBe('amber')
     expect(dotOf([])).toBe('none')
   })
@@ -293,7 +277,7 @@ describe('the integrations that do not work', () => {
     expect(buildNetworksView(facts({ integrations: [failing] })).dot).toBe('red')
     // A card that waits beside one that fails does not hide it, and one that fails is red whatever the nodes do.
     expect(buildNetworksView(facts({ integrations: [waiting, failing] })).dot).toBe('red')
-    expect(buildNetworksView(facts({ integrations: [failing], ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(buildNetworksView(facts({ integrations: [failing], nodes: [node(ONE, { started: true })] })).dot).toBe('red')
     expect(buildNetworksView(facts({ integrations: [waiting] })).dot).toBe('amber')
     expect(buildNetworksView(facts({ integrations: [fact('a', { status: 'working' })] })).dot).toBe('none')
     expect(dotOf([], [{ tone: 'bad' }])).toBe('red')
