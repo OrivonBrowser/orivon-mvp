@@ -96,7 +96,7 @@
     "src/main/dev/local-ddoc.ts": 1,
     "src/main/diagnostics/agent-model-calls.ts": 5,
     "src/main/diagnostics/agent-summary.ts": 7,
-    "src/main/diagnostics/diagnostics-facts.ts": 39,
+    "src/main/diagnostics/diagnostics-facts.ts": 38,
     "src/main/diagnostics/diagnostics-service.ts": 1,
     "src/main/diagnostics/host-fork.ts": 1,
     "src/main/diagnostics/host-output.ts": 1,
