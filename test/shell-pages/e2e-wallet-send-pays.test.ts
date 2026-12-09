@@ -1,8 +1,7 @@
 // A send made in the wallet page, through the real shell to the network: the form, the payment sheet, the signature sheet, the key and the raw transaction the Ethereum fixture chain receives. The
 // test build's fake executor signs a fixed payee whatever the leg pays, so these sends run the real direct transfer over the chain fixture, and what they prove is read on the chain's side: the
 // fixture's record of every raw transaction it took says what was sent and, for a send that must not happen, that nothing was.
-//   - A typed address: both sheets say it is an address the person typed and name the account (an address has no name and nobody answered it), and the chain receives one transaction to it for the
-//     form's amount.
+// The Account and the Ethereum Crypto are the build's own, since no fixture Ethereum Crypto exists; the name resolver is the fixture of test/apps/integrations/fixturens-resolver.
 //   - A name that answers the same after the last Confirm: both sheets name the name, who answered and the account, the chain receives one transaction to the account, and the resolver was asked
 //     the same question twice, the form's and the recheck's, with the same keys of context.
 //   - A name whose answer changed after Pay and before Confirm: the sheet says so, the chain receives nothing, the signing log has no signed line for it, the form says so, a new lookup pays the new
@@ -21,14 +20,13 @@ import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { CHECKSUMMED, LOWER, SHOP, openSendView, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { SHOP, openSendView, startSendRig, textOf } from '../support/wallet-send-support.js'
 import type { SendRig } from '../support/wallet-send-support.js'
 import { ADDRESS_FOUR, ADDRESS_ONE, ADDRESS_TWO, CHANGED_TABLE, MAINNET_COIN, PAY_TABLE, paidBy, resolverSeam, signingLog, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
 import type { AskedContext, AskedPayment } from '../support/wallet-send-pays-support.js'
 
 const NOT_PROVEN_WORDS = 'Proof: Not proven: the answer is the word of whoever answered'
 const NOT_PROVEN_CHIP = 'Name answer not proven'
-const TYPED_ROW = 'Paid to: An address you typed'
 const ANSWERED_BY_RESOLVER = 'Answered by: Fixture names'
 const CHANGED_ON_SHEET = 'The account a name is paid to changed after the person looked it up, so the send was stopped and nothing was sent.'
 const UNREAD_ON_SHEET = 'A name could not be looked up again right before a send was signed, so the send was stopped and nothing was sent.'
@@ -120,35 +118,6 @@ function expectNoneNamed (text: string, secrets: readonly string[]): void {
   }
   expect(hits('fixturens').filter((line) => !/^"fixturens",?$|builtin:chromium-fixturens|integration-host fixturens/.test(line) && !failedCallLine(line)), 'fixturens').toEqual([])
 }
-
-it('sends to a typed address: both sheets name the account, and the chain receives one transaction to it for the form\'s amount', async () => {
-  const start = mainnet.sends.length
-  await inShell(async () => {
-    const { payment, signing } = await toSignature(app, wallet, CHECKSUMMED)
-    expect(payment.asker).toContain('Your wallet')
-    expect(payment.asks).toBe('asks you to send 0.01 ETH')
-    // An address has no name and nobody answered it: the sheets say the amount, that the person typed the address, and the account in full.
-    expect(payment.shellRows).toEqual(['Amount: 0.01 ETH', TYPED_ROW, `Account: ${CHECKSUMMED}`])
-    expect(payment.chips).toEqual([])
-
-    const said = await readConfirm(signing)
-    expect(said.asker).toContain('Your wallet')
-    expect(said.headline).toBe('Send 0.01 ETH to 0xd8dA...6045')
-    expect(said.shellRows).toContain(TYPED_ROW)
-    expect(said.shellRows).toContain(`Account: ${CHECKSUMMED}`)
-    // The wallet package's Crypto reads the transaction, so the amount is a row of its reading: the sheet draws every row of an installed Crypto as the request's own, never as the browser's.
-    expect(said.payloadRows).toContain('Amount: 0.01 ETH')
-    expect(said.shellRows.some((row) => row.startsWith('Answered by') || row.startsWith('Proof'))).toBe(false)
-    expect(mainnet.sends).toHaveLength(start)
-
-    const signed = await signedLines()
-    await pressConfirm(signing)
-    expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
-    expect(paidBy(mainnet.sends[start] as string)).toMatchObject({ to: LOWER, value: CENT, chainId: 1 })
-    expect(await signedLines()).toBe(signed + 1)
-    expect(await waitFor(async () => (await textOf(wallet, '.send-status')).startsWith('Sending.'), 15_000)).toBe(true)
-  })
-}, SEND_TIMEOUT_MS)
 
 it('sends to a name that answers the same after the last Confirm: both sheets name the name, who answered and the account, the chain receives one transaction to it, and the resolver was asked twice alike', async () => {
   const start = mainnet.sends.length

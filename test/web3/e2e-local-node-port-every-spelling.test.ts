@@ -1,6 +1,6 @@
-// A page reaches no port of Orivon's own nodes by any spelling of this computer. The nodes bind 127.0.0.1 alone, and a page can write that address as
+// A page reaches no port of a local node by any spelling of this computer. The nodes bind 127.0.0.1 alone, and a page can write that address as
 // `localhost` or any name under it (with or without the dot that ends a name), as an IPv4 number in the forms a URL accepts, or as an IPv6 form of it. The fixture node's page holds the
-// IPFS node's port on 127.0.0.1 (its packet carries the build's IPFS reader too, which brings the node's row that Settings reads; the install's grant served the node's host that listener and refused it the next port) and relays each connection to a stand-in on another port; a second
+// port its declaration lists on 127.0.0.1 (the install's grant served the node's host that listener and refused it the next port) and relays each connection to a stand-in on another port; a second
 // stand-in takes the same port on ::1 where the system has it, and a control server sits beside them on the same hosts; the
 // run's resolver is told to resolve every spelling below, so a request that fails is stopped by the browser's gate and not by a name that went nowhere.
 // For each spelling a page asks both servers over http and over a WebSocket: the control must answer where the spelling is delivered, and the stand-in
@@ -17,8 +17,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { asPageScripts, clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import type { Page } from 'playwright'
-import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
 const AS_PAGE_SCRIPT = '__as-page-script.js'
@@ -86,7 +85,7 @@ async function listenOnV6 (seen: Arrival[], port: number): Promise<Listening | u
   return { port, close: () => { server.close(); server.closeAllConnections() } }
 }
 
-it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s request to the port the IPFS node holds at every spelling of 127.0.0.1, over http and over a WebSocket, and still answers the same spellings on another port', async () => {
+it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s request to the port a local node\'s declaration lists at every spelling of 127.0.0.1, over http and over a WebSocket, and still answers the same spellings on another port', async () => {
   const scripts = asPageScripts()
   const pageServer = createServer((request, response) => {
     if ((request.url ?? '').startsWith(`/${AS_PAGE_SCRIPT}`)) {
@@ -100,7 +99,7 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
   const closers: Array<() => void> = [() => { pageServer.close() }]
   const standIn = await listenOnLoopback(standInSeen, 0, false)
   closers.push(standIn.close)
-  const listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: standIn.port, reader: true })
+  const listing = await listFixtureNode(FIXTURE_NODE_PORT, { standIn: standIn.port })
   const launched = await launchShell({ args: [RESOLVER], env: listing.env })
   try {
     const { app, chrome } = launched
@@ -109,14 +108,8 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
     const control = await listenOnLoopback(controlSeen)
     closers.push(control.close)
 
-    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
-    let settings: Page | undefined
-    await waitFor(() => { settings = app.windows().find((each) => each.url().startsWith('orivon://settings')); return settings !== undefined })
-    if (settings === undefined) throw new Error('Settings did not open')
-    let listed = ''
-    await waitFor(async () => { listed = (await settings?.locator('#row-web3-servers .value').textContent().catch(() => '')) ?? ''; return /IPFS node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
-    const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
-    expect(nodePort, `Settings names the port the IPFS node holds, the one its declaration names: ${listed}`).toBe(FIXTURE_NODE_PORT)
+    // The port the node's declaration lists, which its page holds: the grants below read it from the page itself.
+    const nodePort = FIXTURE_NODE_PORT
     const grants = await probeFixtureGrants(app, nodePort)
     expect(grants.started && grants.listed.ok && !grants.unlisted.ok && grants.unlisted.code === 'denied', `the install granted the node a listener at the port its declaration lists, which its page holds, and refused it the next: ${JSON.stringify(grants)}`).toBe(true)
     // The page holds the port on 127.0.0.1 alone, as every node binds; a stand-in on ::1 at the same port sees whatever the browser lets through at the spellings that mean ::1.

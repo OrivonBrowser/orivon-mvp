@@ -48,7 +48,7 @@ let app: ElectronApplication
 let chrome: Page
 
 beforeAll(async () => {
-  // The page connects to window.ethereum, which needs a node to read the chain from: the Helios package's row is off in a test launch, so the suite stands one.
+  // The page connects to window.ethereum, which needs a node to read the chain from: the build's own Ethereum node is off in a test launch, so the suite stands one.
   chain = await startSeriesChain()
   run = await launchAccountRig({ late: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
@@ -232,7 +232,7 @@ it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign 
   if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
   const [address] = connected.result as string[]
   expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
-  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address of the connect was spelled by the installed Crypto').toBeGreaterThan(0)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the installed Crypto spelled an address').toBeGreaterThan(0)
 
   // An answer that takes ten minutes: only the person's Cancel ends the call here.
   await misbehave(app, WAIT_PRINCIPAL, { holdMs: 10 * 60_000 })
@@ -241,7 +241,9 @@ it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign 
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(shown.headline).toBe('Sign a message')
-  expect(shown.readBy, 'the sheet names the installed Crypto that read the request').toContain(ETH_CRYPTO_READ_BY)
+  expect(shown.readBy, 'the sheet names the installed Crypto that read the request').toMatch(new RegExp(`^${ETH_CRYPTO_READ_BY}(?: \\(as it names itself\\))?, `))
+  // The build's own Crypto quotes the message in its row; only the fixture writes it bare.
+  expect(shown.payloadRows, 'the row of the message is the installed Crypto\'s own').toEqual(['Message: Log in to the exchange'])
   await pressConfirm(sheet)
   expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000), 'the Account was never asked').toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)

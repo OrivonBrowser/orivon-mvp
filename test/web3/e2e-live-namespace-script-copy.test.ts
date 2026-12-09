@@ -11,14 +11,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { installResolver } from '../integrations/resolver-install-support.js'
-import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 import { exactly, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, ORDINARY, recordLoadFailures, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -57,10 +56,8 @@ let rig: Rig
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-live-script-copy-'))
-  const probe = await startFixtureGateway({ page: CONTROL_PAGE }, {})
-  const cid = probe.roots['page']!
-  await probe.close()
-  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: Object.fromEntries(['control', 'img', 'fetched', 'sock', 'pre'].map((label) => [`${label}.${LIVE}`, { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }])) }))
+  const { page: root } = await rigRootsOf({ page: CONTROL_PAGE })
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: Object.fromEntries(['control', 'img', 'fetched', 'sock', 'pre'].map((label) => [`${label}.${LIVE}`, pageAnswer(root)])) }))
   rig = await startRig({ resolver, page: CONTROL_PAGE, site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } }, {})
 })
 
