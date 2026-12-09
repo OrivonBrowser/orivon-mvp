@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
+import { tunnelNamesOf } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -423,12 +424,9 @@ export async function launchShellOn (store: Rig | Awaited<ReturnType<typeof star
   return { app, chrome: findChrome(app) }
 }
 
-/** What a SOCKS5 fixture's `names` maps so the reads of the rig's content that a tunnel carries reach the rig: the server each read is addressed to, and where the fixture sends it. */
-export const tunnelNamesOfRig = (rig: Rig): ReturnType<typeof tunnelGatewayNames> => tunnelGatewayNames(rig.gateway)
-
-/** Whether `socks` was asked for a read of the rig's content: a request addressed to a server `tunnelNamesOfRig` maps. */
+/** Whether `socks` was asked for a read of the rig's content: a request addressed to a server `tunnelNamesOf` maps. */
 export const askedForRigContent = (socks: { readonly requests: ReadonlyArray<{ readonly destination: string, readonly port: number }> }, rig: Rig): boolean => {
-  const mapped = tunnelNamesOfRig(rig)
+  const mapped = tunnelNamesOf(rig)
   return socks.requests.some((request) => `${request.destination}:${String(request.port)}` in mapped)
 }
 

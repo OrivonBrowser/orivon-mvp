@@ -54,7 +54,7 @@ it('keeps the new build out of a link into the app and out of its service worker
       const loaded = await waitForTab(findChrome(app), { title: 'update fixture B' })
       check('build B loads', loaded.ok)
       shown = (await activeTabInfo(findChrome(app))).address as string
-      check(`the bar writes the app's name in a form of its own (${shown})`, shown.includes('app.eth') && shown !== `${ORIGIN}/`)
+      check(`the bar writes the app's name in a form of its own (${shown})`, /^(?!https:)[a-z][a-z0-9+.-]*:\/\/app\.eth\/$/.test(shown))
       check('the tab reloaded as the app', await eventually(async () => await runsAsApp(app, `${ORIGIN}/`), 30_000))
       check('build B is pinned', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rig.gateway.roots['b'], 25_000))
       check('the app tab runs build B from its pin', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'B', 20_000))

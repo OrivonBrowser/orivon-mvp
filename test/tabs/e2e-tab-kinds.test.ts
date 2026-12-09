@@ -61,8 +61,8 @@ interface Kind {
 
 const KINDS: Kind[] = [
   { name: 'an ordinary website', typed: () => `${origin}/site`, title: 'Kind /site', shownAs: (address) => address === `${origin}/site`, loaded: () => `${origin}/site`, siteOrigin: () => origin, isApp: false },
-  // The bar writes a name served from content its own way, whatever the form that was typed: the name is in it, and the address is not the https one.
-  { name: 'a name served from verified content', typed: () => NAME, title: 'Kind content', shownAs: (address) => address.includes(NAME) && address !== `https://${NAME}/`, loaded: () => NAME, siteOrigin: () => `https://${NAME}`, isApp: false },
+  // The bar writes a name served from content its own way, whatever the form that was typed: a scheme that is not https, then exactly the name and a slash.
+  { name: 'a name served from verified content', typed: () => NAME, title: 'Kind content', shownAs: (address) => /^(?!https:)[a-z][a-z0-9+.-]*:\/\/kind\.eth\/$/.test(address), loaded: () => NAME, siteOrigin: () => `https://${NAME}`, isApp: false },
   { name: 'an app that holds a permission', typed: () => `${origin}/app`, title: 'Kind /app', shownAs: (address) => address === `${origin}/app`, loaded: () => `${origin}/app`, siteOrigin: () => origin, isApp: true }
 ]
 

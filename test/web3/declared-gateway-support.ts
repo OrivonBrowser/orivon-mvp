@@ -4,10 +4,9 @@
 // test fixtures as well (as `e2e-name-gateway-declared.test.ts` does), because the browser opens a gateway address as a name only for a
 // name it can load now, and a hermetic run has no light client.
 import type { ElectronApplication } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { installResolver, SITE } from '../integrations/resolver-install-support.js'
-import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig } from './app-update-support.js'
 import type { PhaseOptions, Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 
@@ -33,13 +32,11 @@ export interface GatewayRig {
  */
 export async function startGatewayRig (pages: Record<string, Record<string, string | Uint8Array>>): Promise<GatewayRig> {
   const labels = Object.keys(pages)
-  const probe = await startFixtureGateway(pages, {})
-  const roots = Object.fromEntries(labels.map((label) => [label, probe.roots[label]!]))
-  await probe.close()
+  const roots = await rigRootsOf(pages)
   const resolver = await withDeclaredTree(fixturensResolverFiles({
     title: 'Declared gateway names',
     gateways: [{ host: GATEWAY_HOST, namespace: NAMESPACE }],
-    names: Object.fromEntries(labels.map((label) => [nameOf(label), { ownerDefault: { type: 'ipfs', value: `ipfs://${roots[label]!}` } }]))
+    names: Object.fromEntries(labels.map((label) => [nameOf(label), pageAnswer(roots[label]!)]))
   }))
   const rig = await startRig({ resolver, ...pages }, {})
   return {

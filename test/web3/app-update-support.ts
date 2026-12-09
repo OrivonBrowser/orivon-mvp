@@ -125,6 +125,9 @@ export const SITE_PUBLISHER = `0x${'a1'.repeat(20)}`
 /** `owners` for `launchPhase` that give each of `names` the account `SITE_PUBLISHER`. */
 export const ownedByPublisher = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, SITE_PUBLISHER]))
 
+/** What a pin's `via` holds for a site the rig serves: `launchPhase` points each of its names at `ipfs://<root>`, so the record names the content identifier itself. */
+export const RIG_READ_KIND = 'ipfs'
+
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : `ipfs://${rig.gateway.roots[target]!}`

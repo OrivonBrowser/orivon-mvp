@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, RIG_READ_KIND, startRig } from './app-update-support.js'
 import { findPopup } from './score-provider-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { answerEveryQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -57,7 +57,7 @@ it('installs a .eth app from verified content, pins its content identifier, and 
       check('the hint installed it: a pin exists for https://app.eth', pinned)
       if (!pinned) throw new Error(`no pin at ${pinFile}`)
       const pin = JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { cid: string, via: string, pointersVerified: boolean }, assets: Array<{ path: string }> }
-      check(`the pin records the content identifier every file was verified against, and how it was read (${JSON.stringify(pin.content)})`, pin.content?.cid === root && typeof pin.content.via === 'string' && pin.content.via !== '' && pin.content.pointersVerified)
+      check(`the pin records the content identifier every file was verified against, and how it was read (${JSON.stringify(pin.content)})`, pin.content?.cid === root && pin.content.via === RIG_READ_KIND && pin.content.pointersVerified)
       check('the pin covers the manifest, the entry and its script', ['/.well-known/orivon.json', '/index.html', '/app.js'].every((path) => pin.assets.some((asset) => asset.path === path)))
       // The loader's requests come from no page, so the verifier gives them the name's own partition,
       // the one the tab used: installing asks the content store for the root no second time.
@@ -93,7 +93,7 @@ it('installs a .eth app from verified content, pins its content identifier, and 
       expect(versionRow).toBe('1.0.0')
 
       expect(await noNativeDialogs(running)).toEqual([])
-      expect(pin.content).toEqual({ cid: root, via: expect.stringMatching(/\S/), pointersVerified: true })
+      expect(pin.content).toEqual({ cid: root, via: RIG_READ_KIND, pointersVerified: true })
       expect(ran).toBe('ran')
     } finally {
       if (app !== undefined) await closeElectronApp(app)
