@@ -70,7 +70,22 @@ describe('the committed map', () => {
   it('sends a change under the name relay to the specs of the route folder and the web3 specs', () => {
     const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
     expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(tokensFor(committed, 'src/main/route/proxy-mirror/pac-fetch.ts'))
-    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3'])
+    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3', 'packages/helios', 'packages/ipfs', 'packages/og', 'packages/swarm', 'packages/wallet'])
+  })
+
+  it('keeps a change under a core prefix running the specs that moved from the areas it selected into a package\'s own e2e folder', () => {
+    const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
+    // The wallet's specs lived in integrations, qa and shell-pages: every core prefix that selected one of them selects the package area too.
+    expect(tokensFor(committed, 'src/wallet/eth/eth-decoder.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/wallet', 'packages/ens', 'packages/nodes']))
+    expect(tokensFor(committed, 'src/trust/score-reader.ts')).toEqual(expect.arrayContaining(['web3', 'shell-pages', 'packages/wallet', 'packages/ipfs', 'packages/swarm', 'packages/og', 'packages/helios']))
+    // The ENS, EthFS and og specs: the library of each, and the verifier that serves a name, reach them as they did from integrations and web3.
+    expect(tokensFor(committed, 'src/protocols/ens/contenthash-encode.ts')).toEqual(expect.arrayContaining(['web3', 'packages/ens', 'packages/og']))
+    expect(tokensFor(committed, 'src/protocols/ethfs/file-store.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ethfs', 'packages/nodes']))
+    expect(tokensFor(committed, 'src/main/verifier/serve.ts')).toEqual(expect.arrayContaining(['web3', 'packages/og', 'packages/swarm', 'packages/ipfs', 'packages/helios']))
+    // A fixture a moved spec serves keeps selecting it.
+    expect(tokensFor(committed, 'test/apps/integrations/ethfs-site/site.mjs')).toEqual(expect.arrayContaining(['integrations', 'packages/ethfs']))
+    // A package's own prefix runs its own area and no other package's.
+    expect(tokensFor(committed, 'src/packages/swarm/main/index.ts')).toEqual(['integrations', 'web3', 'shell-pages', 'qa', 'packages/swarm'])
   })
 })
 

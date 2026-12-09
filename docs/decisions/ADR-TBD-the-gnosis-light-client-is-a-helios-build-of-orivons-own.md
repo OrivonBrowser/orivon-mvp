@@ -176,7 +176,7 @@ a field the server changes in the receipt it was asked for is not in the answer.
 
 ## Measured against the chain
 
-`test/web3/e2e-gnosis-net-live.test.ts` (opt-in, `ORIVON_LIVE_ETH=1`) reads the live chain through a page's
+`src/packages/helios/e2e/e2e-gnosis-net-live.test.ts` (opt-in, `ORIVON_LIVE_ETH=1`) reads the live chain through a page's
 `GNOSIS_NET_0_1` handle in the real shell, on a Linux x64 desktop on a home connection, the default servers
 and a checkpoint fetched at the start. Each figure is the page's call from asking to answer, over four runs
 (the range is the fastest and slowest):
