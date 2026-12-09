@@ -68,11 +68,11 @@ async function listen (server: Server): Promise<number> {
  * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
  * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it. `tls` serves the gateway over HTTPS with that certificate,
- * for a spec whose gateway the host reaches by a name.
+ * for a spec whose gateway the host reaches by a name. `paced` makes the content store slow: each block answer waits `blockDelayMs`, or every answer shares a link of `linkBytesPerSecond`.
  */
-export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }, paced: { blockDelayMs?: number, linkBytesPerSecond?: number } = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
-  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
+  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }), ...paced })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
@@ -227,4 +227,19 @@ export async function openTab (app: ElectronApplication, url: string): Promise<v
 /** True when `predicate` holds within `ms`, re-asked on a short beat. */
 export async function eventually (predicate: () => Promise<boolean> | boolean, ms = 20_000): Promise<boolean> {
   return await waitFor(predicate, ms)
+}
+
+/** How many reads the rig's content store has had for the first block of `path` in `site`: the reads of one file, whatever the way each came. */
+export function readsOfFile (rig: Rig, site: string, path: string): number {
+  return rig.gateway.requests.filter((request) => request.startsWith(`/ipfs/${rig.gateway.blockOf(site, path)}`)).length
+}
+
+/** How many reads the rig's content store has had for exactly the block `block`, by the identifier the store knows it by. */
+export function readsOfBlock (rig: Rig, block: string): number {
+  return rig.gateway.requests.filter((request) => request.split('?')[0] === `/ipfs/${block}`).length
+}
+
+/** Makes the rig's content store answer the next `times` reads of `path` in `site` with `status` (zero lifts it): a file that cannot be read for a while. */
+export function failReadsOfFile (rig: Rig, site: string, path: string, status: number, times: number): void {
+  rig.gateway.failNext(site, path, status, times)
 }
