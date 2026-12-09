@@ -5,7 +5,8 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { kit } from '../../../packages/swarm/main/publishing/tests/kit.js'
 import type { SwarmPublisher } from '../../../packages/swarm/publisher/ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
-import { createSwarmPublishProvider, SWARM_PUBLISH_PROVIDER_ID } from '../builtin-providers/swarm-publish.js'
+import { createSwarmPublishProvider, OLD_UPLOAD_WORDS, SWARM_PUBLISH_PROVIDER_ID } from '../builtin-providers/swarm-publish.js'
+import { wordsSaid } from '../failure-words.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://site.example'
@@ -48,6 +49,9 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
     const call = { caller: SITE, origin: SITE, sender: 9, ms: 20_000, signal }
     // The old upload by IPFS content id is not answered by the publisher: no address of IPFS content ever goes to Swarm.
     expect(await failure(provider.call('SWARM_0_2', 'upload', [CID], ctx))).toBe('unavailable')
+    // It says where to go in words the router tells the asker, never in the router's one wording of the code; text that is no content id is refused as before.
+    expect(wordsSaid(await provider.call('SWARM_0_3', 'upload', [CID], ctx).catch((error: unknown) => error))).toBe(OLD_UPLOAD_WORDS)
+    expect(await failure(provider.call('SWARM_0_2', 'upload', ['not a content id'], ctx))).toBe('invalid')
     expect(publisher['upload']).not.toHaveBeenCalled()
     await provider.call('SWARM_0_2', 'feedCreate', ['site'], ctx)
     expect(publisher['feedCreate']).toHaveBeenCalledWith(call, 'site')

@@ -1,8 +1,9 @@
 // The publish group of `SWARM_0_4` as the node's page answers it: the folder arrives in pieces (`uploadBegin`, `uploadChunk`), is held in memory for the space of the site that sent it,
-// and goes to Swarm as one collection (`upload`), which a site rejoins with `uploadStatus`. The person said yes at the browser's gate before `upload` ran. Feeds are not answered here yet.
+// and goes to Swarm as one collection (`upload`), which a site rejoins with `uploadStatus`. The person said yes at the browser's gate before `upload` ran. Feeds are not answered here yet: a call
+// is checked for what it may ask (`invalid`) and then says so in words.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { batchView } from '../../../protocols/swarm-node/upload-plan.js'
-import { NOT_LISTED } from '../publisher/page-words.js'
+import { FEED_LABEL, FEED_REFERENCE } from '../publisher/feed-arguments.js'
 import { REPLY_MARGIN_MS } from '../publisher/ports.js'
 import type { Staging } from '../publisher/staged.js'
 import type { NodeApi } from '../publisher/node-api.js'
@@ -25,6 +26,17 @@ export interface PublishingDeps {
 }
 
 type Call<A extends readonly unknown[], R> = (context: IntegrationCallContext, ...args: A) => Promise<R>
+
+/** What `work` answers within `ms`, or undefined when it has not by then. */
+async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
+  if (ms <= 0) return undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([work, new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ms) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 const spaceOf = (context: IntegrationCallContext): string => context.partition ?? ''
 
@@ -51,15 +63,26 @@ export function createPublishing (deps: PublishingDeps): {
     },
     upload: async (context, id) => await deps.flow.upload({ space: spaceOf(context), ms: msOf(context) }, String(id)),
     uploadStatus: async (context, id) => await deps.flow.status({ space: spaceOf(context), ms: msOf(context) }, String(id)),
+    // The batches the node lists, and none when it lists none in the time the call has: a node that is not running, cannot start or cannot be asked has no batch to name, and the person reads
+    // why on the package's page. A site that finds none is told to open the package either way.
     batches: async (context) => {
-      await deps.ensure().catch((): never => unavailable(NOT_LISTED))
-      deps.touch()
-      const listed = await deps.node.stamps(context.signal)
-      if (!listed.ok) return unavailable(NOT_LISTED)
-      return listed.stamps.map(batchView).filter((view) => view.state !== 'none').slice(0, MAX_LISTED)
-        .map((view) => ({ state: view.state, holds: view.capacityBytes, used: view.usedBytes, secondsLeft: view.secondsLeft }))
+      const listing = (async (): Promise<unknown[]> => {
+        await deps.ensure()
+        deps.touch()
+        const listed = await deps.node.stamps(context.signal)
+        if (!listed.ok) return []
+        return listed.stamps.map(batchView).filter((view) => view.state !== 'none').slice(0, MAX_LISTED)
+          .map((view) => ({ state: view.state, holds: view.capacityBytes, used: view.usedBytes, secondsLeft: view.secondsLeft }))
+      })().catch((): unknown[] => [])
+      return await within(listing, msOf(context) - REPLY_MARGIN_MS) ?? []
     },
-    feedCreate: async () => unavailable(FEEDS_NOT_HERE),
-    feedUpdate: async () => unavailable(FEEDS_NOT_HERE)
+    feedCreate: async (_context, label) => {
+      if (typeof label !== 'string' || !FEED_LABEL.test(label)) return refused()
+      return unavailable(FEEDS_NOT_HERE)
+    },
+    feedUpdate: async (_context, label, reference) => {
+      if (typeof label !== 'string' || !FEED_LABEL.test(label) || typeof reference !== 'string' || !FEED_REFERENCE.test(reference)) return refused()
+      return unavailable(FEEDS_NOT_HERE)
+    }
   }
 }

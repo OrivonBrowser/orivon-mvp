@@ -20,6 +20,7 @@ import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
 import { createPin } from './pin.js'
 import { createPublishing } from './publishing.js'
+import { createTcpFetch } from './tcp-fetch.js'
 import { sendUploadReport } from './upload-report.js'
 import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
@@ -111,7 +112,8 @@ surface.provide('SWARM_0_3', { get, feedGet })
 // The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
 useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 const staging = new Staging({ now: Date.now })
-const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: async (url, init) => await fetch(url, init) })
+// The node's API is the page's own listener, which the browser keeps every page's `fetch` away from: the page asks its node over a connection `orivonIntegration.net` gives it.
+const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: createTcpFetch(async (options) => await net.connect(options)) })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
 const flow = createStagedUpload({
   staging,

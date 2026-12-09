@@ -6,6 +6,7 @@ import { nextUpdateIndex, signFeedUpdate } from '../../../protocols/swarm/feed-u
 import { CHUNK_BYTES } from '../../../protocols/swarm-node/storage-plan.js'
 import { listBatches, pickBatch } from './batch-pick.js'
 import type { Notify } from './batch-pick.js'
+import { FEED_LABEL as LABEL, FEED_REFERENCE as REFERENCE } from './feed-arguments.js'
 import { MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
 import type { Stamped } from './feed-limits.js'
 import { createTargetCheck } from './feed-target.js'
@@ -15,8 +16,6 @@ import type { FeedOutcome } from './stats.js'
 import { targetOf } from './target.js'
 import { asOrivonError, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, declined, refused, TARGET_DECLINED, unavailable, writesOverWords } from './words.js'
 
-const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
-const REFERENCE = /^[0-9a-f]{64}$/
 /** What a feed's manifest and one update stamp, with room to spare. */
 const FEED_STAMP_BYTES = 8 * CHUNK_BYTES
 

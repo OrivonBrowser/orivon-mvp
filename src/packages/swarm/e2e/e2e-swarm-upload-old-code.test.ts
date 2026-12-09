@@ -59,9 +59,10 @@ it('[app:swarm-code-upload-old-code-says-where-to-go] answers upload(cid) of SWA
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('says in words that the node keeps no files: pin is unavailable, unpin finds nothing and pins is empty, and a reference that is no reference is refused', async () => {
+it('says in words that the node keeps no files: pin fails in those words, unpin finds nothing and pins is empty, and a reference that is no reference is refused', async () => {
   const reference = 'ab'.repeat(32)
-  expect(await call('SWARM_0_4', 'pin', [reference])).toMatchObject({ ok: false, code: 'unavailable', message: expect.stringMatching(/keeps no files/) })
+  // A keep that fails reads `timeout` to the site, as the router tells any call that may have gone out, with the page's own words.
+  expect(await call('SWARM_0_4', 'pin', [reference])).toMatchObject({ ok: false, code: 'timeout', message: expect.stringMatching(/keeps no files/) })
   expect(await call('SWARM_0_4', 'pin', ['not a reference'])).toMatchObject({ ok: false, code: 'invalid' })
   expect(await call('SWARM_0_4', 'unpin', [reference])).toEqual({ ok: true, value: false })
   expect(await call('SWARM_0_4', 'pins', [])).toEqual({ ok: true, value: [] })

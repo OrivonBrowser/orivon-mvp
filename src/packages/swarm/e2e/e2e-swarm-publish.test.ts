@@ -156,7 +156,8 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page sta
   expect(await uploadAllowed(site, await visit(app, chrome, `${site.origin}/`), 'never-begun')).toMatchObject({ ok: false, code: 'invalid' })
   await stageArchive(site, view, 'junk', new Uint8Array(1024).fill(120))
   const junk = await uploadAllowed(site, view, 'junk')
-  expect(junk).toMatchObject({ ok: false, code: 'unavailable' })
+  // A call of the page that writes and fails reads `timeout` to the site, as the router tells any write that may have left, with the page's own words.
+  expect(junk).toMatchObject({ ok: false, code: 'timeout' })
   expect(refusedWords(junk)).toMatch(/archive/)
   expect(node.posts('/bzz')).toHaveLength(1)
   expect(await noNativeDialogs(app)).toEqual([])
@@ -176,7 +177,7 @@ it('[app:swarm-code-publish-needs-storage] answers unavailable in words that say
   try {
     expect(await callOnce(site, view, 'batches', [], UPLOADS)).toEqual({ ok: true, value: [] })
     const none = await uploadAllowed(site, view, staged.id)
-    expect(none).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(none).toMatchObject({ ok: false, code: 'timeout' })
     expect(refusedWords(none)).toMatch(/No storage to publish on: open the Swarm package, use a node of your own/)
     expect(await questionGone(app)).toBe(true)
     // The old code's feed maker keeps the browser's notice.
@@ -203,7 +204,7 @@ it('[app:swarm-code-upload-outlives-the-call] keeps an upload going while the no
   node.uploadStatus = 402
   const refusal = await uploadAllowed(site, view, refused.id)
   node.uploadStatus = 201
-  expect(refusal).toMatchObject({ ok: false, code: 'unavailable' })
+  expect(refusal).toMatchObject({ ok: false, code: 'timeout' })
   expect(refusedWords(refusal)).toMatch(/node refused the files/)
   expect(refusedWords(refusal)).not.toMatch(REFERENCE)
 
