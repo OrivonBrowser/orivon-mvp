@@ -10,10 +10,12 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUse, askUseTracked, leaveBitcoinUnprovided, readRows, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUse, askUseTracked, leaveUnprovided, readRows, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const NO_PROVIDER = 'No provider yet. You can choose one after allowing.'
+/** A standard of two groups that no row answers once the rows of the build for it are switched off. */
+const UNPROVIDED = 'ETH_NET_0_1'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 
@@ -27,7 +29,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
-  await leaveBitcoinUnprovided(app)
+  await leaveUnprovided(app, [UNPROVIDED])
   elsewhere = await startAppServer()
   servers.push(elsewhere)
 }, 120_000)
@@ -54,7 +56,7 @@ async function leaveAndReturn (site: AppServer): Promise<Page> {
 
 it('[app:use-asks-before-answering] the first orivon.use opens a question in the tab, the page waits for the answer, and the answer decides what it gets', async () => {
   const { site, view } = await newSite('use-asks')
-  const asked = askUseTracked(site, view, ['BTC_NET_0_1', 'WEB3_SCORE_0_1'])
+  const asked = askUseTracked(site, view, [UNPROVIDED, 'WEB3_SCORE_0_1'])
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
 
@@ -67,7 +69,7 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   expect(said.title).toMatch(/wants to use things from your browser$/)
   expect([...said.buttons].sort()).toEqual(['Allow on this site', 'Not now', 'Only this time'])
   const rows = await readRows(panel)
-  expect(rows.map((row) => row.tag)).toEqual(['BTC_NET_0_1', 'BTC_NET_0_1', 'WEB3_SCORE_0_1'])
+  expect(rows.map((row) => row.tag)).toEqual([UNPROVIDED, UNPROVIDED, 'WEB3_SCORE_0_1'])
   expect(rows.map((row) => row.on)).toEqual([true, true, true])
   expect(rows.map((row) => row.id)).toEqual(['r0', 'r1', 'r2'])
   // A code nothing answers shows the same kind of row, and says so to the person; the page is told nothing of it.
@@ -81,7 +83,7 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [null, { code: 'WEB3_SCORE_0_1', functions: ['websiteScore'] }] })
-  // The Bitcoin group left on has nobody to answer it, so the sheet for it follows the answer; it is put away here (its own spec is e2e-use-missing-provider).
+  // The group of the unprovided code left on has nobody to answer it, so the sheet for it follows the answer; it is put away here (its own spec is e2e-use-missing-provider).
   await waitMissingProviderSheet(app)
   await answerQuestion(app, 'Cancel')
   expect(await waitFor(async () => await questionGone(app))).toBe(true)
@@ -92,16 +94,16 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   expect(await questionGone(app)).toBe(true)
 
   // The group left off is declined for the visit: asking for it again draws no question, and the page gets the answer it had.
-  expect(await askUse(site, view, ['BTC_NET_0_1'])).toMatchObject({ handles: [null] })
+  expect(await askUse(site, view, [UNPROVIDED])).toMatchObject({ handles: [null] })
   expect(await questionGone(app)).toBe(true)
 
   // The next visit asks about it again, and only that one; the page learns nothing before the answer.
   const next = await leaveAndReturn(site)
-  const leftOff = askUseTracked(site, next, ['BTC_NET_0_1'])
+  const leftOff = askUseTracked(site, next, [UNPROVIDED])
   const second = await waitQuestion(app)
   await second.waitForSelector('.q:not(.arming)')
   const secondRows = await readRows(second)
-  expect(secondRows.map((row) => row.tag)).toEqual(['BTC_NET_0_1'])
+  expect(secondRows.map((row) => row.tag)).toEqual([UNPROVIDED])
   expect(secondRows[0]?.words).toBe(rows[1]?.words)
   expect(leftOff.settled()).toBe(false)
   await answerQuestion(app, 'Not now')
@@ -132,20 +134,20 @@ it('[app:use-only-this-time] Only this time answers for the visit and asks again
 
 it('[app:use-refused-after-not-now] Not now rejects denied once and then asks nothing more of the visit; Escape records nothing', async () => {
   const { site, view } = await newSite('use-not-now')
-  const first = askUseTracked(site, view, ['BTC_NET_0_1'])
+  const first = askUseTracked(site, view, [UNPROVIDED])
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await first.outcome).toEqual({ error: 'denied' })
 
   // Any code, asked again in the same visit: no question, no rejection, and nothing granted is null.
-  expect(await askUse(site, view, ['WEB3_SCORE_0_1', 'BTC_NET_0_1'])).toEqual({ handles: [null, null] })
+  expect(await askUse(site, view, ['WEB3_SCORE_0_1', UNPROVIDED])).toEqual({ handles: [null, null] })
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
 
   // A new visit asks again. Escape closes the question without an answer: the page is told it was closed, not denied,
   // and nothing is recorded, so the same ask is put again.
   const next = await leaveAndReturn(site)
-  const escaped = askUseTracked(site, next, ['BTC_NET_0_1'])
+  const escaped = askUseTracked(site, next, [UNPROVIDED])
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
   await panel.keyboard.press('Escape').catch(() => undefined)
@@ -153,7 +155,7 @@ it('[app:use-refused-after-not-now] Not now rejects denied once and then asks no
   expect(outcome).toEqual({ error: 'closed' })
   expect(await waitFor(async () => await questionGone(app))).toBe(true)
 
-  const retried = askUseTracked(site, next, ['BTC_NET_0_1'])
+  const retried = askUseTracked(site, next, [UNPROVIDED])
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await retried.outcome).toEqual({ error: 'denied' })
