@@ -12,7 +12,6 @@ import type { NodeApi } from '../publisher/node-api.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import type { NodeKind } from '../publisher/ports.js'
 import type { JobView } from '../publisher/uploads.js'
-import type { NodeLifecycle } from './lifecycle.js'
 import type { OwnNodeKeeper } from './own-node.js'
 
 /** How long a read waits for the node to start and list its batches before the page answers with the list it held. */
@@ -131,9 +130,9 @@ const nodeKey = (own: OwnNodeView | undefined): string => own?.chosen === 'own' 
 
 /**
  * The batches of the node the person chose, for `GuiAnswerDeps.list`: their own node's while they chose it (never the browser's own node, and none while they name none), and the browser's own
- * node's only while it already runs. `lifecycle` has no way to start the node, so a page that only reads costs the node nothing.
+ * node's only while it already runs. `lifecycle` is given only what tells whether the node runs and keeps it awake, no way to start it, so a page that only reads costs the node nothing.
  */
-export function stampsOf (deps: { readonly keeper: Pick<OwnNodeKeeper, 'handle'>, readonly node: NodeApi, readonly lifecycle: Pick<NodeLifecycle, 'running' | 'touch'> }): GuiAnswerDeps['list'] {
+export function stampsOf (deps: { readonly keeper: Pick<OwnNodeKeeper, 'handle'>, readonly node: NodeApi, readonly lifecycle: { readonly running: () => boolean, readonly touch: () => void } }): GuiAnswerDeps['list'] {
   return async (signal, kind) => {
     let asked: NodeApi
     if (kind === 'own') {

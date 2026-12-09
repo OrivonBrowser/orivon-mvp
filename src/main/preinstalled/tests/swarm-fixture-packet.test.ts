@@ -1,4 +1,4 @@
-// The fixture Swarm packet the specs list in place of the package (`test/support/swarm-fixture.ts`): it is the package's own site, the declaration and the reader's page and script included, whose node page runs no
+// The fixture Swarm packet the specs list in place of the package (`test/support/swarm-fixture.ts`): it is the package's own site, the declaration, the reader's page and script and the package's own page and script included, whose node page runs no
 // node, and a test build that is handed it adds it where the package would be and adds every other packet as it is.
 import { readFileSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -32,7 +32,7 @@ describe('the fixture Swarm packet', () => {
     const files = await checkSnapshot(fixture!.site, await fixture!.read!())
     const text = (path: string): string => new TextDecoder().decode(files.get(path))
     // The picture is the package's too: the declaration names it, and an install refuses a packet that lacks a file its declaration names.
-    expect([...files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/icon.png', '/node.html', '/node.js', '/reader.html', '/reader.js'])
+    expect([...files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/gui.html', '/gui.js', '/icon.png', '/node.html', '/node.js', '/reader.html', '/reader.js'])
     // The declarations are the package's: the node's page declares the ports, the reader reads the node's.
     const declared = (JSON.parse(text('/.well-known/orivon.json')) as { integrations: Array<{ id: string }> }).integrations.map((each) => each.id)
     expect(declared).toEqual([SWARM_NODE_ID, SWARM_READER_ID])
@@ -41,6 +41,10 @@ describe('the fixture Swarm packet', () => {
     // The node's page is the package's `get` and `feedGet` over its verifying reader and nothing that starts a node: it provides every code the declaration lists, since a code it leaves out fails the install check.
     for (const code of SWARM_NODE_DECLARATION.codes) expect(text('/node.js'), code).toContain(code)
     expect(text('/node.js')).not.toMatch(/wasi|swarm-node\.json|keystore/i)
+    // The package's own page is the package's, and the node's page answers it over the channel the two share.
+    expect(text('/gui.html')).toContain('<script src="/gui.js"></script>')
+    expect(text('/gui.js')).toContain('orivon-swarm-page')
+    expect(text('/node.js')).toContain('orivon-swarm-page')
     expect(JSON.parse(readFileSync(listing.env.ORIVON_TEST_PREINSTALLED_SITES, 'utf8')) as object).toHaveProperty('swap')
     listing.dispose()
   })
