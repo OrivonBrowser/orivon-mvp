@@ -18,6 +18,8 @@ const FROM = '0x2edec86'
 const TO = '0x2ee4c86'
 /** A range of 24576 blocks, which the module refuses with `limit` before any client is asked. */
 const WIDE: CodeStep = { fn: 'getLogs', args: [{ fromBlock: FROM, toBlock: TO, address: [ADDRESS], topics: [TOPIC] }] }
+/** The site holds the read group of each code, so its page asks for that group alone: asking for all of a code's groups opens the question of the others. */
+const READ = { groups: ['read'] }
 const OUTCOMES = ['answered', 'split', 'tooWide', 'tooSlow', 'tooLarge', 'failed'] as const
 
 type Counts = Record<(typeof OUTCOMES)[number], number>
@@ -71,9 +73,9 @@ it('[app:package-adds-its-own-section-to-the-bug-report] the Helios package coun
   const { site, view } = await openSite(app, chrome, 'log-reads-in-report', [{ code: 'ETH_NET_0_1', groups: ['read'] }, { code: 'GNOSIS_NET_0_1', groups: ['read'] }])
   sites.push(site)
   // Each read is refused in the words that ask for a smaller range: the same for the page, as ever.
-  const ethereum = await runCode(site, view, 'ETH_NET_0_1', [WIDE, WIDE])
+  const ethereum = await runCode(site, view, 'ETH_NET_0_1', [WIDE, WIDE], READ)
   expect(ethereum.steps).toEqual([{ ok: false, code: 'limit' }, { ok: false, code: 'limit' }])
-  const gnosis = await runCode(site, view, 'GNOSIS_NET_0_1', [WIDE])
+  const gnosis = await runCode(site, view, 'GNOSIS_NET_0_1', [WIDE], READ)
   expect(gnosis.steps).toEqual([{ ok: false, code: 'limit' }])
 
   // The page told its package of each read before the read was answered, so the report made now has all three.
