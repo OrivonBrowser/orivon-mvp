@@ -1,18 +1,22 @@
 // Grant all, answered while a first visit's page is still fetching its files, reloads the tab as the app and cancels every file the first load was still
 // fetching. The loading cover counts what the page asked for, and a file the tab itself cancelled is neither fetched nor failed: no line of the cover
-// says a file failed on a site where none did. A dozen scripts, three of them held back by the gateway until the test lets them go: a page has six calls at
-// once to a row (`SPACE_CALLS_AT_ONCE`), beside the first visit's own reads, so the held scripts are as many as can all be in the gateway's hands together.
+// says a file failed on a site where none did. A dozen scripts, three of them held back by the content store until the test lets them go: a page has six calls at
+// once to a row (`SPACE_CALLS_AT_ONCE`), beside the first visit's own reads, so the held scripts are as many as can all be in the content store's hands together.
+// The app is published under a name in the web3 update rig and visited by it.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
 import { pageValue, withDeclaredTree } from './first-visit-support.js'
 
+/** The name the many-files app is published under, and the origin its page runs at. */
+const NAME = 'many-files-app.eth'
+
 const SCRIPTS = Array.from({ length: 12 }, (_, index) => `part-${String(index)}.js`)
-/** The scripts the gateway answers only once the test says so: the ones still on their way when the question is answered. */
+/** The scripts the content store answers only once the test says so: the ones still on their way when the question is answered. */
 const HELD = SCRIPTS.slice(9)
 const SERVED = SCRIPTS.length - HELD.length
 
@@ -71,35 +75,27 @@ async function recordCoverDetails (app: ElectronApplication): Promise<{ details:
 
 it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file failed on the cover after Grant all cancelled the files the first load was still fetching', async () => {
   await runPhase('first-visit-cover-cancelled-files', async (check) => {
-    const gateway = await startNamedGateway({ many: await withDeclaredTree(files()) })
-    const releases = HELD.map((path) => gateway.hold('many', path))
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ many: await withDeclaredTree(files()) }, {})
+    const store = rig.gateway
+    const releases = HELD.map((path) => store.hold('many', path))
+    let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
-      })
+      app = await launchPhase(rig, { names: { [NAME]: 'many' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
-      const root = gateway.roots['many']!
-      const origin = `https://${root}.ipfs.orivon`
-      const asked = (path: string): number => gateway.countOf(`/ipfs/${gateway.blockOf('many', path)}`)
+      const origin = `https://${NAME}`
+      const asked = (path: string): number => store.countOf(`/ipfs/${store.blockOf('many', path)}`)
 
       const cover = await recordCoverDetails(running)
       try {
-        await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+        await clickAddressBarRetrying(chrome, NAME)
         await waitQuestion(running, 60_000)
         // The first load is a plain page under the question: its scripts arrive in order, and the held ones are asked for and not answered, which the cover says as it waits.
         const waiting = `Waiting for ${String(HELD.length)} of ${String(SCRIPTS.length)} files`
         check(`the cover waits for the ${String(HELD.length)} held scripts of ${String(SCRIPTS.length)}`, await waitFor(async () => (await cover.details()).some((detail) => detail.startsWith(waiting)), 60_000))
-        check('every held script was asked of the gateway, which answers none', await waitFor(() => HELD.every((path) => asked(path) >= 1), 30_000))
+        check('every held script was asked of the content store, which answers none', await waitFor(() => HELD.every((path) => asked(path) >= 1), 30_000))
 
         // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed. The first load's own lines, such as "All 1 file fetched"
         // while the page had asked for one file, were read before the answer: only a line read after it says the tab closed its requests, and the held scripts are let go after that.
@@ -118,7 +114,7 @@ it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file fa
     } finally {
       for (const release of releases) release()
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)
