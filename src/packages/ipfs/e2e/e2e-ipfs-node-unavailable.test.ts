@@ -3,13 +3,13 @@
 // through public gateways and never says the content loads only from the node, and no gateway is asked. The launch is given a list of pre-installed packets that holds only the IPFS package's reader, so the answer
 // does not depend on whether this checkout has fetched the node.
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
-import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
-import { withOnlyPackets } from '../support/preinstalled-packets.js'
-import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
+import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
+import { IPFS_PACKET } from '../listing.js'
+import { withOnlyPackets } from '../../../../test/support/preinstalled-packets.js'
+import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000
 /** The CID of an empty directory: valid, and held by no one this run can reach. */

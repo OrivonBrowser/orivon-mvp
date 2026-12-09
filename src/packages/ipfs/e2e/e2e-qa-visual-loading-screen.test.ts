@@ -17,15 +17,15 @@
 
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { windowGeometry } from '../support/qa-evidence.mjs'
-import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { overlayShown, runCommand, waitOverlay } from '../support/auth-support.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import type { LoadStep, LoadSteps, PageFiles } from '../../src/protocols/resolution/progress.js'
+import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { windowGeometry } from '../../../../test/support/qa-evidence.mjs'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../../../../test/support/qa-visual.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { overlayShown, runCommand, waitOverlay } from '../../../../test/support/auth-support.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')

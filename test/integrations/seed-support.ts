@@ -10,6 +10,7 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { FEEDS_DIR } from '../../src/main/integrations/catalogue-feeds.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { INTEGRATIONS_DIR } from '../../src/main/integrations/stored-file.js'
+import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { feedCid } from './catalogue-support.js'
 
 /** Installs each declaration under `origin` (an https origin: a loopback row is never written) with a record and one code grant. */
@@ -30,6 +31,18 @@ export function seedInstalledIntegrations (userData: string, origin: string, dec
       uses: [{ code: 'ETH_NET_0_1_READONLY', groups: ['read'] }], providerOverrides: {}, declarationHash, grantedAt: 3
     })
   }
+}
+
+/** The site the seeded fixture protocol is said to come from. Nothing serves it: the protocol's page is never started. */
+const SEEDED_PROTOCOL_SITE = 'https://fixture-protocol.orivon.test'
+
+/**
+ * A profile that already serves `fixproto://`: the declaration of test/apps/integrations/fixture-protocol/ installed as a row, so the browser reads `<name>.fixproto.orivon` as a site its protocol
+ * serves (it shows the address as `fixproto://<name>/`, and an app kept there runs where websites run). The protocol answers no read, since its page never starts.
+ */
+export function seedFixtureProtocol (userData: string): void {
+  const manifest = JSON.parse(fixtureProtocolSiteFiles()['.well-known/orivon.json'] as string) as { integrations: Integration[] }
+  seedInstalledIntegrations(userData, SEEDED_PROTOCOL_SITE, manifest.integrations)
 }
 
 /**

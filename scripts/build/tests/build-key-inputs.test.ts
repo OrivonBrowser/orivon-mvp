@@ -8,7 +8,7 @@ import { trackedFiles } from '../../lib/cli.mjs'
 
 const root = process.cwd()
 const CODE = /\.(?:ts|tsx|mts|mjs|js|html|css)$/
-const TEST_FILE = /(?:^|\/)tests?\/|\.test\.|\.test-helpers\./
+const TEST_FILE = /(?:^|\/)tests?\/|\.test\.|\.test-helpers\.|^src\/packages\/[^/]+\/e2e\//
 /** A relative specifier or URL in code: `from '../x'`, `import('./y')`, `require('./z')`, `new URL('./w', import.meta.url)`, `src="./a.js"`, `url(../b.png)`. */
 const RELATIVE = /(?:from\s+|import\s*\(\s*|import\s+|require\(\s*|new\s+URL\(\s*|href=|src=|url\()['"]?(\.{1,2}\/[^'")\s]+)/g
 /** The config's `resolve(root, 'dir/file')` calls, which may span lines. */

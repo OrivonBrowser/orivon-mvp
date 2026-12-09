@@ -9,21 +9,21 @@
 // The node is an installed integration's page whose declaration names a node kind, so "Use tunnel to run network nodes" decides its route, and it is on here:
 // direct-beside-the-tunnel has its own spec for the setting off. Skipped when the node's files were not fetched into resources/.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-routed.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-routed.test.ts
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
-import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { launchShell } from '../support/qa-helpers.js'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
-import { CID, NODE_RESOLVERS, leaving, nodeSignIn, seedTunnel, socketsOf } from './local-node-route-support.js'
-import { seedLookupSwitchOff, setLookupSwitch } from './lookup-switch-support.js'
+import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
+import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
+import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
+import { launchShell } from '../../../../test/support/qa-helpers.js'
+import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { DEFAULT_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { CID, NODE_RESOLVERS, leaving, nodeSignIn, seedTunnel, socketsOf } from '../../../../test/web3/local-node-route-support.js'
+import { seedLookupSwitchOff, setLookupSwitch } from '../../../../test/web3/lookup-switch-support.js'
 
 /** The name the node's page looks up for its lookup service. */
 const LOOKED_UP = ['delegated-ipfs.dev', 'cid.contact']

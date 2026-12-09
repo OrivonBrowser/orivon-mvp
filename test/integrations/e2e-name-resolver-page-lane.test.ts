@@ -16,10 +16,9 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { visit } from '../support/qa-helpers.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { OTHER_LANE_WINDOW } from '../../src/main/integration-host/channel-lane.js'
 import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from '../../src/protocols/verifier-host/serve/sites.js'
-import { launchPhase, openTab, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import { launchPhase, openTab, ownedByPublisher, pageAnswer, rigRootsOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { seam } from './install-seam-support.js'
@@ -52,16 +51,6 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The content identifiers the fixture gateway gives the pages: the same for the same files, so the resolver's table can name them before the rig that serves both exists. */
-async function identifiers (): Promise<{ readonly page: string, readonly embed: string }> {
-  const probe = await startFixtureGateway({ page: PAGE, embed: EMBED }, {})
-  try {
-    return { page: probe.roots['page']!, embed: probe.roots['embed']! }
-  } finally {
-    await probe.close()
-  }
-}
-
 /** Installs the resolver's site through the install seam and answers the question the person is asked. */
 async function addResolver (app: ElectronApplication, check: (what: string, ok: boolean) => void): Promise<void> {
   await app.evaluate((_, url) => {
@@ -80,8 +69,8 @@ interface AskedContext {
 
 it('[app:name-resolver-lookups-leave-room-for-the-page-the-person-opens] a page that embeds 24 slow names of a namespace leaves a tab the person opens at another name of it loading at once, and the resolver is handed the same context keys for both', async () => {
   await runPhase('name-resolver-page-lane', async (check) => {
-    const { page: pageCid, embed: embedCid } = await identifiers()
-    const pointer = (cid: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
+    const { page: pageCid, embed: embedCid } = await rigRootsOf({ page: PAGE, embed: EMBED })
+    const pointer = pageAnswer
     const resolver = await withDeclaredTree(fixturensResolverFiles({ delayMs: SLOW_MS, names: { [WARM]: pointer(pageCid), [NAME]: pointer(pageCid), [EMBEDDER]: pointer(embedCid) } }))
     const rig = await startRig({ resolver, page: PAGE, embed: EMBED }, {})
     try {
@@ -131,8 +120,8 @@ const SITE_LOOKUPS = 16
 
 it('[app:name-resolver-serves-the-page-the-person-opens-before-waiting-lookups] a resolver that answers one call at a time is asked for the page the person opens before the ninth of the 16 lookups a site made and the resolver still holds', async () => {
   await runPhase('name-resolver-page-lane-order', async (check) => {
-    const { page: pageCid } = await identifiers()
-    const pointer = { ownerDefault: { type: 'ipfs', value: `ipfs://${pageCid}` } }
+    const { page: pageCid } = await rigRootsOf({ page: PAGE })
+    const pointer = pageAnswer(pageCid)
     const resolver = await withDeclaredTree(fixturensResolverFiles({ serial: true, hold: true, names: { [WARM]: pointer, [NAME]: pointer } }))
     const rig = await startRig({ resolver, page: PAGE }, {})
     const site = await startAppServer()

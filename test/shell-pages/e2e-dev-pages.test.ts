@@ -17,6 +17,7 @@ import { chooseCode, openIntegrations } from '../support/integrations-page-suppo
 import { recordedOutcome, siteRows } from '../integrations/preinstalled-support.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { BUILTIN_PACKAGES } from '../../src/main/integrations/builtins/packages.js'
 import { privacyNotice } from '../../scripts/build/bundles/privacy-notice-plugin.js'
 import { shimEsbuild, shimTypeScript } from '../../scripts/build/shim-package.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
@@ -26,8 +27,12 @@ import type { InternalPageId } from '../../src/main/pages/internal-pages.js'
 
 const TEST_TIMEOUT_MS = 60_000
 
-/** Where a page is opened when its root shows nothing of its own: the package page shows a package only at `/GUI/<name>`. */
-const OPEN_AT: Partial<Record<InternalPageId, string>> = { 'package-gui': '/GUI/orivon.ipfs' }
+/** The package page shows a package only at `/GUI/<name>`: a package of this build that has a page of its own, or the reason the build holds none. */
+function packageWithPage (): string {
+  const named = BUILTIN_PACKAGES.find((each) => each.gui === true)
+  if (named === undefined) throw new Error('the build lists no package with a page of its own')
+  return named.name
+}
 
 let devServer: ViteDevServer
 let devUrl: string
@@ -137,8 +142,10 @@ it('opens each of settings, history and profiles with real content, in dev mode,
   const { app, chrome, cspViolations } = await launched()
   try {
     const pages = INTERNAL_PAGES.filter((id): id is Exclude<InternalPageId, 'private'> => id !== 'private')
+    // Where a page is opened when its root shows nothing of its own.
+    const openAt: Partial<Record<InternalPageId, string>> = { 'package-gui': `/GUI/${packageWithPage()}` }
     for (const page of pages) {
-      await openInternal(chrome, page, OPEN_AT[page])
+      await openInternal(chrome, page, openAt[page])
       // A page served under another place's name (the package page, under `integrations`) carries that host.
       const address = `orivon://${hostOf(page)}`
       expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(address))), `${page} did not open`).toBe(true)

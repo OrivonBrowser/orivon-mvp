@@ -29,11 +29,12 @@ export const BUILD_INPUTS = [
   'CHANGELOG.md'
 ]
 
-const UNIT_TEST = /(?:^|\/)(?:tests|__tests__)\/|\.test\.(?:ts|tsx|mts|mjs|js)$/
+const UNIT_TEST = /(?:^|\/)(?:tests|__tests__)\/|\.test\.(?:ts|tsx|mts|mjs|js)$|^src\/packages\/[^/]+\/e2e\//
 
 /**
- * True for a unit test: a file under a `tests/` or `__tests__/` folder, or named `*.test.<ext>`. electron-vite
- * bundles what its entries import and no entry reaches a test, so an edit to one leaves the build as it was.
+ * True for a test: a file under a `tests/` or `__tests__/` folder, named `*.test.<ext>`, or in a package's `e2e/`
+ * folder (its end-to-end specs and their support). electron-vite bundles what its entries import and no entry
+ * reaches a test, so an edit to one leaves the build as it was.
  * @param {string} path Root-relative, forward-slashed.
  */
 export const isUnitTest = (path) => UNIT_TEST.test(path)

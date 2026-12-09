@@ -16,7 +16,8 @@ import type { AppServer } from './use-support.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
 const PAGE = { type: 'text/html; charset=utf-8', body: '<!doctype html><title>site</title><body>site<script src="/page.js"></script></body>' }
-const SCORE_ADDRESS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+/** What the Worker asks the score of: no provider is chosen in this run, so any address is answered with no provider and no level. */
+const SCORE_ADDRESS = 'example.test'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 

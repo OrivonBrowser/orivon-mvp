@@ -5,24 +5,24 @@
 // node by name works end to end), and one it is told is public whose connection is judged as any (a name that was re-pointed after it was judged). The
 // second is refused in words with its answer cancelled unread, nothing is kept, and the report counts it by kind and never by address.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-name.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node-name.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import type { SwarmPublishingReading } from '../../src/main/diagnostics/publishing-stated.js'
-import { CHECK_WORDS } from '../../src/packages/swarm/publisher/own-node/words.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { selfSigned } from '../support/self-signed.js'
-import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { openPackagePage } from '../support/package-gui-support.js'
-import { verifierListening } from './code-support.js'
-import { nameNode, OWN_TOKEN, startOwnBee } from './swarm-own-node-support.js'
-import type { OwnBee } from './swarm-own-node-support.js'
-import { startWorld } from './swarm-publish-support.js'
-import type { World } from './swarm-publish-support.js'
+import type { SwarmPublishingReading } from '../../../main/diagnostics/publishing-stated.js'
+import { CHECK_WORDS } from '../publisher/own-node/words.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { selfSigned } from '../../../../test/support/self-signed.js'
+import { HERMETIC_RESOLVER } from '../../../../test/support/smoke-helpers.mjs'
+import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { verifierListening } from '../../../../test/integrations/code-support.js'
+import { nameNode, OWN_TOKEN, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import type { OwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { startWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import type { World } from '../../../../test/integrations/swarm-publish-support.js'
 
 /** A name the run treats as a website of its own, and a name it is told is public that the browser nevertheless maps to this computer. */
 const HOST_FIXTURE = 'swarm-node-a.test'
