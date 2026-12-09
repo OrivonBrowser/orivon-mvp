@@ -6,7 +6,7 @@ uses it reads from that endpoint and verifies what it reads, so nothing here is 
 an installed integration's page, which holds its API's port and loads these pieces from its own bundle; the browser
 neither starts nor stops it ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)). [`component-source.ts`](component-source.ts)
 loads jco's output from bytes a page has already checked (each file is read through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net-policy.ts`](node-net-policy.ts) holds the limits of the sockets
-a page gives a component, [`node-dns.ts`](node-dns.ts) finds a name's addresses and [`node-route.ts`](node-route.ts) carries its DNS-over-HTTPS queries through a route, and [`protocol.ts`](protocol.ts) is what the shell and a node say to
+a page gives a component, and [`protocol.ts`](protocol.ts) is what the shell and a node say to
 each other, and the state a node is read as. The shell's side is [`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts)
 (the shape the shell reaches a node by) and its neighbours.
 
@@ -68,16 +68,8 @@ package's declaration names, and the page adds the limits and the datagram rule 
 
 Nothing in a node's own code decides which address it reaches: a hostile peer's address in a record, or a name that a hijacked resolver answers with an address inside the person's network, is refused where the grant is checked.
 
-**A name is resolved over DNS-over-HTTPS first.** A resolver that hijacks DNS answers a name with its own server, a
-public address the grant allows, and a TLS connection to it then fails its certificate check, so a service only
-that name reaches never loads. `node-dns.ts` asks the DNS-over-HTTPS endpoints it is given (the list the verifier host uses) for the A and AAAA records. The one
-product caller is a route that has no name resolution of its own (`resolvingByRoute` in [`../../main/route/route-providers.ts`](../../main/route/route-providers.ts), for a network node on a SOCKS5 proxy, Nym or a
-tunnel integration): it passes no system resolver, so a name the endpoints cannot answer stays unresolved and nothing asks this computer. A caller that does pass one gets it asked only
-when every endpoint failed to answer at all (unreachable, malformed, timed out), and then DoH is not asked again for a minute; a name they answer with SERVFAIL, REFUSED or another failing status goes to the system resolver for that name alone, uncached, and DoH stays in use for the next one. A name DoH says has no address (NXDOMAIN, or both families answered empty) stays unresolved and is remembered for 30 s; a failure is never remembered, and when one family could not be asked and the other named nothing, that counts as a failure and the system resolver answers. The broker checks the answers of either resolver the same way, so a non-public answer refuses the whole name.
-The fetch reaches only the configured endpoints and follows no redirect
-([`../gateways/allowlisted-fetch.ts`](../gateways/allowlisted-fetch.ts)). Answers are kept for their TTL, between 10 s
-and 5 min, for at most 256 names; an answer from one family alone is used once and not kept. The DoH provider learns the names looked up (lookup services, peers'
-hostnames, HTTP providers), never the sites a person visits.
+**A name a node's route cannot resolve is resolved over DNS-over-HTTPS, and nothing asks this computer.** A route that has no name resolution of its own (`resolvingByRoute` in [`../../main/route/route-providers.ts`](../../main/route/route-providers.ts), for a network node on a SOCKS5 proxy, Nym or a
+tunnel integration) looks a name up with [`../../main/route/node-dns.ts`](../../main/route/node-dns.ts) over the DNS-over-HTTPS endpoints the verifier host uses, carried by the route ([`../../main/route/node-route.ts`](../../main/route/node-route.ts)): a name the endpoints cannot answer stays unresolved. The broker checks the answers the same way as any other, so a non-public answer refuses the whole name.
 
 A system proxy configured in the shell: a node does not start, because its sockets would go around the proxy
 (`docs/architecture/security-model.md`, T20). That check is main's, in
@@ -85,7 +77,7 @@ A system proxy configured in the shell: a node does not start, because its socke
 
 **With the whole browser on the tunnel, a node runs through it, or does not run.** The node's page then connects through the tunnel: its host runs on the route, so the broker hands the route each
 connect (the name unresolved for a name the grant names, the checked literal for an address), carries a datagram through the route's UDP channel, answers a lookup by DNS-over-HTTPS over a TLS connection the tunnel
-carries (a CONNECT to the endpoint's name, its certificate checked for that name, kept for the next query: [`node-route.ts`](node-route.ts)), and never falls back to a direct socket or to this computer's resolver. The grants, the
+carries (a CONNECT to the endpoint's name, its certificate checked for that name, kept for the next query: [`node-route.ts`](../../main/route/node-route.ts)), and never falls back to a direct socket or to this computer's resolver. The grants, the
 limits and the datagram rule of the table above are the same on the route, and a datagram on a route that carries none is denied. The listener stays on loopback. A route that is gone refuses every call.
 With the person's own SOCKS5 address as the tunnel the same path works, minus what that address lacks: Tor's SOCKS5 has no UDP ASSOCIATE, so a routed node there has no datagrams and the Swarm node cannot resolve `/dnsaddr` bootnode names
 by UDP; everything else (streams, names by DNS-over-HTTPS, the IPFS node's resolver, which speaks TCP) goes through it. The sign-in the tunnel sees is a user name of the node's own, so Nym gives the node a mixnet client and an exit of its own. Which path a node takes is [`../../main/verifier/node-route.ts`](../../main/verifier/node-route.ts)'s decision, and the broker's routed

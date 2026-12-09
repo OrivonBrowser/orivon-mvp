@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TcpSocket } from '../../../../contracts/index.js'
-import { SEND_PIECE_BYTES, createTcpFetch } from '../tcp-fetch.js'
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES, SEND_PIECE_BYTES, createTcpFetch } from '../tcp-fetch.js'
 import type { Connect } from '../tcp-fetch.js'
 
 /** A connection that sends back `answer` once the request is written, and records the bytes of the request, the pieces they came in and the address asked. */
@@ -19,6 +19,20 @@ function serving (answer: string | readonly string[]): { connect: Connect, writt
     } as unknown as TcpSocket
   }
   return { connect, written: () => request.map((bytes) => new TextDecoder('latin1').decode(bytes)).join(''), pieces: () => request.map((bytes) => bytes.byteLength), dialed, closed: () => closed }
+}
+
+/** A connection that takes the request and then says nothing, ending only when the page closes it; `onConnect` runs as the connection is made. */
+function silent (onConnect?: () => void): { connect: Connect, closed: () => boolean } {
+  let closed = false
+  const connect: Connect = async () => {
+    onConnect?.()
+    return {
+      readable: new ReadableStream<Uint8Array>({ pull: async () => await new Promise<void>(() => undefined) }),
+      writable: new WritableStream<Uint8Array>({ write: () => undefined }),
+      close: async () => { closed = true }
+    } as unknown as TcpSocket
+  }
+  return { connect, closed: () => closed }
 }
 
 describe('a request of the page to its node over a connection the browser lent it', () => {
@@ -50,6 +64,48 @@ describe('a request of the page to its node over a connection the browser lent i
     await expect(createTcpFetch(serving('HTTP/1.1 200 OK\r\nContent-Length: 4').connect)('http://127.0.0.1:1/')).rejects.toThrow(/cut short/)
     await expect(createTcpFetch(serving('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab').connect)('http://127.0.0.1:1/')).rejects.toThrow(/cut short/)
     await expect(createTcpFetch(serving('HTTP/1.1 200 OK\r\n\r\n').connect)('https://node.test/')).rejects.toThrow(/only an http address/)
+  })
+
+  it('refuses an answer whose head has no end within the bound, and one longer than the head and body bounds together', async () => {
+    await expect(createTcpFetch(serving(`HTTP/1.1 200 OK\r\nx-note: ${'a'.repeat(MAX_HEAD_BYTES)}`).connect)('http://127.0.0.1:1/')).rejects.toThrow(/no end of its head/)
+    const piece = 'b'.repeat(MAX_BODY_BYTES / 2)
+    await expect(createTcpFetch(serving(['HTTP/1.1 200 OK\r\n\r\n', piece, piece, 'b'.repeat(MAX_HEAD_BYTES)]).connect)('http://127.0.0.1:1/')).rejects.toThrow(/too long/)
+  })
+
+  it('takes exactly the bytes a Content-Length names, and refuses an answer with fewer', async () => {
+    const whole = await createTcpFetch(serving('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcdefgh').connect)('http://127.0.0.1:1/')
+    expect(await whole.text()).toBe('abcd')
+    await expect(createTcpFetch(serving('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabcd').connect)('http://127.0.0.1:1/')).rejects.toThrow(/cut short/)
+    const open = await createTcpFetch(serving('HTTP/1.1 200 OK\r\n\r\nabcdefgh').connect)('http://127.0.0.1:1/')
+    expect(await open.text()).toBe('abcdefgh')
+    const head = await createTcpFetch(serving('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n').connect)('http://127.0.0.1:1/x', { method: 'HEAD' })
+    expect(head.status).toBe(200)
+  })
+
+  it('rejects with the reason of an abort that ends a read in flight, and never returns what came before it', async () => {
+    const rig = silent()
+    const controller = new AbortController()
+    const reason = new Error('the caller gave up')
+    const pending = createTcpFetch(rig.connect)('http://localhost:1633/chunks/ab', { signal: controller.signal })
+    setTimeout(() => { controller.abort(reason) }, 10)
+    await expect(pending).rejects.toBe(reason)
+    expect(rig.closed()).toBe(true)
+  })
+
+  it('closes the connection and rejects for a signal that fired while the connection was being made', async () => {
+    const controller = new AbortController()
+    const reason = new Error('the caller gave up')
+    const rig = silent(() => { controller.abort(reason) })
+    await expect(createTcpFetch(rig.connect)('http://localhost:1633/chunks/ab', { signal: controller.signal })).rejects.toBe(reason)
+    expect(rig.closed()).toBe(true)
+  })
+
+  it('refuses a method that is not written in capital letters, and an interim answer, in plain words', async () => {
+    const rig = serving('HTTP/1.1 200 OK\r\n\r\n')
+    await expect(createTcpFetch(rig.connect)('http://localhost:1633/x', { method: 'GET\r\nX: y' })).rejects.toThrow(/capital letters/)
+    await expect(createTcpFetch(rig.connect)('http://localhost:1633/x', { method: 'get' })).rejects.toThrow(/capital letters/)
+    expect(rig.dialed).toEqual([])
+    await expect(createTcpFetch(serving('HTTP/1.1 101 Switching Protocols\r\n\r\n').connect)('http://localhost:1633/x')).rejects.toThrow(/interim/)
   })
 
   it('connects to nothing for a request that is wrong: a header with a line break, a body of another kind', async () => {

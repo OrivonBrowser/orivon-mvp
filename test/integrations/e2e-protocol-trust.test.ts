@@ -191,7 +191,7 @@ it('shows a page an integration served for its scheme no more trust than the int
       check('and the person was asked nothing', await heldQuestion(live, HELD_HOST, 1_000) === undefined)
 
       // ---- 8. a code grant given while the integration is rated Level 4 is asked about again once it is not ----
-      // The page's own address is not judged, so the question about its wallet code is drawn: a page rated Level 4 is answered unasked.
+      // The page's own address is not judged, so the question about the code it asks for is drawn: a page rated Level 4 is answered unasked.
       provider.judge('integration', integration, NAME_A, 4)
       check('the page that asks to sign loads while the integration is rated Level 4', await visit(`${CODED}/`, 'coded'))
       check('and its own script is running', await waitFor(async () => await pageValue(live, `${CODED_ORIGIN}/`, 'typeof window.nostr === "object"') === true, 30_000))

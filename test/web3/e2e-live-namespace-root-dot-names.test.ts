@@ -18,11 +18,9 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { READER_HOST, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { installResolver } from '../integrations/resolver-install-support.js'
-import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig, tunnelNamesOf } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -70,10 +68,8 @@ let pageUrl = ''
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-live-root-dot-'))
-  const probe = await startFixtureGateway({ page: CONTROL_PAGE }, {})
-  const cid = probe.roots['page']!
-  await probe.close()
-  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [`control.${LIVE}`]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+  const { page: root } = await rigRootsOf({ page: CONTROL_PAGE })
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [`control.${LIVE}`]: pageAnswer(root) } }))
   rig = await startRig({ resolver, page: CONTROL_PAGE, site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } }, {})
   pageServer = createHttpServer((request, response) => {
     if (request.url === '/favicon.ico') { response.writeHead(404).end(); return }
@@ -218,8 +214,11 @@ async function stopOrdinary (server: Server): Promise<void> {
   await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
 }
 
+/** The host names the rig's content is read at, which a tunnel's far end maps to the rig: what a read of that content through the tunnel is addressed to. */
+const contentHosts = (): string[] => Object.keys(tunnelNamesOf(rig)).map((server) => server.replace(/:\d+$/, ''))
+
 /** A tunnel whose far end serves the ordinary site, and `reads` besides: the names of the reads the whole browser sends through it. */
-async function startTunnel (ordinaryServer: Server, reads: ReturnType<typeof tunnelGatewayNames> = {}): Promise<Socks5Fixture> {
+async function startTunnel (ordinaryServer: Server, reads: ReturnType<typeof tunnelNamesOf> = {}): Promise<Socks5Fixture> {
   return await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { ...reads, 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
 }
 
@@ -252,7 +251,7 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
 
   beforeAll(async () => {
     ordinaryServer = await startOrdinary()
-    socks = await startTunnel(ordinaryServer, tunnelGatewayNames(rig.gateway))
+    socks = await startTunnel(ordinaryServer, tunnelNamesOf(rig))
     running = await launchShell({}, (dir) => {
       addSettings(dir, { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
     })
@@ -272,8 +271,10 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
     expect(facts.ordinarySessions['default']).toMatch(/^PROXY /)
   })
 
-  it('the IPFS reader, which the resolver\'s site and the control names are read through, asked its gateway through the tunnel', () => {
-    expect(socks.requests.some((request) => request.destination === READER_HOST), JSON.stringify(socks.requests.map((request) => request.destination))).toBe(true)
+  it('the content of the resolver\'s site and of the control names is read through the tunnel, by the names the rig\'s content servers answer to', () => {
+    const hosts = contentHosts()
+    expect(hosts.length, 'the rig names the hosts its content is read at').toBeGreaterThan(0)
+    expect(socks.requests.some((request) => hosts.includes(request.destination)), JSON.stringify(socks.requests.map((request) => request.destination))).toBe(true)
   })
 
   it('no root-dot name of the namespace reaches the tunnel, in the net log or the tunnel\'s own record', () => {

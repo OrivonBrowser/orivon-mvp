@@ -4,14 +4,18 @@ import type { ElectronApplication, Page } from 'playwright'
 import { hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
+import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { testAccountSiteFiles, testNode } from '../apps/integrations/test-account/site.mjs'
 import { seam } from './channel-support.js'
+import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite } from './eth-crypto-support.js'
 
 export const KEYS_SITE = 'keys.eth'
 export const KEYS_ORIGIN = `https://${KEYS_SITE}`
@@ -58,13 +62,14 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
-async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean, device: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto. */
+async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean, device: boolean, ethCrypto: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
+    ...(ethCrypto ? { ethcrypto: await ethCryptoSite() } : {}),
     ...(device ? { device: await withDeclaredTree(testAccountSiteFiles({ appId: 'device.fixture.example', keyHeld: 'device' })) } : {}),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
     ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {}),
@@ -86,19 +91,24 @@ export interface AccountLaunch {
   readonly late?: boolean
   /** The rig serves the site whose Account signs several requests in one call. */
   readonly signMany?: boolean
+  /** The rig serves the site of the fixture Ethereum Crypto (`installEthCrypto` installs it). */
+  readonly ethCrypto?: boolean
   /** More of the environment the shell starts with. */
   readonly env?: Readonly<Record<string, string>>
+  /** Writes more into the new profile before the shell starts: a kept file. */
+  readonly seed?: (dir: string) => void | Promise<void>
 }
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.device === true ? [[DEVICE_SITE, DEVICE_ORIGIN, 'device']] : []), ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.device === true ? [[DEVICE_SITE, DEVICE_ORIGIN, 'device']] : []), ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : []), ...(options.ethCrypto === true ? [[ETH_CRYPTO_SITE, ETH_CRYPTO_ORIGIN, 'ethcrypto']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     owners: ownedByPublisher(...sites.map(([site]) => site)),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
+    ...(options.seed === undefined ? {} : { seed: options.seed }),
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
   })
   try {
@@ -113,13 +123,13 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (bitcoin = false, signMany = false, late = false, device = false): Promise<Rig> {
-  return await startRig(await accountSites(bitcoin, signMany, late, device), {})
+export async function startAccountSites (bitcoin = false, signMany = false, late = false, device = false, ethCrypto = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin, signMany, late, device, ethCrypto), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'env'> = {}): Promise<AccountRun> {
-  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true)
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'env' | 'seed'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true, options.ethCrypto === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)
@@ -136,6 +146,17 @@ export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 
       await rig.close()
     }
   }
+}
+
+/** The name the fixture Account gives itself. */
+export const FIXTURE_ACCOUNT_NAME = 'Fixture Keys'
+
+/** Answers the question of a wallet code with the installed Account named `name`, picked among those that could answer, and Allow on this site. */
+export async function allowWithAccount (app: ElectronApplication, name = FIXTURE_ACCOUNT_NAME): Promise<void> {
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: name }).first().click()
+  await answerQuestion(app, 'Allow on this site')
 }
 
 export interface InstallResult { readonly outcome: string, readonly message?: string, readonly reason?: string }
@@ -170,5 +191,33 @@ export function verifies (signature: string, id: string, pubkey: string): boolea
     return schnorr.verify(hex.decode(signature), hex.decode(id), hex.decode(pubkey))
   } catch {
     return false
+  }
+}
+
+/** An Account as Integrations > Accounts lists it: its name, and where it comes from as a question words a place, the host it was installed from or `this computer` for the one built in. */
+export interface ListedAccount { readonly name: string, readonly where: string }
+
+const ACCOUNTS_PAGE = '.type-title:text-is("Accounts")'
+
+/** The Accounts the page of Integrations > Accounts lists, in the order it draws them, read from the page drawn again from the registry; the tab it opens is closed again. */
+export async function accountsListed (app: ElectronApplication, chrome: Page): Promise<ListedAccount[]> {
+  const page = await openIntegrations(app, chrome, '/type/account')
+  await page.waitForSelector(ACCOUNTS_PAGE)
+  await page.reload()
+  await page.waitForSelector(ACCOUNTS_PAGE)
+  await page.waitForSelector('.irow')
+  const tab = await activeTabId(chrome)
+  try {
+    const rows = page.locator('.irow')
+    const listed: ListedAccount[] = []
+    for (let at = 0; at < await rows.count(); at += 1) {
+      const name = ((await rows.nth(at).locator('.row-name').first().textContent()) ?? '').trim()
+      // The line reads the kind of keys, then where the Account comes from: the host of its site, or "Built in".
+      const place = ((await rows.nth(at).locator('.row-origin').first().textContent()) ?? '').trim().split(' · ').at(-1) ?? ''
+      listed.push({ name, where: place === 'Built in' ? 'this computer' : place })
+    }
+    return listed
+  } finally {
+    await closeSiteTab(app, chrome, tab, 'orivon://settings')
   }
 }

@@ -63,14 +63,19 @@ export function createTcpFetch (connect: Connect): Fetch {
     // What is wrong with the request is found before a connection is made, so nothing is sent for it.
     const headers = new Headers(init?.headers)
     const body = bodyBytes(init?.body)
-    const lines = [`${init?.method ?? 'GET'} ${url.pathname}${url.search} HTTP/1.1`, `Host: ${url.host}`, 'Connection: close', ...(body === undefined ? [] : [`Content-Length: ${String(body.byteLength)}`])]
+    const method = init?.method ?? 'GET'
+    if (!/^[A-Z]+$/u.test(method)) throw new Error('a request of the page names its method in capital letters')
+    const lines = [`${method} ${url.pathname}${url.search} HTTP/1.1`, `Host: ${url.host}`, 'Connection: close', ...(body === undefined ? [] : [`Content-Length: ${String(body.byteLength)}`])]
     for (const [name, value] of headers.entries()) if (!/^(host|connection|content-length|transfer-encoding)$/iu.test(name)) lines.push(`${name}: ${value}`)
     const socket = await connect({ host: url.hostname.replace(/^\[|\]$/gu, ''), port: url.port === '' ? 80 : Number(url.port), ...(signal !== undefined && { signal }) })
     const reader = socket.readable.getReader()
     const writer = socket.writable.getWriter()
     const close = (): void => { void reader.cancel().catch(() => undefined); void writer.close().catch(() => undefined); void socket.close().catch(() => undefined) }
+    const stopIfAborted = (): void => { if (signal?.aborted === true) throw signal.reason }
     signal?.addEventListener('abort', close, { once: true })
     try {
+      // A signal that fired while the connection was being made never calls the listener above.
+      stopIfAborted()
       await writer.write(ENCODER.encode(`${lines.join('\r\n')}\r\n\r\n`))
       if (body !== undefined) for (let at = 0; at < body.byteLength; at += SEND_PIECE_BYTES) await writer.write(body.subarray(at, at + SEND_PIECE_BYTES))
       const parts: Uint8Array[] = []
@@ -87,6 +92,8 @@ export function createTcpFetch (connect: Connect): Fetch {
           if (head < 0 && size > MAX_HEAD_BYTES) throw new Error('the answer has no end of its head')
         }
       }
+      // An abort closes the connection under the pending read, which then ends as the end of the answer does: what came is not the whole answer.
+      stopIfAborted()
       const whole = joined(parts, size)
       head = indexOfHeadEnd(whole)
       if (head < 0) throw new Error('the answer is cut short')
@@ -98,10 +105,16 @@ export function createTcpFetch (connect: Connect): Fetch {
         const colon = field.indexOf(':')
         if (colon > 0) received.append(field.slice(0, colon).trim(), field.slice(colon + 1).trim())
       }
+      if (Number(code) < 200) throw new Error('the answer is an interim one, not the answer')
+      const noBody = [204, 205, 304].includes(Number(code)) || method === 'HEAD'
       const rest = whole.subarray(head + 4)
-      const content = /chunked/iu.test(received.get('transfer-encoding') ?? '') ? unchunked(rest) : rest
+      const length = received.get('content-length') ?? ''
+      let content: Uint8Array | undefined
+      if (/chunked/iu.test(received.get('transfer-encoding') ?? '')) content = unchunked(rest)
+      // Without a declared length the answer runs to the end of the connection; with one, fewer bytes than it names is a cut answer and any more are not the answer's.
+      else if (noBody || !/^\d+$/u.test(length)) content = rest
+      else content = rest.byteLength < Number(length) ? undefined : rest.subarray(0, Number(length))
       if (content === undefined) throw new Error('the answer is cut short')
-      const noBody = [101, 204, 304].includes(Number(code)) || (init?.method ?? 'GET') === 'HEAD'
       return new Response(noBody ? null : new Uint8Array(content), { status: Number(code), headers: received })
     } finally {
       signal?.removeEventListener('abort', close)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
-import { DOH_PAUSE_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
+import { MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
 const GOOGLE = 'https://dns.google/resolve'
@@ -19,16 +19,14 @@ function dnsJson (name: string, type: 'A' | 'AAAA', records: Records): Response 
 interface Harness {
   readonly lookup: (hostname: string) => Promise<readonly LookupAddress[]>
   readonly requests: string[]
-  readonly system: string[]
   clock: { now: number }
   readonly down: Set<string>
   /** Record types whose query fails at every endpoint. */
   readonly failing: Set<'A' | 'AAAA'>
 }
 
-function harness (records: Records, systemAnswers: Record<string, readonly string[]> = {}, endpoints: readonly string[] = ENDPOINTS): Harness {
+function harness (records: Records, endpoints: readonly string[] = ENDPOINTS): Harness {
   const requests: string[] = []
-  const system: string[] = []
   const clock = { now: 1_000_000 }
   const down = new Set<string>()
   const failing = new Set<'A' | 'AAAA'>()
@@ -40,23 +38,16 @@ function harness (records: Records, systemAnswers: Record<string, readonly strin
     if (failing.has(type)) throw new Error('timed out')
     return dnsJson(parsed.searchParams.get('name') ?? '', type, records)
   }
-  const lookup = createNodeLookup({
-    endpoints,
-    fetch,
-    system: async (hostname) => {
-      system.push(hostname)
-      return (systemAnswers[hostname] ?? []).map((address) => ({ address, family: address.includes(':') ? 'IPv6' as const : 'IPv4' as const }))
-    },
-    now: () => clock.now
-  })
-  return { lookup, requests, system, clock, down, failing }
+  const lookup = createNodeLookup({ endpoints, fetch, now: () => clock.now })
+  return { lookup, requests, clock, down, failing }
 }
 
+const UNANSWERED = /no DNS-over-HTTPS resolver answered/
+
 describe('createNodeLookup', () => {
-  it('answers from DNS-over-HTTPS, asking for A and AAAA, and never the system resolver', async () => {
-    const { lookup, requests, system } = harness({ 'svc.example': { A: [['104.18.1.1', 60]], AAAA: [['2606:4700::1', 60]] } }, { 'svc.example': ['85.38.30.19'] })
+  it('answers from DNS-over-HTTPS, asking for A and AAAA', async () => {
+    const { lookup, requests } = harness({ 'svc.example': { A: [['104.18.1.1', 60]], AAAA: [['2606:4700::1', 60]] } })
     expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }, { address: '2606:4700::1', family: 'IPv6' }])
-    expect(system).toEqual([])
     expect(requests.map((url) => new URL(url).searchParams.get('type')).sort()).toEqual(['A', 'AAAA'])
   })
 
@@ -66,34 +57,29 @@ describe('createNodeLookup', () => {
   })
 
   it('asks the next endpoint when the first cannot answer', async () => {
-    const { lookup, requests, system, down } = harness({ 'svc.example': { A: [['104.18.1.1', 60]] } })
+    const { lookup, requests, down } = harness({ 'svc.example': { A: [['104.18.1.1', 60]] } })
     down.add('https://cloudflare-dns.com')
     expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
-    expect(system).toEqual([])
     expect(requests.some((url) => url.startsWith(GOOGLE))).toBe(true)
   })
 
   it('treats NXDOMAIN as the answer, not as a failure', async () => {
-    const { lookup, system } = harness({}, { 'gone.example': ['85.38.30.19'] })
+    const { lookup } = harness({})
     expect(await lookup('gone.example')).toEqual([])
-    expect(system).toEqual([])
   })
 
-  it('falls back to the system resolver when A fails everywhere and AAAA says the name has none', async () => {
-    const { lookup, system, failing } = harness({ 'v4.example': { A: [['104.18.1.1', 60]] } }, { 'v4.example': ['9.9.9.9'] })
+  it('leaves a name unresolved when A fails everywhere and AAAA says the name has none', async () => {
+    const { lookup, failing } = harness({ 'v4.example': { A: [['104.18.1.1', 60]] } })
     failing.add('A')
-    expect(await lookup('v4.example')).toEqual([{ address: '9.9.9.9', family: 'IPv4' }])
-    expect(system).toEqual(['v4.example'])
+    await expect(lookup('v4.example')).rejects.toThrow(UNANSWERED)
   })
 
-  it('never keeps a failure: once DoH is asked again the real answer is used', async () => {
-    const { lookup, system, failing, clock } = harness({ 'v4.example': { A: [['104.18.1.1', 60]] } }, { 'v4.example': ['9.9.9.9'] })
+  it('never keeps a failure: once DoH is asked again the real answer is used, at once', async () => {
+    const { lookup, failing } = harness({ 'v4.example': { A: [['104.18.1.1', 60]] } })
     failing.add('A')
-    await lookup('v4.example')
+    await expect(lookup('v4.example')).rejects.toThrow(UNANSWERED)
     failing.clear()
-    clock.now += DOH_PAUSE_MS + 1
     expect(await lookup('v4.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
-    expect(system).toEqual(['v4.example'])
   })
 
   it('uses what one family answered while the other failed, and keeps none of it', async () => {
@@ -107,7 +93,7 @@ describe('createNodeLookup', () => {
   })
 
   it('remembers a name both families answered with no records for a short while only', async () => {
-    const { lookup, requests, system, clock } = harness({ 'none.example': { status: 0 } }, { 'none.example': ['9.9.9.9'] })
+    const { lookup, requests, clock } = harness({ 'none.example': { status: 0 } })
     expect(await lookup('none.example')).toEqual([])
     const first = requests.length
     clock.now += 1000 * (NEGATIVE_TTL_SECONDS - 1)
@@ -116,11 +102,10 @@ describe('createNodeLookup', () => {
     clock.now += 2000
     expect(await lookup('none.example')).toEqual([])
     expect(requests.length).toBeGreaterThan(first)
-    expect(system).toEqual([])
   })
 
-  it('remembers NXDOMAIN for a short while only, and does not ask the system resolver', async () => {
-    const { lookup, requests, system, clock } = harness({}, { 'gone.example': ['9.9.9.9'] })
+  it('remembers NXDOMAIN for a short while only', async () => {
+    const { lookup, requests, clock } = harness({})
     expect(await lookup('gone.example')).toEqual([])
     const first = requests.length
     clock.now += 1000 * (NEGATIVE_TTL_SECONDS - 1)
@@ -129,70 +114,52 @@ describe('createNodeLookup', () => {
     clock.now += 2000
     await lookup('gone.example')
     expect(requests.length).toBeGreaterThan(first)
-    expect(system).toEqual([])
   })
 
-  it('falls back to the system resolver when every endpoint fails, and then leaves DoH alone for a while', async () => {
-    const { lookup, requests, system, down, clock } = harness({ 'a.example': { A: [['104.18.1.1', 60]] }, 'b.example': { A: [['104.18.1.2', 60]] } }, { 'a.example': ['9.9.9.9'], 'b.example': ['9.9.9.10'] })
+  it('leaves a name unresolved when every endpoint fails, and asks the endpoints again for the next name', async () => {
+    const { lookup, requests, down } = harness({ 'a.example': { A: [['104.18.1.1', 60]] }, 'b.example': { A: [['104.18.1.2', 60]] } })
     down.add('https://cloudflare-dns.com')
     down.add('https://dns.google')
-    expect(await lookup('a.example')).toEqual([{ address: '9.9.9.9', family: 'IPv4' }])
+    await expect(lookup('a.example')).rejects.toThrow(UNANSWERED)
     const spent = requests.length
-    expect(await lookup('b.example')).toEqual([{ address: '9.9.9.10', family: 'IPv4' }])
-    expect(requests).toHaveLength(spent)
+    await expect(lookup('b.example')).rejects.toThrow(UNANSWERED)
+    expect(requests.length).toBeGreaterThan(spent)
     down.clear()
-    clock.now += DOH_PAUSE_MS + 1
     expect(await lookup('b.example')).toEqual([{ address: '104.18.1.2', family: 'IPv4' }])
-    expect(system).toEqual(['a.example', 'b.example'])
   })
 
-  it('falls back when a provider answers with garbage or an error status', async () => {
-    const { lookup, system } = harness({ 'bad.example': { status: 2 } }, { 'bad.example': ['9.9.9.9'] })
-    expect(await lookup('bad.example')).toEqual([{ address: '9.9.9.9', family: 'IPv4' }])
-    expect(system).toEqual(['bad.example'])
-  })
-
-  it('answers a name the providers SERVFAIL on from the system resolver, and keeps asking DoH for the next name', async () => {
-    const { lookup, requests, system } = harness({ 'peer.example': { status: 2 }, 'svc.example': { A: [['104.18.1.1', 60]] } }, { 'peer.example': ['9.9.9.9'] })
-    expect(await lookup('peer.example')).toEqual([{ address: '9.9.9.9', family: 'IPv4' }])
+  it('leaves a name unresolved when a provider answers with an error status, and asks DoH for the next name', async () => {
+    const { lookup, requests } = harness({ 'bad.example': { status: 2 }, 'svc.example': { A: [['104.18.1.1', 60]] } })
+    await expect(lookup('bad.example')).rejects.toThrow(UNANSWERED)
     const before = requests.length
     expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
     expect(requests.length).toBeGreaterThan(before)
-    expect(system).toEqual(['peer.example'])
-    await lookup('peer.example')
-    expect(system).toEqual(['peer.example', 'peer.example'])
   })
 
   it.each([
+    ['SERVFAIL', 2],
     ['REFUSED', 5],
     ['FORMERR', 1],
     ['NOTIMP', 4]
   ])('treats %s for one name as that name failing, not the providers', async (_label, status) => {
-    const { lookup, requests, system } = harness({ 'peer.example': { status }, 'svc.example': { A: [['104.18.1.1', 60]] } }, { 'peer.example': ['9.9.9.9'] })
-    await lookup('peer.example')
+    const { lookup, requests } = harness({ 'peer.example': { status }, 'svc.example': { A: [['104.18.1.1', 60]] } })
+    await expect(lookup('peer.example')).rejects.toThrow(UNANSWERED)
     const before = requests.length
-    await lookup('svc.example')
+    expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
     expect(requests.length).toBeGreaterThan(before)
-    expect(system).toEqual(['peer.example'])
   })
 
   it.each([
     ['a non-2xx status', async () => new Response('busy', { status: 503 })],
     ['a malformed body', async () => new Response('<html>', { status: 200 })],
     ['a timeout', async () => { throw new DOMException('timed out', 'TimeoutError') }]
-  ])('pauses DoH for every name when the endpoints fail with %s', async (_label, answer) => {
+  ])('leaves every name unresolved while the endpoints fail with %s, and asks them again for each', async (_label, answer) => {
     const requests: string[] = []
-    const system: string[] = []
-    const lookup = createNodeLookup({
-      endpoints: ENDPOINTS,
-      fetch: async (url) => { requests.push(url); return await answer() },
-      system: async (hostname) => { system.push(hostname); return [{ address: '9.9.9.9', family: 'IPv4' }] }
-    })
-    await lookup('a.example')
+    const lookup = createNodeLookup({ endpoints: ENDPOINTS, fetch: async (url) => { requests.push(url); return await answer() } })
+    await expect(lookup('a.example')).rejects.toThrow(UNANSWERED)
     const spent = requests.length
-    await lookup('b.example')
-    expect(requests).toHaveLength(spent)
-    expect(system).toEqual(['a.example', 'b.example'])
+    await expect(lookup('b.example')).rejects.toThrow(UNANSWERED)
+    expect(requests.length).toBeGreaterThan(spent)
   })
 
   it('keeps an answer for its TTL, clamped, and asks again after', async () => {
@@ -241,20 +208,18 @@ describe('createNodeLookup', () => {
       fetch: async (url) => {
         requests.push(url)
         return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/dns' } })
-      },
-      system: async () => [{ address: '9.9.9.9', family: 'IPv4' }]
+      }
     })
-    expect(await lookup('svc.example')).toEqual([{ address: '9.9.9.9', family: 'IPv4' }])
+    await expect(lookup('svc.example')).rejects.toThrow(UNANSWERED)
     expect(requests.every((url) => url.startsWith(CLOUDFLARE))).toBe(true)
   })
 
-  it('is the system resolver itself when no endpoint is configured', async () => {
-    const system = async (): Promise<readonly LookupAddress[]> => []
-    expect(createNodeLookup({ endpoints: [], fetch: async () => { throw new Error('never') }, system })).toBe(system)
+  it('cannot be made with no endpoint at all', () => {
+    expect(() => createNodeLookup({ endpoints: [], fetch: async () => await Promise.reject(new Error('never')) })).toThrow(/needs DNS-over-HTTPS endpoints/)
   })
 })
 
-describe('a node with no system resolver (it runs through a tunnel)', () => {
+describe('a lookup that runs through a tunnel', () => {
   const answering = (down: boolean): ReturnType<typeof createNodeLookup> => createNodeLookup({
     endpoints: [CLOUDFLARE],
     fetch: async (url) => {
@@ -267,11 +232,7 @@ describe('a node with no system resolver (it runs through a tunnel)', () => {
   it('resolves from the endpoints, and stays unresolved when none answers, with no pause that would send the next name anywhere else', async () => {
     expect((await answering(false)('peer.test')).map((answer) => answer.address)).toEqual(['93.184.216.34'])
     const lookup = answering(true)
-    await expect(lookup('peer.test')).rejects.toThrow(/no DNS-over-HTTPS resolver answered/)
-    await expect(lookup('other.test')).rejects.toThrow(/no DNS-over-HTTPS resolver answered/)
-  })
-
-  it('cannot be made with no endpoint at all', () => {
-    expect(() => createNodeLookup({ endpoints: [], fetch: async () => await Promise.reject(new Error('never')) })).toThrow(/needs DNS-over-HTTPS endpoints/)
+    await expect(lookup('peer.test')).rejects.toThrow(UNANSWERED)
+    await expect(lookup('other.test')).rejects.toThrow(UNANSWERED)
   })
 })

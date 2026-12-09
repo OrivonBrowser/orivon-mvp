@@ -3,6 +3,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
+import { pngOf } from '../apps/integrations/icon-site/site.mjs'
 import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { outcome, startInstall } from '../integrations/install-seam-support.js'
 import { keepCatalogueFeed } from '../integrations/seed-support.js'
@@ -42,15 +43,29 @@ export const NONE_LISTED_WORDS = 'No package of this name is installed or listed
 
 const PAGE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fixture package page</title></head><body style="font:16px sans-serif;margin:24px"><h1 id="package-page">${PAGE_HEADING}</h1><p>Drawn from the bundle its site pinned.</p></body></html>\n`
 
-/** The files of a site that offers a package through a protocol integration, named `appId`; with `gui` its manifest names a page of the package, which its bundle holds. */
-export function packageSiteFiles (options: { readonly appId: string, readonly scheme: string, readonly title: string, readonly gui?: boolean }): Record<string, string> {
-  const { appId, scheme, title, gui = false } = options
+/** The icon a site's protocol integration names when `icon` is asked for. */
+export const ICON_FILE = 'icon.png'
+
+/**
+ * The files of a site that offers a package through a protocol integration, named `appId`; with `gui` its manifest names a page of the package, which its bundle holds; with `icon` the protocol
+ * integration names a picture its bundle holds, which the package's header draws; with `search` the site offers a search engine as well, an integration of another type in the same package.
+ */
+export function packageSiteFiles (options: { readonly appId: string, readonly scheme: string, readonly title: string, readonly gui?: boolean, readonly icon?: boolean, readonly search?: boolean }): Record<string, string | Uint8Array> {
+  const { appId, scheme, title, gui = false, icon = false, search = false } = options
   const base = fixtureProtocolSiteFiles({ appId, protocolId: 'tool', protocolName: `${title} protocol`, scheme })
-  const manifest = JSON.parse(base['.well-known/orivon.json'] as string) as { assets: string[] }
+  const manifest = JSON.parse(base['.well-known/orivon.json'] as string) as { assets: string[], integrations: Array<Record<string, unknown>> }
+  const [protocol, ...others] = manifest.integrations
+  const assets = [...manifest.assets, ...(gui ? [PAGE_FILE] : []), ...(icon ? [ICON_FILE] : [])]
+  const integrations = [
+    icon ? { ...protocol, icon: ICON_FILE } : protocol,
+    ...others,
+    ...(search ? [{ type: 'search', id: 'engine', name: `${title} search`, url: `https://${scheme}.search.example/?q=%s` }] : [])
+  ]
   return {
     ...base,
     ...(gui ? { [PAGE_FILE]: PAGE_HTML } : {}),
-    '.well-known/orivon.json': JSON.stringify({ ...manifest, name: title, assets: gui ? [...manifest.assets, PAGE_FILE] : manifest.assets, package: { summary: `${title}, a package of the fixture`, ...(gui ? { gui: PAGE_FILE } : {}) } })
+    ...(icon ? { [ICON_FILE]: pngOf(32, [30, 120, 220]) } : {}),
+    '.well-known/orivon.json': JSON.stringify({ ...manifest, name: title, assets, integrations, package: { summary: `${title}, a package of the fixture`, ...(gui ? { gui: PAGE_FILE } : {}) } })
   }
 }
 
@@ -61,10 +76,10 @@ const ENTRIES = [
   { address: SITE_CLAIMED, name: 'Claimed package', summary: 'A site the catalogue gives a name it does not use.', package: PKG_CLAIMED, provides: { types: ['protocol'] } }
 ]
 
-/** The four sites, served by the fixture gateway. */
-export async function startPackageSites (): Promise<Rig> {
+/** The four sites, served by the fixture gateway; with `guiIcon` the protocol of the one that has a page names a picture. */
+export async function startPackageSites (options: { readonly guiIcon?: boolean } = {}): Promise<Rig> {
   return await startRig({
-    gui: await withDeclaredTree(packageSiteFiles({ appId: PKG_GUI, scheme: 'fixgui', title: 'Paged', gui: true })),
+    gui: await withDeclaredTree(packageSiteFiles({ appId: PKG_GUI, scheme: 'fixgui', title: 'Paged', gui: true, icon: options.guiIcon === true })),
     plain: await withDeclaredTree(packageSiteFiles({ appId: PKG_PLAIN, scheme: 'fixplain', title: 'Plain' })),
     listed: await withDeclaredTree(packageSiteFiles({ appId: PKG_LISTED, scheme: 'fixlisted', title: 'Listed' })),
     claimed: await withDeclaredTree(packageSiteFiles({ appId: PKG_ACTUAL, scheme: 'fixclaimed', title: 'Claimed' }))

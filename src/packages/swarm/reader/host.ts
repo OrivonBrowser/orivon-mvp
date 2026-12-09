@@ -13,7 +13,7 @@ const PROTOCOL_CODE = 'PROTOCOL_0_1'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
-/** The connection the browser lends this page, asked for when a read needs it: a page run with no grant (the install check) has none and its reads end `unavailable`. */
+/** The connection the browser lends this page, asked for when a read needs it. The page an install is testing is given a `net` that refuses every socket, so a read made there ends `unavailable`, and the install check proves what the page provides, never a read. */
 const connect: Connect = async (options) => {
   const net = surface.net
   if (net === undefined) throw new Error('the Swarm reader needs the connection its grant gives it')
@@ -35,6 +35,7 @@ const wake = async (): Promise<void> => {
 
 // A warning of the page is what the browser writes to the log a bug report carries, tagged with this host, so what a mount and a large file read came to is in a report.
 const log = (line: string): void => { console.warn(line) }
-const row = createSwarmRow({ fetch: createTcpFetch(connect), feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), wake, kept: createKeptStore('swarm-kept'), log })
+// No more than six reads are open to the node at once, as the page's own `fetch` was held to: each is a connection of this page and an accepted one of the node page's listener, and both count against the sockets the declaration grants.
+const row = createSwarmRow({ fetch: createTcpFetch(connect), feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), wake, kept: createKeptStore('swarm-kept'), log, limits: { perEndpointConcurrency: 6 } })
 surface.provide(PROTOCOL_CODE, { canonical: row.canonical, mount: row.mount, read: row.read })
 surface.onForget(row.forget)

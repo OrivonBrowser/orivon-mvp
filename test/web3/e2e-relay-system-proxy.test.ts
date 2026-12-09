@@ -18,12 +18,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { appManifest, grantApp, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { gnomeProxy, launchShellOn, macosProxy, report, resolved, startLoggingProxy, verifierNames, visitReporting, waitForAnswer, windowsManualProxy } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 import { readConnectedAddresses, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
@@ -63,16 +64,16 @@ const WINDOWS_EXCEPTIONS = `<local>;*.lan.test;${ETH_EXCEPTIONS.join(';')}`
 const MACOS_EXCEPTIONS = ['*.local', '169.254/16', '*.lan.test', ...ETH_EXCEPTIONS]
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 const tls = relayCertificate()
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-name-relay-'))
-  gateway = await startNamedGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -208,7 +209,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     doh.answer('missing.relay.test', { rcode: NXDOMAIN })
     doh.answer('broken.relay.test', { rcode: SERVFAIL })
     settings = await computer.set(proxy.port)
-    running = await launchShellOn(gateway, { ...settings.env, ORIVON_TEST_NAME_RELAY_DOH_URL: `https://${DOH_HOST}/dns-query` }, undefined, RESOLVER)
+    running = await launchShellOn(rig.gateway, { ...settings.env, ORIVON_TEST_NAME_RELAY_DOH_URL: `https://${DOH_HOST}/dns-query` }, undefined, RESOLVER)
     const { app, chrome } = running
     // The system's proxy is copied into the sessions before anything is asked of it.
     await waitForAnswer(app, `https://${NAME}/`, new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(proxy.port)}$`), 60_000)

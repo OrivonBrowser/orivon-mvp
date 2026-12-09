@@ -1,21 +1,19 @@
 // A judged level counts only at the names the provider's evaluation lists and at the content's own address. Two
 // `.eth` names point at one site and the evaluation lists one of them: the shield and the Web3 Score page show the
 // judged level at the listed name, and at the other the level this browser observed, with a note naming the listed
-// name. The files' own `ipfs://` address and a local origin in developer mode count too, and an evaluation that
+// name. The files' own address and a local origin in developer mode count too, and an evaluation that
 // lists no names still counts at a name with no manifest to bind it, while one that lists only names this client
-// cannot read counts at no name. Driven through the test seam's gateway, so
+// cannot read counts at no name. Driven through the web3 update rig's content store, so
 // nothing leaves the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-names.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { launchPhase, ownAddressOf, providerSeed, startRig } from './app-update-support.js'
 import { bucketOf, listen, readScore, shippedSourceFiles, startSite } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Names e2e provider'
@@ -43,7 +41,8 @@ async function readUntil (app: ElectronApplication, level: string, wanted: strin
 
 it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page count a judged level at a listed name, the files\' own address and a developer-mode origin, and not at an unlisted name', async () => {
   await runPhase('score-names', async (check) => {
-    const gateway = await startNamedGateway({ named: site('named fixture'), legacy: site('legacy fixture'), unreadable: site('unreadable fixture') })
+    const rig = await startRig({ named: site('named fixture'), legacy: site('legacy fixture'), unreadable: site('unreadable fixture') }, {})
+    const gateway = rig.gateway
     const entries = [
       { id: `cid:${gateway.roots['named']!}`, level: 4, names: [LISTED] },
       { id: `cid:${gateway.roots['legacy']!}`, level: 4, names: undefined },
@@ -69,22 +68,11 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
     const local = await startSite('dev fixture', DEV_HASH)
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: {
-          ORIVON_DEV_ORIGINS: '1',
-          ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [LISTED]: `ipfs://${gateway.roots['named']!}`, [COPY]: `ipfs://${gateway.roots['named']!}`, [LEGACY]: `ipfs://${gateway.roots['legacy']!}`, [UNREADABLE]: `ipfs://${gateway.roots['unreadable']!}` }),
-          ...ipfsGatewayEnv(gateway)
-        },
-        seedProfile: async (dir: string) => {
-          await mkdir(dir, { recursive: true })
-          await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
-        }
+      app = await launchPhase(rig, {
+        names: { [LISTED]: 'named', [COPY]: 'named', [LEGACY]: 'legacy', [UNREADABLE]: 'unreadable' },
+        env: { ORIVON_DEV_ORIGINS: '1' },
+        seed: providerSeed(`http://127.0.0.1:${String(provider.port)}/score`)
       })
-      const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
 
       await navigateToFixture(app, `https://${LISTED}/`, 'named fixture')
       const listed = await readUntil(app, '4', 'judged by')
@@ -98,10 +86,11 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
       check(`its Web3 Score page says the judgement was for ${LISTED} and is not counted here`, copy.heading === 'Website level 2' && copy.text.includes(note) && copy.text.includes('not counted here'))
 
       const chrome = findChrome(app)
-      await clickAddressBarRetrying(chrome, `ipfs://${gateway.roots['named']!}`)
-      check('the files\' own ipfs:// address opens', (await waitForTab(chrome, { address: `ipfs://${gateway.roots['named']!}/`, title: 'named fixture' })).ok)
+      const ownAddress = ownAddressOf(rig, 'named')
+      await clickAddressBarRetrying(chrome, ownAddress)
+      check('the files\' own address opens', (await waitForTab(chrome, { address: `${ownAddress}/`, title: 'named fixture' })).ok)
       const own = await readUntil(app, '4', 'judged by')
-      check(`the files' own ipfs:// address counts the judged level though no name lists it (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
+      check(`the files' own address counts the judged level though no name lists it (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
 
       await navigateToFixture(app, `https://${LEGACY}/`, 'legacy fixture')
       const legacy = await readUntil(app, '4', 'judged by')
@@ -121,7 +110,7 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
       if (app !== undefined) await closeElectronApp(app)
       await new Promise<void>((resolve) => { local.server.close(() => { resolve() }) })
       await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)
