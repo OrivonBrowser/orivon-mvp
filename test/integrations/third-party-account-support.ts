@@ -93,6 +93,8 @@ export interface AccountLaunch {
   readonly ethCrypto?: boolean
   /** More of the environment the shell starts with. */
   readonly env?: Readonly<Record<string, string>>
+  /** Writes more into the new profile before the shell starts: a kept file. */
+  readonly seed?: (dir: string) => void | Promise<void>
 }
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
@@ -104,6 +106,7 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
+    ...(options.seed === undefined ? {} : { seed: options.seed }),
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
   })
   try {
@@ -123,7 +126,7 @@ export async function startAccountSites (bitcoin = false, signMany = false, late
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'env'> = {}): Promise<AccountRun> {
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'env' | 'seed'> = {}): Promise<AccountRun> {
   const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true, options.ethCrypto === true)
   let app: ElectronApplication
   try {
