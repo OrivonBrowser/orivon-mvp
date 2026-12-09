@@ -112,5 +112,5 @@ it('[app:slow-route-waits-for-bytes] over a slow route a stylesheet held back lo
   expect(Date.now() - began, 'and it really was held back').toBeGreaterThanOrEqual(38_000)
   expect(await chipShown(chrome), 'and nothing says a file failed').toBe(false)
   expect(askedForContent(tunnel, real), 'the content was asked for through the tunnel').toBe(true)
-  expect(blockReadsOf(decoy), 'and never around it').toEqual([])
+  expect(blockReadsOf(decoy), 'and never around it').toBe(0)
 }, 12 * QA_TEST_TIMEOUT_MS)

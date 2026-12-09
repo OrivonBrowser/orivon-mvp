@@ -14,7 +14,7 @@ import type { Rig } from './app-update-support.js'
 /** The address the content of `site` has of its own, which no name stands for: where the rig's content store holds it. */
 export const ownAddressOf = (rig: Rig, site: string): string => `ipfs://${rig.gateway.roots[site]!}`
 
-/** What the address bar shows for `url` once a page the rig serves has loaded. */
+/** The address the bar shows for `url` once a page the rig serves has loaded: the name, under the scheme the rig's content is read by. */
 export const shownOnRig = (url: string): string => shownOnIpfs(url)
 
 /** The launch environment under which the content stores of `rigs` are read in the order given: the first is asked first. */
@@ -35,5 +35,5 @@ export function providerSeed (address: string | undefined, more: Record<string, 
 export const askedForContent = (tunnel: Pick<Socks5Fixture, 'requests'>, rig: Rig): boolean =>
   tunnel.requests.some((request) => Object.keys(tunnelNamesOf(rig)).includes(`${request.destination}:${String(request.port)}`))
 
-/** The block reads the rig's content store answered: what a read of its content that went around a tunnel would have left there. */
-export const blockReadsOf = (rig: Rig): string[] => rig.gateway.requests.filter((request) => request.endsWith('?format=raw'))
+/** How many block reads the rig's content store has answered, whoever made them. */
+export const blockReadsOf = (rig: Rig): number => rig.gateway.requests.filter((request) => request.endsWith('?format=raw')).length
