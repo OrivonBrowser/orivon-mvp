@@ -8,22 +8,22 @@
 // tunnelled website: it would show its peers this computer's address and the blocks the site asks for, so the site reads
 // through the gateways its own tunnel carries, or nothing (the last case).
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-website-tunnel-web3.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-website-tunnel-web3.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
-import { shoot } from '../support/auth-support.js'
-import { clickAddressBarRetrying, closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { closeTunnelList, pressAlways } from '../support/tunnel-popup.js'
+import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
+import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
+import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../../../../test/support/ipfs-gateway-names.js'
+import { shoot } from '../../../../test/support/auth-support.js'
+import { clickAddressBarRetrying, closeElectronApp, navigateToFixture } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { delay, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { closeTunnelList, pressAlways } from '../../../../test/support/tunnel-popup.js'
 
 const GATEWAY = 'gw.socks.test'
 const DNSLINK_ORIGIN = 'https://docs-example.ipns.orivon'

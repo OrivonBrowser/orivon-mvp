@@ -19,18 +19,18 @@
 //   ORIVON_BUILT_SITE_EXPECT     a JSON file { "bundleHash": "sha256:...", "cid": "<the CID pack printed>", "pages": [{ "path": "/", "title": "...", "marker": "..." }, ...] }
 //                                written from what `build` and `pack` printed
 //
-//   node scripts/build/build-e2e.mjs && ORIVON_BUILT_SITE_CAR=<file> ORIVON_BUILT_SITE_CAR_OTHER=<file> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-car.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_BUILT_SITE_CAR=<file> ORIVON_BUILT_SITE_CAR_OTHER=<file> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-built-site-car.test.ts
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { activeTabInfo, waitForTab } from '../support/smoke-helpers.mjs'
-import { answerAccepting, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { GATE_FILES, GATE_FOLDER, GATE_TRACES, FS_CALL, callOnSite, consoleOf, evaluateAt, fileOfPage, gateTagsOf, readPage, setPhase, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from './built-site-support.js'
-import type { SiteServer } from './built-site-support.js'
-import { addressOfCid, carExpectationAt, importArchive, launchOverGateway, originOfCid, readFromArchive, recordedPin, walkThroughGateway } from './built-site-car-support.js'
-import type { CarExpectation, Walked } from './built-site-car-support.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { activeTabInfo, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { answerAccepting, noNativeDialogs, questionGone, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { GATE_FILES, GATE_FOLDER, GATE_TRACES, FS_CALL, callOnSite, consoleOf, evaluateAt, fileOfPage, gateTagsOf, readPage, setPhase, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from '../../../../test/app-loading/built-site-support.js'
+import type { SiteServer } from '../../../../test/app-loading/built-site-support.js'
+import { addressOfCid, carExpectationAt, importArchive, launchOverGateway, originOfCid, readFromArchive, recordedPin, walkThroughGateway } from '../../../../test/app-loading/built-site-car-support.js'
+import type { CarExpectation, Walked } from '../../../../test/app-loading/built-site-car-support.js'
 
 const CAR = process.env['ORIVON_BUILT_SITE_CAR'] ?? ''
 const OTHER = process.env['ORIVON_BUILT_SITE_CAR_OTHER'] ?? ''

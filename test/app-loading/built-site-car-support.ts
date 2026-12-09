@@ -1,4 +1,4 @@
-// What e2e-built-site-car.test.ts needs beyond built-site-support.ts: the archive `orivon-sdk pack` wrote, given to the fixture gateway through its CAR route and walked back
+// What src/packages/ipfs/e2e/e2e-built-site-car.test.ts needs beyond built-site-support.ts: the archive `orivon-sdk pack` wrote, given to the fixture gateway through its CAR route and walked back
 // out of it block by block (every block checked against its CID, then the files read out of the blocks the way a gateway's client does), the addresses a site opened
 // at `ipfs://<cid>` has, a shell launched with that gateway as its only source of IPFS content, and the pin record the profile holds for the site.
 import { readFileSync } from 'node:fs'

@@ -7,16 +7,16 @@
 // `*://*.eth/*` on `main_frame`, that calls `chrome.tabs.update`, plus listeners that record every
 // main-frame and sub-frame event). The name is served from the fixture gateway through the dev resolver
 // seam (test/web3/e2e-eth-verified.test.ts). Run with `npm run test:e2e`, or directly:
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-webrequest-served-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-extensions-webrequest-served-names.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { seedFixture } from '../support/extensions-fixtures.js'
+import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
+import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { seedFixture } from '../../../../test/support/extensions-fixtures.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>served name fixture</title><body>served</body>',

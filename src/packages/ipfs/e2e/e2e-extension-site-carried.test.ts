@@ -5,22 +5,22 @@
 // install question again, Cancel keeps the old one and the same file is not asked about again, and a later file asks afresh. A name
 // that changes owner stops the extension from following the site: the version it runs stays, whatever the site serves.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
-import { findChrome } from '../support/smoke-helpers.mjs'
-import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
-import type { Rig } from '../web3/app-update-support.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { extensionCarrierFiles, sha256Of } from '../apps/integrations/extension-carrier/site.mjs'
-import { installedExtensions } from '../support/preinstalled-packets.js'
-import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
+import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { findChrome } from '../../../../test/support/smoke-helpers.mjs'
+import { closeSiteInfo, openSiteInfo } from '../../../../test/integrations/use-support.js'
+import { openIntegrations } from '../../../../test/support/integrations-page-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { launchPhase, profileOf, startRig } from '../../../../test/web3/app-update-support.js'
+import type { Rig } from '../../../../test/web3/app-update-support.js'
+import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
+import { extensionCarrierFiles, sha256Of } from '../../../../test/apps/integrations/extension-carrier/site.mjs'
+import { installedExtensions } from '../../../../test/support/preinstalled-packets.js'
+import { buildManifestCrx, makeRsaKeyPair } from '../../../../test/extensions/store-crx-support.js'
 
 const SITE = 'carrier.eth'
 const ORIGIN = `https://${SITE}`
