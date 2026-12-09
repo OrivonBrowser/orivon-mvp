@@ -8,7 +8,6 @@
 import { afterAll, expect, it } from 'vitest'
 import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
 import type { PublishScanReading } from '../../src/main/diagnostics/diagnostics-facts.js'
-import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -21,7 +20,6 @@ import {
   planOf, printing, sendTask, shortOf
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
-import { filesOfTar } from './swarm-publish-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 const TOKEN = FAKE_SECRETS['github'] ?? ''
@@ -125,26 +123,22 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
         { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' },
         { kind: 'question', press: 'Publish anyway', meanwhile: async () => { check('nothing has been announced while the check is up for the third copy', await nothingOut(keptC.cid)) } },
         { kind: 'question', press: 'Publish' },
-        { kind: 'confirm', press: 'Confirm' },
-        { kind: 'question', press: 'Publish' }
+        { kind: 'confirm', press: 'Confirm' }
       ])
-      check(`after Publish anyway the next sheet is the browser's own question for the announce, and after the upload's confirmation the one for Swarm: no second check came between (${JSON.stringify(anyway.sheets.slice(5).map((sheet) => sheet.kind === 'question' ? sheet.said.title : sheet.said.headline))})`,
-        anyway.sheets.slice(5).map((sheet) => sheet.kind === 'question' ? sheet.said.title : sheet.said.headline).join('|') === 'Check before publishing|Publish this site?|Call upload of Swarm|Publish this site to Swarm?')
+      check(`after Publish anyway the next sheet is the browser's own question for the announce, then the agent's call of the old upload by a content id, which no question for Swarm follows: no second check came between (${JSON.stringify(anyway.sheets.slice(5).map((sheet) => sheet.kind === 'question' ? sheet.said.title : sheet.said.headline))})`,
+        anyway.sheets.slice(5).map((sheet) => sheet.kind === 'question' ? sheet.said.title : sheet.said.headline).join('|') === 'Check before publishing|Publish this site?|Call upload of Swarm')
       check(`the question names the folder in its short form (${shortOf(keptC.cid)})`, questionOf(anyway.sheets[6]).facts.join('\n').includes(`Folder: ${shortOf(keptC.cid)}`))
       check('the peer behind the relay holds the third copy, announced once', await peerHas(journey, keptC.cid) && provides(keptC.cid) === 1)
-      const sent = swarm.posts('/bzz')
-      const uploaded = sent[0] === undefined ? {} : filesOfTar(sent[0].body)
-      check(`Swarm was sent the files the person chose to publish, the config among them, and their content id is the one that was announced (${JSON.stringify(Object.keys(uploaded))})`,
-        sent.length === 1 && JSON.stringify(Object.entries(uploaded).sort()) === JSON.stringify(Object.entries(filesC).sort()) && (await buildDag(uploaded)).root.toString() === keptC.cid)
+      check('Swarm was sent nothing: the old upload by a content id fails after its sheet, and core scans nothing of it', swarm.posts('/bzz').length === 0)
       check('and the first two copies are still out of everything', !(await peerHas(journey, keptA.cid)) && !(await peerHas(journey, keptB.cid)) && provides(keptA.cid) === 0 && provides(keptB.cid) === 0)
 
       // ---- 5. what the scan counted, and nothing else ----
       const reading = await gateReading(journey)
-      check(`the scan counts three folders read, three held back for a secret, and the answers one by one, with the repeat of the first folder and the upload of the third as remembered (${JSON.stringify([reading.scans, reading.blocked, reading.findings, reading.answers])})`,
-        reading.scans === 3 && reading.blocked === 3 && reading.findings.secret === 3 && reading.answers.publish === 1 && reading.answers.exclude === 1 && reading.answers['ask-agent'] === 1 && reading.answers.remembered === 2 && reading.answers.dismissed === 0)
+      check(`the scan counts three folders read, three held back for a secret, and the answers one by one, with the repeat of the first folder as remembered (${JSON.stringify([reading.scans, reading.blocked, reading.findings, reading.answers])})`,
+        reading.scans === 3 && reading.blocked === 3 && reading.findings.secret === 3 && reading.answers.publish === 1 && reading.answers.exclude === 1 && reading.answers['ask-agent'] === 1 && reading.answers.remembered === 1 && reading.answers.dismissed === 0)
       let counted = (await reportedAgent(app, run.chrome)).builtIn
-      await waitFor(async () => { counted = (await reportedAgent(app, run.chrome)).builtIn; return counted?.codes?.calls['SWARM_0_2']?.ok === 1 }, 30_000)
-      check(`the report counts the three announces the person held back (Ask the agent, the same again from memory, Exclude) as declined and the one they published anyway as ok (${JSON.stringify(counted?.codes?.calls['IPFS_0_2'])})`,
+      await waitFor(async () => { counted = (await reportedAgent(app, run.chrome)).builtIn; return counted?.codes?.calls['SWARM_0_2']?.failed === 1 }, 30_000)
+      check(`the report counts the three announces the person held back (Ask the agent, the same again from memory, Exclude) as declined and the one they published anyway as ok, and the old upload to Swarm by a content id as failed (${JSON.stringify(counted?.codes?.calls['IPFS_0_2'])})`,
         counted?.codes?.calls['IPFS_0_2']?.declined === 3 && counted.codes.calls['IPFS_0_2'].denied === 0 && counted.codes.calls['SWARM_0_2']?.declined === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
