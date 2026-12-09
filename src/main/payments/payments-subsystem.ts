@@ -114,7 +114,7 @@ export interface PaymentsOptions {
   readonly triage: () => TriageState
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
   readonly testNetworks: () => boolean
-  /** Whether a mainnet receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`receipts-provable.ts`). */
+  /** Whether a mainnet receipt can be proven: provisionally, that the person's first node of the chain is on and working (`receipts-provable.ts`). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
   /** A clock a step of the wall clock cannot move (`performance.now`): the executors measure the grace after a send on it as well as on `now`. */
