@@ -5,8 +5,8 @@
 //     the Web3 Score page says the name was resolved by the resolver and that the page is capped at Level 2;
 //   - Level 3 once the resolver is rated Level 3, though everything else the page rests on is rated Level 4, and Level 4 once it is rated Level 4 (an installed
 //     resolver is judged on the integration subject, as a built-in one and an installed source are, so it can lend any of the four levels);
-//   - for a name of the built-in `.eth` resolver, Level 2 while that resolver is not rated, and Level 4 once it is: the rule holds a built-in row as it
-//     holds an installed one.
+//   - for a name of a resolver the build lists (a second fixture resolver the browser adds at a profile's first start), Level 2 while that resolver is not rated, and Level 4
+//     once it is: the rule holds a row the browser came with as it holds an installed one.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-record-answer-trust.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -20,22 +20,29 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { LOAD_TIMEOUT_MS } from '../web3/reask-support.js'
-import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, SITE_PUBLISHER, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { ensResolverId, readScore, shippedSourceIds } from '../web3/score-provider-support.js'
+import { readScore, shippedSourceIds } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
+import { listFixtureSite, recordedOutcome, writeListing } from './preinstalled-support.js'
 import { FILES_KEPT_MS, installedIntegrationId, startTrustProvider } from './protocol-trust-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 8 + 300_000
 const RESOLVER_SITE = 'fixturens-resolver.eth'
 const NAME = 'site.fixturens'
 const ADDRESS = `https://${NAME}/`
-const ENS_NAME = 'record-answer.eth'
 const RESOLVER_NAME = 'Fixture names'
+/** The second fixture resolver, which the build lists as one of its own packets: its site, the package it is, the name it resolves and what it is called. */
+const PACKET_SITE = 'fixturepkt-resolver.eth'
+const PACKET_ORIGIN = `https://${PACKET_SITE}`
+const PACKET_FOLDER = 'fixturepkt'
+const PACKET_NAME = 'site.fixturepkt'
+const PACKET_ADDRESS = `https://${PACKET_NAME}/`
+const PACKET_RESOLVER_NAME = 'Packet names'
 const PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>record answer fixture</title><body>opened from a resolver\'s record</body>' }
-const ENS_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>ens record fixture</title><body>opened from the built-in resolver\'s record</body>' }
+const PACKET_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>packet record fixture</title><body>opened from the record of a resolver the browser came with</body>' }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -61,23 +68,26 @@ async function readUntil (app: ElectronApplication, level: string, wanted: strin
 it('holds a page opened from a record to the lower of its source and the name resolver that chose the record, installed or built in, and says which resolver it rests on', async () => {
   await runPhase('record-answer-trust', async (check) => {
     const cid = await identifierOf(PAGE)
-    const ensCid = await identifierOf(ENS_PAGE)
+    const packetCid = await identifierOf(PACKET_PAGE)
     const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
-    const rig = await startRig({ resolver, page: PAGE, ens: ENS_PAGE }, {})
+    const packetFiles = await withDeclaredTree(fixturensResolverFiles({
+      appId: `orivon.${PACKET_FOLDER}`, namespaces: ['.fixturepkt'], title: PACKET_RESOLVER_NAME, names: { [PACKET_NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${packetCid}` } } }
+    })) as Record<string, string>
+    const rig = await startRig({ resolver, page: PAGE, packetPage: PACKET_PAGE, packet: packetFiles }, {})
+    // Beside the packets the build carries: the browser adds the second resolver at the first start, as it adds each of them.
+    const listing = writeListing([], [await listFixtureSite(PACKET_SITE, ['fixturens'], packetFiles, { kind: 'owner', owner: SITE_PUBLISHER }, PACKET_FOLDER)], undefined, true)
     const provider = await startTrustProvider('Record answer provider')
     provider.judge('website', `cid:${cid}`, 'Record answer page', 4, [NAME])
-    provider.judge('website', `cid:${ensCid}`, 'Built-in record page', 4, [ENS_NAME])
-    const ensId = await ensResolverId()
-    for (const { id, name } of await shippedSourceIds()) if (id !== ensId) provider.judge('integration', id, name, 4)
+    provider.judge('website', `cid:${packetCid}`, 'Packet record page', 4, [PACKET_NAME])
+    for (const { id, name } of await shippedSourceIds()) provider.judge('integration', id, name, 4)
     let app: ElectronApplication | undefined
     try {
-      check('the rig serves each page at the identifier its record names', rig.gateway.roots['page'] === cid && rig.gateway.roots['ens'] === ensCid)
+      check('the rig serves each page at the identifier its record names', rig.gateway.roots['page'] === cid && rig.gateway.roots['packetPage'] === packetCid)
       app = await launchPhase(rig, {
-        names: { [RESOLVER_SITE]: 'resolver', [ENS_NAME]: 'ens' },
-        // The resolver's site names the account that controls it, so its install proves who publishes it; the name it resolves stays a fixture no chain proved.
-        owners: ownedByPublisher(RESOLVER_SITE),
-        // The fixture names answer at the turn of Orivon's own ENS resolver, so a name of `.eth` rests on it and not on the resolver the run adds.
-        env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS), ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' },
+        names: { [RESOLVER_SITE]: 'resolver', [PACKET_SITE]: 'packet' },
+        // The sites of the two resolvers name the account that controls them, so each install proves who publishes it; the names they resolve stay fixtures no chain proved.
+        owners: ownedByPublisher(RESOLVER_SITE, PACKET_SITE),
+        env: { ...listing.env, ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS) },
         seed: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } })) }
       })
       const live = app
@@ -95,7 +105,7 @@ it('holds a page opened from a record to the lower of its source and the name re
       await waitQuestion(live, 90_000)
       await answerQuestion(live, 'Add to browser')
       expect(await waitFor(async () => (await installedOutcomes(live)).length === 1, 90_000)).toBe(true)
-      const resolverId = installedIntegrationId(profileOf(live), 'fixturens')
+      const resolverId = installedIntegrationId(profileOf(live), 'fixturens', `https://${RESOLVER_SITE}`)
       check(`the install left a record the resolver is rated under (${String(resolverId)})`, resolverId !== undefined)
       if (resolverId === undefined) return
       check('the page the resolver named opens', await visit(ADDRESS, 'record answer fixture'))
@@ -119,21 +129,25 @@ it('holds a page opened from a record to the lower of its source and the name re
       const fourth = await readUntil(live, '4', 'was resolved by')
       check(`the page shows Level 4 once the resolver is rated Level 4 (${fourth.level}, ${fourth.label})`, fourth.level === '4' && !fourth.label.includes('capped by its source'))
 
-      // ---- 3. a built-in resolver is held to the same rule ----
-      check('a name of the built-in .eth resolver opens', await visit(`https://${ENS_NAME}/`, 'ens record fixture'))
-      const ens = await readUntil(live, '2', 'Capped at Level 2')
-      check(`the page shows Level 2 while no provider rates the built-in resolver (${ens.level}, ${ens.label})`, ens.level === '2' && ens.label.includes('capped by its source'))
-      check(`and the Web3 Score page names the built-in resolver (${ens.text.slice(0, 600)})`, ens.text.includes("was resolved by Orivon's ENS resolver"))
-      provider.judge('integration', ensId, "Orivon's ENS resolver", 4)
-      check('the built-in name opens again', await visit(`https://${ENS_NAME}/`, 'ens record fixture'))
+      // ---- 3. a resolver the browser came with is held to the same rule ----
+      check('the browser added the second resolver at its first start', await waitFor(() => recordedOutcome(profileOf(live), PACKET_ORIGIN) === 'installed', 90_000))
+      const packetId = installedIntegrationId(profileOf(live), 'fixturens', PACKET_ORIGIN)
+      check(`its record is the one a provider rates it under, not the first resolver's (${String(packetId)})`, packetId !== undefined && packetId !== resolverId)
+      check('a name of the resolver the browser came with opens', await visit(PACKET_ADDRESS, 'packet record fixture'))
+      const packet = await readUntil(live, '2', 'Capped at Level 2')
+      check(`the page shows Level 2 while no provider rates that resolver (${packet.level}, ${packet.label})`, packet.level === '2' && packet.label.includes('capped by its source') && packet.label.includes(PACKET_RESOLVER_NAME))
+      check(`and the Web3 Score page names it (${packet.text.slice(0, 600)})`, packet.text.includes(`was resolved by ${PACKET_RESOLVER_NAME}`))
+      provider.judge('integration', packetId ?? '', PACKET_RESOLVER_NAME, 4)
+      check('the name opens again', await visit(PACKET_ADDRESS, 'packet record fixture'))
       const rated = await readUntil(live, '4', 'was resolved by')
-      check(`the page shows Level 4 once the built-in resolver is rated Level 4 (${rated.level}, ${rated.label})`, rated.level === '4' && !rated.label.includes('capped by its source'))
+      check(`the page shows Level 4 once that resolver is rated Level 4 (${rated.level}, ${rated.label})`, rated.level === '4' && !rated.label.includes('capped by its source'))
 
       check('no native dialog was asked', (await noNativeDialogs(live)).length === 0)
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await provider.close()
       await rig.close()
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)
