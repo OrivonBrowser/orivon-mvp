@@ -94,7 +94,8 @@ const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
  */
 // A warning of the page is what the browser writes to the log a bug report carries, tagged with this host: a slow or partial read leaves its counts there, never an address or a site.
 const log = (line: string): void => { console.warn(line) }
-const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log })
+// No more than six reads are open to the node at once, as the page's own `fetch` was held to: each is a connection of the page and an accepted one of the node's listener, and both count against the sockets the declaration grants.
+const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log, limits: { perEndpointConcurrency: 6 } })
 const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
