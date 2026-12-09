@@ -41,7 +41,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rpc = await startEthRpcFixture()
-  run = await launchAccountRig({ ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: rpc.url } })
+  run = await launchAccountRig({ ethCrypto: true, noBuildAccount: true, env: { ORIVON_TEST_ETH_RPC: rpc.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)

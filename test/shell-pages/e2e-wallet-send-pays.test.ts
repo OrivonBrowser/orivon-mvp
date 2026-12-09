@@ -1,12 +1,15 @@
 // A send made in the wallet page, through the real shell to the network: the form, the payment sheet, the signature sheet, the key and the raw transaction the Ethereum fixture chain receives. The
 // test build's fake executor signs a fixed payee whatever the leg pays, so these sends run the real direct transfer over the chain fixture, and what they prove is read on the chain's side: the
 // fixture's record of every raw transaction it took says what was sent and, for a send that must not happen, that nothing was.
-// The Account and the Ethereum Crypto are the build's own, since no fixture Ethereum Crypto exists; the name resolver is the fixture of test/apps/integrations/fixturens-resolver.
+// The Account is the fixture Account of test/apps/integrations/test-account/ (it holds no key: the spec plays its device, signing what it is asked) and the Ethereum Crypto the fixture Crypto of a site
+// (test/apps/integrations/eth-crypto-fixture/); the name resolver is the fixture of test/apps/integrations/fixturens-resolver.
 //   - A name that answers the same after the last Confirm: both sheets name the name, who answered and the account, the chain receives one transaction to the account, and the resolver was asked
 //     the same question twice, the form's and the recheck's, with the same keys of context.
-//   - A name whose answer changed after Pay and before Confirm: the sheet says so, the chain receives nothing, the signing log has no signed line for it, the form says so, a new lookup pays the new
+//   - A name whose answer changed after Pay and before Confirm: the sheet says so, the chain receives nothing, the Account is asked for no signature, the signing log has no signed line for it, the form says so, a new lookup pays the new
 //     account, and the report counts it and notes it in fixed words that name neither the name nor an account.
-//   - A name whose resolver does not answer the recheck: the sheet and the form say it could not be asked again, and the chain receives nothing.
+//   - A name whose resolver does not answer the recheck: the sheet and the form say it could not be asked again, the Account is asked for no signature, and the chain receives nothing.
+//   - A typed address: both sheets say the person typed it and name the account, neither says who answered or what proves it, the installed Crypto's rows are drawn as the request's own, the Account signs
+//     once, and the chain receives one transaction to the address for the form's amount.
 // A send that reaches the chain ends "Sending", never "Sent": the fixture chain's receipts are not proven (only the light client proves one), so a mainnet payment stays under way, and the payments hold
 // an address's nonce until a proven block. Each case therefore starts a shell of its own. The form's words for a paid send are proven by the unit test of its words. A name paid in Bitcoin is
 // not run to its end: this suite has no Bitcoin chain fixture, so the unit tests of the send book and of the recheck cover it.
@@ -20,11 +23,14 @@ import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { SHOP, openSendView, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { CHECKSUMMED, LOWER, SHOP, openSendView, startSendRig, textOf } from '../support/wallet-send-support.js'
 import type { SendRig } from '../support/wallet-send-support.js'
+import { askedOne, deviceSignsOne } from '../integrations/third-party-account-series-support.js'
+import { WAIT_PRINCIPAL } from '../integrations/third-party-account-support.js'
 import { ADDRESS_FOUR, ADDRESS_ONE, ADDRESS_TWO, CHANGED_TABLE, MAINNET_COIN, PAY_TABLE, paidBy, resolverSeam, signingLog, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
 import type { AskedContext, AskedPayment } from '../support/wallet-send-pays-support.js'
 
+const TYPED_ROW = 'Paid to: An address you typed'
 const NOT_PROVEN_WORDS = 'Proof: Not proven: the answer is the word of whoever answered'
 const NOT_PROVEN_CHIP = 'Name answer not proven'
 const ANSWERED_BY_RESOLVER = 'Answered by: Fixture names'
@@ -41,7 +47,7 @@ let wallet: Page
 
 beforeAll(async () => {
   mainnet = await startMiningFixture()
-  sending = await startSendRig(mainnet.url, PAY_TABLE)
+  sending = await startSendRig(mainnet.url, PAY_TABLE, { fixtures: true })
 }, 120_000)
 
 afterAll(async () => {
@@ -55,7 +61,7 @@ async function inShell (run: () => Promise<void>): Promise<void> {
   app = await sending.launch(await sending.install())
   try {
     chrome = findChrome(app)
-    wallet = await openSendView(app, chrome)
+    wallet = await openSendView(app, chrome, '/send', sending.lines)
     await run()
   } finally {
     await closeElectronApp(app, APP_CLOSE_RACE_MS)
@@ -76,6 +82,15 @@ async function refusedOnSheet (signing: Page, start: number): Promise<string> {
   await signing.locator('.cs-close').click()
   expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
   return words
+}
+
+/** How many signatures the fixture Account has been asked for, one at a time. */
+const askedCount = async (): Promise<number> => (await askedOne(app, WAIT_PRINCIPAL)).length
+/** Presses Confirm and plays the Account's device: it signs the one request the key is used for, as the device would. */
+async function confirmAndSign (signing: Page): Promise<void> {
+  const before = await askedCount()
+  await pressConfirm(signing)
+  await deviceSignsOne(app, WAIT_PRINCIPAL, before)
 }
 
 const signedLines = async (): Promise<number> => (await signingLog(app)).filter((line) => line.outcome === 'signed').length
@@ -128,12 +143,13 @@ it('sends to a name that answers the same after the last Confirm: both sheets na
 
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
-    expect(said.headline).toBe('Send 0.01 ETH to 0x5aAe...eAed')
+    // The headline is the installed Crypto's own words, drawn as the request's; the wallet package holds the words of its Crypto.
+    expect(said.headline).toBe('Send a transaction')
     expect(said.shellRows).toEqual(expect.arrayContaining(['Paid to: shop.fixturens', `Account: ${SHOP}`, ANSWERED_BY_RESOLVER, NOT_PROVEN_WORDS]))
     expect(said.chips).toContain(NOT_PROVEN_CHIP)
     expect(mainnet.sends).toHaveLength(start)
 
-    await pressConfirm(signing)
+    await confirmAndSign(signing)
     expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
     expect(paidBy(mainnet.sends[start] as string)).toMatchObject({ to: SHOP.toLowerCase(), value: CENT, chainId: 1 })
 
@@ -155,11 +171,13 @@ it('sends nothing to a name whose answer changed after Pay and before Confirm: t
   await inShell(async () => {
     const { signing } = await toSignature(app, wallet, 'swap.fixturens')
     const signed = await signedLines()
+    const asked = await askedCount()
     // After Pay and before Confirm the name is paid to another account.
     await resolverSeam(app, 'setFixtureAccounts', CHANGED_TABLE)
 
     await pressConfirm(signing)
     expect(await refusedOnSheet(signing, start)).toBe(CHANGED_ON_SHEET)
+    expect(await askedCount(), 'the Account was asked for no signature').toBe(asked)
     expect(await statusIs('The account swap.fixturens is paid to changed after you looked it up. Nothing was sent. Look the name up again before you send.')).toBe(true)
     await sentNothing(mainnet, start)
     expect(await signedLines()).toBe(signed)
@@ -170,7 +188,7 @@ it('sends nothing to a name whose answer changed after Pay and before Confirm: t
     await wallet.waitForSelector('#send-to')
     const again = await toSignature(app, wallet, 'swap.fixturens')
     expect((await readConfirm(again.signing)).shellRows).toContain(`Account: ${ADDRESS_TWO}`)
-    await pressConfirm(again.signing)
+    await confirmAndSign(again.signing)
     expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
     expect(paidBy(mainnet.sends[start] as string)).toMatchObject({ to: ADDRESS_TWO.toLowerCase(), value: CENT })
 
@@ -188,6 +206,7 @@ it('sends nothing to a name whose resolver does not answer the recheck: the shee
   await inShell(async () => {
     const { signing } = await toSignature(app, wallet, 'slow-shop.fixturens')
     const signed = await signedLines()
+    const asked = await askedCount()
     // The form's own lookup was let through; from here the resolver holds every call of a slow name, the recheck's among them.
     await resolverSeam(app, 'holdSlow')
     try {
@@ -198,6 +217,7 @@ it('sends nothing to a name whose resolver does not answer the recheck: the shee
     } finally {
       await resolverSeam(app, 'releaseSlow')
     }
+    expect(await askedCount(), 'the Account was asked for no signature').toBe(asked)
     expect(await statusIs('Orivon could not ask about slow-shop.fixturens again, so nothing was sent. Try again when its name resolver answers.')).toBe(true)
     await sentNothing(mainnet, start)
     expect(await signedLines()).toBe(signed)
@@ -208,3 +228,32 @@ it('sends nothing to a name whose resolver does not answer the recheck: the shee
     expectNoneNamed(report.text, ['slow-shop.fixturens', ADDRESS_FOUR])
   })
 }, SEND_TIMEOUT_MS * 2)
+
+it('sends to a typed address: both sheets say the address was typed and name the account, no row says who answered or proves it, and the chain receives one transaction to it for the form\'s amount', async () => {
+  const start = mainnet.sends.length
+  await inShell(async () => {
+    const { payment, signing } = await toSignature(app, wallet, CHECKSUMMED)
+    expect(payment.asker).toContain('Your wallet')
+    expect(payment.asks).toBe('asks you to send 0.01 ETH')
+    // An address has no name and nobody answered it: the sheets say the amount, that the person typed the address, and the account in full.
+    expect(payment.shellRows).toEqual(['Amount: 0.01 ETH', TYPED_ROW, `Account: ${CHECKSUMMED}`])
+    expect(payment.chips).toEqual([])
+
+    const said = await readConfirm(signing)
+    expect(said.asker).toContain('Your wallet')
+    expect(said.headline).toBe('Send a transaction')
+    expect(said.shellRows).toContain(TYPED_ROW)
+    expect(said.shellRows).toContain(`Account: ${CHECKSUMMED}`)
+    // The installed Crypto reads the transaction: the sheet draws every row of it as the request's own, never as the browser's.
+    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${CHECKSUMMED}`, `Value (wei): ${CENT.toString()}`]))
+    expect(said.shellRows.some((row) => row.startsWith('Answered by') || row.startsWith('Proof'))).toBe(false)
+    expect(mainnet.sends).toHaveLength(start)
+
+    const signed = await signedLines()
+    await confirmAndSign(signing)
+    expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
+    expect(paidBy(mainnet.sends[start] as string)).toMatchObject({ to: LOWER, value: CENT, chainId: 1 })
+    expect(await signedLines()).toBe(signed + 1)
+    expect(await waitFor(async () => (await textOf(wallet, '.send-status')).startsWith('Sending.'), 15_000)).toBe(true)
+  })
+}, SEND_TIMEOUT_MS)

@@ -1,5 +1,5 @@
 // What the specs of the wallet page's connections, address lists and signing log share: one shell that holds a Web3 Score provider rating two hashes (Level 4 and Level 2), the build's own Account
-// on the published BIP-39 test phrase, and pages that are loopback origins in developer mode; and the steps that register a Web3site, open it in a tab of its own and ask the Ethereum code for an
+// on the published BIP-39 test phrase (or, started with `fixtures`, the fixture Account and the fixture Ethereum Crypto), and pages that are loopback origins in developer mode; and the steps that register a Web3site, open it in a tab of its own and ask the Ethereum code for an
 // address there. The provider is a loopback server, so every address a spec reads is one a wallet vector knows.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,6 +14,7 @@ import { closeSiteTab, visitInNewTab } from './web3site-data-support.js'
 import { closeElectron } from './launch-electron.mjs'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from '../integrations/code-support.js'
+import { launchFixtureWallet } from '../integrations/fixture-wallet-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../integrations/use-support.js'
 
@@ -44,8 +45,8 @@ export interface ListsRig {
   readonly close: () => Promise<void>
 }
 
-/** Starts the provider and the shell; `close` ends both and every server the rig holds. */
-export async function startListsRig (): Promise<ListsRig> {
+/** Starts the provider and the shell; `close` ends both and every server the rig holds. With `fixtures` the Account is the fixture Account and the Crypto the fixture Ethereum Crypto (`launchFixtureWallet`), and the built-in Account holds none. */
+export async function startListsRig (options: { readonly fixtures?: boolean } = {}): Promise<ListsRig> {
   const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: 'Fixture provider', bucketHexChars: 2 })]])
   for (const [id, level] of [[LEVEL_4, 4], [LEVEL_2, 2]] as const) files.set(`/score/website/${bucketOf(id)}.json`, bucketFile(id, level))
   const provider: { server: Server, port: number } = await listen((req, res) => {
@@ -53,13 +54,24 @@ export async function startListsRig (): Promise<ListsRig> {
     if (body === undefined) res.writeHead(404).end()
     else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
   })
-  const { app, chrome } = await launchShell({
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
-    seedProfile: async (dir: string) => {
-      await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
-    }
-  })
+  const seedProfile = async (dir: string): Promise<void> => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
+  }
+  let endShell: () => Promise<void>
+  let app: ElectronApplication
+  let chrome: Page
+  if (options.fixtures === true) {
+    const run = await launchFixtureWallet({ seed: seedProfile })
+    app = run.app
+    chrome = run.chrome
+    endShell = async () => { await run.close().catch(() => {}) }
+  } else {
+    const launched = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, seedProfile })
+    app = launched.app
+    chrome = launched.chrome
+    endShell = async () => { await closeElectron(launched.app).catch(() => {}) }
+  }
   const servers: AppServer[] = []
 
   async function siteAt (id: string, hash: string): Promise<Where> {
@@ -127,7 +139,7 @@ export async function startListsRig (): Promise<ListsRig> {
     allow,
     openWallet,
     close: async () => {
-      await closeElectron(app).catch(() => {})
+      await endShell()
       await Promise.all(servers.map(async (server) => { await server.close() }))
       await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
     }

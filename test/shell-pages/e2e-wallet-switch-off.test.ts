@@ -1,6 +1,6 @@
 // A site the person switched off in the wallet page's Connections view, in the running shell: its handle fails, its next request is asked even when its Web3 Score is Level 4, a Not now ends the
 // asking for the visit, and a Level 4 site never switched off still connects without a question. The score provider is a loopback server; the pages are loopback origins in developer mode; the
-// Account holds the published BIP-39 test phrase. The Account and the Ethereum Crypto are the build's own, since no fixture Ethereum Crypto exists.
+// Account is the fixture Account of test/apps/integrations/test-account/ and the Ethereum Crypto the fixture Crypto of a site (test/apps/integrations/eth-crypto-fixture/), installed before any site connects.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-switch-off.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -17,7 +17,7 @@ import { callHeld, holdHandle } from '../integrations/use-support.js'
 let rig: ListsRig
 
 beforeAll(async () => {
-  rig = await startListsRig()
+  rig = await startListsRig({ fixtures: true })
   await stubNativeDialogs(rig.app)
 }, 120_000)
 

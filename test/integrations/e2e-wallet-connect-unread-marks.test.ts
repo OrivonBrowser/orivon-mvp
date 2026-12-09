@@ -4,7 +4,7 @@
 // written, and the report page lists how many records are kept. A site whose own record carries a key this build does not know is
 // asked too, and a switch-off the person makes for a site while the file keeps an item for it is written beside the item. A Clear data of site settings over a file that cannot be read at all is told in Settings as written down. The score provider is a loopback server; the page is a loopback origin in
 // developer mode; the Account is the fixture Account of test/apps/integrations/test-account/ (it holds no key: the spec gives it the public key of a device) and the Crypto that spells its address is
-// the fixture Ethereum Crypto of a site (test/apps/integrations/eth-crypto-fixture/), installed and made the Ethereum Crypto in each launch that asks a question.
+// the fixture Ethereum Crypto of a site (test/apps/integrations/eth-crypto-fixture/), installed and made the Ethereum Crypto in each launch that asks a question; the built-in Account holds no account.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -12,7 +12,6 @@ import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { getAddress } from 'viem'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -24,15 +23,14 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
-import { FIXTURE_ACCOUNT_NAME, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { ethCryptoState } from './eth-crypto-support.js'
+import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS, launchFixtureWallet } from './fixture-wallet-support.js'
 import type { AccountRun } from './third-party-account-support.js'
-import { DEVICE_ADDRESS, giveDeviceKey } from './third-party-account-series-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const ETH = 'ETH_0_1'
 /** The address of the device's key, spelled as the installed Crypto spells it. */
-const ETH_ADDRESS_0 = getAddress(DEVICE_ADDRESS)
+const ETH_ADDRESS_0 = FIXTURE_ADDRESS
 /** A record of a form this build does not know: it names no site that can be told, so no site's switch-offs are known. */
 const UNREAD_RECORD = '{"principal":"future:somebody","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":["sign"],"since":"a later build"}'
 
@@ -54,23 +52,8 @@ const seedProfile = (records: string) => async (dir: string): Promise<void> => {
   await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${records}]}`)
 }
 
-/** Starts the shell on a profile seeded with `records`, and installs the fixture Account and the fixture Ethereum Crypto, which is made the one that answers Ethereum. */
-async function launchWithFixtures (records: string): Promise<AccountRun> {
-  const launched = await launchAccountRig({ ethCrypto: true, seed: seedProfile(records) })
-  try {
-    await stubNativeDialogs(launched.app)
-    const installed = await installFrom(launched.app, WAIT_ORIGIN, ['keys'])
-    expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
-    // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
-    await giveDeviceKey(launched.app, WAIT_PRINCIPAL)
-    await installEthCrypto(launched.app, launched.chrome)
-    expect((await ethCryptoState(launched.app)).behaviour, 'the installed Crypto answers, honestly').toMatchObject({ wrongAddress: false })
-    return launched
-  } catch (error) {
-    await launched.close().catch(() => {})
-    throw error
-  }
-}
+/** Starts the shell on a profile seeded with `records`, with the fixture Account and the fixture Ethereum Crypto installed (the Crypto made the one that answers Ethereum) and no account in the built-in Account. */
+const launchWithFixtures = async (records: string): Promise<AccountRun> => await launchFixtureWallet({ seed: seedProfile(records) })
 
 beforeAll(async () => {
   provider = await listen((req, res) => {
@@ -113,14 +96,13 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
   expect(first.settled(), 'a Level 4 site waits for the person while a switch-off cannot be read').toBe(false)
-  // Two Accounts could answer: the person picks the installed one, and the question names the address the site would be given from it.
-  await panel.locator('.q .q-option').filter({ hasText: FIXTURE_ACCOUNT_NAME }).first().click()
+  // One Account answers, so no picker is drawn: the question's line names the address the site would be given and whose Account holds it.
   const said = await readQuestion(panel)
   expect(said.buttons).toEqual(['Not now', 'Only this time'])
   expect(said.detail).toContain('cannot tell which connections you switched off for this site')
   expect(said.detail).toContain('holds for this time only')
-  expect(said.picked).toBe(FIXTURE_ACCOUNT_NAME)
-  expect(await panel.locator('.q .q-option').allInnerTexts(), 'the question names the address the site would be given').toContain(`${FIXTURE_ACCOUNT_NAME}\n${WAIT_SITE} · ${shortAddress(ETH_ADDRESS_0)}`)
+  expect(await panel.locator('.q .q-option').count(), 'no picker is drawn for one Account').toBe(0)
+  expect(await panel.locator('.q .q-fact').allTextContents(), 'the question names the address the site would be given').toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (${FIXTURE_ACCOUNT_LINE})`)
   await answerQuestion(app, 'Only this time')
   expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
   expect((await ethCryptoState(app)).calls.addressFromKey, 'the installed Crypto spelled an address').toBeGreaterThan(0)
