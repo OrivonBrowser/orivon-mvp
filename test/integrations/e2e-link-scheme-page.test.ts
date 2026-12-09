@@ -12,18 +12,18 @@ import { entryPath, installedRow, installRow, openIntegrations } from '../suppor
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { choiceInUse, choiceRadio, linkChoiceOf, pathWords, showScheme } from './link-scheme-support.js'
+import { choiceInUse, choiceRadio, LINK_APP_ID, LINK_APP_NAME, linkAppRoutes, linkChoiceOf, pathWords, showScheme } from './link-scheme-support.js'
 
-const TORRENT: Integration = { type: 'link-scheme', id: 'torrent', name: 'Torrent', schemes: ['magnet'] }
-const HTML = 'text/html; charset=utf-8'
-const JS = 'text/javascript'
+/** The schemes this spec decides the choice of: the page lists the others its build adds a row for, which another spec proves. */
+const OWN = ['magnet', 'nostr', 'mailto']
+const LINK_APP: Integration = { type: 'link-scheme', id: LINK_APP_ID, name: LINK_APP_NAME, schemes: ['magnet'] }
 
-let torrent: AppServer
+let linkApp: AppServer
 beforeAll(async () => {
-  torrent = await startAppServer({ '/': { type: HTML, body: '<!doctype html><title>torrent</title><body>torrent<script src="/app.js"></script></body>' }, '/app.js': { type: JS, body: 'window.__links = []\n' } })
+  linkApp = await startAppServer(linkAppRoutes('magnet'))
 })
 afterAll(async () => {
-  await torrent.close()
+  await linkApp.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -38,15 +38,15 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
   const { app, chrome } = await launchShell()
   try {
     await runPhase('the Link schemes page', async (check) => {
-      await grantApp(app, torrent.origin, { ...appManifest('page-torrent', { fs: { quotaBytes: 1024 }, protocols: ['magnet'] }), name: 'Torrent' }, [{ capability: 'fs', patterns: [] }])
-      await installRow(app, installedRow(TORRENT, 'magnet', torrent.origin))
+      await grantApp(app, linkApp.origin, { ...appManifest('page-link-app', { fs: { quotaBytes: 1024 }, protocols: ['magnet'] }), name: LINK_APP_NAME }, [{ capability: 'fs', patterns: [] }])
+      await installRow(app, installedRow(LINK_APP, 'magnet', linkApp.origin))
       const page = await openIntegrations(app, chrome, '/type/link-scheme')
       await page.waitForSelector('#scheme-detail')
 
       // ---- the list of schemes: one line each, with the choice its links have now ----
-      const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).sort()
+      const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).filter((line) => OWN.some((scheme) => line.startsWith(`${scheme}:`))).sort()
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
-      check('every scheme is listed with its choice in words (bitcoin: opens through the wallet package\'s links row the build chooses; the others ask each time until an integration is chosen)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Open through Orivon')), JSON.stringify(await lines()))
+      check('every scheme is listed with its choice in words: each asks each time until an integration is chosen to open it', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time')), JSON.stringify(await lines()))
       check('the first scheme is the one chosen, and it is the one the address names once another is pressed', await page.locator('.ls-line[aria-current="true"] .ls-name').textContent() === 'magnet:')
       check('the PATH strip reads the chosen scheme: what is clicked, the choice and what happens', JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Ask each time', 'asks you where to open it']), JSON.stringify(await pathWords(page)))
 
@@ -62,11 +62,11 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       // ---- magnet: Open through Orivon, with the integration that opens it named and linked to its own page ----
       let magnet = await showScheme(page, 'magnet')
       check('magnet: marks Ask each time as the one in use', await choiceInUse(magnet) === 'Ask each time')
-      check('Open through Orivon already names the integration that would open the links', await waitFor(async () => (await magnet.locator('.ls-ix-name').allTextContents()).join() === 'Torrent'))
+      check('Open through Orivon already names the integration that would open the links', await waitFor(async () => (await magnet.locator('.ls-ix-name').allTextContents()).join() === LINK_APP_NAME))
       await choiceRadio(magnet, 'magnet', 'Open through Orivon').click()
       const row = (await linkChoiceOf(page, 'magnet'))?.openers[0]
-      check('main holds Open through Orivon, naming the one integration that opens magnet:', await waitFor(async () => (await linkChoiceOf(page, 'magnet'))?.current === 'orivon') && row?.name === 'Torrent', JSON.stringify(await linkChoiceOf(page, 'magnet')))
-      check('the page marks it in use and the PATH strip says the integration opens it', await waitFor(async () => await choiceInUse(await showScheme(page, 'magnet')) === 'Open through Orivon' && JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Open through Orivon', 'opens in Torrent'])), JSON.stringify(await pathWords(page)))
+      check('main holds Open through Orivon, naming the one integration that opens magnet:', await waitFor(async () => (await linkChoiceOf(page, 'magnet'))?.current === 'orivon') && row?.name === LINK_APP_NAME, JSON.stringify(await linkChoiceOf(page, 'magnet')))
+      check('the page marks it in use and the PATH strip says the integration opens it', await waitFor(async () => await choiceInUse(await showScheme(page, 'magnet')) === 'Open through Orivon' && JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Open through Orivon', `opens in ${LINK_APP_NAME}`])), JSON.stringify(await pathWords(page)))
       magnet = await showScheme(page, 'magnet')
       const own = await magnet.locator('.ls-ix-name').getAttribute('href')
       check('the integration is a link to its own page', own?.endsWith(entryPath(row?.id ?? '')) === true, String(own))
@@ -107,7 +107,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await page.keyboard.press('ArrowDown')
       check('from Ask each time the arrow goes past the disabled choice to Don\'t open through Orivon', await waitFor(async () => (await linkChoiceOf(page, 'mailto'))?.current === 'system'), JSON.stringify(await linkChoiceOf(page, 'mailto')))
       await reloaded(page)
-      check('and the list reads each scheme\'s own choice after the reload', JSON.stringify(await lines()) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon', 'bitcoin: Open through Orivon'), JSON.stringify(await lines()))
+      check('and the list reads each scheme\'s own choice after the reload', JSON.stringify(await lines()) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon'), JSON.stringify(await lines()))
     })
   } finally {
     await closeElectron(app)
