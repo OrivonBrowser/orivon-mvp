@@ -239,3 +239,73 @@ describe('who holds a package name', () => {
     expect(carried.list()).toEqual(['https://carrier.example'])
   })
 })
+
+describe('the summary and the page a record lacks', () => {
+  const SWARM_ORIGIN = 'https://swarm.orivon.eth'
+  const IPFS_ORIGIN = 'https://ipfs.orivon.eth'
+  const paired = (name: string, origin: string): boolean => (name === 'orivon.swarm' && origin === SWARM_ORIGIN) || (name === 'orivon.ipfs' && origin === IPFS_ORIGIN)
+  const SWARM: PackageRecord = { origin: SWARM_ORIGIN, name: 'orivon.swarm', title: 'Swarm', askedBy: 'https://asker.example', version: '1.0.0' }
+  const IPFS: PackageRecord = { origin: IPFS_ORIGIN, name: 'orivon.ipfs', title: 'IPFS', info: { gui: 'node.html', description: 'Its own words.', homepage: 'https://example.com/ipfs' }, version: '1.0.0' }
+  const BLOCK = { summary: 'Reads and publishes.', gui: 'gui.html', description: 'The build\'s words.', picture: 'mark.png', homepage: 'https://example.com/build' }
+  const kept = (userData: string) => createPackageNames({ userData, paired, log: () => {} })
+
+  it('takes the summary and the page of the build\'s block when the record holds no block, and nothing else of the record or of another changes', () => {
+    const userData = folder()
+    const names = kept(userData)
+    names.keep(SWARM, LIVE)
+    names.keep(IPFS, LIVE)
+    const before = names.list()
+    expect(names.complete(SWARM_ORIGIN, BLOCK)).toBe(true)
+    expect(names.of(SWARM_ORIGIN)).toEqual({ ...SWARM, info: { summary: BLOCK.summary, gui: BLOCK.gui } })
+    expect(names.of(IPFS_ORIGIN)).toEqual(before.find((record) => record.origin === IPFS_ORIGIN))
+    expect(kept(userData).list()).toEqual(names.list())
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).packages).toHaveLength(2)
+  })
+
+  it('keeps the summary and the page a record holds and takes only the member its block lacks', () => {
+    const names = createPackageNames({ userData: undefined, paired })
+    names.keep(IPFS, LIVE)
+    expect(names.complete(IPFS_ORIGIN, { ...BLOCK, gui: 'build-node.html' })).toBe(true)
+    expect(names.of(IPFS_ORIGIN)).toEqual({ ...IPFS, info: { ...IPFS.info, summary: BLOCK.summary } })
+    const whole: PackageRecord = { ...SWARM, info: { summary: 'Its own summary.', gui: 'its-own.html' } }
+    names.keep(whole, LIVE)
+    expect(names.complete(SWARM_ORIGIN, BLOCK)).toBe(false)
+    expect(names.of(SWARM_ORIGIN)).toEqual(whole)
+  })
+
+  it('changes nothing at a second ask, in memory or in the file, and for an origin that holds no record or a block with neither member', () => {
+    const userData = folder()
+    const names = kept(userData)
+    names.keep(SWARM, LIVE)
+    names.complete(SWARM_ORIGIN, BLOCK)
+    const written = readFileSync(fileOf(userData), 'utf8')
+    const list = names.list()
+    expect(names.complete(SWARM_ORIGIN, BLOCK)).toBe(false)
+    expect(names.complete('https://other.example', BLOCK)).toBe(false)
+    expect(names.list()).toEqual(list)
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(written)
+    const bare = createPackageNames({ userData: undefined, paired })
+    bare.keep(SWARM, LIVE)
+    expect(bare.complete(SWARM_ORIGIN, { picture: 'mark.png' })).toBe(false)
+    expect(bare.of(SWARM_ORIGIN)).toEqual(SWARM)
+  })
+
+  it('holds the change in memory only in a private session, which writes nothing', () => {
+    const userData = folder()
+    kept(userData).keep(SWARM, LIVE)
+    const written = readFileSync(fileOf(userData), 'utf8')
+    const privateNames = createPackageNames({ userData, paired, writable: false, log: () => {} })
+    expect(privateNames.complete(SWARM_ORIGIN, BLOCK)).toBe(true)
+    expect(privateNames.of(SWARM_ORIGIN)?.info).toEqual({ summary: BLOCK.summary, gui: BLOCK.gui })
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(written)
+  })
+
+  it('takes nothing while the file cannot be used, so no record is made from a file this build cannot read', () => {
+    const userData = folder()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(fileOf(userData), JSON.stringify({ version: 1, packages: [{ origin: SWARM_ORIGIN, name: 'orivon.swarm', title: 'Swarm', info: { unknown: 1 } }] }))
+    const names = kept(userData)
+    expect(names.usable()).toBe(false)
+    expect(names.complete(SWARM_ORIGIN, BLOCK)).toBe(false)
+  })
+})

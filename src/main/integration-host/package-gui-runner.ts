@@ -1,5 +1,7 @@
 // The `packageGui` domain over the running browser: the registry and the names its sites hold, the catalogues, the install question and the hosts, each read when the page asks, as the install, the catalogues and the hosts
 // are published once the pages start.
+import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { packageFacts } from '../integrations/detail-deps.js'
 import { packageGuiDomain } from '../integrations/package-gui-domain.js'
 import { packageCommands } from '../integrations/package-commands.js'
@@ -11,6 +13,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { createPackageGui } from './package-gui.js'
 import type { PackageGuiHost } from './package-gui.js'
+import { pinHolds } from './package-gui-page.js'
 
 /** The topic a page hears when the package page it drew ended by itself, with the id of its tab's page. */
 export const PACKAGE_GUI_STOPPED = 'packageGui.stopped'
@@ -29,6 +32,8 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       integrations,
       names,
       windows: services.windows,
+      // The store the hosts and the dashboard's sessions read the pinned bundles from.
+      holds: pinHolds(nodeLoaderStorageIn(bundlesRoot(ctx.app.getPath('userData')))),
       dashboard: () => ctx.dashboard,
       start: hosts.start,
       tunnelOf: (target) => routes.controller.tunnelOf(target),

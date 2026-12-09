@@ -12,6 +12,7 @@
 | `main/held-node-rows.ts` | The rows that follower switched Off, kept in the profile's folder so a restart tells its Off from the person's | Only through the folder |
 | `renderer/index.ts` | The door: the page's module, the storage section and the parts that load it | No: DOM code over the bridge |
 | `listing.ts` | The packet's `PacketListing`, apart from the door so the build's list of packets reads it in plain Node | No |
+| `gui.ts` | The package's own page (`package.gui`): a document of its bundle, no script | No |
 | `integration/` | The Swarm node's declaration, its hidden page and what the page runs: the node over the page's sockets and files, its chain, its lifecycle | No: plain TypeScript for a Chromium page |
 | `main/publishing/` | The browser's own answer to Swarm's publish group while the standard marks it `coreAnswered`: the publisher built over the browser's parts, the sheets that ask the person, the node the person named and its fence. The door re-exports its installation | Yes, through the question panel, the route, `safeStorage` and the profile folder |
 | `main/move/` | An earlier version's node folder (keystore, stamp counters, chequebook) and key password, lent to the node's page while they are there and removed only after the page opened the key ([`previous-node.ts`](main/move/previous-node.ts)) | Only `install-move.ts` |
