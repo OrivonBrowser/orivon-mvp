@@ -20,6 +20,9 @@ it('tells who learns what the IPFS package\'s rows fetch, in the words the packa
     await prepareWindow(app)
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(ROWS)
+    // The names the table draws for the package's two rows are the words the person reads on every other page of the load order.
+    expect(await page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-source-name`).textContent()).toBe("Orivon's IPFS node")
+    expect(await page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .lo-source-name`).textContent()).toBe('Public gateways')
     const node = page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-note`)
     const withServices = 'Brought by ipfs.orivon.eth, which says: "verified; the IPFS peers, and the lookup services delegated-ipfs.dev and cid.contact while you allow them, see which content you open"'
     expect(await node.locator('.lo-note-text').textContent()).toBe(withServices)

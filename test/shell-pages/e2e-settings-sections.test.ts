@@ -12,8 +12,8 @@ import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
-import { loadRowModes, savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
-import { isPacketRow } from '../support/preinstalled-packets.js'
+import { FRESH_LOAD_ORDER, loadRowModes, savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
+import { isPacketRow, withoutPackets } from '../support/preinstalled-packets.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -47,6 +47,15 @@ async function drawnRows (loading: Page): Promise<DrawnRow[]> {
   const modes = await loadRowModes(loading)
   const names = await loading.locator('.load-order .lo-row .lo-source-name').allTextContents()
   return modes.map((entry, index) => ({ id: entry.slice(0, entry.lastIndexOf(':')), mode: entry.slice(entry.lastIndexOf(':') + 1), name: names[index] ?? '' }))
+}
+
+/** The Integrations places, by their own label, that a search of Settings for `word` finds: the Nodes list and the Loading list. */
+async function placesFound (page: Page, word: string): Promise<string[]> {
+  const search = page.getByRole('searchbox', { name: 'Search settings' })
+  await search.fill('')
+  await search.fill(word)
+  const hits = await page.locator('button.hit').evaluateAll((buttons) => buttons.map((button) => [button.querySelector('.hit-label')?.textContent ?? '', button.querySelector('.hit-section')?.textContent ?? '']))
+  return hits.filter(([label, section]) => section === 'Integrations' && (label === 'Nodes' || label === 'Loading')).map(([label]) => label as string)
 }
 
 /** The name the Web3 section gives a row: the browser's own web server rows carry the badge of their record type, which the Loading page draws beside them. */
@@ -138,6 +147,7 @@ it('summarises the load order, has no state line for the nodes (their cards and 
     // The order is read from the Loading page first, so the summary is checked against the rows the profile holds and their words, whatever the build lists.
     const loading = await openIntegrations(app, chrome, '/loading')
     const fresh = await drawnRows(loading)
+    expect(await loadRowModes(loading)).toEqual(FRESH_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
     const built = fresh.filter((row) => isPacketRow({ id: row.id }))
     expect(built.length, 'the build lists rows of its own on the Loading page').toBeGreaterThan(1)
     expect(fresh[0]?.id, 'the owner\'s record is the first row').toBe('owner')
@@ -214,31 +224,34 @@ it('lists Integrations in the Privacy and owning group of the sidebar as one lin
   }
 }, TEST_TIMEOUT_MS)
 
-it('finds the Integrations places by the names of the rows the profile holds, and words Clear data with the domains its name resolvers resolve', async () => {
+it('finds the Integrations places by the names of the rows the profile holds and by no word they carry themselves, and words Clear data with the domains its name resolvers resolve', async () => {
+  // The words of a row's name that the Nodes list and the Loading list both show: the build's own rows are on both, and the words are read from them, not named here.
+  const byRows: string[] = []
   const { app, chrome } = await launched()
   try {
-    // A word of a row's name that the Nodes place and the Loading place both hold: the build's own rows are on both, and it is read from them, not named here.
     const loading = await openIntegrations(app, chrome, '/loading')
     const built = (await drawnRows(loading)).filter((row) => isPacketRow({ id: row.id }))
     const words = [...new Set(built.flatMap((row) => row.name.toLowerCase().split(/[^a-z0-9]+/)).filter((word) => word.length >= 4))]
-    const nodes = await openIntegrations(app, chrome, '/nodes')
+    const nodes = await openIntegrations(app, chrome, '/type/network-node')
     await waitFor(async () => (await nodes.locator('body').innerText()).trim().length > 0)
     const nodesText = (await nodes.locator('body').innerText()).toLowerCase()
     const shared = words.filter((word) => nodesText.includes(word))
-    expect(shared.length, 'a word of a row\'s name is on the Nodes place too').toBeGreaterThan(0)
+    expect(shared.length, 'a word of a row\'s name is on the Nodes list too').toBeGreaterThan(0)
     const page = await openSettings(app, chrome, '/privacy')
     const search = page.getByRole('searchbox', { name: 'Search settings' })
-    // The places carry no service word of their own: a word such as a node's name finds one because the profile holds a row of that name, as it did when the words were written into the page.
+    // A search finds both places by such a word once the page holds the profile's rows.
     const found = await waitFor(async () => {
       for (const word of shared) {
-        await search.fill('')
-        await search.fill(word)
-        const hits = await page.locator('button.hit').allTextContents()
-        if (hits.some((text) => text.includes('Nodes')) && hits.some((text) => text.includes('Loading'))) return true
+        const places = await placesFound(page, word)
+        if (places.includes('Nodes') && places.includes('Loading')) return true
       }
       return false
     }, 20_000)
     expect(found).toBe(true)
+    for (const word of shared) {
+      const places = await placesFound(page, word)
+      if (places.includes('Nodes') && places.includes('Loading')) byRows.push(word)
+    }
     await search.fill('')
     const options = await page.locator('.clear-option').allTextContents()
     const history = options.find((text) => text.startsWith('Browsing history')) ?? ''
@@ -247,6 +260,20 @@ it('finds the Integrations places by the names of the rows the profile holds, an
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
+  }
+  // The control: a run that adds none of the build's rows. A word the places carry in their own label, line or keywords still finds one there, and is no proof that a row's name did; at least one word must find neither place.
+  const bare = withoutPackets()
+  const empty = await launched(bare.env)
+  try {
+    const page = await openSettings(empty.app, empty.chrome, '/privacy')
+    expect(await waitFor(async () => (await placesFound(page, 'nodes')).includes('Nodes')), 'the search finds the Nodes list by its own label on a run with no rows of the build').toBe(true)
+    const own: string[] = []
+    for (const word of byRows) if ((await placesFound(page, word)).length > 0) own.push(word)
+    expect(byRows.filter((word) => !own.includes(word)).length, `no word of a row's name finds the places by the row alone: ${own.join(', ')} are words the places carry themselves`).toBeGreaterThan(0)
+    expect(mainOutput(empty.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(empty.app)
+    bare.dispose()
   }
 }, TEST_TIMEOUT_MS)
 

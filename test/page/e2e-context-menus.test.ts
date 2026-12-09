@@ -30,6 +30,8 @@ const SELECTED = 'orivon context menu selection text for the search'
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
 /** A name of the namespace the fixture resolver claims, and the web host its declaration lists as serving that namespace's names. */
 const NAME_ADDRESS = 'https://site.fixturens/docs?q=1#top'
+/** The same name written as an address of its content: the web link is the same. */
+const IPFS_NAME_ADDRESS = 'ipfs://site.fixturens/docs?q=1#top'
 const GATEWAY_HOST = 'names.gateway.test'
 const WEB_LINK = `https://site.${GATEWAY_HOST}/docs?q=1#top`
 /** The site that offers the search engine the selection is searched with, and the engine's id. */
@@ -59,6 +61,7 @@ beforeAll(async () => {
       response.end(`<!doctype html><title>Fixture</title><body style="margin:0">
         <p><a id="link" href="/target">A link to follow</a></p>
         <p><a id="name-link" href="${NAME_ADDRESS}">A link to a name</a></p>
+        <p><a id="ipfs-name-link" href="${IPFS_NAME_ADDRESS}">A link to a name as an address of its content</a></p>
         <p><a id="picture-link" href="/target"><img id="linked" src="/i.png" width="40" height="40"></a></p>
         <p><img id="img" src="/i.png" width="40" height="40"></p>
         <p id="text">${SELECTED}</p>
@@ -183,6 +186,7 @@ it('offers Copy web link beside Copy Link Address for a link to a name with a de
       })
       // No resolver of the namespace is installed yet, so no web host serves its names and no link opens in another browser.
       expect(labelsOf(await rightClick(app, page, '#name-link'))).not.toContain('Copy web link (opens in any browser)')
+      expect(labelsOf(await rightClick(app, page, '#ipfs-name-link'))).not.toContain('Copy web link (opens in any browser)')
 
       expect(await installResolver(app)).toBe('installed')
       const labels = labelsOf(await rightClick(app, page, '#name-link'))
@@ -195,6 +199,12 @@ it('offers Copy web link beside Copy Link Address for a link to a name with a de
       expect((await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).at(-1)).toBe(NAME_ADDRESS)
       expect(await app.evaluate(() => (globalThis as unknown as { __copiedHtml: string[] }).__copiedHtml)).toEqual([`<a href="${WEB_LINK}">${NAME_ADDRESS}</a>`])
       expect(labelsOf(await rightClick(app, page, '#link'))).not.toContain('Copy web link (opens in any browser)')
+      // The name written as an ipfs:// link opens as the same web link.
+      const ipfsLabels = labelsOf(await rightClick(app, page, '#ipfs-name-link'))
+      expect(ipfsLabels.indexOf('Copy web link (opens in any browser)')).toBe(ipfsLabels.indexOf('Copy Link Address') + 1)
+      await choose(app, 'Copy web link (opens in any browser)')
+      expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).length === 3)).toBe(true)
+      expect((await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).at(-1)).toBe(WEB_LINK)
       expect(mainOutput(app)).not.toContain('uncaught exception')
     } finally {
       await closeElectron(app)
