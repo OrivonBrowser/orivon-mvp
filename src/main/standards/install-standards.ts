@@ -148,7 +148,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
-  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, keeps, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
+  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ yes: announcer.yes, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
   seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.publishedAddresses(call)))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))

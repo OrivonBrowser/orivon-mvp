@@ -10,7 +10,6 @@ import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
-import type { UploadJobs } from '../publisher/uploads.js'
 import { configureSwarmStorage, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { SWARM_NODE_ID } from '../integration/declaration.js'
@@ -26,11 +25,11 @@ import { sharedOwnNodeRelay } from './own-node-relay.js'
 import { peersOf, swarmStorageDomain, withNodeFacts } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
-// What core builds and reads of today's publisher, until the Swarm package's node page answers the publish group: the publisher's installation, the registry that holds it, and its types.
+// What core builds and reads of the publisher that still answers the older codes' feeds, until the Swarm package's node page does: its installation, the registry that holds it, and its types.
 export { installSwarmPublisher } from './publishing/install-publisher.js'
 export type { PublisherInputs } from './publishing/install-publisher.js'
 export { installedPublisher } from './publishing/installed.js'
-export type { FeedKeys, SwarmPublisher, SwarmPublishStats, UploadJobs }
+export type { FeedKeys, SwarmPublisher, SwarmPublishStats }
 
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']

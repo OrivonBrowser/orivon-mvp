@@ -7,7 +7,7 @@ import { createCredentialVault } from '../../../../../main/standards/model-provi
 import { callerHash } from '../../../publisher/feed-limits.js'
 import type { FeedVault } from '../../../publisher/feed-keys.js'
 import { NOT_NOW, PUBLISH, TARGET_TITLE } from '../yes-sheet.js'
-import { BATCH, call, CID, kit, OWN_SHOWN, REFERENCE, SITE, stamp } from './kit.js'
+import { BATCH, call, kit, OWN_SHOWN, REFERENCE, SITE, stamp, uploadedBefore } from './kit.js'
 import type { Kit } from './kit.js'
 
 const TARGET = 'cd'.repeat(32)
@@ -143,9 +143,9 @@ describe('a feed update to a reference that was not uploaded from this computer'
 })
 
 describe('a feed update to a reference the caller uploaded', () => {
-  it('asks nothing: the folder was kept by the caller, checked, and said yes to', async () => {
+  it('asks nothing: the reference is one the caller is noted to have uploaded here', async () => {
     const k = await withFeed()
-    expect(await k.publisher.upload(call(), CID)).toMatchObject({ verdict: 'ok', reference: REFERENCE })
+    await uploadedBefore(k, REFERENCE)
     const sheetsBefore = k.asked.length
     expect((await k.publisher.feedUpdate(call(), 'site', REFERENCE)).index).toBe(0)
     expect(k.asked).toHaveLength(sheetsBefore)
@@ -154,7 +154,7 @@ describe('a feed update to a reference the caller uploaded', () => {
 
   it('is remembered across a restart', async () => {
     const k = await withFeed()
-    await k.publisher.upload(call(), CID)
+    await uploadedBefore(k, REFERENCE)
     const restarted = kit({ vault: sealedVault(), node: k.node })
     expect((await restarted.publisher.feedUpdate(call(), 'site', REFERENCE)).index).toBe(0)
     expect(restarted.asked).toHaveLength(0)
@@ -162,44 +162,10 @@ describe('a feed update to a reference the caller uploaded', () => {
 
   it('is asked for when another caller uploaded it, because the reference is not this caller\'s', async () => {
     const k = await withFeed()
-    await k.publisher.upload(call({ caller: OTHER_SITE }), CID)
+    expect(await k.feeds.noteUploaded(OTHER_SITE, REFERENCE)).toBe(true)
     expect(await k.feeds.uploaded(OTHER_SITE, REFERENCE)).toBe(true)
     await k.publisher.feedUpdate(call(), 'site', REFERENCE)
     expect(targetSheets(k)).toHaveLength(1)
-  })
-
-  it('is not noted when the upload failed, was declined or was stopped by the check', async () => {
-    const failed = await withFeed()
-    failed.node.uploadAnswer = async () => ({ ok: false, because: 'no-peer' })
-    await expect(failed.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable' })
-    expect(await failed.feeds.uploaded(SITE, REFERENCE)).toBe(false)
-    expect(failed.vault.has(`fu-${callerHash(SITE)}`)).toBe(false)
-
-    const declined = await withFeed()
-    declined.answer = NOT_NOW
-    expect(await declined.publisher.upload(call(), CID)).toEqual({ verdict: 'declined' })
-    expect(await declined.feeds.uploaded(SITE, REFERENCE)).toBe(false)
-    expect(declined.vault.has(`fu-${callerHash(SITE)}`)).toBe(false)
-
-    const checked = await withFeed()
-    checked.verdict = { ok: false, answer: 'dismissed', findings: [] }
-    expect(await checked.publisher.upload(call(), CID)).toEqual({ verdict: 'dismissed' })
-    expect(await checked.feeds.uploaded(SITE, REFERENCE)).toBe(false)
-    expect(checked.vault.has(`fu-${callerHash(SITE)}`)).toBe(false)
-  })
-
-  it('is noted before the call that got it is answered', async () => {
-    const k = await withFeed()
-    const uploaded = await k.publisher.upload(call(), CID)
-    expect(uploaded.verdict).toBe('ok')
-    expect(await k.feeds.uploaded(SITE, REFERENCE)).toBe(true)
-  })
-
-  it('is noted for an upload through the person\'s own node as for the browser\'s', async () => {
-    const k = await withFeed()
-    k.chosen = 'own'
-    await k.publisher.upload(call(), CID)
-    expect(await k.feeds.uploaded(SITE, REFERENCE)).toBe(true)
   })
 
   it('is asked for when the list cannot be read', async () => {
@@ -207,7 +173,7 @@ describe('a feed update to a reference the caller uploaded', () => {
     await vault.put(`fu-${callerHash(SITE)}`, 'a list from a later version')
     const k = kit({ vault })
     await k.publisher.feedCreate(call(), 'site')
-    await k.publisher.upload(call(), CID)
+    await k.feeds.noteUploaded(SITE, REFERENCE).catch(() => false)
     expect(await k.feeds.uploaded(SITE, REFERENCE)).toBe(false)
     await k.publisher.feedUpdate(call(), 'site', REFERENCE)
     expect(targetSheets(k)).toHaveLength(1)
