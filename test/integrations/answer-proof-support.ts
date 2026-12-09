@@ -63,10 +63,12 @@ export interface ProofRun {
  * code and fails a transaction it is handed as `NODE_TRANSACTIONS` says.
  */
 export async function launchProofNodes ({ broadcasts = false }: { readonly broadcasts?: boolean } = {}): Promise<ProofRun> {
+  // A node that provides the whole code and asks for it again would need itself, which the install refuses: the nodes that broadcast ask for nothing.
   const whole = broadcasts ? { declaresWhole: true, broadcasts: true } : {}
+  const uses = broadcasts ? [] : USES
   const rig = await startRig({
-    plain: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.plain.example', uses: USES, sentence: SENTENCE, ...whole })),
-    proving: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.proving.example', uses: USES, sentence: SENTENCE, proves: true, ...whole }))
+    plain: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.plain.example', uses, sentence: SENTENCE, ...whole })),
+    proving: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.proving.example', uses, sentence: SENTENCE, proves: true, ...whole }))
   }, {})
   const origin = (which: Which): string => `https://${rig.gateway.roots[which]!}.ipfs.orivon`
   const principal = { plain: integrationPrincipal(origin('plain'), 'node') ?? '', proving: integrationPrincipal(origin('proving'), 'node') ?? '' }
