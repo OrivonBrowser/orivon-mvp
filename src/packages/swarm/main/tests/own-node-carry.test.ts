@@ -132,7 +132,7 @@ describe('the node the person named, carried from the profile into the node\'s p
     // The node the person named is the only thing owed: the browser's node is not kept down for it, the page says it took nothing, and the browser keeps what it lent.
     const end = await importOffered(failing.deps(offer))
     expect(end).toBe('none')
-    expect(nodeMayStart(end)).toBe(true)
+    expect(nodeMayStart(end as 'none' | 'imported')).toBe(true)
     expect(failing.kept.text).toBeNull()
     expect(await failing.keeper.view()).toMatchObject({ named: false, tokenKept: false })
     expect(readFileSync(join(folder, OWN_NODE_FILE), 'utf8')).toContain(ADDRESS)
@@ -167,7 +167,7 @@ describe('the node the person named, carried from the profile into the node\'s p
     const end = await importOffered({ ...failing.deps(offer), store: nodeStore, onOwnHeld: () => { held.push(1) } })
     // The earlier node is carried and the browser's node may start.
     expect(end).toBe('imported')
-    expect(nodeMayStart(end)).toBe(true)
+    expect(nodeMayStart(end as 'none' | 'imported')).toBe(true)
     expect(held).toEqual([1])
     expect(earlierSaid).toEqual([{ ok: true, files: [{ path: 'postage/b.bin', size: 3 }] }])
     expect(new TextDecoder().decode(await nodeStore.get('postage/b.bin'))).toBe('xyz')

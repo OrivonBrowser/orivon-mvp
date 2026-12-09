@@ -264,7 +264,7 @@ describe('importing what the browser offers', () => {
       const own = { keep: async () => 'failed' as const, undo: async () => { throw new Error('nothing was carried, so nothing is undone') } }
       const end = await importOffered(deps(lent, { own }))
       expect(end).toBe('none')
-      expect(nodeMayStart(end)).toBe(true)
+      expect(nodeMayStart(end as 'none' | 'imported')).toBe(true)
       expect(await store.keys()).toEqual([])
       expect(kept.size).toBe(0)
       expect(lent.words).toEqual([{ ok: false }])
