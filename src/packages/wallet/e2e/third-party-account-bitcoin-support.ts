@@ -1,7 +1,7 @@
 // What the specs of an installed Account that signs Bitcoin share: the keys the fixture Account (test/apps/integrations/test-account/) is given to
 // serve, a payment that spends a coin of the first of them, the signing the Account's device would do, and the reads of what the Account was asked.
-// The fixture holds no key: the spec plays the device, so the spec decides what the Account answers, an honest signature or a lie.
-import { secp256k1 } from '@noble/curves/secp256k1'
+// The fixture holds no key: the spec plays the device, so the spec decides what the Account answers, an honest signature or a lie. What every Bitcoin Account spec shares (what the host
+// was asked, what it is answered, the check of a signed input) is in test/integrations/btc-crypto-support.ts.
 import { hex } from '@scure/base'
 import { SigHash, Transaction } from '@scure/btc-signer'
 import type { ElectronApplication } from 'playwright'
@@ -13,9 +13,8 @@ import { BIP84, funding } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { derivePrivateKey, derivePublicKey } from '../../../wallet/keys/hd.js'
 import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
 import { ECDSA_SCHEME } from '../../../wallet/keys/secp256k1.js'
-import { signBtcPayload } from '../../../wallet/sign-payloads/btc.js'
-import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { seam } from '../../../../test/integrations/channel-support.js'
+import { btcDeviceSigns, giveBitcoinKeys } from '../../../../test/integrations/btc-crypto-support.js'
+import type { BtcAskedToSign } from '../../../../test/integrations/btc-crypto-support.js'
 
 /** The phrase of the Account's device: a BIP-39 test vector that no other spec holds a key of. */
 const DEVICE_PHRASE = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
@@ -31,9 +30,6 @@ export const RECEIVE_KEY = publicKeyAt(RECEIVE_PATH)
 export const RECEIVE_SCRIPT = scriptOfKey(RECEIVE_KEY, 'p2wpkh') ?? new Uint8Array()
 export const CHANGE_SCRIPT = scriptOfKey(publicKeyAt(CHANGE_PATH), 'p2wpkh') ?? new Uint8Array()
 export const addressOf = (script: Uint8Array, network: BtcNetwork = 'mainnet'): string => encodeAddress(script, network) ?? ''
-
-/** What the host of the Account was asked to sign, as its page reports it. */
-export interface AskedToSign { readonly path: string, readonly payloadType: string, readonly payload: string, readonly context: Record<string, string>, readonly ownIndexes: number[] | null }
 
 /** A coin of the receive address: the whole transaction that paid it, which proves its amount. */
 export interface Coin { readonly txid: string, readonly index: number, readonly raw: Uint8Array, readonly amount: bigint }
@@ -94,50 +90,12 @@ export function deviceSignsAwry (payload: Uint8Array, way: { readonly hashType?:
   return withPartial(payload, 0, RECEIVE_KEY, ecdsaOver(digest, privateKey, hashType, way.high === true))
 }
 
-/** What the device signs: the transaction in `psbt` with the signature of every input of its own, as the browser's own signer makes it. */
-export function deviceSigns (asked: Pick<AskedToSign, 'path' | 'payloadType' | 'context'>, payload: Uint8Array): Uint8Array {
-  const outcome = signBtcPayload({ scheme: ECDSA_SCHEME, path: asked.path, payloadType: asked.payloadType, payload, context: asked.context },
-    { fingerprint: FINGERPRINT, privateKeyAt: (path) => derivePrivateKey(SEED, path) })
-  if (!outcome.ok) throw new Error(`the device could not sign: ${outcome.reason}`)
-  return outcome.signature
-}
-
-/** Whether input `at` of the raw transaction is signed by the receive key: a witness of a signature and that key, over the digest the transaction itself defines. */
-export function inputIsSignedByReceiveKey (raw: Uint8Array, at: number, amount: bigint): boolean {
-  const tx = Transaction.fromRaw(raw, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true })
-  const input = tx.getInput(at)
-  const [signature, key] = input.finalScriptWitness ?? []
-  if (signature === undefined || key === undefined || (input.finalScriptWitness ?? []).length !== 2 || hex.encode(key) !== hex.encode(RECEIVE_KEY)) return false
-  const scriptCode = Uint8Array.of(0x76, 0xa9, 0x14, ...hash160(RECEIVE_KEY), 0x88, 0xac)
-  const digest = tx.preimageWitnessV0(at, scriptCode, signature[signature.length - 1] ?? 0, amount)
-  return secp256k1.verify(secp256k1.Signature.fromDER(signature.subarray(0, signature.length - 1)).toCompactRawBytes(), digest, key, { prehash: false })
+/** What the device signs: the transaction in `payload` with the signature of every input of its own, as the browser's own signer makes it. */
+export function deviceSigns (asked: Pick<BtcAskedToSign, 'path' | 'payloadType' | 'context'>, payload: Uint8Array): Uint8Array {
+  return btcDeviceSigns({ ...asked, payload: hex.encode(payload) }, ECDSA_SCHEME, { fingerprint: FINGERPRINT, privateKeyAt: (path) => derivePrivateKey(SEED, path) })
 }
 
 /** Gives the host of the Account the keys it serves, which are the device's public keys at the paths its sites ask. */
 export async function giveKeys (app: ElectronApplication, principal: string): Promise<void> {
-  await seam(app, 'start', principal)
-  const keys = { [RECEIVE_PATH]: hex.encode(RECEIVE_KEY), [CHANGE_PATH]: hex.encode(publicKeyAt(CHANGE_PATH)) }
-  await seam(app, 'call', principal, 'accountBitcoin', { keys })
-}
-
-/** What the host of `principal` was asked to sign, in order. */
-export async function askedOf (app: ElectronApplication, principal: string): Promise<AskedToSign[]> {
-  const state = await seam<{ bitcoin: { asked: AskedToSign[] } }>(app, 'call', principal, 'accountState')
-  return state.bitcoin.asked
-}
-
-/** Waits for the `count`th request the host was asked to sign, and returns it. */
-export async function waitAsked (app: ElectronApplication, principal: string, count: number): Promise<AskedToSign> {
-  let found: AskedToSign | undefined
-  const seen = await waitFor(async () => {
-    found = (await askedOf(app, principal))[count - 1]
-    return found !== undefined
-  }, 20_000)
-  if (!seen || found === undefined) throw new Error(`the Account was not asked for signature ${String(count)}`)
-  return found
-}
-
-/** What the host answers to the signature it waits for. */
-export async function answerWith (app: ElectronApplication, principal: string, answer: Uint8Array): Promise<void> {
-  await seam(app, 'call', principal, 'accountBitcoin', { answer: hex.encode(answer) })
+  await giveBitcoinKeys(app, principal, { [RECEIVE_PATH]: RECEIVE_KEY, [CHANGE_PATH]: publicKeyAt(CHANGE_PATH) })
 }

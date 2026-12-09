@@ -14,7 +14,7 @@ import { installNostrCrypto } from './nostr-crypto-support.js'
 import { nostr } from './nostr-support.js'
 import type { Reply, Where } from './nostr-support.js'
 import { KEYS_ORIGIN, installFrom, launchAccountRig } from './third-party-account-support.js'
-import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from './use-support.js'
+import { NAMED_HOST_RULES, closeSiteInfo, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 /** A key that is not the Account's, for a request that names one. */
@@ -56,7 +56,7 @@ export interface NostrRig {
 /**
  * Launches the shell the specs of `window.nostr` run in, and native dialogs are recorded. The Account holds the published test phrase and the pages are served under a name; with `fixtures`
  * the built-in Account holds no account, the only Account is the fixture Account of `test/apps/integrations/test-account/`, the Crypto that answers Nostr is the fixture Crypto of
- * `test/apps/integrations/crypto-fixture/`, both installed before any site connects, and the pages are served from a loopback address.
+ * `test/apps/integrations/crypto-fixture/`, both installed before any site connects.
  */
 export async function launchNostrRig (options: { readonly fixtures?: boolean } = {}): Promise<NostrRig> {
   const launched = options.fixtures === true ? await launchFixtureShell() : await launchBuiltInShell()
@@ -69,7 +69,7 @@ export async function launchNostrRig (options: { readonly fixtures?: boolean } =
       '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' }
     })
     servers.push(raw)
-    const server = options.fixtures === true ? raw : underName(raw)
+    const server = underName(raw)
     if (id !== undefined) await registerBareSite(app, server.origin, id)
     return { server, view: await visit(app, chrome, `${server.origin}/`) }
   }
@@ -97,9 +97,9 @@ async function launchBuiltInShell (): Promise<LaunchedShell> {
   return { app: launched.app, chrome: launched.chrome, close: async () => { await closeElectron(launched.app).catch(() => {}) } }
 }
 
-/** The shell of the fixture wallet, with native dialogs recorded: the fixture Account and the fixture Nostr Crypto installed, the Crypto made the one that answers Nostr, and no account in the built-in Account. */
+/** The shell of the fixture wallet, with native dialogs recorded and the pages served under a name: the fixture Account and the fixture Nostr Crypto installed, the Crypto made the one that answers Nostr, and no account in the built-in Account. */
 async function launchFixtureShell (): Promise<LaunchedShell> {
-  const run = await launchAccountRig({ nostrCrypto: true, noBuildAccount: true })
+  const run = await launchAccountRig({ nostrCrypto: true, noBuildAccount: true, args: [NAMED_HOST_RULES] })
   try {
     await stubNativeDialogs(run.app)
     const installed = await installFrom(run.app, KEYS_ORIGIN, ['keys'])
@@ -145,3 +145,22 @@ export async function identity (where: Where, step: Step, event?: unknown): Prom
 }
 
 export const hostOf = (where: Where): string => new URL(where.server.origin).host
+
+/** The `NOSTR_0_1` rows of the site's Uses page, as `group on|off`. */
+async function listedRows (popup: Page): Promise<string[]> {
+  return (await readUses(popup)).filter((row) => row.code === 'NOSTR_0_1').map((row) => `${row.group} ${row.on ? 'on' : 'off'}`).sort()
+}
+
+/** Opens the site's Uses page, optionally turns one `NOSTR_0_1` row off, reads the rows, and closes the popover. */
+export async function usesPage (app: ElectronApplication, chrome: Page, switchOff?: string): Promise<string[]> {
+  const popup = await openSiteInfo(app, chrome)
+  await popup.click('#uses-summary')
+  await popup.waitForSelector('#uses-list')
+  if (switchOff !== undefined) {
+    await popup.click(`.use-row[data-code="NOSTR_0_1"][data-group="${switchOff}"] .switch`)
+    await popup.waitForSelector(`.use-row[data-code="NOSTR_0_1"][data-group="${switchOff}"].off`)
+  }
+  const rows = await listedRows(popup)
+  await closeSiteInfo(app, popup)
+  return rows
+}

@@ -13,9 +13,8 @@ import { delay } from '../../../../test/support/smoke-helpers.mjs'
 import { allowOnThisSite } from '../../../../test/integrations/ethereum-support.js'
 import { checkSigned, DECLINED, EVENT, nostr, OWN_KEY, refused } from '../../../../test/integrations/nostr-support.js'
 import type { Where } from '../../../../test/integrations/nostr-support.js'
-import { hostOf, identity, launchNostrRig, OTHER_KEY } from '../../../../test/integrations/nostr-provider-support.js'
+import { hostOf, identity, launchNostrRig, OTHER_KEY, usesPage } from '../../../../test/integrations/nostr-provider-support.js'
 import type { NostrRig } from '../../../../test/integrations/nostr-provider-support.js'
-import { closeSiteInfo, openSiteInfo, readUses } from '../../../../test/integrations/use-support.js'
 
 let rig: NostrRig
 let app: ElectronApplication
@@ -226,25 +225,6 @@ it('[app:id-request-identity-returns-the-nostr-key] asks the key and the right t
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
 
-/** The `NOSTR_0_1` rows of the site's Uses page, as `group on|off`. */
-async function listedRows (popup: Page): Promise<string[]> {
-  return (await readUses(popup)).filter((row) => row.code === 'NOSTR_0_1').map((row) => `${row.group} ${row.on ? 'on' : 'off'}`).sort()
-}
-
-/** Opens the site's Uses page, optionally turns one `NOSTR_0_1` row off, reads the rows, and closes the popover. */
-async function usesPage (switchOff?: string): Promise<string[]> {
-  const popup = await openSiteInfo(app, chrome)
-  await popup.click('#uses-summary')
-  await popup.waitForSelector('#uses-list')
-  if (switchOff !== undefined) {
-    await popup.click(`.use-row[data-code="NOSTR_0_1"][data-group="${switchOff}"] .switch`)
-    await popup.waitForSelector(`.use-row[data-code="NOSTR_0_1"][data-group="${switchOff}"].off`)
-  }
-  const rows = await listedRows(popup)
-  await closeSiteInfo(app, popup)
-  return rows
-}
-
 it('[app:id-request-identity-follows-the-site-switch] a switch on the site\'s page ends the identity and the provider together: taking back the right to sign denies a signature and keeps the handle, taking back the key revokes it', async () => {
   const where = await dapp('identity-switch')
   const opening = identity(where, 'open')
@@ -253,7 +233,7 @@ it('[app:id-request-identity-follows-the-site-switch] a switch on the site\'s pa
   expect(await identity(where, 'publicKey')).toEqual({ ok: true, value: OWN_KEY })
 
   // The right to sign taken back: a signature is denied, the key still answers, and the handle stays open.
-  expect(await usesPage('sign')).toEqual(['public-key on', 'sign off'])
+  expect(await usesPage(app, chrome, 'sign')).toEqual(['public-key on', 'sign off'])
   expect(await identity(where, 'signEvent', EVENT)).toEqual({ ok: false, code: 'denied' })
   expect(await confirmGone(app)).toBe(true)
   expect(await identity(where, 'publicKey')).toEqual({ ok: true, value: OWN_KEY })
@@ -261,7 +241,7 @@ it('[app:id-request-identity-follows-the-site-switch] a switch on the site\'s pa
 
   // The key taken back as well: every call and `closed` read the grant as gone, and the provider is asked again.
   // A popover opened afterwards lists what is still held and the key's row, and no longer the right that was taken back before.
-  expect(await usesPage('public-key')).toEqual(['public-key off'])
+  expect(await usesPage(app, chrome, 'public-key')).toEqual(['public-key off'])
   expect(await identity(where, 'publicKey')).toEqual({ ok: false, code: 'revoked' })
   expect(await identity(where, 'signEvent', EVENT)).toEqual({ ok: false, code: 'revoked' })
   expect(await identity(where, 'closed')).toEqual({ ok: true, value: 'rejected:revoked' })

@@ -1,7 +1,7 @@
 // What a page gets from the wallet codes through orivon.use, from a real page in the real shell, whichever Account and Crypto answer them: ETH_0_1 and BTC_0_1 answered by the fixture Account
 // (test/apps/integrations/test-account/) and the fixture Crypto of each coin (test/apps/integrations/eth-crypto-fixture/, test/apps/integrations/btc-crypto-fixture/), installed before any site
 // connects, the Account holding the keys of a device the spec plays. A handle holds only the functions of the groups the person allowed, and `getAddresses` answers the address the Account keeps
-// for the site, spelled by the Crypto, with no question. Every signature is asked again on the tab that asked, with the facts the Crypto read of the bytes it will sign, and the Account is
+// for the site, spelled by the Crypto, with no question. Every signature is asked again for the site that asked, with the facts the Crypto read of the bytes it will sign, and the Account is
 // asked to sign only when the person confirms: Reject signs nothing and the Account is never asked. What the page gets is what the Crypto built from the Account's signature. The reading of
 // a token approval, the Account's own key and the decoders of the wallet package are held by the package's specs (src/packages/wallet/e2e/e2e-wallet-codes.test.ts).
 //
@@ -13,18 +13,19 @@ import { getAddress, parseTransaction, recoverMessageAddress, recoverTransaction
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { verifySimple } from '../../src/wallet/btc/bip322.js'
+import { publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { BTC_CRYPTO_READ_BY, BTC_RECEIVE_PATH, FIXTURE_BTC_CHANGE, OUTSIDE_SCRIPT, btcAsked, btcDeviceSignsOne, btcPayment } from './btc-crypto-support.js'
+import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
+import { BTC_CRYPTO_READ_BY, BTC_RECEIVE_PATH, FIXTURE_BTC_ADDRESS, FIXTURE_BTC_CHANGE, OUTSIDE_SCRIPT, btcAsked, btcDeviceSignsOne, btcPayment, inputIsSignedByKey } from './btc-crypto-support.js'
 import { bytesOf, hexOf, openSite, runCode, useAnswers } from './code-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { ETH_CRYPTO_READ_BY } from './eth-crypto-support.js'
-import { FIXTURE_ACCOUNT_PRINCIPAL, FIXTURE_ADDRESS, FIXTURE_BITCOIN_ADDRESS, launchFixtureWallet } from './fixture-wallet-support.js'
+import { FIXTURE_ACCOUNT_PRINCIPAL, FIXTURE_ADDRESS, launchFixtureWallet } from './fixture-wallet-support.js'
 import { settledSheet } from './pay-sheet-support.js'
 import { askedOne, deviceSignsOne } from './third-party-account-series-support.js'
 import type { AccountRun } from './third-party-account-support.js'
@@ -97,6 +98,8 @@ async function ask (where: Where, code: string, steps: readonly CodeStep[], answ
     }
     expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   }
+  // A Reject that reached the Account would show as a request a moment after the page's `denied`, so the count is read once that moment has passed.
+  if (answers.includes('reject')) await delay(ABSENCE_SETTLE_MS)
   return { run: await pending, sheets, accountAsked: (await device.asked()) - before }
 }
 
@@ -110,10 +113,9 @@ it('[app:wallet-code-groups-gate-the-functions] hands a site only the functions 
 
   const btc = await site('gates-btc-addresses', 'BTC_0_1', ['addresses'])
   const btcRun = await runCode(btc.server, btc.view, 'BTC_0_1', [{ fn: 'getAddresses' }, { fn: 'signMessage', args: ['hi'] }, { fn: 'signTransaction', args: [{ $hex: hex.encode(btcPayment()) }] }], { groups: btc.groups })
-  expect(btcRun.functions).toEqual(expect.arrayContaining(['getAddresses']))
-  expect(btcRun.functions).not.toContain('signMessage')
-  expect(btcRun.functions).not.toContain('signTransaction')
-  expect(btcRun.steps).toEqual([{ ok: true, value: [FIXTURE_BITCOIN_ADDRESS] }, { ok: false, code: 'absent' }, { ok: false, code: 'absent' }])
+  // The `addresses` group of BTC_0_1 is these three functions: the handle holds them and not one of the groups the site was not given (`sign`, `swap`, `swap-key`).
+  expect([...btcRun.functions ?? []].sort()).toEqual(['buildTransaction', 'getAddressLists', 'getAddresses'])
+  expect(btcRun.steps).toEqual([{ ok: true, value: [FIXTURE_BTC_ADDRESS] }, { ok: false, code: 'absent' }, { ok: false, code: 'absent' }])
 
   expect(await confirmGone(app)).toBe(true)
   expect(await DEVICES['ETH_0_1']?.asked()).toBe(0)
@@ -121,7 +123,7 @@ it('[app:wallet-code-groups-gate-the-functions] hands a site only the functions 
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet on the asking tab for each Ethereum message and transaction, with the facts the installed Crypto read, signs after Confirm with the Account\'s key and asks the Account nothing after Reject', async () => {
+it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet naming the asking site for each Ethereum message and transaction, with the facts the installed Crypto read, signs after Confirm with the Account\'s key and asks the Account nothing after Reject', async () => {
   const where = await site('gates-eth-sign', 'ETH_0_1', ['addresses', 'sign'])
   const message = 'Log in to the exchange at 14:02'
   const confirmed = await ask(where, 'ETH_0_1', [{ fn: 'signMessage', args: [text(message)] }], ['confirm'])
@@ -130,7 +132,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet on the asking ta
   expect(sheet?.headline).toBe('Sign a message')
   expect(sheet?.asks).toBe('asks you to sign a message')
   expect(sheet?.risk).toBe('Medium risk')
-  expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(new RegExp(`^${ETH_CRYPTO_READ_BY}(?: \\(as it names itself\\))?, `))
+  expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(ETH_CRYPTO_READ_BY)
   expect(sheet?.payloadRows).toEqual([`Message: ${message}`])
   expect(confirmed.accountAsked).toBe(1)
   const [signed] = confirmed.run.steps
@@ -151,7 +153,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet on the asking ta
   expect(sent.sheets[0]?.headline).toBe('Send a transaction')
   expect(sent.sheets[0]?.asks).toBe('asks you to sign a transaction')
   expect(sent.sheets[0]?.risk).toBe('High risk')
-  expect(sent.sheets[0]?.readBy).toMatch(new RegExp(`^${ETH_CRYPTO_READ_BY}`))
+  expect(sent.sheets[0]?.readBy).toMatch(ETH_CRYPTO_READ_BY)
   expect(sent.sheets[0]?.payloadRows).toEqual(['Chain: 1', 'Nonce: 3', `To: ${getAddress(to)}`, 'Value (wei): 16'])
   expect(sent.accountAsked).toBe(1)
   const raw = `0x${hexOf((sent.run.steps[0] as { value: unknown }).value)}` as `0x${string}`
@@ -173,7 +175,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet for each Bitcoin
   expect(sheet?.headline).toBe('Send 90000 sats')
   expect(sheet?.asks).toBe('asks you to sign a Bitcoin payment')
   expect(sheet?.risk).toBe('High risk')
-  expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(new RegExp(`^${BTC_CRYPTO_READ_BY}(?: \\(as it names itself\\))?, `))
+  expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(BTC_CRYPTO_READ_BY)
   expect(sheet?.payloadRows).toEqual([`Pays: 90000 sats to ${OUTSIDE_ADDRESS}`, `Back to you: 9000 sats to ${FIXTURE_BTC_CHANGE}`, 'Fee: 1000 sats'])
   expect(paid.accountAsked).toBe(1)
   const asked = (await btcAsked(app, FIXTURE_ACCOUNT_PRINCIPAL))[0]
@@ -185,16 +187,18 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet for each Bitcoin
   const tx = Transaction.fromRaw(Buffer.from(done.value.txHex ?? '', 'hex'), { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true })
   expect([tx.getOutput(0).amount, tx.getOutput(1).amount]).toEqual([90_000n, 9_000n])
   expect(tx.getInput(0).finalScriptWitness?.length).toBe(2)
+  // The signature in the witness is the Account's: it verifies, under the receive key, over the digest this transaction defines for the coin of 100,000 sats that the PSBT spends.
+  expect(inputIsSignedByKey(Buffer.from(done.value.txHex ?? '', 'hex'), 0, 100_000n, publicKeyAt(BTC_RECEIVE_PATH))).toBe(true)
   expect(Transaction.fromPSBT(hex.decode(done.value.psbt.$hex)).getInput(0).finalScriptWitness?.length).toBe(2)
 
   const message = 'I own this address'
   const signed = await ask(where, 'BTC_0_1', [{ fn: 'signMessage', args: [message] }], ['confirm'])
   expect(signed.sheets[0]?.headline).toBe('Sign a message')
   expect(signed.sheets[0]?.risk).toBe('Medium risk')
-  expect(signed.sheets[0]?.payloadRows).toEqual([`Address: ${FIXTURE_BITCOIN_ADDRESS}`, `Message: ${message}`])
+  expect(signed.sheets[0]?.payloadRows).toEqual([`Address: ${FIXTURE_BTC_ADDRESS}`, `Message: ${message}`])
   const proof = (signed.run.steps[0] as { ok: boolean, value: string })
   expect(proof.ok).toBe(true)
-  expect(verifySimple(FIXTURE_BITCOIN_ADDRESS, new TextEncoder().encode(message), Buffer.from(proof.value, 'base64'))).toBe(true)
+  expect(verifySimple(FIXTURE_BTC_ADDRESS, new TextEncoder().encode(message), Buffer.from(proof.value, 'base64'))).toBe(true)
 
   for (const step of [{ fn: 'signTransaction', args: [{ $hex: hex.encode(psbt) }] }, { fn: 'signMessage', args: [message] }] satisfies CodeStep[]) {
     const refused = await ask(where, 'BTC_0_1', [step], ['reject'])

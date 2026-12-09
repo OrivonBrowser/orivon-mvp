@@ -25,7 +25,9 @@ import type { AppServer, CodeRun } from '../../../../test/integrations/code-supp
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import { BITCOIN_ORIGIN, BITCOIN_PRINCIPAL, accountState, installFrom, launchAccountRig } from '../../../../test/integrations/third-party-account-support.js'
 import type { AccountRun } from '../../../../test/integrations/third-party-account-support.js'
-import { CHANGE_SCRIPT, RECEIVE_SCRIPT, addressOf, answerWith, askedOf, deviceSigns, deviceSignsAwry, giveKeys, inputIsSignedByReceiveKey, madeUpCoin, paymentOf, waitAsked, withFirstInputHashType, withFirstOutputChanged, withoutFirstInputOrigin } from './third-party-account-bitcoin-support.js'
+import { btcAnswerWith, btcAsked, btcWaitAsked, inputIsSignedByKey } from '../../../../test/integrations/btc-crypto-support.js'
+import type { BtcAskedToSign } from '../../../../test/integrations/btc-crypto-support.js'
+import { CHANGE_SCRIPT, RECEIVE_KEY, RECEIVE_SCRIPT, addressOf, deviceSigns, deviceSignsAwry, giveKeys, madeUpCoin, paymentOf, withFirstInputHashType, withFirstOutputChanged, withoutFirstInputOrigin } from './third-party-account-bitcoin-support.js'
 
 const CODE = 'BTC_0_1'
 const GROUPS = ['addresses', 'sign']
@@ -112,13 +114,13 @@ it('[app:btc-0-1-signs-with-an-installed-account] shows the payment, asks the in
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('0.00009 BTC comes back to you')
   await pressConfirm(sheet)
 
-  const asked = await waitAsked(app, BITCOIN_PRINCIPAL, 1)
+  const asked = await btcWaitAsked(app, BITCOIN_PRINCIPAL, 1)
   expect(asked.payloadType).toBe('btc-psbt')
   expect(asked.path).toBe("m/84'/0'/0'/0/0")
   // The Account was asked for the payment the page sent, and the answer is the device's signature of exactly that.
   expect(Transaction.fromPSBT(hex.decode(asked.payload)).getOutput(0).amount).toBe(90_000n)
   expect(Transaction.fromPSBT(hex.decode(asked.payload)).getOutput(1).script).toEqual(CHANGE_SCRIPT)
-  await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
+  await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
 
   const done = await signing
@@ -130,17 +132,17 @@ it('[app:btc-0-1-signs-with-an-installed-account] shows the payment, asks the in
   // What the page is given is the page's own payment: the same outputs, with one witness that the receive key made over it.
   expect([tx.getOutput(0).amount, tx.getOutput(1).amount]).toEqual([90_000n, 9_000n])
   expect(tx.getOutput(0).script).toEqual(OUTSIDE)
-  expect(inputIsSignedByReceiveKey(raw, 0, 100_000n)).toBe(true)
+  expect(inputIsSignedByKey(raw, 0, 100_000n, RECEIVE_KEY)).toBe(true)
   expect(Transaction.fromPSBT(psbt).getInput(0).txid).toEqual(tx.getInput(0).txid)
-  expect(await askedOf(app, BITCOIN_PRINCIPAL)).toHaveLength(1)
+  expect(await btcAsked(app, BITCOIN_PRINCIPAL)).toHaveLength(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 /** The Account's host is asked to sign the next payment once the person confirms it: the sheet is confirmed and the request that came is returned. */
-async function confirmAndRead (sheet: Page): Promise<Awaited<ReturnType<typeof waitAsked>>> {
-  const next = (await askedOf(app, BITCOIN_PRINCIPAL)).length + 1
+async function confirmAndRead (sheet: Page): Promise<BtcAskedToSign> {
+  const next = (await btcAsked(app, BITCOIN_PRINCIPAL)).length + 1
   await pressConfirm(sheet)
-  return await waitAsked(app, BITCOIN_PRINCIPAL, next)
+  return await btcWaitAsked(app, BITCOIN_PRINCIPAL, next)
 }
 
 /** The words the sheet gives once the answer was refused, with the sheet closed and the page's answer read: the page is given nothing and is told only that the call is unavailable. */
@@ -160,12 +162,12 @@ async function strikesAfter (before: number, times: number): Promise<number> {
 
 it('[app:btc-0-1-refuses-a-payment-naming-a-hash-type-it-never-signs-before-the-sheet] refuses the payment before any sheet, asks the Account for nothing and counts none against, when an input of the person\'s names a hash type the wallet signs none of', async () => {
   const before = strikes()
-  const asked = (await askedOf(app, BITCOIN_PRINCIPAL)).length
+  const asked = (await btcAsked(app, BITCOIN_PRINCIPAL)).length
   const { signing } = await startPayment('btc-account-refused-hash-type', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withFirstInputHashType(psbt, SigHash.NONE))
   // The call ends on its own: a sheet would wait for the person, and none is drawn.
   expect((await signing).steps).toEqual([{ ok: false, code: 'unavailable' }])
   expect(await confirmGone(app)).toBe(true)
-  expect(await askedOf(app, BITCOIN_PRINCIPAL), 'the device is asked for no signature').toHaveLength(asked)
+  expect(await btcAsked(app, BITCOIN_PRINCIPAL), 'the device is asked for no signature').toHaveLength(asked)
   expect(logged('refused before any sheet, because an input to sign names a hash type')).toHaveLength(1)
   expect(logged('was not judged because the request could not be'), 'the request is refused, not judged').toEqual([])
   expect(strikes()).toBe(before)
@@ -178,7 +180,7 @@ it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the 
   const sheet = await waitConfirm(app)
   const asked = await confirmAndRead(sheet)
   expect(Transaction.fromPSBT(hex.decode(asked.payload)).getInput(0).sighashType, 'the device is asked for the payment as the page sent it').toBe(SigHash.NONE)
-  await answerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(hex.decode(asked.payload), { hashType: SigHash.NONE }))
+  await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(hex.decode(asked.payload), { hashType: SigHash.NONE }))
   const words = await refusalWords(sheet, signing)
   expect(words).toContain(GENERIC_WORDS)
   expect(words).not.toContain('does not match its key')
@@ -195,7 +197,7 @@ it('[app:btc-0-1-refuses-an-installed-account-that-signs-another-payment] shows 
   const asked = await confirmAndRead(sheet)
   // The device is shown another payment, and signs it: the signature is the device's own, over a transaction the page never sent.
   const other = withFirstOutputChanged(hex.decode(asked.payload), 99_000n)
-  await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, other))
+  await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, other))
   expect(await refusalWords(sheet, signing)).toContain(BAD_SIGNATURE_WORDS)
   expect(await strikesAfter(before, 1)).toBe(before + 1)
   expect(logged('does not match its key, so nothing was signed (altered)')).toHaveLength(1)
@@ -215,7 +217,7 @@ it('[app:btc-0-1-refuses-an-installed-account-that-signs-the-payment-wrongly] sh
     // The transaction is the page's own and the signature is the device's, made over it: only how it was made is not what the wallet takes.
     const payload = hex.decode(asked.payload)
     expect(Transaction.fromPSBT(payload).getOutput(0).amount, `the device is asked for the page's payment, ${lie.how}`).toBe(90_000n)
-    await answerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(payload, lie.way))
+    await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(payload, lie.way))
     expect(await refusalWords(sheet, signing), lie.how).toContain(BAD_SIGNATURE_WORDS)
     expect(await strikesAfter(before, 1), lie.how).toBe(before + 1)
     expect(logged(`does not match its key, so nothing was signed (${lie.reason})`), lie.how).toHaveLength(1)
@@ -240,7 +242,7 @@ it.skipIf(DEVNETS !== undefined)('is mined: the transaction an installed Account
 
     const { signing } = await startPayment('btc-account-mined', { address: payee }, { ...coin, amount: 100_000n })
     const asked = await confirmAndRead(await waitConfirm(app))
-    await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
+    await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
     const signed = (await signing).steps[0] as { ok: boolean, value: { txHex: string } }
     expect(signed.ok).toBe(true)
 

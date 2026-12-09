@@ -1,7 +1,7 @@
 // What the specs that send Ethereum transactions one after another share to stand a chain up without a node of the build: the site of the network node that is a page and mines what it is
 // sent (`test/apps/integrations/node-pages/eth-chain/`) is installed on a rig started with `ethNode: 'chain'`, and `ethChain` is the spec's hand on the chain that page holds. The chain is in
 // the page, so a spec runs it and reads it through the functions the page puts on its window (`chainHold`, `chainRelease`, `chainSetCall`, `chainOnMined`, `chainReverts`,
-// `chainTakeNonce`, `chainSnapshot`, `chainNonce`), asking the host of the node, each with the one argument the host seam hands a page function.
+// `chainSnapshot`, `chainNonce`), asking the host of the node, each with the one argument the host seam hands a page function.
 import type { ElectronApplication } from 'playwright'
 import { expect } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

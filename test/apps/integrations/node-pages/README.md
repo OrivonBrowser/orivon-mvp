@@ -43,8 +43,8 @@ block), a fixed gas estimate (21000), a price, the block each transaction is in 
 
 A spec runs and reads the chain through functions the page puts on its window, which the host seam's `call` reaches with one argument: `chainSnapshot`, `chainNonce`, `chainHold` (keep the
 transactions taken from now on out of every block: `true`, or the ones that match `{ data, nonce, from }`), `chainRelease`, `chainSetCall`, `chainOnMined` (calls to set once a transaction with
-given data is mined and did not revert), `chainReverts` and `chainTakeNonce` (a transaction the wallet did not send takes the sender's next nonce). `test/integrations/eth-chain-support.ts` installs the
-site on a rig started with `ethNode: 'chain'` and gives a spec that hand, with the transactions as values (`SentTransaction`, `MinedTransaction`); the units of the page are in `src/main/wallet/tests/eth-chain-page.test.ts`.
+given data is mined and did not revert) and `chainReverts`. `test/integrations/eth-chain-support.ts` installs the
+site on a rig started with `ethNode: 'chain'` and gives a spec that hand, with the transactions as values (`SentTransaction`, `MinedTransaction`); `chainTakeNonce` (a transaction the wallet did not send takes the sender's next nonce) is on the page and read only by its units; the units of the page are in `src/main/wallet/tests/eth-chain-page.test.ts`.
 
 ## `btc/`: a Bitcoin node that is a page, and a resolver beside it
 

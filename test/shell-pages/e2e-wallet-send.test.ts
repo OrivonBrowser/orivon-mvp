@@ -21,7 +21,8 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
-import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS, FIXTURE_BITCOIN_ADDRESS } from '../integrations/fixture-wallet-support.js'
+import { FIXTURE_BTC_ADDRESS } from '../integrations/btc-crypto-support.js'
+import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS } from '../integrations/fixture-wallet-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
@@ -213,14 +214,14 @@ it('names the Bitcoin account that pays a Bitcoin send, its address and where it
     const context = await ask(wallet, { type: 'send.context' })
     const from = context['from'] as Record<string, { label: string, address: string }>
     expect(from['ETH_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_ADDRESS })
-    expect(from['BTC_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_BITCOIN_ADDRESS })
+    expect(from['BTC_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_BTC_ADDRESS })
     expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toContain('BTC')
     expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ADDRESS)
 
     // The asset decides the coin and the line it pays from: the Account in full, and no word that no account can send.
     await wallet.selectOption('#send-asset', 'BTC')
     expect(await textOf(wallet, '.send-unit')).toBe('BTC')
-    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_BITCOIN_ADDRESS)
+    expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_BTC_ADDRESS)
     expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ACCOUNT_LINE)
     expect(await textOf(wallet, '.send-from')).not.toContain('No account can send')
     expect(await continueOff(wallet)).toBe(true)
@@ -235,7 +236,7 @@ it('names the Bitcoin account that pays a Bitcoin send, its address and where it
     // The line follows the asset back to Ethereum.
     await wallet.selectOption('#send-asset', 'ETH')
     expect(await textOf(wallet, '.send-from')).toContain(FIXTURE_ADDRESS)
-    expect(await textOf(wallet, '.send-from')).not.toContain(FIXTURE_BITCOIN_ADDRESS)
+    expect(await textOf(wallet, '.send-from')).not.toContain(FIXTURE_BTC_ADDRESS)
   } finally {
     if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
     await sending.close()

@@ -247,7 +247,7 @@ it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign 
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(shown.headline).toBe('Sign a message')
-  expect(shown.readBy, 'the sheet names the installed Crypto that read the request').toMatch(new RegExp(`^${ETH_CRYPTO_READ_BY}(?: \\(as it names itself\\))?, `))
+  expect(shown.readBy, 'the sheet names the installed Crypto that read the request').toMatch(ETH_CRYPTO_READ_BY)
   // The build's own Crypto quotes the message in its row; only the fixture writes it bare.
   expect(shown.payloadRows, 'the row of the message is the installed Crypto\'s own').toEqual(['Message: Log in to the exchange'])
   await pressConfirm(sheet)

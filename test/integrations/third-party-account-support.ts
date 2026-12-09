@@ -73,7 +73,13 @@ export interface AccountRun {
 /** The launch options that choose which sites the rig serves. */
 export type AccountSiteOptions = Pick<AccountLaunch, 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'btcCrypto' | 'nostrCrypto' | 'ethNode'>
 
-/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key (and, for a rig started with `bitcoin`, its Bitcoin keys too) and, for a rig started with `bitcoin`, the Account that holds Bitcoin keys alone; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto, for one started with `btcCrypto`, the site of the fixture Bitcoin Crypto, for one started with `nostrCrypto`, the site of the fixture Nostr Crypto, and for one started with `ethNode`, the site of the Ethereum node that is a page (served by its own address, never by a name: `ETH_NODE_SITE`), the one that answers reads when it is `true` and the one that also mines what it is sent when it is `'chain'`. */
+/**
+ * The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, and the Account with its Ethereum key. The options add:
+ * - `bitcoin`: the Account that holds Bitcoin keys alone, and Bitcoin on the Account with its Ethereum key too;
+ * - `signMany`, `late`, `device`: the Accounts those options describe;
+ * - `ethCrypto`, `btcCrypto`, `nostrCrypto`: the site of the fixture Crypto of that coin;
+ * - `ethNode`: the site of the Ethereum node that is a page, served by its own address and never by a name (`ETH_NODE_SITE`): `true` answers reads, `'chain'` also mines what it is sent.
+ */
 async function accountSites ({ bitcoin = false, signMany = false, late = false, device = false, ethCrypto = false, btcCrypto = false, nostrCrypto = false, ethNode = false }: AccountSiteOptions): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
@@ -150,7 +156,7 @@ export async function startAccountSites (options: AccountSiteOptions = {}): Prom
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'noBuildAccount' | 'env' | 'seed'> & AccountSiteOptions = {}): Promise<AccountRun> {
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'noBuildAccount' | 'env' | 'seed' | 'args'> & AccountSiteOptions = {}): Promise<AccountRun> {
   const rig = await startAccountSites(options)
   let app: ElectronApplication
   try {

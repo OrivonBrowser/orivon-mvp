@@ -9,7 +9,7 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
-import { btcCryptoState, giveBitcoinKeys, installBtcCrypto, FIXTURE_BTC_ADDRESS } from './btc-crypto-support.js'
+import { btcCryptoState, giveBitcoinKeys, installBtcCrypto } from './btc-crypto-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { DEVICE_ADDRESS, giveDeviceKey } from './third-party-account-series-support.js'
 import { FIXTURE_ACCOUNT_NAME, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, installFrom, launchAccountRig } from './third-party-account-support.js'
@@ -17,8 +17,6 @@ import type { AccountRun, AccountLaunch } from './third-party-account-support.js
 
 /** The address the fixture Account gives for the first address of its device's key, spelled as the fixture Crypto spells it (EIP-55). */
 export const FIXTURE_ADDRESS = getAddress(DEVICE_ADDRESS)
-/** The address the fixture Account gives for the first Bitcoin receive key of its device, spelled as the fixture Bitcoin Crypto spells it (native segwit). */
-export const FIXTURE_BITCOIN_ADDRESS = FIXTURE_BTC_ADDRESS
 /** How the browser names the one account of the fixture Account in a line of its own (a question's line, a popover's header): its label, and where the Account comes from. */
 export const FIXTURE_ACCOUNT_LINE = `${FIXTURE_ACCOUNT_NAME} from ${WAIT_SITE}`
 /** The principal the host of the fixture Account answers as. */

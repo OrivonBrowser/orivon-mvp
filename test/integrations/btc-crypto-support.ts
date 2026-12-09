@@ -1,25 +1,26 @@
 // What the specs that need a Bitcoin Crypto of a site share: the site that offers the fixture Crypto (`test/apps/integrations/btc-crypto-fixture/`), its install, the Replace that makes it the Crypto
 // every Bitcoin call of the browser goes through, what its host was asked, and the keys of the fixture Account's device (`test/apps/integrations/test-account/`) for Bitcoin: the
 // Account holds none, so a spec gives it the public keys it serves and plays the device that signs a payment. The Crypto is installed beside the one the build carries, which stays installed and idle.
+import { secp256k1 } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
+import { Transaction } from '@scure/btc-signer'
 import type { ElectronApplication, Page } from 'playwright'
-import { expect } from 'vitest'
 import { testBtcCryptoSiteFiles } from '../apps/integrations/btc-crypto-fixture/site.mjs'
+import { hash160 } from '../../src/wallet/btc/btc-address.js'
 import { BIP84, MASTER_FINGERPRINT, buildPsbt, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { signBtcPayload } from '../../src/wallet/sign-payloads/btc.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { readByLine } from '../support/confirm-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
+import { installSiteCrypto, siteCryptoState } from './site-crypto-support.js'
 
 export const BTC_CRYPTO_SITE = 'btccrypto.eth'
 export const BTC_CRYPTO_ORIGIN = `https://${BTC_CRYPTO_SITE}`
 export const BTC_CRYPTO_PRINCIPAL = `integration:${BTC_CRYPTO_ORIGIN}#btc`
 export const BTC_CRYPTO_NAME = 'Test Bitcoin'
-/** What the sheet says of the Crypto that read a request, as an installed one: "Read by <name>, <level>". */
-export const BTC_CRYPTO_READ_BY = `Read by ${BTC_CRYPTO_NAME}`
+/** The line of a sheet that names the fixture Crypto as the one that read the request: "Read by <name>, <level>". */
+export const BTC_CRYPTO_READ_BY = readByLine(BTC_CRYPTO_NAME)
 
 /** The first receive address of the device and the first change address, as the fixture Account is given them (the published BIP-39 test phrase's keys). */
 export const BTC_RECEIVE_PATH = BIP84(0)
@@ -46,44 +47,30 @@ export async function btcCryptoSite (options: Parameters<typeof testBtcCryptoSit
 
 /** What the host of the fixture Crypto was asked, as its own page reports it. */
 export async function btcCryptoState (app: ElectronApplication): Promise<BtcCryptoState> {
-  const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', BTC_CRYPTO_PRINCIPAL)
-  if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
-  return await seam(app, 'call', BTC_CRYPTO_PRINCIPAL, 'cryptoState')
+  return await siteCryptoState(app, BTC_CRYPTO_PRINCIPAL)
 }
-
-const CRYPTO_PAGE = '.type-title:text-is("Crypto")'
 
 /**
  * Installs the fixture Crypto from its site (the rig was launched with `btcCrypto`) and makes it the Crypto that answers Bitcoin, as a person does on Integrations > Crypto: Make default, then
- * Replace. It is done before any site is connected, so the browser has no address to keep. The Crypto the build carries stays installed and idle.
+ * Replace. It is done before any site is connected, so the browser has no address to keep.
  */
 export async function installBtcCrypto (app: ElectronApplication, chrome: Page): Promise<void> {
-  const installed = await seam<{ outcome: string }>(app, 'install', `${BTC_CRYPTO_ORIGIN}/`, ['btc'])
-  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
-  const page = await openIntegrations(app, chrome, '/type/crypto')
-  await page.waitForSelector(CRYPTO_PAGE)
-  await page.reload()
-  await page.waitForSelector(CRYPTO_PAGE)
-  const tab = await activeTabId(chrome)
-  try {
-    const row = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: /BTC_0_1$/ }) }).locator('.irow', { hasText: BTC_CRYPTO_NAME })
-    await row.getByRole('button', { name: `Make ${BTC_CRYPTO_NAME} the default` }).click()
-    const panel = await waitQuestion(app)
-    await panel.waitForSelector('.q:not(.arming)')
-    await answerQuestion(app, 'Replace')
-    expect(await waitFor(async () => (await row.locator('.default-badge').count()) === 1), 'the fixture Bitcoin Crypto was made the default').toBe(true)
-  } finally {
-    await closeSiteTab(app, chrome, tab, 'orivon://settings')
-  }
+  await installSiteCrypto(app, chrome, { origin: BTC_CRYPTO_ORIGIN, id: 'btc', name: BTC_CRYPTO_NAME, code: 'BTC_0_1' })
 }
 
 /** One request the host of the Account was asked to sign, as its page reports it. */
 export interface BtcAskedToSign { readonly path: string, readonly payloadType: string, readonly payload: string, readonly context: Record<string, string>, readonly ownIndexes: number[] | null }
 
-/** Gives the host of the Account the keys it serves for Bitcoin: the device's public keys at the first receive path and the first change path. */
-export async function giveBitcoinKeys (app: ElectronApplication, principal: string): Promise<void> {
+/** The keys a device signs with: the master fingerprint of its seed, and the private key at a path. */
+export interface BtcDevice { readonly fingerprint: number, readonly privateKeyAt: (path: string) => Uint8Array | null }
+
+/** The device of the fixture Account: the published BIP-39 test phrase's keys. */
+const FIXTURE_DEVICE: BtcDevice = { fingerprint: MASTER_FINGERPRINT, privateKeyAt }
+
+/** Gives the host of the Account the public keys it serves for Bitcoin, by path; by default the first receive path and the first change path of the fixture device. */
+export async function giveBitcoinKeys (app: ElectronApplication, principal: string, keys: Readonly<Record<string, Uint8Array>> = { [BTC_RECEIVE_PATH]: publicKeyAt(BTC_RECEIVE_PATH), [BTC_CHANGE_PATH]: publicKeyAt(BTC_CHANGE_PATH) }): Promise<void> {
   await seam(app, 'start', principal)
-  await seam(app, 'call', principal, 'accountBitcoin', { keys: { [BTC_RECEIVE_PATH]: hex.encode(publicKeyAt(BTC_RECEIVE_PATH)), [BTC_CHANGE_PATH]: hex.encode(publicKeyAt(BTC_CHANGE_PATH)) } })
+  await seam(app, 'call', principal, 'accountBitcoin', { keys: Object.fromEntries(Object.entries(keys).map(([path, key]) => [path, hex.encode(key)])) })
 }
 
 /** What the host of `principal` was asked to sign for Bitcoin, in order. */
@@ -91,20 +78,45 @@ export async function btcAsked (app: ElectronApplication, principal: string): Pr
   return (await seam<{ bitcoin: { asked: BtcAskedToSign[] } }>(app, 'call', principal, 'accountState')).bitcoin.asked
 }
 
+/** Waits for the `count`th request the host was asked to sign, and returns it. */
+export async function btcWaitAsked (app: ElectronApplication, principal: string, count: number): Promise<BtcAskedToSign> {
+  let found: BtcAskedToSign | undefined
+  const seen = await waitFor(async () => {
+    found = (await btcAsked(app, principal))[count - 1]
+    return found !== undefined
+  }, 30_000)
+  if (!seen || found === undefined) throw new Error(`the Account was not asked for Bitcoin signature ${String(count)}`)
+  return found
+}
+
+/** What the host answers to the signature it waits for. */
+export async function btcAnswerWith (app: ElectronApplication, principal: string, answer: Uint8Array): Promise<void> {
+  await seam(app, 'call', principal, 'accountBitcoin', { answer: hex.encode(answer) })
+}
+
 /** What the device signs for `request`: the transaction in its payload with the signature of every input of its own, or the signature of a message, as the browser's own signer makes it. */
-export function btcDeviceSigns (request: Pick<BtcAskedToSign, 'path' | 'payloadType' | 'payload' | 'context'>, scheme = 'secp256k1-ecdsa'): Uint8Array {
-  const outcome = signBtcPayload({ scheme, path: request.path, payloadType: request.payloadType, payload: hex.decode(request.payload), context: request.context }, { fingerprint: MASTER_FINGERPRINT, privateKeyAt })
+export function btcDeviceSigns (request: Pick<BtcAskedToSign, 'path' | 'payloadType' | 'payload' | 'context'>, scheme = 'secp256k1-ecdsa', device: BtcDevice = FIXTURE_DEVICE): Uint8Array {
+  const outcome = signBtcPayload({ scheme, path: request.path, payloadType: request.payloadType, payload: hex.decode(request.payload), context: request.context }, { fingerprint: device.fingerprint, privateKeyAt: device.privateKeyAt })
   if (!outcome.ok) throw new Error(`the device could not sign: ${outcome.reason}`)
   return outcome.signature
 }
 
 /** Plays the device for the request the host is asked next after the `since` it had been asked before: waits for it, signs it as the device would and answers. Returns the request. */
 export async function btcDeviceSignsOne (app: ElectronApplication, principal: string, since: number): Promise<BtcAskedToSign> {
-  const seen = await waitFor(async () => (await btcAsked(app, principal)).length > since, 30_000)
-  const asked = (await btcAsked(app, principal))[since]
-  if (!seen || asked === undefined) throw new Error('the Account was never asked for a Bitcoin signature')
-  await seam(app, 'call', principal, 'accountBitcoin', { answer: hex.encode(btcDeviceSigns(asked)) })
+  const asked = await btcWaitAsked(app, principal, since + 1)
+  await btcAnswerWith(app, principal, btcDeviceSigns(asked))
   return asked
+}
+
+/** Whether input `at` of the raw transaction is signed by `key`: a witness of a signature and that key, over the digest the transaction itself defines for a coin of `amount` at that key's native segwit script. */
+export function inputIsSignedByKey (raw: Uint8Array, at: number, amount: bigint, key: Uint8Array): boolean {
+  const tx = Transaction.fromRaw(raw, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true })
+  const input = tx.getInput(at)
+  const [signature, signer] = input.finalScriptWitness ?? []
+  if (signature === undefined || signer === undefined || (input.finalScriptWitness ?? []).length !== 2 || hex.encode(signer) !== hex.encode(key)) return false
+  const scriptCode = Uint8Array.of(0x76, 0xa9, 0x14, ...hash160(key), 0x88, 0xac)
+  const digest = tx.preimageWitnessV0(at, scriptCode, signature[signature.length - 1] ?? 0, amount)
+  return secp256k1.verify(secp256k1.Signature.fromDER(signature.subarray(0, signature.length - 1)).toCompactRawBytes(), digest, signer, { prehash: false })
 }
 
 /** A payment of 90,000 sats to `OUTSIDE_SCRIPT` out of a coin of 100,000 at the receive key, with 9,000 coming back to the change key and the previous transaction attached, as a PSBT. */

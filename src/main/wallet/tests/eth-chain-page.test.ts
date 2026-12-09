@@ -8,7 +8,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { keccak256 } from 'viem'
 import type { Hex } from 'viem'
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { privateKeyToAccount } from 'viem/accounts'
 import { describe, expect, it } from 'vitest'
 import { ethChainPageFiles } from '../../../../test/apps/integrations/node-pages/eth-chain-site.mjs'
 import { runConformance } from '../../../standards/conformance.js'
@@ -17,8 +17,10 @@ import netModule from '../../../standards/official/eth-net-0-1.json'
 import type { StandardModule } from '../../../standards/module-format.js'
 
 const module = netModule as unknown as StandardModule
-const FIRST = privateKeyToAccount(generatePrivateKey())
-const SECOND = privateKeyToAccount(generatePrivateKey())
+/** A key the test makes from a label, the same on every run: the hash of the label, which no wallet holds. */
+const keyOf = (label: string): Uint8Array => keccak_256(new TextEncoder().encode(`eth-chain-page test key ${label}`))
+const FIRST = privateKeyToAccount(`0x${bytesToHex(keyOf('first'))}`)
+const SECOND = privateKeyToAccount(`0x${bytesToHex(keyOf('second'))}`)
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const GATE = '0x00000000000000000000000000000000000000c2'
 const STEP_ONE = '0x11111111'
@@ -79,7 +81,7 @@ describe('recovering a sender', () => {
     const { recoverPublicKey } = window['fixtureSecp'] as { recoverPublicKey: (hash: Uint8Array, r: bigint, s: bigint, recovery: number) => Uint8Array | null }
     const seen = new Set<number>()
     for (let round = 0; round < 12; round += 1) {
-      const key = secp256k1.utils.randomPrivateKey()
+      const key = keyOf(`recovery ${String(round)}`)
       const hash = keccak_256(Uint8Array.of(round, 7, 7))
       const signature = secp256k1.sign(hash, key)
       seen.add(signature.recovery)
@@ -92,7 +94,7 @@ describe('recovering a sender', () => {
     const { window } = load()
     const { recoverPublicKey } = window['fixtureSecp'] as { recoverPublicKey: (hash: Uint8Array, r: bigint, s: bigint, recovery: number) => Uint8Array | null }
     const hash = keccak_256(Uint8Array.of(1))
-    const signature = secp256k1.sign(hash, secp256k1.utils.randomPrivateKey())
+    const signature = secp256k1.sign(hash, keyOf('none'))
     expect(recoverPublicKey(hash, 0n, signature.s, 0)).toBeNull()
     expect(recoverPublicKey(hash, signature.r, 0n, 0)).toBeNull()
     expect(recoverPublicKey(hash, signature.r, signature.s, 4)).toBeNull()
@@ -115,6 +117,18 @@ describe('reading a transaction', () => {
         maxPriorityFeePerGas: type === 2 ? ONE_GWEI : 3n * ONE_GWEI
       })
     }
+  })
+
+  it('reads another sender from a transaction whose data or signature was changed after it was signed', async () => {
+    const whole = await sign(FIRST, 5, STEP_ONE)
+    expect(parse(whole)).toMatchObject({ from: FIRST.address.toLowerCase() })
+    const dataAt = Buffer.from(whole).indexOf(Buffer.from(hexToBytes(STEP_ONE.slice(2))))
+    expect(dataAt, 'the data is in the signed bytes').toBeGreaterThan(0)
+    const changedData = Uint8Array.from(whole)
+    changedData[dataAt] = (changedData[dataAt] ?? 0) ^ 1
+    const changedSignature = Uint8Array.from(whole)
+    changedSignature[changedSignature.length - 1] = (changedSignature[changedSignature.length - 1] ?? 0) ^ 1
+    for (const forged of [changedData, changedSignature]) expect(parse(forged)?.['from']).not.toBe(FIRST.address.toLowerCase())
   })
 
   it('reads a contract creation as a transaction to no address', async () => {
