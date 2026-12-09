@@ -87,20 +87,20 @@ A website that has its tunnel on by itself, with the browser-wide setting off, r
 never through a node: the node is one process for the whole browser, so it cannot be direct for the pages that are not tunnelled
 and tunnelled for this one (*provisional*; a node per tunnel identity would settle it).
 
-**The Swarm node's component has one import of the browser, and only it gets it.** The world imports, beyond WASI 0.2, `orivon:node/chain` ([`../../packages/swarm/node/chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`../../packages/swarm/node/orivon-node.wit`](../../packages/swarm/node/orivon-node.wit)): the chain, as one function of a standard
+**The Swarm node's component has one import of the browser, and only it gets it.** The world imports, beyond WASI 0.2, `orivon:node/chain` ([`chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`orivon-node.wit`](../../packages/swarm/node/orivon-node.wit)): the chain, as one function of a standard
 code at a time. The IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
 JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
 page that runs the Swarm node answers the import: [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts) makes each call of `GNOSIS_NET_0_1` on the package's own grant,
 so whichever provider answers that code answers the node (the Helios package by default), through
-[`../../packages/swarm/integration/node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
+[`node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
 stops them all when the node goes. A node's thread waits on an import that has not answered (see the Swarm node's design notes), so each call is bounded.
 
 **A node's call for the chain has a size.** The Swarm node is a program that hostile peers can steer, so what it asks of the chain is bounded before a call is made of it.
 [`chain-limits.ts`](chain-limits.ts) holds the figures, all *provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need
 less. The request text the node's import takes is at most 266,240 characters (the largest datum, 131,072 bytes, written in hexadecimal, and 4,096 for the rest of the request), which
-[`../../packages/swarm/node/chain-import.ts`](../../packages/swarm/node/chain-import.ts) checks before it asks anything of the chain.
-[`../../packages/swarm/node/chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) refuses data over 131,072 bytes and a filter of more than 32
+[`chain-import.ts`](../../packages/swarm/node/chain-import.ts) checks before it asks anything of the chain.
+[`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) refuses data over 131,072 bytes and a filter of more than 32
 addresses or 4 topics (the standard's bounds) before building the call.
 
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which

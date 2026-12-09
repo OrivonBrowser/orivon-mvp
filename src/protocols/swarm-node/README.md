@@ -3,7 +3,7 @@
 **What lives here.** What core and the verifier use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the page of
 [`../../packages/swarm/`](../../packages/swarm/) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
 [`node-key.ts`](node-key.ts) makes the keystore of the data directory core keeps, [`key-files.ts`](key-files.ts) names the key's files (it stays because
-`node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) (now the package's) maps the node's chain reads to calls,
+`node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) (in the package's `node/`) maps the node's chain reads to calls,
 [`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads of storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
@@ -199,12 +199,7 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 (`@orivon/shim`'s WASI host) and its first peer arrives three to eight seconds
 after the start.
 
-**What a report says of the node.** `orivon://report` carries the Swarm package's own section, `packages.swarm` ([`../../packages/swarm/main/report-section.ts`](../../packages/swarm/main/report-section.ts)):
-where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`), the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call dropped for its size),
-the broadcasts the gate passed and those it refused, counted by reason, and the newest batch's state in fixed words. The page that runs the node counts the calls and the broadcasts and tells them to the package's main side
-([`../../packages/swarm/integration/chain-report.ts`](../../packages/swarm/integration/chain-report.ts)), with those of every run of the node since the browser started. Never an address, a key, a password,
-an amount, a batch or an argument of a call.
+**What a report says of the node.** `orivon://report` carries the Swarm package's own section, `packages.swarm` ([`../../packages/swarm/main/report-section.ts`](../../packages/swarm/main/report-section.ts)): the key's state, the node's chain calls and the broadcasts the gate decided, counted by fixed words, and the newest batch's state. Never an address, a key, a password, an amount, a batch or an argument of a call ([`DESIGN.md`](DESIGN.md) says what each count is and who tells it).
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network
 ([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-live.test.ts), never in CI), and
