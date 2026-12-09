@@ -99,13 +99,15 @@ const nodeNet: PageNet = {
   lookup: async (options) => await net.lookup(options)
 }
 
-// What the node's chain counted (how each call ended, how each transaction was decided) is told to the browser's side for the report, with the counts of the runs before this one (`./chain-report.ts`).
+// What the node's chain counted (how each call ended, how each transaction was decided) and where its key stands are told to the browser's side for the report, with the counts of the runs before this one (`./chain-report.ts`).
 const chainReporter = createChainReporter()
 
 const lifecycle = createNodeLifecycle({
   start: async () => {
     await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
+    // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.
+    chainReporter.keyed(secret.kept)
     const node = await startSwarmNode({
       net: nodeNet,
       files: await createPageFiles(store, { keep: keptInStorage }),
@@ -125,7 +127,7 @@ const lifecycle = createNodeLifecycle({
         else surface.condition('node')
       }
     })
-    chainReporter.began(node.chain)
+    chainReporter.began(node.chain, node.finished)
     void node.finished.then(api.release, api.release)
     return { ...node, stop: async () => { await node.stop(); chainReporter.ended(node.chain); api.release() } }
   }

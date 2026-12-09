@@ -132,9 +132,9 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's key and storage, which this side holds: where the key stands (`kept`, `session` or `unused`), and the state of the best batch the node lists. */
-export function swarmKeyAndStorageReading (): { readonly key: 'kept' | 'session' | 'unused', readonly storage: { readonly batch: string } } {
-  return { key: keySeal?.storage() ?? 'unused', storage: swarmStorage.reading() }
+/** What a bug report says of the node's storage, which this side holds: the state of the best batch the node lists. */
+export function swarmBatchReading (): string {
+  return swarmStorage.reading().batch
 }
 
 /** Whether a key an earlier version left in plain hex is still on this computer, unprotected until Orivon can seal it. */

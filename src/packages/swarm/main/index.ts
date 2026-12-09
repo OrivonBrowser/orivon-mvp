@@ -11,7 +11,7 @@ import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
 import type { UploadJobs } from '../publisher/uploads.js'
-import { configureSwarmStorage, swarmKeyAndStorageReading, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
+import { configureSwarmStorage, swarmBatchReading, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { SWARM_NODE_ID } from '../integration/declaration.js'
 import { viewsOf } from '../integration/upload-report.js'
@@ -34,8 +34,8 @@ export type { PublisherInputs } from './publishing/install-publisher.js'
 export { installedPublisher } from './publishing/installed.js'
 export type { FeedKeys, SwarmPublisher, SwarmPublishStats, UploadJobs }
 
-/** The package's section of the bug report: the key and the batch are read here, and the node's page tells the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
-const reportSection = createSwarmSection({ key: () => swarmKeyAndStorageReading().key, plainLeft: swarmPlainKeyLeft, batch: () => swarmKeyAndStorageReading().storage.batch })
+/** The package's section of the bug report: the plain key and the batch are read here, and the node's page tells the key's state and the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
+const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: swarmBatchReading })
 
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']

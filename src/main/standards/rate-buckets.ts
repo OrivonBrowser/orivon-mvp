@@ -15,8 +15,6 @@ interface Allowance { readonly burst: number }
  * keeps the default. The browser reads a site from a source that runs as a page one 1 MiB chunk at a time, so one load of a few hundred files or of a file of a
  * few hundred MiB must not stop midway; reading one EthFS file or planning a folder of them asks the Ethereum node for each of its hundred data contracts,
  * whoever reads them.
- * The Swarm node's reads of Gnosis Chain have no entry: they serve no request, so the router does not meter them (standard-router.ts, `meter`), and the
- * bounds on them are the calls in flight (`USE_LIMITS.inFlightPerCode`) and the node's own open calls (`MAX_OPEN_CHAIN_CALLS`, node-chain-answerer.ts).
  */
 const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = {
   DATA_GATHERING_0_1: { burst: 1024 },

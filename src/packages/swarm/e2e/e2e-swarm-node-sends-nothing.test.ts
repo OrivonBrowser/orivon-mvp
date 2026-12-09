@@ -3,7 +3,7 @@
 //
 // That the node's wallet buys nothing is held by the unit tests of the package's own chain path: every transaction put to the gate is refused, each counted by its reason and never sent on
 // (`integration/tests/node-broadcast-gate.test.ts`, `chain-use.test.ts`), the counts told to the browser's side as reports and stated without an address or an amount
-// (`integration/tests/chain-report.test.ts`, `main/tests/report-section.test.ts`). No spec here drives a transaction through the node's page: the node asks for one only when it holds a funded wallet.
+// (`integration/tests/chain-report.test.ts`, `main/tests/report-section.test.ts`, and `main/tests/report-taken.test.ts` for the way through the host's door). No spec here drives a transaction through the node's page: the node asks for one only when it holds a funded wallet.
 // The first test is on an ordinary build that has asked the node nothing; the second is on an ordinary build too.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-node-sends-nothing.test.ts
@@ -47,7 +47,7 @@ it('[app:swarm-node-sends-nothing] reports the Swarm node in the Swarm package\'
     await runPhase('the report of a node nothing has asked', async (check) => {
       const { section, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
       check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(section) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(section))
-      check('the old place of the node\'s block, a key of its own in the diagnostics, is gone', !('swarmNode' in (JSON.parse(text) as { diagnostics: object }).diagnostics))
+      check('the diagnostics hold no key of the node outside `packages`', !('swarmNode' in (JSON.parse(text) as { diagnostics: object }).diagnostics))
       check('the report holds no address, key or amount of the node', !/0x[0-9a-fA-F]{40}/.test(JSON.stringify(section)) && !/password|secret|amount/i.test(JSON.stringify(section)))
     })
   } finally {
