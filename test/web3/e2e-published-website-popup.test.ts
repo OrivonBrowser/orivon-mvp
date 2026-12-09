@@ -8,7 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, findViewShowing, tabViews, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, findChrome, findViewShowing, tabViews, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchPhase, startRig } from './app-update-support.js'
 
@@ -76,7 +76,8 @@ it('[app:published-website-popup-keeps-opener] a site published with no manifest
       await clickAddressBarRetrying(chrome, `${OPENER_ORIGIN}/`)
       const opened = await waitForTab(chrome, { title: 'opener fixture' })
       check('the opening site loads', opened.ok)
-      check(`the bar shows the whole name and nothing else (${String(opened.info?.address)})`, SHOWN_AS('opener.eth').test(opened.info?.address ?? ''))
+      const shown = (await activeTabInfo(chrome)).address ?? ''
+      check(`the bar shows the whole name and nothing else (${shown})`, SHOWN_AS('opener.eth').test(shown))
       const page = findViewShowing(app, chrome, `${OPENER_ORIGIN}/`)
       if (page === undefined) throw new Error('no view shows the opening site')
       await page.evaluate((target: string) => { (document.getElementById('open') as HTMLElement).dataset['target'] = target }, `${RECEIVER_ORIGIN}/`)
