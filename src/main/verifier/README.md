@@ -294,8 +294,8 @@ the router while its installed row is read from and holds the grant; it also tel
 
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
-([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-storage.ts`](swarm-storage.ts) reads the node's state, the batches
-it lists (`/stamps`) and the uploads under way, and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it.
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). The batches the node lists (`/stamps`), the node's state and the uploads under way are what the
+Swarm package's own page shows, asked of the node's page; the state of the best batch the page last listed is the one fact of them a bug report keeps (`setSwarmLeadBatch` in `swarm-node-subsystem.ts`).
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

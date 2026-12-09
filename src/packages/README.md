@@ -28,8 +28,8 @@ A package folder holds `main/` (the code that runs in the main process, tied to 
 
 **A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `preinstalled.ts` lists it. The build reads that list in plain Node, where no file may import a value of `electron`: a package whose door is tied to Electron keeps its listing in a `listing.ts` at its root, which the door passes on and the list imports (`ipfs/`) (`../main/preinstalled/README.md` says what the build checks).
 
-**The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
-imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a
+**The door.** Core reaches a package through one file, `<name>/main/index.ts`, called once from where the standards install and where the internal pages start. A package's own page is not core's code at all: it is a file
+of the package's bundle, drawn by the declaration its manifest names (`package.guiHost`) and asking that declaration's page, never the browser. Everything else under a package is its own: core imports none of it, and a test of core may. What a
 package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (`../main/announce/pin-port.ts` is the pinning service as the announcer asks for it),
 so the dependency runs from the package to core and never the other way.
 

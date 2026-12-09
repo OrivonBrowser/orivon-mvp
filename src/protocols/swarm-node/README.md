@@ -149,7 +149,7 @@ counts none as passed.
 **Storage: the batches.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and the list of batches
 needs room. [`storage-plan.ts`](storage-plan.ts) holds what is shown: the room a batch of a depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the words for a size, the time left and the batch's state, and the reader of
-`/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) lists the batches the node holds from `/stamps` with the room each has and the days it has left. It buys
+`/stamps`. The Swarm package's own page (`../../packages/swarm/gui/`) lists the batches the node holds from `/stamps` with the room each has and the days it has left. It buys
 none: no integration buys storage for the browser's own node, so a site publishes onto storage bought on it before, or through the person's own Swarm node.
 
 **What an upload costs before a chequebook.** A light node pays the peers it sends chunks to with credit they give for time
