@@ -27,23 +27,23 @@ const JS = 'text/javascript'
 const NOSTR = 'nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
 const NOSTR_AGAIN = 'nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6'
 const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`
-const NAMES = ['Alpha wallet', 'Beta wallet', 'Gamma wallet'] as const
+const NAMES = ['Alpha app', 'Beta app', 'Gamma app'] as const
 const SYSTEM = 'Your system\'s app'
 
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
-const APP_PAGE = '<!doctype html><title>wallet</title><body>wallet<script src="/app.js"></script></body>'
+const APP_PAGE = '<!doctype html><title>link app</title><body>link app<script src="/app.js"></script></body>'
 const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a><button id="open" onclick="window.open('${NOSTR}')">open</button></body>`
 
-let wallets: AppServer[]
+let linkApps: AppServer[]
 let site: AppServer
 const scratch: string[] = []
 
 beforeAll(async () => {
-  wallets = await Promise.all(NAMES.map(async () => await startAppServer({ '/': { type: HTML, body: APP_PAGE }, '/app.js': { type: JS, body: APP_SCRIPT } })))
+  linkApps = await Promise.all(NAMES.map(async () => await startAppServer({ '/': { type: HTML, body: APP_PAGE }, '/app.js': { type: JS, body: APP_SCRIPT } })))
   site = await startAppServer({ '/': { type: HTML, body: SITE_PAGE } })
 })
 afterAll(async () => {
-  for (const server of [...wallets, site]) await server.close()
+  for (const server of [...linkApps, site]) await server.close()
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -62,7 +62,7 @@ const viewOf = (app: ElectronApplication, chrome: Page, server: AppServer): Page
 const hostOf = (server: AppServer): string => new URL(server.origin).host
 
 it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-question] a link three apps can take is a list with the system\'s app selected; Always makes the app picked the default; Settings takes it back', async () => {
-  const { app, chrome, launched } = await launchWith(wallets.map((server, index) => ({ server, name: NAMES[index] ?? '', scheme: 'nostr' })))
+  const { app, chrome, launched } = await launchWith(linkApps.map((server, index) => ({ server, name: NAMES[index] ?? '', scheme: 'nostr' })))
   try {
     await runPhase('a list of three apps', async (check) => {
       const siteView = await visit(app, chrome, `${site.origin}/`)
@@ -75,17 +75,17 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       const details = await panel.locator('.q-option-detail').allTextContents()
       check('[app:scheme-link-three-handlers-pick-one] the question is headed with the scheme and shows the whole link', said.title === 'Open nostr: link with' && said.message.includes(NOSTR), JSON.stringify(said))
       check('[app:scheme-link-three-handlers-pick-one] the three apps are listed by name, then the system\'s app, which is selected', said.options.join('|') === [...NAMES, SYSTEM].join('|') && said.picked === SYSTEM, JSON.stringify(said))
-      check('[app:scheme-link-three-handlers-pick-one] each app\'s address is beneath its name', wallets.every((server, index) => details[index] === `http://${hostOf(server)}`), JSON.stringify(details))
+      check('[app:scheme-link-three-handlers-pick-one] each app\'s address is beneath its name', linkApps.every((server, index) => details[index] === `http://${hostOf(server)}`), JSON.stringify(details))
       check('[app:scheme-link-three-handlers-pick-one] the buttons are Cancel and Open, with the box for Always', said.buttons.join('|') === 'Cancel|Open' && /nostr: links/.test(await panel.locator('.q-check').innerText()), JSON.stringify(said))
 
       if (OPENERS_ON_PATH) {
         await answerQuestion(app, 'Open')
-        check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the clicked link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
+        check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the clicked link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && linkApps.every((server) => viewOf(app, chrome, server) === undefined), launched())
       } else {
         await answerQuestion(app, 'Cancel')
         const closed = await waitFor(async () => await questionGone(app))
         await delay(ABSENCE_SETTLE_MS)
-        check('[app:scheme-link-three-handlers-pick-one] Cancel on a clicked link hands it to no app', closed && wallets.every((server) => viewOf(app, chrome, server) === undefined))
+        check('[app:scheme-link-three-handlers-pick-one] Cancel on a clicked link hands it to no app', closed && linkApps.every((server) => viewOf(app, chrome, server) === undefined))
       }
 
       // A page's own window.open is the same link and the same question; its system choice is seen on every system.
@@ -100,7 +100,7 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       await answerQuestion(app, 'Open')
       check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands exactly that link to the system', await waitFor(async () => (await openedBySystem(app)).length === 1) && (await openedBySystem(app))[0] === NOSTR, JSON.stringify(await openedBySystem(app)))
       await delay(ABSENCE_SETTLE_MS)
-      check('[app:scheme-link-three-handlers-pick-one] choosing the system\'s app sends no app the link and opens no tab', wallets.every((server) => viewOf(app, chrome, server) === undefined) && (await openedBySystem(app)).length === 1 && (await tabIds(chrome)).length === tabsBeforeOpen, JSON.stringify(await openedBySystem(app)))
+      check('[app:scheme-link-three-handlers-pick-one] choosing the system\'s app sends no app the link and opens no tab', linkApps.every((server) => viewOf(app, chrome, server) === undefined) && (await openedBySystem(app)).length === 1 && (await tabIds(chrome)).length === tabsBeforeOpen, JSON.stringify(await openedBySystem(app)))
 
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#again')
@@ -110,11 +110,11 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       check('[app:scheme-link-three-handlers-pick-one] picking the second app moves the selection', await waitFor(async () => (await readQuestion(second)).picked === NAMES[1]))
       await second.check('.q-check input')
       await answerQuestion(app, 'Open')
-      const beta = wallets[1] as AppServer
+      const beta = linkApps[1] as AppServer
       check('[app:scheme-link-three-handlers-pick-one] Open sends the link to the app picked, and to no other', await waitFor(() => viewOf(app, chrome, beta) !== undefined)
         && await waitFor(async () => (await linksOf(viewOf(app, chrome, beta) as Page)).length === 1)
         && (await linksOf(viewOf(app, chrome, beta) as Page))[0] === NOSTR_AGAIN
-        && viewOf(app, chrome, wallets[0] as AppServer) === undefined && viewOf(app, chrome, wallets[2] as AppServer) === undefined)
+        && viewOf(app, chrome, linkApps[0] as AppServer) === undefined && viewOf(app, chrome, linkApps[2] as AppServer) === undefined)
 
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#first')
@@ -144,19 +144,19 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
 }, QA_TEST_TIMEOUT_MS * 3)
 
 it('[app:scheme-link-default-survives-an-update] an app an earlier version chose for a scheme is still the default, and the file it was kept in is set aside as a copy', async () => {
-  const torrent = wallets[0] as AppServer
-  const { app, chrome, launched } = await launchWith([{ server: torrent, name: NAMES[0], scheme: 'magnet' }], (dir) => {
-    writeFileSync(join(dir, 'scheme-handlers.json'), JSON.stringify({ version: 1, schemes: { magnet: torrent.origin } }))
+  const handler = linkApps[0] as AppServer
+  const { app, chrome, launched } = await launchWith([{ server: handler, name: NAMES[0], scheme: 'magnet' }], (dir) => {
+    writeFileSync(join(dir, 'scheme-handlers.json'), JSON.stringify({ version: 1, schemes: { magnet: handler.origin } }))
   })
   try {
     await runPhase('a choice kept by an earlier version', async (check) => {
       const profile = profileDirOf(app) as string
-      check('[app:scheme-link-default-survives-an-update] the file is set aside beside itself with what it held', !existsSync(join(profile, 'scheme-handlers.json')) && JSON.parse(readFileSync(join(profile, 'scheme-handlers.json.bak'), 'utf8')).schemes?.magnet === torrent.origin)
+      check('[app:scheme-link-default-survives-an-update] the file is set aside beside itself with what it held', !existsSync(join(profile, 'scheme-handlers.json')) && JSON.parse(readFileSync(join(profile, 'scheme-handlers.json.bak'), 'utf8')).schemes?.magnet === handler.origin)
 
       const siteView = await visit(app, chrome, `${site.origin}/`)
       await siteView.click('#magnet')
-      check('[app:scheme-link-default-survives-an-update] a magnet link goes to that app with no question', await waitFor(() => viewOf(app, chrome, torrent) !== undefined) && await questionGone(app) && launched() === '')
-      const view = viewOf(app, chrome, torrent) as Page
+      check('[app:scheme-link-default-survives-an-update] a magnet link goes to that app with no question', await waitFor(() => viewOf(app, chrome, handler) !== undefined) && await questionGone(app) && launched() === '')
+      const view = viewOf(app, chrome, handler) as Page
       check('[app:scheme-link-default-survives-an-update] and the app is sent exactly that link', await waitFor(async () => (await linksOf(view)).length === 1) && (await linksOf(view))[0] === MAGNET)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
