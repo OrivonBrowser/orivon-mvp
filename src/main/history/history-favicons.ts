@@ -1,8 +1,9 @@
 // One icon per site, kept in the `favicons` table beside the pages. An icon is forgotten with the last page of its
 // site, so clearing history leaves no list of sites behind.
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import { SCHEME } from '../../protocols/protocol.js'
 import { sanitizeStoredFavicon } from '../browsing/bookmarks.js'
-import { faviconHost } from './favicon-host.js'
+import { claimedPageSchemes, faviconHost } from './favicon-host.js'
 import type { HistoryEntry } from './history-store.js'
 
 /** The most sites that keep an icon; past it the ones refreshed longest ago go. */
@@ -20,20 +21,42 @@ interface Statements {
   lookup: StatementSync
 }
 
-const prepared = new WeakMap<DatabaseSync, Statements>()
+/** The statements that do not depend on which schemes an integration serves. */
+type FixedStatements = Omit<Statements, 'prune'>
 
-// A page of a host is any address that starts with the host and ends it at a path or a port: the `url` index
-// answers each range, so the cost follows the number of icons, never the number of pages. `0` and `;` are the
-// characters after `/` and `:`.
-const PAGE_OF_HOST = `
-  (url >= 'http://' || f.host || '/' AND url < 'http://' || f.host || '0') OR
-  (url >= 'https://' || f.host || '/' AND url < 'https://' || f.host || '0') OR
-  (url >= 'ipfs://' || f.host || '/' AND url < 'ipfs://' || f.host || '0') OR
-  (url >= 'ipns://' || f.host || '/' AND url < 'ipns://' || f.host || '0') OR
-  (url >= 'http://' || f.host || ':' AND url < 'http://' || f.host || ';') OR
-  (url >= 'https://' || f.host || ':' AND url < 'https://' || f.host || ';')`
+const prepared = new WeakMap<DatabaseSync, FixedStatements>()
+/** The statement that forgets the icons of sites with no page left, with the schemes it was made for: it is made again when the set of schemes an integration serves changes. */
+const pruning = new WeakMap<DatabaseSync, { readonly schemes: string, readonly statement: StatementSync }>()
 
-/** Prepares the statements of this module once, so a read never has to. */
+/** A range of the `url` index: the addresses that start with `<scheme>://<host>` and end the host at the character `from` (`/` or `:`), whose successor `to` ends the range. */
+const rangeOf = (scheme: string, from: string, to: string): string => `(url >= '${scheme}://' || f.host || '${from}' AND url < '${scheme}://' || f.host || '${to}')`
+
+/**
+ * A page of a host is any address that starts with the host and ends it at a path or a port: the `url` index answers each range, so the cost follows the number of icons, never the number
+ * of pages. `0` and `;` are the characters after `/` and `:`. The web's two schemes may carry a port the host leaves out; a scheme an integration serves is written with its port in the host.
+ * A scheme is a host label (`SCHEME`), so nothing but lower-case letters and digits reaches the text.
+ */
+export function pageOfHost (claimed: readonly string[]): string {
+  const web = ['http', 'https']
+  const own = [...new Set(claimed)].filter((scheme) => SCHEME.test(scheme) && !web.includes(scheme))
+  return [
+    ...web.map((scheme) => rangeOf(scheme, '/', '0')),
+    ...own.map((scheme) => rangeOf(scheme, '/', '0')),
+    ...web.map((scheme) => rangeOf(scheme, ':', ';'))
+  ].join(' OR\n  ')
+}
+
+function pruneStatement (db: DatabaseSync): StatementSync {
+  const claimed = claimedPageSchemes()
+  const schemes = claimed.join(' ')
+  const held = pruning.get(db)
+  if (held?.schemes === schemes) return held.statement
+  const statement = db.prepare(`DELETE FROM favicons AS f WHERE NOT EXISTS (SELECT 1 FROM pages WHERE ${pageOfHost(claimed)})`)
+  pruning.set(db, { schemes, statement })
+  return statement
+}
+
+/** Prepares the statements of this module once, so a read never has to; the one that forgets icons is prepared again only when the schemes an integration serves change. */
 export function prepareFaviconStatements (db: DatabaseSync): Statements {
   let found = prepared.get(db)
   if (found === undefined) {
@@ -47,12 +70,11 @@ export function prepareFaviconStatements (db: DatabaseSync): Statements {
         DELETE FROM favicons WHERE host IN (
           SELECT host FROM favicons ORDER BY updated ASC, host ASC LIMIT MAX(0, (SELECT COUNT(*) FROM favicons) - ?))`),
       // The hosts travel as one JSON array, so the statement is the same whatever their number.
-      lookup: db.prepare('SELECT host, data FROM favicons WHERE host IN (SELECT value FROM json_each(?))'),
-      prune: db.prepare(`DELETE FROM favicons AS f WHERE NOT EXISTS (SELECT 1 FROM pages WHERE ${PAGE_OF_HOST})`)
+      lookup: db.prepare('SELECT host, data FROM favicons WHERE host IN (SELECT value FROM json_each(?))')
     }
     prepared.set(db, found)
   }
-  return found
+  return { ...found, prune: pruneStatement(db) }
 }
 
 /** Keeps `dataUrl` as the icon of `host` and notes that the site was seen now, without trimming: a writer of many icons
@@ -86,7 +108,7 @@ export function faviconsForHosts (db: DatabaseSync, hosts: readonly string[]): R
 
 /** Forgets the icon of every site that no page in the history belongs to. */
 export function pruneHostFavicons (db: DatabaseSync): void {
-  prepareFaviconStatements(db).prune.run()
+  pruneStatement(db).run()
 }
 
 /** `entries`, each with the icon of its site when there is one. An entry of a site with no icon is left as it is. */
