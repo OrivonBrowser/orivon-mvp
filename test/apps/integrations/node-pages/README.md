@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Nine sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Ten sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -76,6 +76,15 @@ the page does not answer it. `window.nodeState()` tells what it was asked, in or
 none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
+
+## `site-id/`: two integrations that record the ids they are handed for sites
+
+`site-id/` is the bundle of a site, `siteids.eth`, that defines two standards of its own (`RECORDER_0_1@siteids.eth` and `ECHO_0_1@siteids.eth`, in `standards/`) and offers a page for each. Both pages (`record.js` is the part they share)
+note every call they answer: the function, the label the asker named and the `siteId` of its context (null when it held none), and every message the browser sent to `onForget` (how many stamps, whether it was a clear, and the site ids a
+Delete ended); `window.nodeState()` tells it all and `window.resetNodeState()` empties it. The recorder's one function, `visit`, answers the label it was given. The echo answers `visit` the same and has five functions more:
+`answerWithId`, `failWithId` and `streamWithId` put the id of its context into an answer, the words of a failure and the second item of a stream, which the browser must refuse and the site never read; `relay` calls the recorder inside the
+call it answers, so the recorder is handed the id of the pair of the site and the echo, and `own` calls it on the page's own behalf, which serves no site. `site-id-site.mjs` returns the files as a map, the declarations (the hashes
+they state are worked out from the bytes) and the site as a bundle (`siteIdBundle`), with the codes and the site's name.
 
 ## `local-node/`: a node that runs on this computer, and a reader that reads through it
 
