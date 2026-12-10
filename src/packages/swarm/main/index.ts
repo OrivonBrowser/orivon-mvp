@@ -6,8 +6,6 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { FeedKeys } from '../publisher/feed-keys.js'
-import type { SwarmPublisher } from '../publisher/ports.js'
-import type { SwarmPublishStats } from '../publisher/stats.js'
 import { swarmPlainKeyLeft } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { SWARM_NODE_ID } from '../integration/declaration.js'
@@ -24,12 +22,7 @@ import type { FeedOwners } from './feed-carry.js'
 import { lendFeedCarry } from './lend-feed-carry.js'
 
 export { SWARM_PACKET }
-// What core builds and reads of the publisher that still answers the older codes' feeds, until the Swarm package's node page does: its installation, the registry that holds it, and its types.
-export { installSwarmPublisher } from './publishing/install-publisher.js'
-export type { PublisherInputs } from './publishing/install-publisher.js'
-export { installedPublisher } from './publishing/installed.js'
-export { OLD_UPLOAD_WORDS } from './publishing/old-codes.js'
-export type { FeedKeys, SwarmPublisher, SwarmPublishStats }
+export type { FeedKeys }
 
 /** The state of the best batch the node's page last listed, which its report tells when it reads its batches: what a bug report says of the node's storage. */
 let lead = 'none'

@@ -59,12 +59,12 @@ The person's yes to pointing a feed at a reference is the browser's confirm-each
 
 ## The report
 
-`orivon://report` states feed makings and updates by how they ended (including those past a bound, `bounded`), the verdicts, the sheet's answers and where the keys stand:
-counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
+The page counts feed makings and updates by how they ended (including those past a bound, `bounded`), the verdicts of its check, the sheet's answers and where the keys stand
+(`stats.ts`): counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
 its uploads, feed makings, updates and read-backs by outcome, and the requests by its name that were cancelled for where the name connected (by kind
-alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in it, nor in the log
-line each outcome writes (`[swarm-publish] upload: <outcome>`). [`../../../main/diagnostics/swarm-publish-hook.ts`](../../../main/diagnostics/swarm-publish-hook.ts) is
-how the report reads it.
+alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in the counts, nor in the log
+line each outcome writes (`[swarm-publish] upload: <outcome>`). The report states only the node's key and chain counts for now (`../main/report-section.ts`): the page's
+counts of publishing reach it once the package's section has words and room for them (*provisional*; the section holds 64 keys, which the chain's counts already fill).
 
 ## Design notes
 
