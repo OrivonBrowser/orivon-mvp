@@ -136,7 +136,7 @@ same exception, reached only through the virtual specifiers above).
 `extension-code-grants.ts` words each group of each code for `finishInstall`'s question and, after the extension loaded,
 replaces what the principal `chrome-extension://<id>` holds with those groups, marked as asked at install. A declined or failed
 install records nothing, an update that widens `orivon.codes` asks again through `updateRequiresConsent`, and `uninstall`
-forgets the principal and lets go of what it kept in the IPFS node (`forgetKept`, wired in `extensions-subsystem.ts` to `forgetCodeFiles` of [`../verifier/`](../verifier/README.md)), because the slot keeps its key and a reinstall gets the same id. A private window reads the extension's `codes.json` from the copy `private-extensions.ts` makes for an
+forgets the principal and names the partitions it kept in anew (`forgetKept`, wired in `extensions-subsystem.ts` to `forgetCodeFiles` of [`../verifier/`](../verifier/README.md)), because the slot keeps its key and a reinstall gets the same id. A private window reads the extension's `codes.json` from the copy `private-extensions.ts` makes for an
 extension allowed there, and keeps every change in memory.
 
 **The install question names how far an extension reaches, in the colour the one risk table gives it.**

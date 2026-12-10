@@ -1,5 +1,6 @@
-// Deleting a Web3site lets go of the pins it kept on the IPFS node: the shared partition's and each profile's, and no other site's.
-// The node is the fixture gateway standing in for the IPFS node; the verifier's record of the sites that asked it to keep something
+// Deleting a Web3site lets go of the pins it kept on the IPFS node: the shared partition's and each profile's, and no other site's. The browser names
+// the site's partitions anew and tells the node's page, which lets go of every pin in the spaces retired in the background, so the spec waits for the node
+// to hold none. The node is the fixture gateway standing in for the IPFS node; the verifier's record of the sites that asked it to keep something
 // follows the delete too.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-web3sites-delete-pins.test.ts
@@ -75,6 +76,9 @@ it('lets go of the pins a site kept in the shared partition and in each profile\
       check('the second press deletes: the row leaves the list', left)
       const notice = page.locator('.w3s-list[data-list="permissions"] .w3s-status')
       check('the list says what was deleted, with no step failing', (await notice.textContent())?.startsWith(`Deleted ${first.origin}: its files, browser storage, permissions and offline copy.`) === true, String(await notice.textContent()))
+      // The page lets go in the background, after the delete answered: it lists each retired space and unpins what the node lists there.
+      const letGo = await waitFor(async () => held(first.origin) === 0, 60_000)
+      check('the node\'s page lets go of every pin of the site, in the background after the delete answered', letGo, String(held(first.origin)))
       for (const profile of profiles) check(`the node holds no pin of the site in ${profile === undefined ? 'the shared partition' : `the ${profile} profile's partition`}`, node.pinsOf(keyOf(first.origin, profile)).length === 0, JSON.stringify(node.pinsOf(keyOf(first.origin, profile))))
       for (const profile of profiles) check(`the other site's pin in ${profile === undefined ? 'the shared partition' : `the ${profile} profile's partition`} is still held`, node.pinsOf(keyOf(second.origin, profile)).length === 1)
       const recorded = JSON.parse(readFileSync(join(userData, 'verifier', 'code-partitions.json'), 'utf8')) as { kept?: string[] }

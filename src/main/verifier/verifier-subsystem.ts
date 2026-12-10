@@ -22,7 +22,6 @@ import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { noteUncheckedAnswer, takeUncheckedAnswer } from '../../loader/electron/unchecked-answers.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
-import { releaseAtService } from '../announce/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -269,7 +268,7 @@ export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
 export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
 
-const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -285,7 +284,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
   loads: loadsInFlight
 })
-export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** The id of the site a call serves, named for the profile its page runs in and recorded for `host` (the integration's host, by `hostIdOf`) in one step (`SiteIds.hand`). */
 export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
@@ -320,8 +319,8 @@ export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
   endOwn: (principal) => { verifierStore().siteIds.endOwn(principal) }
 }
 
-/** What Delete and the removal of a profile's storage let go of in the IPFS node. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService })
+/** What Delete and the removal of a profile's storage forget of what code kept: the partitions it kept in are named anew. */
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */

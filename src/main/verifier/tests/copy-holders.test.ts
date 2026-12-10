@@ -2,15 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { rigOver } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
-import type { RigService } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
-import { stillHeldWords } from '../../../packages/ipfs/pinning/pinning-service.js'
-import { PinningStats } from '../../../packages/ipfs/main/pinning/pinning-stats.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { createCodeFilesForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { CodePartitions } from '../code-partitions.js'
 import { createCopyHolders } from '../copy-holders.js'
 
@@ -143,102 +137,5 @@ describe('which folders another caller still keeps', () => {
     alone.keeps(A, undefined, X)
     expect(await alone.holders()({ principal: A, partitions: EVERY }, [X])).toEqual(new Set())
     expect(alone.asked).toEqual([])
-  })
-})
-
-type Service = Awaited<ReturnType<typeof startFixturePinningService>>
-
-/** A pinning service on a loopback port, the browser's service for it, and the stats it counts in. */
-async function pinningService (): Promise<{ service: Service, pinning: RigService, stats: PinningStats }> {
-  const service = await startFixturePinningService({ network: { blocks: new Map() }, polls: 0 })
-  const stats = new PinningStats(() => {}, () => true)
-  const rig = rigOver({ stats, cacheMs: 0 })
-  await rig.connection.put({ url: service.url, token: service.token })
-  return { service, pinning: rig.service, stats }
-}
-
-describe('a Delete lets go of a folder at the pinning service only when no other site keeps it', () => {
-  const services: Service[] = []
-  afterEach(async () => { for (const service of services.splice(0)) await service.close() })
-
-  async function setup (): Promise<{ w: World, service: Service, stats: PinningStats, forget: (principal: string) => Promise<void>, forgetIn: (principal: string, profile: Profile) => Promise<void> }> {
-    const w = new World()
-    const made = await pinningService()
-    services.push(made.service)
-    await made.pinning.keep(X, [])
-    made.service.requests.length = 0
-    const deps = {
-      partitions: () => w.parts,
-      pins: w.pins,
-      unpin: w.unpin,
-      release: async (cids: readonly string[], others: Parameters<typeof made.pinning.releaseMany>[2]) => stillHeldWords(await made.pinning.releaseMany(cids, undefined, others)),
-      othersHolding: w.holders()
-    }
-    return { w, service: made.service, stats: made.stats, forget: createCodeFilesForgetter({ ...deps, profiles: EVERY }), forgetIn: createProfileFilesForgetter(deps) }
-  }
-
-  it('asks the service to release nothing for the first site that deletes, and the folder for the second', async () => {
-    const { w, service, stats, forget } = await setup()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined, X)
-    await forget(A)
-    expect(service.requests).toEqual([])
-    expect(service.held().map((pin) => pin.cid)).toEqual([X])
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 1, released: 0 })
-    await forget(B)
-    expect(service.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1)
-    expect(service.held()).toEqual([])
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 1, released: 1 })
-  })
-
-  it('lets a site that never kept the folder delete without the service being asked about it', async () => {
-    const { w, service, forget } = await setup()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined, X)
-    w.keeps(C, undefined)
-    await forget(C)
-    expect(service.requests).toEqual([])
-    expect(service.held().map((pin) => pin.cid)).toEqual([X])
-    expect(w.kept.get(w.key(A, undefined))?.has(X)).toBe(true)
-  })
-
-  it('lets go of the folder when the one site kept it in two partitions and is deleted whole, since it is not another site to itself', async () => {
-    const { w, service, forget } = await setup()
-    w.keeps(A, undefined, X)
-    w.keeps(A, 'nym', X)
-    await forget(A)
-    expect(service.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1)
-    expect(service.held()).toEqual([])
-  })
-
-  it('keeps the copy when a site loses the storage of one profile and still keeps the folder in another partition, and lets go of it with the last', async () => {
-    const { w, service, stats, forgetIn } = await setup()
-    w.keeps(A, 'direct', X)
-    w.keeps(A, 'nym', X)
-    await forgetIn(A, 'nym')
-    expect(service.requests).toEqual([])
-    expect(service.held().map((pin) => pin.cid)).toEqual([X])
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 1 })
-    await forgetIn(A, 'direct')
-    expect(service.held()).toEqual([])
-  })
-
-  it('keeps the copy and says the service may still hold it when it cannot be told whether another site keeps the folder', async () => {
-    const { w, service, forget } = await setup()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined, Y)
-    w.throwing.add(w.key(B, 'direct'))
-    await expect(forget(A)).rejects.toThrow(/could not be checked whether another site still keeps it/)
-    expect(service.requests).toEqual([])
-    expect(service.held().map((pin) => pin.cid)).toEqual([X])
-  })
-
-  it('still lets go of the pins in the node, whatever the service is told', async () => {
-    const { w, forget } = await setup()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined, X)
-    await forget(A)
-    expect(w.kept.get(w.key(A, undefined))?.size).toBe(0)
-    expect(w.kept.get(w.key(B, undefined))?.has(X)).toBe(true)
   })
 })

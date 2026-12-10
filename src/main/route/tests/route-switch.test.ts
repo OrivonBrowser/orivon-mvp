@@ -200,7 +200,7 @@ describe('removing a website\'s separate storage', () => {
     expect(routeSwitch.noticeFor(SITE, 'nym')).toBe('nym')
   })
 
-  it('lets go of what the website kept in the IPFS node under each profile it clears, and under no other', async () => {
+  it('names anew what the website kept under each profile it clears, and under no other', async () => {
     const removeSiteStorage = vi.fn(async () => {})
     const forgetKeptFiles = vi.fn(async () => {})
     const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
@@ -213,13 +213,13 @@ describe('removing a website\'s separate storage', () => {
     expect(store.isApart(SITE, 'direct')).toBe(false)
   })
 
-  it('clears the rest and says so when the node may still hold files kept in a profile, and keeps that profile listed so the removal can be repeated', async () => {
+  it('clears the rest and says so when the partition kept in a profile could not be named anew, and keeps that profile listed so the removal can be repeated', async () => {
     const removeSiteStorage = vi.fn(async () => {})
-    const forgetKeptFiles = vi.fn(async (_origin: string, profile: string) => { if (profile === 'nym') throw new Error('the IPFS node is off') })
+    const forgetKeptFiles = vi.fn(async (_origin: string, profile: string) => { if (profile === 'nym') throw new Error('a partition could not be named anew') })
     const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
     store.keepApart(SITE, 'nym')
     store.keepApart(SITE, 'socks5')
-    await expect(routeSwitch.removeSiteStorage(SITE)).rejects.toThrow('the IPFS node is off')
+    await expect(routeSwitch.removeSiteStorage(SITE)).rejects.toThrow('a partition could not be named anew')
     expect(removeSiteStorage).toHaveBeenCalledTimes(2)
     expect(store.isApart(SITE, 'nym')).toBe(true)
     expect(store.isApart(SITE, 'socks5')).toBe(false)

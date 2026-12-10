@@ -346,7 +346,7 @@ PT-FX-05-2  A site that pinned files in the real IPFS node finds none of them af
   Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features (ORIVON_ETH_LIGHT_CLIENT=on is not needed). A fixture Web3site granted the IPFS_0_1 store group through its code grant, which needs the asker that S1-14a wires. A fresh profile
   Steps:     1. From the site call add on 32 different one-byte blobs and pin each; call pins() and note 32. 2. Close its tab. 3. In Settings, Web3sites, press Delete twice. 4. Open the site again and give it the store group. 5. Call pins(), then get(cid) for each of the 32 cids with the network cut off
   Expected:  pins() answers an empty list, every get fails, and the node's own count of pins (its status page or database) is 0
-  Failure:   pins() lists cids: the old partition is still named, or the unpin did not run (the log names "files kept through IPFS" when it failed). A get succeeds: the new name still reaches the old cache. A count above 0 with an empty list: a pin landed after the Delete, in the old partition
+  Failure:   pins() lists cids: the old partition is still named, or the unpin did not run (the log names "files its code kept" when a partition could not be named anew; the node's page lets go of the pins in the background, so read the count again after a minute). A get succeeds: the new name still reaches the old cache. A count above 0 with an empty list: a pin landed after the Delete, in the old partition
   Evidence:  The answers of steps 1 and 5 and the node's pin count before and after
   Status:    open
 ````
@@ -4046,7 +4046,7 @@ PT-FX-23-1  A site that pinned files inside a tunnel's profile leaves none in th
   Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. Two test pages on http origins that resolve to this computer (a host resolver rule), each granted the IPFS_0_1 store group and remembered. A SOCKS5 proxy the build can use (a local one will do). Settings: Use tunnel to run network nodes off
   Steps:     1. For each page, with the proxy tunnel turned on for it in the site info popover, add 40 different random strings and pin each; list pins: 40 each. 2. Turn the tunnel off for the first page and pin 5 more strings: list pins: 5. 3. Close both tabs. 4. In Settings, Web3sites, open the first page's row and press Delete twice. 5. Read the node's own pin count (its status page or database) and the second page's list of pins after opening it again in the tunnel
   Expected:  The row's notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The node's pin count has fallen by 45 and holds the second page's 40 pins; the second page lists 40
-  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files kept through IPFS"); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
+  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files its code kept"; the node's page lets go in the background, so wait for the count); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
   Evidence:  The node's pin count before step 4 and after step 5, and the second page's list as text
   Status:    open
 

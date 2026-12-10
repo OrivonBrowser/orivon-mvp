@@ -93,9 +93,9 @@ describe('removing an installed integration', () => {
   it('removes the integration anyway, and says so, when the node cannot let go of what it kept', async () => {
     const made = await installed('search')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = await removeIntegration(depsOf(made, undefined, async () => { throw new Error('the IPFS node is off') }), SEARCH)
+    const result = await removeIntegration(depsOf(made, undefined, async () => { throw new Error('a partition could not be named anew') }), SEARCH)
     expect(result).toEqual({ ok: true, bundleReleased: true, keptFilesRemain: true })
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the IPFS node is off'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('a partition could not be named anew'))
     warn.mockRestore()
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     expect(made.ledger.granted(principalOf('search'))).toEqual([])

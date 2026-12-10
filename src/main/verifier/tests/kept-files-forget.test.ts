@@ -2,131 +2,84 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
+import { TUNNEL_KINDS } from '../../route/route-state.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../code-files-forget.js'
-import { CodePartitions } from '../code-partitions.js'
-import type { HostSupervisor } from '../host-supervisor.js'
-import { ListeningGate } from '../listening-gate.js'
-import { codePartition, createVerifierRequests } from '../verifier-requests.js'
+import { CodePartitions, codePartition } from '../code-partitions.js'
 
-// What Delete and the removal of a profile's separate storage ask the IPFS node, read off the partition names the host receives: the
-// forgetters are built here as `verifier-subsystem.ts` builds them, over the real requests and the real record of generations.
+// What Delete and the removal of a profile's separate storage do about a principal's files, read off the partition names the store retires and the stamps it tells of: the forgetters are built here as
+// `verifier-subsystem.ts` builds them, over the real record of generations. What the node's page holds in a retired space is the page's to let go of when it is told; the forgetters take the record
+// and nothing else, so they ask neither the host nor any pinning service.
 
 const SITE = 'https://tracker.example'
+const SALT = 'a'.repeat(64)
 const dirs: string[] = []
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true }) })
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true })
+})
 
-/** A node holding the pins of each partition name it was asked to keep in, and the requests the host receives from the shell. */
+/** The stamps of one partition's space, on the direct route and on each tunnel's: what every host and every integration is told when the partition is retired. */
+const stampsOf = (name: string): string[] => ['direct', ...TUNNEL_KINDS].map((route) => partitionStoreKey(SALT, partitionOnRoute(route as 'direct', name)))
+
+/** The record of generations, and the stamps the store tells of. */
 function setup () {
   const dir = join(mkdtempSync(join(tmpdir(), 'orivon-kept-files-')), 'verifier')
   dirs.push(dir)
-  const partitions = new CodePartitions(dir, () => 'a'.repeat(64))
-  const held = new Map<string, Set<string>>()
-  const pinsIn = (name: string): Set<string> => held.get(name) ?? new Set()
-  const keep = (principal: string, profile: Profile | undefined, ...cids: string[]): void => {
-    partitions.noteKept(principal)
-    held.set(codePartition(principal, partitions.generationOf(principal, profile), profile), new Set(cids))
-  }
-  const asked: string[] = []
-  const request = vi.fn(async (message: { kind: string, partition: string, cid?: string }) => {
-    asked.push(message.partition)
-    if (message.kind === 'ipfs-pins') return { ok: true, pins: [...pinsIn(message.partition)].map((cid) => ({ cid })) } satisfies HostReplies['ipfs-pins']
-    pinsIn(message.partition).delete(message.cid ?? '')
-    return { ok: true, pin: { cid: message.cid ?? '' } } satisfies HostReplies['ipfs-pin']
-  })
-  const gate = new ListeningGate(10_000)
-  gate.starting()
-  gate.listening()
-  const requests = createVerifierRequests({
-    startHost: () => {},
-    listeningGate: gate,
-    supervisor: () => ({ request }) as unknown as HostSupervisor,
-    choiceOf: () => ({}),
-    profileOf: () => undefined,
-    throughTunnel: () => false,
-    generationOf: (principal, profile) => partitions.generationOf(principal, profile),
-    noteKept: (principal) => { partitions.noteKept(principal) }
-  })
-  const kept = { partitions: () => partitions, pins: requests.verifierIpfsPinsIn, unpin: requests.verifierIpfsUnpinIn }
-  return { partitions, keep, pinsIn, asked, kept }
+  const partitions = new CodePartitions(dir, () => SALT)
+  const keep = (principal: string): void => { partitions.noteKept(principal) }
+  const told: string[] = []
+  partitions.onRetired = (stamp) => { told.push(stamp) }
+  return { partitions, keep, told, kept: { partitions: () => partitions } }
 }
 
-describe('what Delete forgets of a principal\'s files in the IPFS node', () => {
-  it('is the pins in the partition of every profile and the shared one, named as the principal\'s code names them', async () => {
-    const { keep, pinsIn, asked, kept, partitions } = setup()
-    keep(SITE, undefined, 'bafy-shared')
-    for (const profile of PROFILES) keep(SITE, profile, `bafy-${profile}`)
+describe('what Delete forgets of a principal\'s files', () => {
+  it('is the partition of every profile and the shared one, named anew as the principal\'s code names them, and every old name is told', async () => {
+    const { keep, told, kept, partitions } = setup()
+    keep(SITE)
     const named = [undefined, ...PROFILES].map((profile) => codePartition(SITE, 0, profile))
     expect(named).toEqual([`code:${SITE}`, `code:nym:${SITE}`, `code:socks5:${SITE}`, `code:integration:${SITE}`, `code:direct:${SITE}`])
 
     await createCodeFilesForgetter(kept)(SITE)
 
-    expect(new Set(asked)).toEqual(new Set(named))
-    for (const name of named) expect(pinsIn(name).size, name).toBe(0)
-    for (const profile of [undefined, ...PROFILES]) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
+    for (const profile of [undefined, ...PROFILES] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
+    expect(new Set(told)).toEqual(new Set(named.flatMap(stampsOf)))
   })
 
-  it('lets go of the pins a site kept in a profile it no longer runs in', async () => {
-    const { keep, pinsIn, kept } = setup()
-    keep(SITE, 'socks5', 'bafy-old')
+  it('names the partition a site kept in a profile it no longer runs in anew too', async () => {
+    const { keep, told, kept, partitions } = setup()
+    keep(SITE)
     await createCodeFilesForgetter(kept)(SITE)
-    expect(pinsIn(`code:socks5:${SITE}`).size).toBe(0)
+    expect(partitions.generationOf(SITE, 'socks5')).toBe(1)
+    expect(told).toEqual(expect.arrayContaining(stampsOf(`code:socks5:${SITE}`)))
   })
 })
 
-describe('what removing a profile\'s separate storage forgets of a site\'s files in the IPFS node', () => {
-  it('is the pins in that profile\'s partition alone, and it names that partition anew', async () => {
-    const { keep, pinsIn, asked, kept, partitions } = setup()
-    keep(SITE, undefined, 'bafy-shared')
-    for (const profile of PROFILES) keep(SITE, profile, `bafy-${profile}`)
+describe('what removing a profile\'s separate storage forgets of a site\'s files', () => {
+  it('is that profile\'s partition alone, named anew, and no other\'s', async () => {
+    const { keep, told, kept, partitions } = setup()
+    keep(SITE)
 
     await createOriginProfileForgetter(kept)(SITE, 'nym')
 
-    expect(new Set(asked)).toEqual(new Set([`code:nym:${SITE}`]))
-    expect(pinsIn(`code:nym:${SITE}`).size).toBe(0)
-    expect([...pinsIn(`code:${SITE}`)]).toEqual(['bafy-shared'])
-    expect([...pinsIn(`code:socks5:${SITE}`)]).toEqual(['bafy-socks5'])
-    expect([...pinsIn(`code:direct:${SITE}`)]).toEqual(['bafy-direct'])
+    expect(new Set(told)).toEqual(new Set(stampsOf(`code:nym:${SITE}`)))
     expect(partitions.generationOf(SITE, 'nym')).toBe(1)
     expect(partitions.generationOf(SITE)).toBe(0)
+    for (const profile of PROFILES.filter((each) => each !== 'nym')) expect(partitions.generationOf(SITE, profile), profile).toBe(0)
   })
 })
 
-describe('what Delete asks of the pinning service the person connected', () => {
-  it('asks it to let go of each folder the site kept, and the node as well', async () => {
-    const { keep, pinsIn, kept } = setup()
-    keep(SITE, undefined, 'bafy-one', 'bafy-two')
-    keep(SITE, 'nym', 'bafy-three')
-    const released: string[][] = []
-    await createCodeFilesForgetter({ ...kept, release: async (cids) => { released.push([...cids]); return undefined } })(SITE)
-    expect(released.flat().sort()).toEqual(['bafy-one', 'bafy-three', 'bafy-two'])
-    expect(pinsIn(`code:${SITE}`).size + pinsIn(`code:nym:${SITE}`).size).toBe(0)
-  })
-
-  it('says in words that the service may still hold a copy, after it has forgotten what it could', async () => {
-    const { keep, pinsIn, kept, partitions } = setup()
-    keep(SITE, undefined, 'bafy-one')
-    const words = 'the pinning service may still hold a copy: the service did not accept the token'
-    await expect(createCodeFilesForgetter({ ...kept, release: async () => words })(SITE)).rejects.toThrow(words)
-    expect(pinsIn(`code:${SITE}`).size).toBe(0)
-    expect(partitions.generationOf(SITE)).toBe(1)
-  })
-
-  it('asks for the folders of the profile whose storage is removed, and no other', async () => {
+describe('what a forget asks of anything outside the browser', () => {
+  it('is nothing: no network call is made, and no pinning service is asked, whatever the site kept', async () => {
     const { keep, kept } = setup()
-    keep(SITE, undefined, 'bafy-shared')
-    keep(SITE, 'nym', 'bafy-nym')
-    const released: string[] = []
-    await createOriginProfileForgetter({ ...kept, release: async (cids) => { released.push(...cids); return undefined } })(SITE, 'nym')
-    expect(released).toEqual(['bafy-nym'])
-  })
-
-  it('is not asked anything for a site that kept nothing in the node', async () => {
-    const { kept } = setup()
-    const release = vi.fn(async () => undefined)
-    await createCodeFilesForgetter({ ...kept, release })(SITE)
-    expect(release).not.toHaveBeenCalled()
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('a forget makes no network call'))
+    keep(SITE)
+    keep(`integration:${SITE}#feed`)
+    await createCodeFilesForgetter(kept)(SITE)
+    await createCodeFilesForgetter(kept)(`integration:${SITE}#feed`, { keepId: true })
+    await createOriginProfileForgetter(kept)(SITE, 'nym')
+    expect(fetched).not.toHaveBeenCalled()
   })
 })

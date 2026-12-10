@@ -1,9 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter } from '../../verifier/code-files-forget.js'
@@ -14,8 +13,8 @@ import type { RemoveDeps } from '../remove-integration.js'
 import { ORIGIN, createRig, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
-// An integration with the store group keeps identifiers in the IPFS node under its own principal. Removing it lets go of them and
-// names its partitions anew, so the same integration added again finds none of them and cannot recognise the person.
+// An integration with the store group keeps identifiers under its own principal. Removing it names its partitions anew, so the same integration added
+// again finds none of them and cannot recognise the person; what its page holds in the spaces retired is let go of when the page is told.
 
 const dirs: string[] = []
 const rigs: Rig[] = []
@@ -27,7 +26,7 @@ afterEach(() => {
 const SEARCH = `${ORIGIN}#search`
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'search') ?? ''
 
-/** The node as the host reaches it: what is pinned and what is cached, per partition name. */
+/** The node as the host reaches it, under the name the store gives a partition now: what is pinned and what is cached, per partition name. */
 function node () {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-remove-ipfs-'))
   dirs.push(dir)
@@ -40,13 +39,11 @@ function node () {
     map.set(name, set)
     return set
   }
-  const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [...at(pinned, principal, profile)].map((cid) => ({ cid })) }))
-  const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal, profile).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
   return {
     keep: (principal: string, cid: string, profile?: Profile) => { parts.noteKept(principal); at(pinned, principal, profile).add(cid); at(cached, principal, profile).add(cid) },
     listed: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)],
     readable: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
-    forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES], pins, unpin })
+    forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES] })
   }
 }
 
@@ -60,7 +57,7 @@ async function installedSearch (): Promise<Rig> {
 const depsOf = (made: Rig, forgetKept: RemoveDeps['forgetKept']): RemoveDeps =>
   ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
 
-describe('an integration that kept files in the IPFS node, removed and added again', () => {
+describe('an integration that kept files, removed and added again', () => {
   it('finds none of its pins, and none of the blocks cached for it, in the shared partition or a profile\'s', async () => {
     const made = await installedSearch()
     const world = node()

@@ -31,7 +31,7 @@ describe('the list of who read, and a page that mounts many origins', () => {
     expect(() => requests.verifierMountSpace('https://new-site.example')).not.toThrow()
     expect(parts.hasRead(origins[0] ?? '')).toBe(false)
     // Delete: every origin's own principal is retired, so the next load of each is handed another space.
-    const forget = createProfileFilesForgetter({ partitions: () => parts, pins: async () => { throw new Error('nothing was kept') }, unpin: async () => { throw new Error('nothing was kept') } })
+    const forget = createProfileFilesForgetter({ partitions: () => parts })
     const before = origins.slice(0, 3).map((origin) => requests.verifierMountSpace(origin))
     for (const origin of origins.slice(0, 3)) await forget(origin, 'nym')
     expect(parts.generationOf(origins[0] ?? '', 'nym')).toBe(1)

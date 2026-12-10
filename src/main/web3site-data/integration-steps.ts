@@ -46,9 +46,9 @@ export interface IntegrationStepsDeps {
   readonly chosen: readonly string[]
   /** The profile's registry. Read at each step: it is published after the shell exists. */
   readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'namedUnreadPrincipalsOf' | 'holdsUnreadable'> | undefined
-  /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
+  /** The principals of the site whose code kept something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
-  /** Lets go of what a principal's code kept and names its partitions anew; with `keepId` the id of the site is not ended. */
+  /** Names a principal's partitions anew, so what its code kept and what was cached for it is out of reach; with `keepId` the id of the site is not ended. */
   readonly forgetCodeFiles: (principal: string, options?: { readonly keepId?: boolean }) => Promise<void>
   /** Whether the person unticked the box that ends the site's id: the Delete then names the partitions anew and tells every integration the stamps, and ends no id. */
   readonly keepId?: boolean
@@ -187,7 +187,7 @@ export interface IntegrationSteps {
   readonly keptRecords: DeleteStep
   /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
   readonly dashboardHeld: DeleteStep
-  /** Forgets what the site's own code kept in the IPFS node, never what an installed integration kept: its removal lets go of that. */
+  /** Forgets what the site's own code kept, never what an installed integration kept: its removal lets go of that. */
   readonly keptFiles: DeleteStep
   /** Forgets how the site was connected to the wallet, and the address choices of the site and of its integrations that are not installed. */
   readonly walletConnections: DeleteStep
@@ -197,7 +197,7 @@ export interface IntegrationSteps {
   readonly released: DeleteStep
   /** Forgets the connections and address choices of the ticked integrations that went, which the wallet step spared while they were installed. */
   readonly removedConnections: DeleteStep
-  /** Says so when the IPFS node did not let go of what a removed integration kept. */
+  /** Says so when what a removed integration kept could not be made unreachable. */
   readonly removedFiles: DeleteStep
   /** Says so when the files folder of a removed integration could not be deleted. */
   readonly removedFolders: DeleteStep

@@ -153,11 +153,11 @@ describe('what an extension kept in the IPFS node', () => {
 
   it('never rejects: a node that could not be asked is logged, and an id that is not an extension\'s asks nothing', async () => {
     const logged: string[] = []
-    const forgetFiles = vi.fn(async () => { throw new Error('the IPFS node is off') })
+    const forgetFiles = vi.fn(async () => { throw new Error('a partition could not be named anew') })
     const grants = createExtensionCodeGrants(() => undefined, undefined, (line) => { logged.push(line) }, forgetFiles)
     await expect(grants.forgetKept(ID)).resolves.toBeUndefined()
     expect(logged).toHaveLength(1)
-    expect(logged[0]).toContain('the IPFS node is off')
+    expect(logged[0]).toContain('a partition could not be named anew')
     await grants.forgetKept('not an id')
     expect(forgetFiles).toHaveBeenCalledTimes(1)
     await expect(createExtensionCodeGrants(() => undefined).forgetKept(ID)).resolves.toBeUndefined()

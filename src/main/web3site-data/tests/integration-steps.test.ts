@@ -48,7 +48,7 @@ interface Options {
   readonly listHeld?: boolean
   /** What the rows of the site that this build cannot read name (default none). */
   readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
-  /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
+  /** Extra principals that kept files, beside the site's and its three integrations. */
   readonly keeping?: readonly string[]
   /** The file of wallet connections could not be read: the wallet refuses to forget anything, and with 'owed' it wrote the forget down for the first start that reads the file. */
   readonly connectionsUnread?: boolean | 'owed'
@@ -160,7 +160,7 @@ function rig (options: Options = {}) {
 
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
-describe('what a Delete forgets of the files the site\'s code kept in the IPFS node', () => {
+describe('what a Delete forgets of the files the site\'s code kept', () => {
   it('lets go of the site\'s own and spares every installed integration: its removal lets go of its own', async () => {
     const { plan, forgetCodeFiles } = rig({ chosen: [SCORE] })
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
@@ -350,13 +350,13 @@ describe('what a Delete does with the records of the site this version cannot re
   })
 })
 
-describe('what a Delete says of the files a removed integration kept in the IPFS node', () => {
-  it('names them when the node did not let go, though the integration is gone', async () => {
+describe('what a Delete says of the files a removed integration kept', () => {
+  it('names them when their partitions could not be named anew, though the integration is gone', async () => {
     const error = quiet()
     const { plan, entries } = rig({ chosen: [SCORE], keptFilesRemain: [SCORE] })
     const report = await deleteSiteData(plan, ORIGIN)
     expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
-    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('along with everything else the node keeps for other sites and integrations')])
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('along with everything else kept for other sites and integrations')])
     error.mockRestore()
     expect(entries().some((entry) => entry.id === SCORE)).toBe(false)
   })

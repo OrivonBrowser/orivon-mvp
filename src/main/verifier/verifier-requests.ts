@@ -123,10 +123,6 @@ export interface VerifierRequests {
   verifierIpfsFolder: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-folder']>
   /** Whether `path` of the content `cid` is a file or a folder, and its size, for the code of `principal`, every block checked and no file read. */
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
-  /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
-  verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
-  /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
-  verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   /** The stamp of the space a call is kept in (`CodeSpace`): the one name an integration is told of that space. */
@@ -331,32 +327,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     })
   }
 
-  /**
-   * The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. `beforeSettled` is for the
-   * forgets owed at a start, made before requests are let through: the host that just said it listens answers them without the wait, which would otherwise be for them.
-   */
-  async function inProfile (principal: string, profile: Profile | undefined, beforeSettled = false): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
-    const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
-    const supervisor = beforeSettled ? inputs.supervisor() : await readySupervisor()
-    if (supervisor === undefined) throw new Error('the verifier has not started')
-    return { supervisor, partition }
-  }
-
-  async function verifierIpfsPinsIn (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled = false): Promise<HostReplies['ipfs-pins']> {
-    const { supervisor, partition } = await inProfile(principal, profile, beforeSettled)
-    return await supervisor.request({ kind: 'ipfs-pins', partition }, deadlineMs)
-  }
-
-  async function verifierIpfsUnpinIn (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled = false): Promise<HostReplies['ipfs-pin']> {
-    const { supervisor, partition } = await inProfile(principal, profile, beforeSettled)
-    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
-  }
-
   async function verifierNameForget (host: string, deadlineMs: number): Promise<HostReplies['name-forget']> {
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) throw new Error('the verifier has not started')
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome }
 }

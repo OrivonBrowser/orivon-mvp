@@ -92,6 +92,41 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     expect(pending.stored).toEqual([])
   })
 
+  it('lists again until the node lists none, so a list cut short at the most it holds is not the end', async () => {
+    const lists = [['a', 'b'], ['c'], []]
+    const unpinned: string[] = []
+    const keeps = {
+      pins: async () => ({ ok: true as const, pins: (lists.shift() ?? []).map((cid) => ({ cid })) }),
+      pin: async (_space: string, cid: string) => { unpinned.push(cid); return { ok: true as const, pin: { cid } } }
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
+    expect(unpinned).toEqual(['a', 'b', 'c'])
+    expect(lists).toEqual([])
+    expect(pending.stored).toEqual([])
+  })
+
+  it('stops when a round lets go of nothing, and takes the space as let go of: a list that names pins the node says it does not hold cannot be emptied by asking again', async () => {
+    let lists = 0
+    const keeps = {
+      pins: async () => { lists++; return { ok: true as const, pins: [{ cid: 'ghost' }] } },
+      pin: async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no such pin' })
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
+    expect(lists).toBe(1)
+    expect(pending.stored).toEqual([])
+  })
+
+  it('lets go of each of the spaces it is told of, the shared one and a profile\'s, and of no other space\'s pins', async () => {
+    const held = node({ [SPACE]: ['shared'], [OTHER]: ['in-nym'], [spaceNumber(7)]: ['theirs'] })
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).hear([SPACE, OTHER])
+    expect(held.held).toEqual({ [SPACE]: [], [OTHER]: [], [spaceNumber(7)]: ['theirs'] })
+    expect(held.state.unpinned.sort()).toEqual(['in-nym', 'shared'])
+    expect(pending.stored).toEqual([])
+  })
+
   it('treats a space the node refuses to keep in as let go of, and runs on when its storage cannot be written', async () => {
     const keeps = { pins: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'no such space' }), pin: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'x' }) } as unknown as ForgetDeps['keeps']
     const pending = storage()

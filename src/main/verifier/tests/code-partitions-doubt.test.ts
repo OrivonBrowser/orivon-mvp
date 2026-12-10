@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { PROFILES } from '../../route/site-partition.js'
@@ -35,10 +34,6 @@ const owedFileOf = (dir: string): string => join(dir, 'code-forgets-owed.json')
 const textOf = (dir: string): string => readFileSync(fileOf(dir), 'utf8')
 const seed = (dir: string, text: string): void => { writeFileSync(fileOf(dir), text) }
 const opened = (dir: string): CodePartitions => new CodePartitions(dir, () => 'a'.repeat(64), () => {})
-const node = () => ({
-  pins: vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })),
-  unpin: vi.fn()
-})
 const NEWER = '{"version":2,"kept":["https://tracker.example"],"generations":{}}'
 
 describe('code storage that is stopped because the file cannot be used', () => {
@@ -54,13 +49,11 @@ describe('code storage that is stopped because the file cannot be used', () => {
     expect(parts.principalsOf(SITE)).toEqual([SITE])
   })
 
-  it('does not let the removal of a profile\'s storage report success having done nothing: the node is asked, nothing is retired, and it says it could not finish', async () => {
+  it('does not let the removal of a profile\'s storage report success having done nothing: nothing is retired, and it says it could not finish', async () => {
     const dir = fresh()
     seed(dir, NEWER)
     const parts = opened(dir)
-    const { pins, unpin } = node()
-    await expect(createOriginProfileForgetter({ partitions: () => parts, pins, unpin })(SITE, 'nym')).rejects.toThrow('code storage is stopped')
-    expect(pins).toHaveBeenCalled()
+    await expect(createOriginProfileForgetter({ partitions: () => parts })(SITE, 'nym')).rejects.toThrow('code storage is stopped')
     expect(textOf(dir)).toBe(NEWER)
     expect(existsSync(owedFileOf(dir))).toBe(false)
   })
@@ -69,16 +62,13 @@ describe('code storage that is stopped because the file cannot be used', () => {
     const dir = fresh()
     seed(dir, NEWER)
     const parts = opened(dir)
-    const { pins, unpin } = node()
-    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY, pins, unpin })(SITE)).rejects.toThrow('code storage is stopped')
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY })(SITE)).rejects.toThrow('code storage is stopped')
     expect(textOf(dir)).toBe(NEWER)
     expect(JSON.parse(readFileSync(owedFileOf(dir), 'utf8'))).toEqual({ version: 1, origins: [SITE] })
     // The next start reads the file whole and the principal had kept something: the owed forget is made, and the debt is paid.
     seed(dir, `{"version":1,"kept":["${SITE}"]}`)
     const next = opened(dir)
-    const payer = node()
-    await createForgetsPayer({ partitions: () => next, profiles: EVERY, ...payer }).pay()
-    expect(payer.pins).toHaveBeenCalled()
+    await createForgetsPayer({ partitions: () => next, profiles: EVERY }).pay()
     expect(next.generationOf(SITE)).toBe(1)
     expect(next.hasKept(SITE)).toBe(false)
     expect(opened(dir).owed().list()).toEqual([])
@@ -90,11 +80,11 @@ describe('code storage that is stopped because the file cannot be used', () => {
     const parts = opened(dir)
     parts.owed().add(SITE)
     const lines: string[] = []
-    const { pins, unpin } = node()
-    const payer = createForgetsPayer({ partitions: () => parts, profiles: EVERY, pins, unpin, log: (line) => { lines.push(line) } })
+    const payer = createForgetsPayer({ partitions: () => parts, profiles: EVERY, log: (line) => { lines.push(line) } })
     expect(payer.owes()).toBe(false)
     await expect(payer.pay()).resolves.toBeUndefined()
-    expect(pins).not.toHaveBeenCalled()
+    expect(lines).toEqual([])
+    expect(textOf(dir)).toBe(NEWER)
     expect(parts.owed().list()).toEqual([SITE])
     expect(opened(dir).owed().list()).toEqual([SITE])
     expect(textOf(dir)).toBe(NEWER)
@@ -143,7 +133,7 @@ describe('code storage that is stopped because the file cannot be used', () => {
 })
 
 describe('an item of the kept list that this build cannot read', () => {
-  it('that names a principal makes a Delete of it ask the node to let go, and goes with the principal', async () => {
+  it('that names a principal is read as kept by a Delete of it, which names every partition anew, and goes with the principal', async () => {
     const dir = fresh()
     seed(dir, `{"version":1,"kept":[{"principal":"${SITE}","n":1.0}]}`)
     const parts = opened(dir)
@@ -151,10 +141,8 @@ describe('an item of the kept list that this build cannot read', () => {
     expect(parts.hasKept(OTHER)).toBe(false)
     expect(parts.principalsOf(SITE)).toEqual([SITE])
     expect(opened(dir).principalsOf(SITE)).toEqual([SITE])
-    const { pins, unpin } = node()
-    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY, pins, unpin })(SITE)
-    expect(pins).toHaveBeenCalledTimes(EVERY.length)
-    expect(parts.generationOf(SITE)).toBe(1)
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY })(SITE)
+    for (const profile of EVERY) expect(parts.generationOf(SITE, profile)).toBe(1)
     expect(parts.hasKept(SITE)).toBe(false)
     expect(textOf(dir)).not.toContain('"principal"')
   })
@@ -166,16 +154,14 @@ describe('an item of the kept list that this build cannot read', () => {
     expect(opened(dir).principalsOf(OTHER)).toEqual([OTHER])
   })
 
-  it('that names nobody makes every principal in doubt, so a Delete asks the node and does not rename a partition in silence', async () => {
+  it('that names nobody makes every principal in doubt, so a Delete of one names its partition anew and leaves the item as it was', async () => {
     const dir = fresh()
     seed(dir, '{"version":1,"kept":[7]}')
     const parts = opened(dir)
     expect(parts.hasKept(SITE)).toBe(true)
     expect(parts.hasKept(OTHER)).toBe(true)
     expect(parts.hasRead(OTHER)).toBe(false)
-    const { pins, unpin } = node()
-    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY, pins, unpin })(OTHER)
-    expect(pins).toHaveBeenCalled()
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY })(OTHER)
     expect(parts.generationOf(OTHER)).toBe(1)
     expect(textOf(dir)).toContain('7')
   })
@@ -211,24 +197,6 @@ describe('the room a list has', () => {
 
 const keyOf = (principal: string, profile?: Profile): string => createHash('sha256').update(`orivon-code-partition\0${'a'.repeat(64)}\0${profile ?? ''}\0${principal}`).digest('hex')
 
-/** A node that holds pins by the partition the store names now, as the host does. */
-function holdingNode (parts: () => CodePartitions) {
-  const held = new Map<string, string[]>()
-  const unpinned: string[] = []
-  const at = (principal: string, profile: Profile | undefined): string => `${principal}|${profile ?? ''}#${String(parts().generationOf(principal, profile))}`
-  return {
-    held,
-    unpinned,
-    pins: vi.fn(async (principal: string, profile: Profile | undefined): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: (held.get(at(principal, profile)) ?? []).map((cid) => ({ cid })) })),
-    unpin: vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => {
-      const name = at(principal, profile)
-      unpinned.push(`${name}:${cid}`)
-      held.set(name, (held.get(name) ?? []).filter((each) => each !== cid))
-      return { ok: true } as HostReplies['ipfs-pin']
-    })
-  }
-}
-
 describe('a generation this build cannot read for one partition of a principal', () => {
   const seedUnreadable = (dir: string): void => { seed(dir, JSON.stringify({ version: 1, kept: [SITE], generations: { [keyOf(SITE, 'nym')]: { n: 3 } } })) }
 
@@ -236,8 +204,7 @@ describe('a generation this build cannot read for one partition of a principal',
     const dir = fresh()
     seedUnreadable(dir)
     const parts = opened(dir)
-    const server = holdingNode(() => parts)
-    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY, pins: server.pins, unpin: server.unpin })(SITE)).rejects.toBeInstanceOf(PartitionUnnamed)
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY })(SITE)).rejects.toBeInstanceOf(PartitionUnnamed)
     expect(parts.stopped()).toBe(false)
     expect(parts.owed().list()).toEqual([])
     expect(existsSync(owedFileOf(dir))).toBe(false)
@@ -249,37 +216,30 @@ describe('a generation this build cannot read for one partition of a principal',
     const dir = fresh()
     seedUnreadable(dir)
     const parts = opened(dir)
-    const server = holdingNode(() => parts)
-    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY, pins: server.pins, unpin: server.unpin })(SITE).catch(() => {})
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY })(SITE).catch(() => {})
     parts.noteKept(SITE)
-    server.held.set(`${SITE}|#1`, ['cid-new'])
-    const unpinnedByDelete = server.unpinned.length
     for (let start = 0; start < 3; start++) {
       const next = opened(dir)
-      const kept = createKeptInTheNode({ partitions: () => next, pins: server.pins, unpin: server.unpin })
+      const kept = createKeptInTheNode({ partitions: () => next })
       const then = vi.fn()
       kept.afterOwed(then)
       expect(then).toHaveBeenCalledTimes(1)
       expect(next.generationOf(SITE)).toBe(1)
+      expect(next.hasKept(SITE)).toBe(true)
     }
-    expect(server.unpinned.length).toBe(unpinnedByDelete)
-    expect(server.held.get(`${SITE}|#1`)).toEqual(['cid-new'])
   })
 })
 
-describe('the forgets owed to the node', () => {
+describe('the forgets owed', () => {
   it('forgets every principal the site has kept for once the file can be read: its integrations too, which a stopped store could not list', async () => {
     const dir = fresh()
     seed(dir, NEWER)
     const stopped = opened(dir)
-    const { pins, unpin } = node()
-    await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY, pins, unpin })(SITE).catch(() => {})
+    await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY })(SITE).catch(() => {})
     expect(stopped.owed().list()).toEqual([SITE])
     seed(dir, `{"version":1,"kept":["${SITE}","${INTEGRATION}"]}`)
     const next = opened(dir)
-    const payer = node()
-    await createForgetsPayer({ partitions: () => next, profiles: EVERY, ...payer }).pay()
-    expect(new Set(payer.pins.mock.calls.map((call) => (call as unknown as string[])[0]))).toEqual(new Set([SITE, INTEGRATION]))
+    await createForgetsPayer({ partitions: () => next, profiles: EVERY }).pay()
     expect(next.generationOf(SITE)).toBe(1)
     expect(next.generationOf(INTEGRATION)).toBe(1)
     expect(next.hasKept(INTEGRATION)).toBe(false)
@@ -291,72 +251,38 @@ describe('the forgets owed to the node', () => {
     seed(dir, `{"version":1,"kept":["${SITE}"]}`)
     const parts = opened(dir)
     parts.owed().add(SITE)
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => { await gate; return { ok: true, pins: [] } })
-    const paying = createForgetsPayer({ partitions: () => parts, profiles: EVERY, pins, unpin: vi.fn() }).pay()
-    await vi.waitFor(() => { expect(pins).toHaveBeenCalled() })
-    parts.clear()
-    release()
-    await paying
+    // The clear comes while the payer names the first partition: what it owed goes with the file, and the payer must not write it again afterwards.
+    const retire = parts.retire.bind(parts)
+    let cleared = false
+    vi.spyOn(parts, 'retire').mockImplementation((principal, profile, options) => {
+      if (!cleared) { cleared = true; parts.clear() }
+      retire(principal, profile, options)
+    })
+    await createForgetsPayer({ partitions: () => parts, profiles: EVERY }).pay()
+    expect(cleared).toBe(true)
     expect(existsSync(owedFileOf(dir))).toBe(false)
     expect(parts.owed().list()).toEqual([])
   })
 
-  it('is made before the requests are let through, once in a run, and asks the host without the wait', async () => {
+  it('is made before the requests are let through, once in a run', async () => {
     const dir = fresh()
     seed(dir, NEWER)
     const stopped = opened(dir)
-    await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY, ...node() })(SITE).catch(() => {})
+    await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY })(SITE).catch(() => {})
     seed(dir, `{"version":1,"kept":["${SITE}"]}`)
     const parts = opened(dir)
-    const { pins, unpin } = node()
-    const kept = createKeptInTheNode({ partitions: () => parts, pins, unpin })
-    const then = vi.fn()
+    const kept = createKeptInTheNode({ partitions: () => parts })
+    // What the site is handed at the moment requests are let through: a partition already named anew, so its next keep is never in a deleted site's space.
+    const letThrough: number[] = []
+    const then = vi.fn(() => { letThrough.push(parts.generationOf(SITE)) })
     kept.afterOwed(then)
     expect(then).not.toHaveBeenCalled()
     await vi.waitFor(() => { expect(then).toHaveBeenCalledTimes(1) })
-    expect(pins.mock.calls.length).toBeGreaterThan(0)
-    for (const call of pins.mock.calls) expect((call as unknown as unknown[])[3]).toBe(true)
-    const asked = pins.mock.calls.length
+    expect(letThrough).toEqual([1])
+    expect(parts.owed().list()).toEqual([])
     kept.afterOwed(then)
     await vi.waitFor(() => { expect(then).toHaveBeenCalledTimes(2) })
-    expect(pins.mock.calls.length).toBe(asked)
-  })
-
-  it('gives up at a deadline when the node does not answer, lets the requests through, says so, and keeps the debt even when the node answers later', async () => {
-    vi.useFakeTimers()
-    try {
-      const dir = fresh()
-      seed(dir, NEWER)
-      const stopped = opened(dir)
-      await createCodeFilesForgetter({ partitions: () => stopped, profiles: EVERY, ...node() })(SITE).catch(() => {})
-      seed(dir, `{"version":1,"kept":["${SITE}"]}`)
-      const parts = opened(dir)
-      let answer: (reply: HostReplies['ipfs-pins']) => void = () => {}
-      let asked = false
-      const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => {
-        if (asked) return { ok: true, pins: [] }
-        asked = true
-        return await new Promise((resolve) => { answer = resolve })
-      })
-      const lines = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const kept = createKeptInTheNode({ partitions: () => parts, pins, unpin: vi.fn() })
-      const then = vi.fn()
-      kept.afterOwed(then)
-      await vi.advanceTimersByTimeAsync(9_000)
-      expect(then).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1_500)
-      expect(then).toHaveBeenCalledTimes(1)
-      expect(lines.mock.calls.map((call) => String(call[0])).join('\n')).toContain('gave up')
-      answer({ ok: true, pins: [] })
-      await vi.advanceTimersByTimeAsync(100)
-      expect(parts.owed().list()).toEqual([SITE])
-      expect(then).toHaveBeenCalledTimes(1)
-      lines.mockRestore()
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(letThrough).toEqual([1, 1])
   })
 
   it('lets requests through at once while the store is stopped, and keeps the debt', () => {
@@ -364,12 +290,10 @@ describe('the forgets owed to the node', () => {
     seed(dir, NEWER)
     const parts = opened(dir)
     parts.owed().add(SITE)
-    const { pins, unpin } = node()
-    const kept = createKeptInTheNode({ partitions: () => parts, pins, unpin })
+    const kept = createKeptInTheNode({ partitions: () => parts })
     const then = vi.fn()
     kept.afterOwed(then)
     expect(then).toHaveBeenCalledTimes(1)
-    expect(pins).not.toHaveBeenCalled()
     expect(parts.owed().list()).toEqual([SITE])
   })
 })

@@ -623,8 +623,8 @@ whether they go: they go when no other row of the site is left in the browser, a
 person kept the old one of and the files it ran from. The Delete releases only the libraries the question named, so one added after it was
 shown stays. A site whose only install is a library has it named on the armed line and swept by the same Delete. A widget is the exception: it
 runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
-*extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
-integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
+*extensions* among what the delete could not do, and the others are still removed; so is a partition a removed
+integration kept in that could not be named anew, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
 reaches them and clears the whole IPFS store. The lasting IPFS addresses a site made are one more row, ticked unless the person unticks it: ticked, Delete withdraws what the site
 announced and deletes its keys, and a node that cannot be asked keeps the keys, reports the entry as not done and deletes them the next time the node runs. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never
