@@ -3,7 +3,7 @@
 // was changed on its way out is not found, and nothing here claims to find it. An answer too large or too deep to be walked is refused as well, since what it holds is not known. Plain TypeScript.
 
 /** The most values one answer is walked through, and how deep: an answer past either is refused, so a hostile shape costs the browser a bounded walk and hides nothing. */
-const MAX_VALUES = 200_000
+const MAX_VALUES = 1_000_000
 const MAX_DEPTH = 64
 
 const decoder = new TextDecoder('utf-8', { fatal: false })

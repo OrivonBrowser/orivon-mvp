@@ -188,7 +188,7 @@ describe('an answer that holds the id the integration was handed', () => {
     let deep: unknown = 'x'
     for (let level = 0; level < 100; level += 1) deep = [deep]
     expect(holdsText(deep, 'x')).toBe(true)
-    expect(holdsText(Array.from({ length: 200_001 }, () => 'no'), 'x')).toBe(true)
+    expect(holdsText(Array.from({ length: 1_000_001 }, () => 'no'), 'x')).toBe(true)
     expect(holdsText([[['x']]], 'x')).toBe(true)
     expect(holdsText([[['y']]], 'x')).toBe(false)
   })
