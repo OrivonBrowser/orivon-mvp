@@ -17,6 +17,7 @@ import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { isPageWords } from './page-words.js'
 import { chainNamesOf } from './chain-names.js'
+import { endedUnsent } from './error-marks.js'
 import { failedSaying } from './failure-words.js'
 import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
@@ -142,10 +143,13 @@ const declinedCall = (saying?: string): Error => saying === undefined ? fail('in
 const limitedCall = (saying?: string): Error => saying === undefined ? fail('limit', 'the integration reached a limit') : failedSaying(saying, 'limit')
 
 /**
- * What a write the integration said sent and kept nothing (`orivonIntegration.unsent`) is to the router: `unavailable`, as for a read, so its walk goes on and the next provider is handed the same bytes. The asker reads `saying`
- * when the integration gave words, else the browser's own.
+ * What a call the integration said sent and kept nothing (`orivonIntegration.unsent`) is to the router: `unavailable`, as any failure of a read is. A write it ends as well (`endedUnsent`): no other provider is
+ * handed what a write names, which only the provider asked may hold. The asker reads `saying` when the integration gave words, else the browser's own.
  */
-const unsentCall = (saying?: string): Error => saying === undefined ? unavailable('the integration could not answer') : failedSaying(saying)
+function unsentCall (write: boolean, saying?: string): Error {
+  const error = saying === undefined ? unavailable('the integration could not answer') : failedSaying(saying)
+  return write ? endedUnsent(error) : error
+}
 
 /**
  * What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. `saying` is what the
@@ -323,7 +327,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const saying = sayingOf(options.name, holdsId ? undefined : given)
         if (isDeclined(error)) throw declinedCall(saying)
         if (isLimited(error)) throw limitedCall(saying)
-        if (isUnsentWrite(error)) throw unsentCall(saying)
+        // A function that streams its result ends as its other failures do, whatever it threw before its first item: only a call that returns one value is told as the integration said.
+        if (isUnsentWrite(error) && checkerOf(options.registry, code, fn) === null) throw unsentCall(writes(options.registry, code, fn), saying)
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
         throw collapsed(options.registry, code, fn, saying)

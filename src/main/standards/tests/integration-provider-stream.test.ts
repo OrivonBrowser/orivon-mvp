@@ -7,6 +7,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
 import { createInboundStream, type InboundStream } from '../../integration-host/channel-streams.js'
+import { reportedFailure } from '../../integration-host/channel-words.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -85,7 +86,7 @@ function walk (answer: unknown, module: Record<string, any> = streamModuleJson()
     name: 'Fixture node',
     where: 'a hidden page',
     codes: [NET],
-    channelFor: async () => ({ call: async () => answer }) as unknown as IntegrationChannel,
+    channelFor: async () => ({ call: async () => { if (answer instanceof Error) throw answer; return answer } }) as unknown as IntegrationChannel,
     partiesOf: (context) => router?.partiesOf(context),
     registry: view,
     strike: (_principal, reason) => { strikes.push(reason) }
@@ -169,6 +170,17 @@ describe('an integration\'s stream that fails, as the router reads it', () => {
     const { router, asked } = walk(hostStream([{ code }]).stream, writing())
     expect(await codeOf(router.forBroker.stream(watch, never))).toBe('timeout')
     expect(asked.spare).toBe(0)
+  })
+
+  it('reads a function that streams and throws unsent before its first item as any other failure of it: unavailable and the walk on for a read, timeout and no later provider for a write', async () => {
+    const unsent = (): Error => reportedFailure({ code: 'unavailable', unsent: true, words: 'nothing was sent' })
+    const read = walk(unsent())
+    expect(await (await read.router.forBroker.stream(watch, never)).next()).toEqual({ done: false, value: 1 })
+    expect(read.asked.spare).toBe(1)
+    const write = walk(unsent(), writing())
+    expect(await codeOf(write.router.forBroker.stream(watch, never))).toBe('timeout')
+    expect(write.asked.spare).toBe(0)
+    expect(write.strikes).toEqual([])
   })
 
   it.each(HONEST_CODES)('tells the asker unavailable when the integration fails %s after an item, and asks no later provider', async (code) => {

@@ -131,7 +131,7 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string, readonly words?: string }
   /** The function threw the error `orivonIntegration.limit` made: the call reached a bound the integration keeps for its asker. `code` is `limit`; the asker reads `limit` and the router's walk ends. `words` is told as a refusal's are. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'limit', readonly limited: true, readonly detail?: string, readonly words?: string }
-  /** The function threw the error `orivonIntegration.unsent` made: its write sent nothing and kept nothing. `code` is `unavailable`, which for a function that writes does not end the router's walk; `words` is told as `unavailable`'s are. */
+  /** The function threw the error `orivonIntegration.unsent` made: its write sent nothing and kept nothing. `code` is `unavailable`, and a function that writes ends the router's walk there; `words` is told as `unavailable`'s are. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'unavailable', readonly unsent: true, readonly detail?: string, readonly words?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }

@@ -18,7 +18,7 @@ import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
-import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
+import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
@@ -287,7 +287,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
-          if (alone) break
+          // A write its integration said sent and kept nothing ends here as `alone` does: the asker is told its words, and no other provider is handed the write.
+          if (alone || isEndedUnsent(error)) break
           continue
         }
         const checked = answered(code, found.moduleCode, fn, args, value)

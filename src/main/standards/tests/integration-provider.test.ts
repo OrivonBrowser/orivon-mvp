@@ -8,6 +8,7 @@ import { reportedFailure } from '../../integration-host/channel-words.js'
 import { callsOf, ETH, NET, NODE, rig, SITE } from '../../integration-host/tests/channel-fakes.js'
 import type { Rig } from '../../integration-host/tests/channel-fakes.js'
 import { OTHER_LANE_WINDOW } from '../../integration-host/channel-lane.js'
+import { isEndedUnsent } from '../error-marks.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider, ProviderContext, StandardRouter } from '../standard-router.js'
@@ -255,13 +256,21 @@ describe('an Ethereum node that is a page', () => {
     expect(s.fallback.calls).toBe(0)
   })
 
-  it('ends a send the node said sent and kept nothing as unavailable, and the next provider is handed the transaction', async () => {
+  it('ends a send the node said sent and kept nothing as unavailable in the node\'s words, and no provider after the node is handed the transaction', async () => {
     const s = ethSetup()
     const asked = s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'sendRawTransaction', args: [new Uint8Array([2, 1])] }, never).catch((error: unknown) => error)
     await answerNext(s, { ok: false, code: 'unavailable', unsent: true, words: 'the node is not running' })
-    await asked
-    expect(s.fallback.calls).toBe(1)
+    await expect(asked).resolves.toMatchObject({ code: 'unavailable', message: 'Fixture node: the node is not running' })
+    expect(s.fallback.calls).toBe(0)
     expect(s.strikes).toEqual([])
+  })
+
+  it('walks on past a read the node said sent nothing, as it does for any read that fails', async () => {
+    const s = ethSetup()
+    const asked = s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'call', args: [transaction] }, never)
+    await answerNext(s, { ok: false, code: 'unavailable', unsent: true, words: 'the node is not running' })
+    await expect(asked).resolves.toMatchObject({ data: new Uint8Array([1]) })
+    expect(s.fallback.calls).toBe(1)
   })
 
   it('reads a send the service declined as invalid and not as a timeout, and no provider after the node is handed the transaction', async () => {
@@ -293,9 +302,21 @@ describe('a code a site defines, with a function that writes', () => {
     await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('ends a write the integration said sent and kept nothing as unavailable, in its words under its name, so the walk goes on to the next provider', async () => {
+  it('ends a write the integration said sent and kept nothing as unavailable, in its words under its name, and marks it so the router ends its walk there', async () => {
     const unsent = reportedFailure({ code: 'unavailable', unsent: true, words: 'nothing was sent: the node is down' })
-    await expect(providerOver(unsent).call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context)).rejects.toMatchObject({ code: 'unavailable', message: 'n: nothing was sent: the node is down' })
+    const ended = await providerOver(unsent).call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context).catch((error: unknown) => error)
+    expect(ended).toMatchObject({ code: 'unavailable', message: 'n: nothing was sent: the node is down' })
+    expect(isEndedUnsent(ended)).toBe(true)
+  })
+
+  it('leaves a read the integration said sent nothing unmarked, so the router walks on, and ends a write that only failed as timeout, marked by nothing', async () => {
+    const unsent = reportedFailure({ code: 'unavailable', unsent: true, words: 'nothing was sent' })
+    const read = await providerOver(unsent).call(MINE, 'getBlockHeight', [], context).catch((error: unknown) => error)
+    expect(read).toMatchObject({ code: 'unavailable', message: 'n: nothing was sent' })
+    expect(isEndedUnsent(read)).toBe(false)
+    const failed = await providerOver(reportedFailure({ code: 'unavailable', words: 'the node answered 500' })).call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context).catch((error: unknown) => error)
+    expect(failed).toMatchObject({ code: 'timeout' })
+    expect(isEndedUnsent(failed)).toBe(false)
   })
 
   it('bounds those words as a report\'s are, and tells a bare unavailable when there are none or they are empty once cleaned', async () => {

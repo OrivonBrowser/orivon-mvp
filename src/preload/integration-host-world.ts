@@ -106,8 +106,8 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return made
   }
   /**
-   * `orivonIntegration.unsent(words)`: the error for a function that writes to throw when its write sent nothing and kept nothing. It is the browser's `unavailable`, which for a write does not end the
-   * router's walk; `words` are told as `unavailable`'s are. Never throws: words that are not text are none.
+   * `orivonIntegration.unsent(words)`: the error for a function that writes to throw when its write sent nothing and kept nothing. The browser reads it `unavailable`, and a function that writes ends the
+   * router's walk there; `words` are told as `unavailable`'s are. Never throws: words that are not text are none.
    */
   const unsent = (words: unknown): Error => {
     const made = revive({ code: 'unavailable', message: typeof words === 'string' ? words.slice(0, 2048) : 'the integration could not answer' })

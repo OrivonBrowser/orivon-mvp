@@ -37,7 +37,7 @@ export function limited<T extends Error> (error: T): T {
 
 const UNSENT = Symbol('integration sent and kept nothing')
 
-/** Marks the error a function of an integration threw to say its write sent nothing and kept nothing (`orivonIntegration.unsent`): the asker reads `unavailable` and the router's walk goes on, for a function that writes as for one that reads. */
+/** Marks the error a function of an integration threw to say its write sent nothing and kept nothing (`orivonIntegration.unsent`): the asker reads `unavailable`, with the walk ended for a function that writes (`endedUnsent`) and going on for one that reads. */
 export function unsentWrite<T extends Error> (error: T): T {
   Object.defineProperty(error, UNSENT, { value: true })
   return error

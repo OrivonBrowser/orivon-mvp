@@ -39,3 +39,17 @@ export function addressHeld<T extends Error> (error: T): T {
 
 /** Whether `error` is the end of a wait for an address held by earlier transactions (`addressHeld`), as opposed to any other `limit`. */
 export const isAddressHeld = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ADDRESS_HELD] === true
+
+const SENT_NOTHING = Symbol('write sent nothing')
+
+/**
+ * Marks the `unavailable` an integration's provider ends a write with when the integration said that the write sent and kept nothing (`orivonIntegration.unsent`). The router answers the asker with it
+ * and ends its walk there, so no other provider is handed the write: what a write names (a staged upload, an import, a feed's label) is often held by the provider asked and by none other.
+ */
+export function endedUnsent<T extends Error> (error: T): T {
+  Object.defineProperty(error, SENT_NOTHING, { value: true })
+  return error
+}
+
+/** Whether `error` ends a write the integration said sent and kept nothing (`endedUnsent`), as opposed to any other `unavailable`, which lets the walk go on for a read. */
+export const isEndedUnsent = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[SENT_NOTHING] === true

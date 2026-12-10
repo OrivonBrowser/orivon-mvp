@@ -4,6 +4,8 @@ import { topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { endedUnsent } from '../error-marks.js'
+import { failedSaying } from '../failure-words.js'
 import { addressHeld, createStandardRouter, isAddressHeld, isProviderCrash, isUnreadableAnswer } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -66,5 +68,33 @@ describe('a limit that is the end of a wait for an address', () => {
     const other = await caught(() => { throw fail('limit', 'too many reads') })
     expect((other as { code?: string }).code).toBe('limit')
     expect(isAddressHeld(other)).toBe(false)
+  })
+})
+
+describe('an unavailable that ends a write its integration said sent and kept nothing', () => {
+  /** Two providers in the person's order: the first fails as `first` says, the second counts the calls it is handed. */
+  function twoProviders (first: () => unknown) {
+    const handed = { second: 0 }
+    const one: CodeProvider = { id: 'one', name: 'one', where: 'here', codes: [NET], call: async () => await Promise.resolve(first()) }
+    const two: CodeProvider = { id: 'two', name: 'two', where: 'here', codes: [NET], call: async () => { handed.second += 1; return 7 } }
+    const router = createStandardRouter({
+      registry: createStandardRegistry([moduleJson() as StandardModule]).asView(),
+      providers: { providersFor: () => [one, two], coreFor: () => [] },
+      now: Date.now
+    })
+    const ask = async (): Promise<unknown> => await router.call({ ...topLevel(SITE, Date.now(), 10_000), code: NET, fn: 'getBlockHeight', args: [] }, never).catch((error: Error) => error)
+    return { handed, ask }
+  }
+
+  it('ends the walk there and tells the asker its words, so no provider after it is handed the call', async () => {
+    const { handed, ask } = twoProviders(() => { throw endedUnsent(failedSaying('one: the node is down')) })
+    expect(await ask()).toMatchObject({ code: 'unavailable', message: 'one: the node is down' })
+    expect(handed.second).toBe(0)
+  })
+
+  it('is no mark of an unavailable a provider raised with words, which walks on to the next provider', async () => {
+    const { handed, ask } = twoProviders(() => { throw failedSaying('one: the node is down') })
+    expect(await ask()).toBe(7)
+    expect(handed.second).toBe(1)
   })
 })
