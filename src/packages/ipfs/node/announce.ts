@@ -72,7 +72,9 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
     return reply.ok ? reply.published : fails(reply.failure, reply.reason)
   }
-  const needId = (context: IntegrationCallContext): void => { if (context.siteId === undefined) throw deps.refusal('a name is kept only for the site that asks') }
+  const needId = (context: IntegrationCallContext): void => { if (context.partition === undefined || context.siteId === undefined) throw deps.refusal('a name is kept only for the site that asks') }
+  /** A call that serves no site (the browser's own test of the node at install) has no folder to announce and no name to keep: it is refused before the checks of the person's settings. */
+  const needSpace = (context: IntegrationCallContext): void => { if (context.partition === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks') }
 
   /** Whether `cid` is a root the caller keeps in its own space. A node that cannot say is `unavailable`, never "not kept". */
   async function keeps (context: IntegrationCallContext, cid: string): Promise<boolean> {
@@ -109,6 +111,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
 
   const publish: IntegrationImplementation = {
     provide: async (context: IntegrationCallContext, raw: unknown) => {
+      needSpace(context)
       const cid = canonicalCid(text(raw)) ?? (() => { throw refused() })()
       needWay()
       if (!await keeps(context, cid)) throw refused()
@@ -162,6 +165,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     return asked
   }
   const namePublish = (withPut: boolean) => async (context: IntegrationCallContext, label: unknown, raw: unknown, options?: unknown) => {
+    needSpace(context)
     if (!KEY_LABEL.test(text(label))) throw refused()
     const cid = canonicalCid(text(raw)) ?? (() => { throw refused() })()
     const lifetimeSeconds = withPut ? lifetimeOf(options) : undefined
@@ -184,6 +188,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
 
   const address: IntegrationImplementation = {
     keyCreate: async (context: IntegrationCallContext, label: unknown) => {
+      needSpace(context)
       if (!KEY_LABEL.test(text(label))) throw refused()
       needSwitch()
       needId(context)
@@ -195,6 +200,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   }
   const address3: IntegrationImplementation = {
     peerAddresses: async (context: IntegrationCallContext) => {
+      needSpace(context)
       needSwitch()
       // The peer id is one every site would read and the address is this computer's: a site learns them only once it announces a folder, which already hands both to every peer that asks who provides it.
       const found = await providedOrIdle(context)
@@ -203,8 +209,8 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       return reply.ok ? { peer: reply.peer, addresses: reply.addresses.filter((address) => address.length <= MAX_PEER_ADDRESS) } : fails(reply.failure, reply.reason)
     },
     namePut: async (context: IntegrationCallContext, name: unknown, record: unknown, options?: unknown) => {
-      needSwitch()
       needId(context)
+      needSwitch()
       const every = (options as { readonly every?: number } | undefined)?.every
       const reply = await deps.names.put(context.siteId as string, text(name), record as Uint8Array, every, context.signal, msOf(context))
       if (!reply.ok) return fails(reply.failure, reply.reason)
@@ -215,14 +221,14 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       return { verdict: 'ok', ...(answer.sequence !== undefined && { sequence: answer.sequence }), validUntil: answer.validUntil, checked: answer.checked, put: answer.put, ...(answer.peers !== undefined && { peers: answer.peers }) }
     },
     nameKept: async (context: IntegrationCallContext) => {
-      needSwitch()
       needId(context)
+      needSwitch()
       const reply = await deps.names.kept(context.siteId as string, context.signal)
       return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept : reply.ok ? fails('unavailable', '') : fails(reply.failure, reply.reason)
     },
     nameUnkeep: async (context: IntegrationCallContext, name: unknown) => {
-      needSwitch()
       needId(context)
+      needSwitch()
       const reply = await deps.names.unkeep(context.siteId as string, text(name))
       if (!reply.ok) return fails(reply.failure, reply.reason)
       if (reply.published.op !== 'name-unkeep') return fails('unavailable', '')
@@ -230,6 +236,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       return reply.published.kept
     },
     keys: async (context: IntegrationCallContext) => {
+      needId(context)
       needSwitch()
       return (await keysOf(context)).slice(0, MAX_KEYS).map((key) => ({
         label: key.label,

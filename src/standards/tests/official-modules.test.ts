@@ -418,11 +418,11 @@ describe('IPFS_0_2', () => {
 describe('IPFS_0_2 publishing', () => {
   const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
-  it('holds the announce and the name in two groups of their own that only the browser answers, at a high risk', () => {
+  it('holds the announce and the name in two groups of their own, answered by the integration that provides the code, at a high risk', () => {
     expect([...registry.functionsFor('IPFS_0_2', ['publish'])].sort()).toEqual(['provide', 'published', 'unprovide'])
     expect([...registry.functionsFor('IPFS_0_2', ['address'])].sort()).toEqual(['keyCreate', 'namePublish'])
     for (const group of ['publish', 'address']) {
-      expect(registry.isCoreAnswered('IPFS_0_2', group)).toBe(true)
+      expect(registry.isCoreAnswered('IPFS_0_2', group)).toBe(false)
       expect(registry.riskOf('IPFS_0_2', group)).toBe(6)
       expect(registry.riskOf('IPFS_0_2', group) as number).toBeGreaterThan(registry.riskOf('IPFS_0_2', 'store') as number)
     }
