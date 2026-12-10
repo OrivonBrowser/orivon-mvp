@@ -21,7 +21,7 @@ A call that ends while a step waits is `unavailable`, and a step that ended afte
 
 A person who runs a Swarm node (Bee) names its API address on the Swarm package page (`own-node/`), and chooses which node publishes: the browser's own, or theirs. The choice is read once when an upload begins
 (`staged-upload.ts`) or a feed call begins (`target.ts`), so a change moves the next call and not the one under way. With theirs chosen, an upload takes the same steps in the same order against their node: the batches are the ones its
-`/stamps` lists. A call that chose theirs never falls back to the browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. The feeds run on the browser's node, so with theirs chosen they are `unavailable` in the same words. Buying storage for their node is theirs to do on it; the browser does not pay for it.
+`/stamps` lists. A call that chose theirs never falls back to the browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. A feed call goes to the node the person chose, as an upload does: with theirs chosen its manifest is posted to their node under their batch, and an update to its `/soc`. Buying storage for their node is theirs to do on it; the browser does not pay for it.
 
 A node the person named by a name is judged by where it connected, as well as by what the name led to (`own-node/README.md`, Design notes): an answer
 that came from this computer or a local network, or from no address the browser can report, is cancelled before any of it is read, and the call is told
