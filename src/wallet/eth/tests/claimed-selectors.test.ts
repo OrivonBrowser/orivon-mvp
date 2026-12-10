@@ -138,7 +138,8 @@ const NOT_A_PIN: ReadonlySet<string> = new Set(['0x22222222222222222222222222222
 function sourceFiles (directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'node_modules' ? [] : sourceFiles(path)
+    // A package's `e2e/` folder holds its specs and their fixtures, test code as `tests/` is.
+    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'e2e' || entry.name === 'node_modules' ? [] : sourceFiles(path)
     return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') && !entry.name.includes('test-helpers') ? [path] : []
   })
 }
