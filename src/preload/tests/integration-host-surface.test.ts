@@ -287,8 +287,21 @@ describe('a call from the browser', () => {
     provideOne(runtime.bridge, CODE, dispatch)
     port.arrive(call({ args: ['0xabc'] }))
     await flush()
-    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined, undefined, undefined)
+    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined, undefined, undefined, undefined)
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: true, value: { height: 5 } })
+  })
+
+  it('hands the function the id of the site the call serves as its last argument, and none when the call names none', async () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const dispatch = vi.fn(async () => await Promise.resolve({ ok: true, value: null }))
+    provideOne(runtime.bridge, CODE, dispatch)
+    port.arrive(call({ partition: 'space-a', siteId: 'id-a' }))
+    port.arrive(call({ id: 5 }))
+    await flush()
+    expect(dispatch).toHaveBeenNthCalledWith(1, 4, 'chainId', 2, 99, [], undefined, undefined, 'space-a', 'id-a')
+    expect(dispatch).toHaveBeenNthCalledWith(2, 5, 'chainId', 2, 99, [], undefined, undefined, undefined, undefined)
   })
 
   it('replies the code the function threw, and unavailable for any other spelling or a dispatcher that fails', async () => {
