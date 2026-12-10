@@ -2,7 +2,7 @@
 // (site-id/ says what each does). Read from site-id/, with the hashes the declarations state worked out from the bytes, so they cannot drift.
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { siteFiles } from './site-files.mjs'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./site-id/', import.meta.url))
 
