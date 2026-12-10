@@ -8,6 +8,7 @@
 // a site's are.
 
 import type { IntegrationBase } from './integrations.js'
+import type { NameGateway } from './name-gateways.js'
 
 /** Bounds on the rows an integration brings to the person's order under "Load sites from" (`LoadRowDeclaration`). A row past a bound refuses the manifest. */
 export const LOAD_ROW_LIMITS = {
@@ -93,4 +94,14 @@ export interface ProtocolIntegration extends IntegrationBase {
   readonly identity?: string
   /** Record types among its rows' whose rows other integrations bring with an `endpoint` it also reads, each server reached only through `CallRow.endpoint`. */
   readonly readsEndpoints?: readonly string[]
+  /**
+   * The hosts any browser opens an address of one of its `schemes` at, as `<name>.<host>`, each with `namespace` `<scheme>:` for one of its `schemes`
+   * (`{ host: 'gateway.example', namespace: 'web3:' }` stands for `web3://<name>` at `<name>.gateway.example`). At most 4, in the order a link should prefer
+   * them, each host once. A link copied from an address of that scheme is written with the first, and a scheme with none has no such link.
+   *
+   * Declaring one grants nothing and opens nothing in Orivon: unlike the gateways of a name resolver (`NameGateway` on `NameResolutionIntegration`), an
+   * address under the host is never opened as the name, so the install asks nothing about it. The host is held to a resolver gateway's rules: two labels
+   * or more, no public suffix, and not equal to, under or over a host another installed integration declares or the browser lists itself.
+   */
+  readonly gateways?: readonly NameGateway[]
 }

@@ -35,10 +35,13 @@
 export interface OrivonMarkAttributes {
   /**
    * Required. What to rate: an address as `OrivonTrust.websiteScore` reads it
-   * (`ipfs://`, `bzz://`, `https://<name>` or a bare `<name>` for a name a
-   * name resolver serves, each with an optional path) or an identifier `<type>:<value>` of a type
+   * (`https://<name>` or a bare `<name>` for a name a name resolver serves, or
+   * an address of a scheme an installed protocol integration serves whose
+   * integration names its content outright, as `ipfs://` and `bzz://` do; each
+   * with an optional path) or an identifier `<type>:<value>` of a type
    * web3-score-provider.md section Identifiers lists for a website (`cid`,
-   * `sha256`, `arw`, `btmh`, `btih`). At most `MARK_LIMITS.subjectChars`. A
+   * `sha256`, `arw`, `btmh`, `btih`). A name is read as its integration
+   * spells it. At most `MARK_LIMITS.subjectChars`. A
    * value that names nothing draws Web?. Changing it names a new subject.
    */
   readonly of: string

@@ -514,14 +514,19 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > **`trust.score` (ADR-0058) lets an app ask the Web3 Score providers the person has on about other
 > sites.** It is granted like any other capability, on visit, under the app's
 > `consentGranularity`, and the call checks what was granted, not what the manifest declares;
-> ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: an
-> `ipfs://<cid>` or `bzz://<reference>` address, `https://<name>`, or a bare `<name>`, each with an
-> optional path, where `<name>` is a name under a top-level domain a name resolver the person has on
-> serves now (`.eth` is one); a name no resolver serves names nothing. The answer is the provider's own judged level for that content, `1` to `4`,
+> ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: `https://<name>`, a
+> bare `<name>`, or an address of a scheme an installed protocol integration serves, each with an
+> optional path. Of the first two, `<name>` is a name under a top-level domain a name resolver the person
+> has on serves now (`.eth` is one); a name no resolver serves names nothing. An address of a scheme is
+> read when the integration that serves it names, as its `identity`, the record type of what its addresses
+> serve, and the address names that content outright, the name being the content's own identifier
+> (`ipfs://<cid>` and `bzz://<reference>` are examples). A name written in a spelling the integration does
+> not use for that content is read as the integration spells it, so both spellings get one answer; a name
+> the integration does not accept names nothing. The answer is the provider's own judged level for that content, `1` to `4`,
 > with the provider's name; the page applies the shield's display rule itself, and nothing here
 > changes what Orivon shows or what a capability warning says, except that a judged level 3 or 4 is
 > answered only where the shield would count it: at a name the evaluation lists or at the content's
-> own `ipfs://` or `bzz://` address, and, for an evaluation that lists no names (provisional), at the
+> own address (`ipfs://` or `bzz://`, for instance), and, for an evaluation that lists no names (provisional), at the
 > host the content's manifest names or anywhere for content with no manifest; otherwise `null`
 > (`web3-score-provider.md`). `level` is `null` when the person has
 > chosen no provider (nothing is fetched then, and `provider` is `null` too), when the provider
@@ -540,7 +545,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
 > it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
 > what the lead provider resolves (the first, in the person's order, that judged it). `of` is
-> required: an address as `websiteScore` reads it, or an identifier `<type>:<value>` of a type
+> required: an address as `websiteScore` reads it (a name is read as its integration spells it), or an identifier `<type>:<value>` of a type
 > `web3-score-provider.md` section Identifiers lists for a website (`cid`, `sha256`, `arw`, `btmh`,
 > `btih`), at most 2048 characters. `size` is `s` or `m` (default `m`). `mark` optionally names a mark
 > id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the
