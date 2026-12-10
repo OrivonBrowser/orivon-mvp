@@ -7,7 +7,7 @@ import { startFixtureGateway } from '../../../../../test/apps/ipfs-gateway/gatew
 import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
 import { carOfDag } from '../../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { MAX_ADD_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
+import { MAX_ADD_BYTES } from '../../integration/keep-protocol.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { LIST_FULL_WORDS, PinTurns, createKeeps, unsentOf } from '../keep.js'

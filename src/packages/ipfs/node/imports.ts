@@ -3,7 +3,7 @@
 // bounds are here (open imports, bytes they hold, idle time), and so is what the report says of them: sizes and reasons, never an id,
 // a content id or a path.
 
-import { MAX_IMPORT_BYTES } from '../../../protocols/verifier-host/keep-protocol.js'
+import { MAX_IMPORT_BYTES } from '../integration/keep-protocol.js'
 
 /** The most one chunk carries: a chunk and its id stay within what one call may carry (`USE_LIMITS.callPayloadBytes`). */
 export const IMPORT_CHUNK_BYTES = 960 * 1024

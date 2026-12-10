@@ -3,7 +3,6 @@
 
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
-import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
@@ -122,10 +121,4 @@ export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
 export function failedWith (code: OrivonErrorCode, words?: string): never {
   if (code === 'unavailable' && words !== undefined) throw failedSaying(words)
   throw fail(code, words ?? (code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now'))
-}
-
-/** `failedWith` for a request to the node that keeps files: an `unavailable` carries the host's reason when it is one of the closed words of `keep-words.ts` (the setting that is off, the space that is full), and no other reason. */
-export function keepFailedWith (reply: { readonly failure: CodeFailure, readonly reason: string }): never {
-  const code = codeFailureCode(reply.failure)
-  return failedWith(code, code === 'unavailable' ? keepWordsOf(reply.reason) : undefined)
 }

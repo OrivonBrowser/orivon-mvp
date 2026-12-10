@@ -1,6 +1,6 @@
 // IPFS_0_3's and SWARM_0_3's reads of what changes: `nameGet` and `resolve` of an IPNS name, and `feedGet` of a Swarm feed, in the read group beside the functions of the earlier version.
 import { describe, expect, it } from 'vitest'
-import { MAX_NAME_LIFETIME_SECONDS } from '../../protocols/verifier-host/keep-protocol.js'
+import { MAX_NAME_LIFETIME_SECONDS } from '../../packages/ipfs/integration/keep-protocol.js'
 import { createOfficialRegistry, OFFICIAL_MODULES } from '../official/index.js'
 
 const registry = createOfficialRegistry()

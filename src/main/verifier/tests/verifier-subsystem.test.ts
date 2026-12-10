@@ -150,6 +150,13 @@ describe('the verifier subsystem', () => {
     expect(second).toBe(true)
   })
 
+  it('registers the IPFS node under the words a site\'s evidence calls its endpoint', async () => {
+    await launch()
+    const { lentEndpointNames } = await import('../local-nodes.js')
+    const { ipfsNode } = await import('../ipfs-node.js')
+    expect(lentEndpointNames(undefined)[ipfsNode.endpoint()]).toBe("Orivon's IPFS node")
+  })
+
   describe('where IPFS is read from', () => {
     type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, gateways: string[] } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
