@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../integration/page-store.js'
 import { createFeedKeys, feedIdOf } from '../../publisher/feed-keys.js'
 import { createPageVault } from '../../publisher/page-vault.js'
@@ -82,18 +82,33 @@ describe('keeping the feeds an earlier version made, in the page', () => {
     expect(vault.ids()).toEqual([])
   })
 
-  it('leaves a record the page already holds as it is: what the page holds is the later word, and it is never taken back', async () => {
+  it('leaves a feed the page already holds under that id and label with another key as it is, says the file is not to be confirmed, and counts it left: the earlier key stays the site\'s earlier address in the browser\'s file', async () => {
     const vault = vaultOf()
     await vault.ready()
     const held = feedIdOf(SITE, 'main')
     await vault.put(held, '{"v":1,"key":"44","later":true}')
-    const carry = createFeedCarry({ vault, secrets })
-    expect(await carry.keep(fileOf({ [held]: RECORD, [feedIdOf(SITE, 'blog')]: RECORD }))).toBe('carried')
+    const left = vi.fn()
+    const carry = createFeedCarry({ vault, secrets, left })
+    expect(await carry.keep(fileOf({ [held]: RECORD, [feedIdOf(SITE, 'blog')]: RECORD }))).toBe('collided')
+    expect(left).toHaveBeenCalledExactlyOnceWith(1)
     expect(await vault.get(held)).toBe('{"v":1,"key":"44","later":true}')
     expect(await vault.get(feedIdOf(SITE, 'blog'))).toBe(RECORD)
     await carry.undo()
     expect(await vault.get(held)).toBe('{"v":1,"key":"44","later":true}')
     expect(vault.has(feedIdOf(SITE, 'blog'))).toBe(false)
+  })
+
+  it('holds a record the page already has with the same contents as carried, and a site\'s count of writes the page already has as its own, with nothing left', async () => {
+    const vault = vaultOf()
+    await vault.ready()
+    const feed = feedIdOf(SITE, 'main')
+    const count = `fb-${feed.slice(3, 27)}`
+    await vault.put(feed, RECORD)
+    await vault.put(count, '{"v":1,"day":2,"writes":1}')
+    const left = vi.fn()
+    expect(await createFeedCarry({ vault, secrets, left }).keep(fileOf({ [feed]: RECORD, [count]: COUNT }))).toBe('carried')
+    expect(left).not.toHaveBeenCalled()
+    expect(await vault.get(count)).toBe('{"v":1,"day":2,"writes":1}')
   })
 
   it('takes back the records the last keep wrote, and none of another', async () => {

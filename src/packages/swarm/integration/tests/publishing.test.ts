@@ -51,6 +51,34 @@ describe('the feeds of SWARM_0_4, kept under the id of the site the call serves'
     await expect(page.feedUpdate(context(15_000, SITE_A), 'site', REFERENCE.toUpperCase())).rejects.toMatchObject({ code: 'invalid' })
   })
 
+  it('refuses a wrong argument as invalid before it looks for a site or waits for the feeds, for a call that serves none and for one whose feeds cannot be read yet', async () => {
+    const { flow, vault } = feedsOf()
+    const settled = vi.fn(async () => { throw Object.assign(new Error('The earlier feeds are still being moved in.'), { code: 'unavailable' }) })
+    const read = vi.spyOn(vault, 'get')
+    const page = publishing({ flow, settled })
+    for (const call of [context(), context(15_000, SITE_A)]) {
+      await expect(page.feedCreate(call, 'not a label!')).rejects.toMatchObject({ code: 'invalid' })
+      await expect(page.feedCreate(call, 7)).rejects.toMatchObject({ code: 'invalid' })
+      await expect(page.feedUpdate(call, 'not a label!', REFERENCE)).rejects.toMatchObject({ code: 'invalid' })
+      await expect(page.feedUpdate(call, 'site', 'not a reference')).rejects.toMatchObject({ code: 'invalid' })
+    }
+    expect(settled).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    expect(vault.ids()).toEqual([])
+  })
+
+  it('counts a wrong argument of a site\'s call in the report\'s feed counts, which a call that serves no site is not counted in', async () => {
+    const vault = createPageVault({ store: createMemoryStore(), secrets: keyring })
+    const stats = new SwarmPublishStats(() => {}, () => 'builtin')
+    const flow = createFeedFlow({ node: fakeNode(), nodeReady: async () => undefined, feeds: createFeedKeys(vault), stats, now: Date.now }, () => {})
+    const page = publishing({ flow })
+    await expect(page.feedCreate(context(), 'not a label!')).rejects.toMatchObject({ code: 'invalid' })
+    await expect(page.feedCreate(context(15_000, SITE_A), 'not a label!')).rejects.toMatchObject({ code: 'invalid' })
+    await expect(page.feedUpdate(context(15_000, SITE_A), 'site', 'not a reference')).rejects.toMatchObject({ code: 'invalid' })
+    expect(stats.reading().feedCreates).toMatchObject({ invalid: 1 })
+    expect(stats.reading().feedUpdates).toMatchObject({ invalid: 1 })
+  })
+
   it('makes a feed for a site and answers the same feed to it again, with the manifest posted once', async () => {
     const { flow, node } = feedsOf()
     const page = publishing({ flow })

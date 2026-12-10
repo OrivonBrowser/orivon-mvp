@@ -23,8 +23,8 @@ export type SwarmVerdict = typeof VERDICT_KINDS[number]
 /** `target-asked` is the sheet that asks before a feed is pointed at a reference that was not uploaded from this computer. */
 export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice', 'target-asked'] as const
 export type SwarmSheetAnswer = typeof SHEET_ANSWERS[number]
-/** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, or a record this version cannot read. */
-export const KEY_STANDING = ['sealed', 'session', 'unreadable'] as const
+/** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, a record this version cannot read, or an earlier version's key left in its own file because the page held another key for that feed. */
+export const KEY_STANDING = ['sealed', 'session', 'unreadable', 'left'] as const
 export type KeyStanding = typeof KEY_STANDING[number]
 export const INDEX_SOURCES = ['kept', 'recovered'] as const
 export type IndexSource = typeof INDEX_SOURCES[number]

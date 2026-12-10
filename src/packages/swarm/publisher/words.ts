@@ -23,6 +23,8 @@ export interface ErrorMakers {
   readonly refusal: (reason: string) => Error
   /** A reason the person can mend, in words that say what to do. */
   readonly unavailable: (words: string) => Error
+  /** A bound reached, or a refusal made before anything was sent, in words of one line: the asker is answered `limit` with them, and is never told that the write may have left. Absent, a plain error that carries the code. */
+  readonly limit?: (words: string) => Error
 }
 
 /** Before any are handed in: a plain error that carries the code, which `asOrivonError` keeps as it is. */
@@ -54,6 +56,24 @@ export function refused (): never {
 
 export function unavailable (words: string): never {
   throw own('unavailable', makers.unavailable(words))
+}
+
+/**
+ * A refusal the page knows sent nothing: a bound reached, a count or a key that cannot be kept, a node that cannot take the write yet. The asker is answered `limit` with the words, a definite answer
+ * that ends the walk, where `unavailable` of a function that writes is read as a write that may have left (`timeout`), which a site or an agent may retry against a daily bound.
+ */
+export function unsent (words: string): never {
+  throw own('limit', (makers.limit ?? coded('limit'))(words))
+}
+
+/** Runs a step that refuses before anything is sent: what it ends with as `unavailable` is told as `unsent` says. */
+export async function beforeSending<T> (step: () => Promise<T>): Promise<T> {
+  try {
+    return await step()
+  } catch (error) {
+    if (codeOf(error) === 'unavailable') return unsent((error as Error).message)
+    throw error
+  }
 }
 
 const UNKNOWN_FAILURE = 'Orivon could not do that just now. Try again in a moment.'
@@ -97,10 +117,10 @@ function ownFailedWords (because: FailedBecause, what: 'upload' | 'update'): str
 }
 
 /** The feeds one site has are at the most Orivon lets it have, so no new one was made. */
-export const feedsFullWords = (most: number): string => `This site already has ${String(most)} Swarm feeds, the most Orivon lets one site have, so no new one was made.`
+export const feedsFullWords = (most: number): string => `Use a feed this site has: it holds the most it may, ${String(most)}.`
 
 /** A site has written to its feeds as often as Orivon lets it spend one batch of storage in a day. */
-export const writesOverWords = (most: number): string => `This site has already written ${String(most)} times to its Swarm feeds in the last day, the most Orivon lets it spend on one batch of storage, so nothing was sent. Try again later.`
+export const writesOverWords = (most: number): string => `Try again later: this site wrote ${String(most)} times to its feeds in a day, its most.`
 
-export const COUNT_UNREADABLE = 'Orivon cannot read what it kept of how often this site has written to its Swarm feeds, so nothing was sent.'
-export const COUNT_NOT_KEPT = 'Orivon could not keep the count of this site\'s writes to its Swarm feeds on this computer, so nothing was sent.'
+export const COUNT_UNREADABLE = 'Try again later: Orivon cannot read this site\'s count of feed writes.'
+export const COUNT_NOT_KEPT = 'Try again later: Orivon could not keep this site\'s count of feed writes.'

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import { nodeMayStart } from '../../../../integrations/offer-wait.js'
@@ -98,6 +98,29 @@ describe('the feeds an earlier version made, beside the node the browser lends t
     expect(lent.words).toEqual([{ ok: true, files: [{ path: 'postage/b.bin', size: 3 }, { path: FEED_CARRY_PATH, size: FEEDS.length }] }])
     await taking.vault.ready()
     expect(taking.vault.has(feedIdOf(SITE, 'main'))).toBe(true)
+  })
+
+  it('never confirms the file of a feed the page already holds with another key, so the browser keeps its record and the node starts', async () => {
+    const left = vi.fn()
+    const vault = createPageVault({ store: createMemoryStore(), secrets })
+    await vault.ready()
+    await vault.put(feedIdOf(SITE, 'main'), '{"v":1,"key":"44","later":true}')
+    const lent = feedsOnly()
+    const end = await importOffered({ ...page().deps(lent), feeds: createFeedCarry({ vault, secrets, left }) })
+    expect(end).toBe('none')
+    expect(nodeMayStart(end as 'none' | 'imported')).toBe(true)
+    expect(lent.words).toEqual([{ ok: false }])
+    expect(left).toHaveBeenCalledExactlyOnceWith(1)
+    expect(await vault.get(feedIdOf(SITE, 'main'))).toBe('{"v":1,"key":"44","later":true}')
+  })
+
+  it('carries the earlier node and lists only its files when a feed was left, so the file of the feeds is not confirmed', async () => {
+    const vault = createPageVault({ store: createMemoryStore(), secrets })
+    await vault.ready()
+    await vault.put(feedIdOf(SITE, 'main'), '{"v":1,"key":"44","later":true}')
+    const lent = withEarlier()
+    expect(await importOffered({ ...page().deps(lent), feeds: createFeedCarry({ vault, secrets }) })).toBe('imported')
+    expect(lent.words).toEqual([{ ok: true, files: [{ path: 'postage/b.bin', size: 3 }] }])
   })
 
   it('takes the feeds back with the rest when the browser did not hear the word, so the next start offers them again', async () => {

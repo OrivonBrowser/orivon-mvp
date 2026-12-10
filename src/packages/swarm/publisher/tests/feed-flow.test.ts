@@ -67,7 +67,7 @@ describe('making a feed', () => {
   it('makes no key and posts nothing while there is no batch to pay for the manifest', async () => {
     const k = kit({ vault: sealedVault() })
     k.node.stampsNow = []
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('Swarm package') as string })
     expect(await k.feeds.count(SITE)).toBe(0)
     expect(k.node.manifests).toHaveLength(0)
     expect(k.stats.reading().feedCreates).toMatchObject({ 'no-batch': 1 })
@@ -83,10 +83,10 @@ describe('making a feed', () => {
     expect(k.stats.reading().feedCreates).toMatchObject({ invalid: 9 })
   })
 
-  it('answers unavailable in the node\'s words when the node cannot take a request', async () => {
+  it('answers a refusal that sent nothing, in the node\'s words when the node cannot take a request', async () => {
     const k = kit({ vault: sealedVault() })
     k.nodeWords = 'The Swarm node is still finding peers. Try again in a moment.'
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: k.nodeWords })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit', message: k.nodeWords })
     expect(await k.feeds.count(SITE)).toBe(0)
   })
 
@@ -106,8 +106,8 @@ describe('making a feed', () => {
     const vault = sealedVault()
     await vault.put(feedIdOf(SITE, 'site'), '{"v":99,"future":"format"}')
     const k = kit({ vault })
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable' })
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     expect(await vault.get(feedIdOf(SITE, 'site'))).toBe('{"v":99,"future":"format"}')
     expect(k.node.manifests).toHaveLength(0)
     expect(k.node.updates).toHaveLength(0)
@@ -194,7 +194,7 @@ describe('updating a feed', () => {
     k.node.updateAnswer = async () => ({ ok: true })
     k.node.existsThrows = true
     const before = k.node.updates.length
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     expect(k.node.updates).toHaveLength(before)
     k.node.existsThrows = false
     expect((await k.publisher.feedUpdate(call(), 'site', TARGET)).index).toBe(0)
@@ -223,7 +223,7 @@ describe('updating a feed', () => {
     const k = kit({ vault: sealedVault() })
     await k.publisher.feedCreate(call(), 'site')
     k.node.stampsNow = [stamp({ utilization: 16 })]
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('Swarm package') as string })
     expect(k.node.updates).toHaveLength(0)
     const found = await k.feeds.find(SITE, 'site')
     expect(found.state === 'ok' && found.record.pending).toBeUndefined()
