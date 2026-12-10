@@ -268,23 +268,4 @@ describe('the names sites keep, in the one book with the names pages read', () =
     await keeper.settled()
     expect(node.puts).toHaveLength(before)
   })
-
-  it('is given back the names a site kept in an earlier run, except one whose record ended or whose site is no code partition', async () => {
-    const { node } = await startNode(WITH_SITES)
-    const live = await proved(3n)
-    const ended = await proved(1n, 1)
-    await new Promise((resolve) => { setTimeout(resolve, 30) })
-    const held = [
-      { site: SITE, name: live.name, record: Buffer.from(live.record.bytes).toString('base64'), every: 3600 },
-      { site: SITE, name: ended.name, record: Buffer.from(ended.record.bytes).toString('base64'), every: 3600 },
-      { site: 'https://not-a-partition.example', name: live.name, record: Buffer.from(live.record.bytes).toString('base64'), every: 3600 },
-      { site: SITE, name: live.name, record: 'not base64 of a record', every: 3600 }
-    ]
-    const recent = new RecentRecords()
-    const keeper = createNameKeeper(depsOf(node), recent, { on: true, siteNames: { on: true, held } })
-    expect(keeper.sites.kept(SITE).map((keep) => keep.name)).toEqual([live.name])
-    keeper.sites.nodeReady()
-    await keeper.settled()
-    expect([...node.kept.keys()]).toEqual([live.name])
-  })
 })

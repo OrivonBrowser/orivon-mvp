@@ -1,6 +1,5 @@
-// A computer whose router maps no port starts its IPFS node to punch a hole. When the node says punching cannot work here, the browser starts it again to
-// listen on its port, so a port the person forwards by hand still serves; the person is told what can still be done only once the node listens and is still
-// not reached, and the report says the node fell back and why. The stand-in for the node reads the options of a start as the real node's start does
+// A computer whose router maps no port starts its IPFS node to punch a hole. When the node says punching cannot work here, the node's page starts it again to
+// listen on its port, so a port the person forwards by hand still serves, and the report says the node fell back and why and how it is reached. The stand-in for the node reads the options of a start as the real node's start does
 // (`ORIVON_TEST_IPFS_STARTS`), so the whole decision runs in the real shell, and the fixture says what a node that punches would say.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-punch-fallback.test.ts
@@ -12,7 +11,7 @@ import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
@@ -84,10 +83,8 @@ async function reachInReport (): Promise<ReachReport> {
   return { ...diagnostics.publishing.reach, reach: diagnostics.packages.ipfs?.reach ?? 'unknown', reason: diagnostics.packages.ipfs?.reason ?? 'none' }
 }
 
-/** How the node was last started to be reached, read from the announcer's counts at once: the fixture must change what it says before the watch asks again. */
-async function startedVia (): Promise<string> {
-  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAnnouncer: { stats: { reading: () => { reach: { via: string } } } } }).__orivonDevAnnouncer.stats.reading().reach.via)
-}
+/** Waits until the report says the node was started `via` that way: the fixture must change what it says before the page looks again. */
+const startedVia = async (via: string): Promise<boolean> => await waitFor(async () => (await reachInReport()).via === via, 60_000)
 
 async function keptFolder (site: AppServer, view: Page): Promise<string> {
   const dag = await buildDag({ 'index.html': '<!doctype html><title>fallback</title>' })
@@ -104,16 +101,16 @@ async function keptFolder (site: AppServer, view: Page): Promise<string> {
   return dag.root.toString()
 }
 
-/** Announces `cid` and answers the sheet with Publish. */
+/** Announces `cid` and answers the sheet the gate puts before the call with Allow. */
 async function published (site: AppServer, view: Page, cid: string): Promise<StepOutcome> {
   const pending = runCode(site, view, CODE, [{ fn: 'provide', args: [cid] }])
   const panel = await waitQuestion(app)
-  expect((await readQuestion(panel)).title).toBe('Publish this site?')
-  await answerQuestion(app, 'Publish')
+  expect((await readQuestion(panel)).title).toBe('Allow this?')
+  await answerQuestion(app, 'Allow')
   return (await pending).steps[0] as StepOutcome
 }
 
-it('[app:publish-punches-when-no-port-is-mapped] starts the node to listen on its port when it says no hole can be punched, and then tells the person the port to forward by hand, the relay, IPv6 and a pinning service, once the node listens and is still not reached', async () => {
+it('[app:publish-punches-when-no-port-is-mapped] starts the node to listen on its port when it says no hole can be punched, and the report says it fell back and why and that the node listening is not reached, for the router\'s reason', async () => {
   const opened = await openSite(app, chrome, 'punch-fallback', [{ code: CODE, groups: GROUPS }])
   servers.push(opened.site)
   const { site, view } = opened
@@ -128,32 +125,17 @@ it('[app:publish-punches-when-no-port-is-mapped] starts the node to listen on it
 
   // The node says no hole can be punched in this router: the browser starts it to listen, and the report says so and says why.
   node.setPunch('symmetric-nat', { relaysKnown: 3, failed: 5 })
-  expect(await waitFor(async () => (await startedVia()) === 'port', 60_000)).toBe(true)
+  expect(await startedVia('port')).toBe(true)
   // The node, listening, no longer says anything of punching, and is not reached.
   node.setPunch('off')
   expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'symmetric-nat' })
-
-  // Nothing was said until it listened: the notice comes with the steps that need the port it listens on.
-  const told = await questionTitled('Visitors cannot open this site now')
-  expect(told.message).toBe('Your router gives each computer it talks to a different port, so the hole punched in it for one visitor does not work for the next.')
-  expect(told.warning).toBe(true)
-  expect(told.buttons).toEqual(['OK'])
-  const steps = told.detail.split('\n').filter((line) => /^\d\. /.test(line))
-  expect(steps).toHaveLength(5)
-  expect(steps[0]).toMatch(/UPnP or NAT-PMP/)
-  expect(steps[1]).toMatch(/^2\. Name a relay in Settings under Web3/)
-  expect(steps[2]).toMatch(/^3\. Forward TCP port \d{4,5} to this computer, by hand, in your router$/)
-  expect(steps[3]).toMatch(/IPv6/)
-  expect(steps[4]).toMatch(/pinning service/)
-  await answerQuestion(app, 'OK')
-  expect(await questionGone(app)).toBe(true)
 
   // The listening node is read as any: unreachable, for the router's reason.
   expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'symmetric-nat', reach: 'unreachable', reason: 'no-port-mapping' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:publish-punches-when-no-port-is-mapped] tells the person nothing when, the node listening again, a port forwarded by hand serves, and the page reads direct', async () => {
+it('[app:publish-punches-when-no-port-is-mapped] reads direct when, the node listening again, a port forwarded by hand serves, and the page reads it direct', async () => {
   const opened = await openSite(app, chrome, 'punch-fallback-served', [{ code: CODE, groups: GROUPS }])
   servers.push(opened.site)
   const { site, view } = opened
@@ -163,29 +145,14 @@ it('[app:publish-punches-when-no-port-is-mapped] tells the person nothing when, 
 
   const announced = await published(site, view, cid)
   expect(announced).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-  expect(await waitFor(async () => (await startedVia()) === 'port', 60_000)).toBe(true)
+  expect(await startedVia('port')).toBe(true)
   // The person had forwarded the port by hand: the node, listening, is reached.
   node.setPunch('off')
   node.setReachable(true)
   expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'no-public-relay' })
 
   expect(await waitFor(async () => (await reachInReport()).reach === 'direct', 60_000)).toBe(true)
-  expect(await questionGone(app)).toBe(true)
   const read = (await runCode(site, view, CODE, [{ fn: 'published' }])).steps[0]
   expect(read).toMatchObject({ ok: true, value: { reachable: true, reach: 'direct' } })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
-
-/** Waits for the question panel to show the sheet titled `title`, which may take the place of another one that is closing. */
-async function questionTitled (title: string): Promise<Awaited<ReturnType<typeof readQuestion>>> {
-  let said: Awaited<ReturnType<typeof readQuestion>> | undefined
-  expect(await waitFor(async () => {
-    try {
-      said = await readQuestion(await waitQuestion(app, 2_000))
-      return said.title === title
-    } catch {
-      return false
-    }
-  }, 60_000)).toBe(true)
-  return said as Awaited<ReturnType<typeof readQuestion>>
-}

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { IpfsPublishing } from '../../../protocols/verifier-host/keep-protocol.js'
-import { createAnnouncer } from '../announcer.js'
 import { createPublishingHold } from '../publishing-hold.js'
 import type { HeldNode, PublishingHold, PublishingHoldDeps } from '../publishing-hold.js'
 import type { PublishingRecord } from '../publishing-record.js'
-import { AnnounceStats } from '../stats.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
@@ -218,19 +216,7 @@ describe('what the node says decides, and only what it says', () => {
   it('does not hold the node because a call announced something: the node\'s answer says none', async () => {
     const { hold, node, state } = rig()
     state.answer = answer({ roots: 0, names: 0 })
-    const stats = new AnnounceStats(() => {}, () => true)
-    const announcer = createAnnouncer({
-      verifier: {
-        verifierIpfsPins: async () => ({ ok: true, pins: [{ cid: CID }] }) as never,
-        verifierIpfsPublish: async () => ({ ok: true, published: { op: 'provide', cid: CID, blocks: 1, bytes: 1 } })
-      },
-      check: async () => ({ ok: true, via: 'clean', warnings: [] }),
-      ask: async () => ({ response: 1, clicked: true, checkboxChecked: false }),
-      relaySet: () => true,
-      onChange: () => { void hold.refresh() },
-      stats
-    })
-    expect(await announcer.provide({ caller: 'site:https://a.example', origin: 'https://a.example', sender: 1, ms: 1000, signal: new AbortController().signal }, CID)).toMatchObject({ verdict: 'ok' })
+    // A call that changed what the node announces is only the occasion to ask: what it holds is what the node says.
     await hold.refresh()
     expect(state.asked).toBeGreaterThan(0)
     expect(hold.held()).toBe(false)

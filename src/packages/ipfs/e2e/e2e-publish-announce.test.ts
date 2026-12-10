@@ -15,7 +15,8 @@ import { unmarshalIPNSRecord } from 'ipns'
 import { FAKE_SECRETS } from '../../../main/publish-scan/tests/fixtures.test-helpers.js'
 import { RESUME_DELAY_MS } from '../../../main/announce/publishing-hold.js'
 import type { KeepingReading } from '../../../main/announce/publishing-hold.js'
-import type { AnnouncingReading } from '../../../main/announce/stats.js'
+import { readPublishing } from './ipfs-publish-report-support.js'
+import type { PublishingReading } from './ipfs-publish-report-support.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, PLAIN_START_FEATURES, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
@@ -105,14 +106,14 @@ const routerGrant = async (on: boolean): Promise<void> => {
   routerGranted = on
 }
 
-async function reading (): Promise<AnnouncingReading> {
-  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAnnouncer: { stats: { reading: () => unknown } } }).__orivonDevAnnouncer.stats.reading()) as AnnouncingReading
-}
+/** What the report says of publishing: the node page's counts and the way to be reached, as the person would send them. */
+const reading = async (): Promise<PublishingReading> => await readPublishing(app, chrome)
 
 /** What each counter of `group` gained between two readings, for the keys named. */
-function gained (before: AnnouncingReading, after: AnnouncingReading, group: 'announces' | 'withdrawals' | 'keys' | 'names' | 'verdicts' | 'sheet'): Record<string, number> {
+function gained (before: PublishingReading, after: PublishingReading, group: 'announces' | 'withdrawals' | 'keys' | 'names'): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const [key, count] of Object.entries(after[group])) if (count !== (before[group][key] ?? 0)) out[key] = count - (before[group][key] ?? 0)
+  const was: Readonly<Record<string, number | undefined>> = before[group]
+  for (const [key, count] of Object.entries(after[group])) if (count !== (was[key] ?? 0)) out[key] = (count ?? 0) - (was[key] ?? 0)
   return out
 }
 
@@ -245,8 +246,6 @@ it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page ke
   expect(counts.relaySet).toBe(true)
   expect(gained(start, counts, 'announces')).toEqual({ ok: 2, declined: 1, invalid: 2 })
   expect(gained(start, counts, 'withdrawals')).toEqual({ withdrawn: 1, 'not-announced': 2 })
-  expect(gained(start, counts, 'verdicts')).toEqual({ ok: 3 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1, remembered: 1, previewed: 1 })
   expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|93\.184/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -300,9 +299,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] tells the page what the check 
   expect(await peerHas(fourth)).toBe(false)
 
   const counts = await reading()
-  expect(gained(start, counts, 'verdicts')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 2 })
   expect(gained(start, counts, 'announces')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 1, declined: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1 })
   expect(JSON.stringify(counts)).not.toMatch(/config\.js|bafy|bafk/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

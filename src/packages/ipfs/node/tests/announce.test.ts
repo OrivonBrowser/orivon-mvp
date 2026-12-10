@@ -193,4 +193,35 @@ describe('the checks the page keeps', () => {
     expect(order).toEqual(['yes'])
     expect(kept.calls).toEqual(['provide'])
   })
+
+  it('refuse text that is no content id and a label that is no label before the node is asked, as they refuse a folder the caller never kept', async () => {
+    const { fns, calls, context } = answered()
+    for (const fn of ['provide', 'unprovide']) await expect(fns[fn]?.(context, 'not a content id')).rejects.toThrow('refusal')
+    await expect(fns['keyCreate']?.(context, 'not a label!')).rejects.toThrow('refusal')
+    await expect(fns['namePublish']?.(context, 'not a label!', ROOT)).rejects.toThrow('refusal')
+    await expect(fns['namePublish']?.(context, 'blog', 'not a content id')).rejects.toThrow('refusal')
+    expect(calls).toEqual([])
+  })
+
+  it('name a folder only with a key the caller made and a folder it keeps in its own space: any other is as unknown as one never made', async () => {
+    const asked: string[] = []
+    const node: AnnounceDeps['node'] = {
+      run: async (request) => { asked.push(request.op.op); return (request.op.op === 'keys' ? { ok: true, published: { op: 'keys', keys: [{ label: 'blog', name: 'k51own', cid: null, sequence: null, published: null }] } } : { ok: false, failure: 'unavailable', reason: 'no node here' }) as never },
+      addresses: async () => ({ ok: false, failure: 'unavailable', reason: 'no node here' })
+    }
+    const own = answered({ node })
+    await expect(own.fns['namePublish']?.(own.context, 'someone-elses', ROOT)).rejects.toThrow('refusal')
+    expect(asked).toEqual(['keys'])
+    const noFolder = answered({ node, keeps: { pins: async () => ({ ok: true, pins: [] }) } })
+    await expect(noFolder.fns['namePublish']?.(noFolder.context, 'blog', ROOT)).rejects.toThrow('refusal')
+    expect(asked).toEqual(['keys', 'keys'])
+  })
+
+  it('stop announcing nothing for a folder the caller never announced, and list the folders of its own space and no other', async () => {
+    const never = answered({ node: { run: async () => ({ ok: false, failure: 'not-found', reason: '' }) as never, addresses: async () => ({ ok: false, failure: 'unavailable', reason: '' }) } })
+    expect(await never.fns['unprovide']?.(never.context, ROOT)).toBe(false)
+    const spaces = answered({ portOpens: () => false, keeps: { pins: async (space) => ({ ok: true, pins: space === SPACE_A ? [{ cid: ROOT }] : [] }) } })
+    expect(await spaces.fns['published']?.(spaces.context)).toMatchObject({ sites: [{ cid: ROOT, announced: 'no' }] })
+    expect(await spaces.fns['published']?.({ ...spaces.context, partition: SPACE_B } as IntegrationCallContext)).toMatchObject({ sites: [] })
+  })
 })

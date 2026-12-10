@@ -40,7 +40,7 @@ async function signed (sequence: number, key?: Key, validForMs = 48 * HOUR): Pro
 
 interface Started { readonly host: RunningHost, readonly node: Gateway, readonly network: Network, readonly posted: FromHost[] }
 
-async function started (options: { features?: string, held?: readonly HeldName[], on?: boolean, node?: Gateway, network?: Network } = {}): Promise<Started> {
+async function started (options: { features?: string, on?: boolean, node?: Gateway, network?: Network } = {}): Promise<Started> {
   const network = options.network ?? createFixtureNetwork()
   const node = options.node ?? await startFixtureGateway({}, { features: options.features ?? WORDS, network, reachable: true })
   if (options.node === undefined) nodes.push(node)
@@ -55,7 +55,7 @@ async function started (options: { features?: string, held?: readonly HeldName[]
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const config: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ipfsNode: { endpoint: node.url, partitionSalt: 'ab'.repeat(32), keyScopeSalt: 'cd'.repeat(32), lookupService: false, siteNames: { on: options.on ?? true, held: options.held ?? [] } } }
+  const config: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ipfsNode: { endpoint: node.url, partitionSalt: 'ab'.repeat(32), keyScopeSalt: 'cd'.repeat(32), lookupService: false, siteNames: { on: options.on ?? true } } }
   const host = await startHost(config, deps)
   running.push(host)
   host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
@@ -300,24 +300,6 @@ describe('a node that starts again', () => {
     await new Promise((resolve) => { setTimeout(resolve, 200) })
     expect(node.kept.size).toBe(0)
     expect(await keptOf(host)).toEqual([name])
-  })
-
-  it('finds the names an earlier run saved in the profile, and puts them when the node is ready', async () => {
-    const first = await started()
-    const { name, record } = await signed(6)
-    put(await ask(first.host, { op: 'name-put', name, record, every: 3600 }))
-    const held = heldOf(first.posted)
-    expect(held).toHaveLength(1)
-    const second = await started({ held })
-    await until(() => second.node.kept.has(name))
-    expect(await keptOf(second.host)).toEqual([name])
-    // A record that ended while Orivon was off is not put.
-    const gone = await signed(1, undefined, 1)
-    await new Promise((resolve) => { setTimeout(resolve, 30) })
-    const third = await started({ held: [{ site: SITE, name: gone.name, record: Buffer.from(gone.record).toString('base64'), every: 3600 }] })
-    await new Promise((resolve) => { setTimeout(resolve, 200) })
-    expect(third.node.kept.size).toBe(0)
-    expect(await keptOf(third.host)).toEqual([])
   })
 })
 

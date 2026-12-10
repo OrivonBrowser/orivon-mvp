@@ -19,7 +19,7 @@ import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessag
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { HeldName, IpfsPin, IpfsPublishOp, IpfsPublished, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
+import type { IpfsPin, IpfsPublishOp, IpfsPublished, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -208,7 +208,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
     /** The names sites keep put again (`namePut` with `every`): whether they are put at all (the person keeps published sites announced; `ipfs-site-names` changes it while the host runs), and those an earlier run saved, which are put again once the node is ready. */
-    readonly siteNames?: { readonly on: boolean, readonly held: readonly HeldName[] }
+    readonly siteNames?: { readonly on: boolean }
   }
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless

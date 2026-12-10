@@ -1,8 +1,7 @@
 // Visual QA of keeping a published site at a pinning service, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the form of the IPFS package's own page (drawn in the node declaration's session, its pinning
 // section scrolled into view) before a service is named; the form after a
-// service did not take the token, with the refusal under the token and what was typed in the address kept; the section once a service is connected; the
-// sheet that asks for the person's yes and names the service; and a site's row in Settings > Web3sites with one published folder in each state the
+// service did not take the token, with the refusal under the token and what was typed in the address kept; the section once a service is connected; and a site's row in Settings > Web3sites with one published folder in each state the
 // service can hold it in. The service, the IPFS node and the site are stand-ins of the suite, and every place a port is drawn is left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -12,7 +11,6 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { yesSheet } from '../../../main/announce/yes-sheet.js'
 import { createFixtureNetwork } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
@@ -24,7 +22,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, SCHEMES } from '../../../../test/support/qa-visual.js'
 import type { Check, Rect, StateSpec } from '../../../../test/support/qa-visual.js'
-import { answerQuestion, askDevQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../../../../test/support/web3site-data-support.js'
 import { openWeb3site } from '../../../../test/support/web3sites-support.js'
@@ -37,8 +35,6 @@ import { IPFS_PACKET } from '../listing.js'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TALL = { width: 1280, height: 1000 }
-const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const SHORT = `${CID.slice(0, 8)}...${CID.slice(-6)}`
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }]
 const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
@@ -147,35 +143,6 @@ for (const scheme of SCHEMES) {
     } finally {
       await closeElectron(app)
       await Promise.all([service.close(), standIn.close()])
-    }
-  }, QA_TEST_TIMEOUT_MS)
-}
-
-for (const scheme of SCHEMES) {
-  it(`the sheet before announcing a folder names the pinning service and says the person pays it (${scheme})`, async () => {
-    const { app } = await launchShell({ scheme })
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the sheet that names a pinning service', async (check) => {
-        await askDevQuestion(app, yesSheet(CID, 'https://garden.example', 'pins.example.org'))
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the sheet says a copy will be kept and names the service', said.message.includes('Your pinning service will also be asked to keep a copy'), said.message)
-        check('it says the service holds everything in the folder and that the person pays it', said.facts.some((fact) => fact.includes('A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it')), JSON.stringify(said.facts))
-        check('the folder is named in its short form and the two answers are there', said.facts[0] === `Folder: ${SHORT}` && said.buttons.join('|') === 'Not now|Publish', JSON.stringify([said.facts, said.buttons]))
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
-        await state(check, app, `announce-sheet-pinning-${scheme}`, {
-          expected: `A question panel floats under the address pill with a warning look and the site garden.example in its header. The heading reads "Publish this site?"; the sentence under it ends "Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off." Four short lines follow: "Folder: ${SHORT}"; "Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it"; the Linkable line; and "It cannot be taken back: copies other people fetch stay with them". A link "Open a preview of what will be published" sits under them, then a muted paragraph "Visitors do not see this computer's internet address, but the relay you set does, and every visit.", and the buttons Not now (outlined, carrying the focus ring) and Publish (filled). The long second line wraps inside the card and nothing is cut or scrolls.`,
-          action: 'Asked the panel the sheet the announcer draws when a pinning service is set, through the test hook.',
-          pointer: 'keep'
-        })
-        await answerQuestion(app, 'Not now')
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
 }

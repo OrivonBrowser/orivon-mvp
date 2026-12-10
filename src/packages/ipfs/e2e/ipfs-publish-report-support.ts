@@ -19,8 +19,8 @@ export interface PublishSectionReading {
   readonly puts: Readonly<Partial<Record<PublishOutcome, number>>>
 }
 
-/** The section of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
-export async function readPublishSection (app: ElectronApplication, chrome: Page): Promise<PublishSectionReading> {
+/** The `diagnostics` of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
+async function readDiagnostics (app: ElectronApplication, chrome: Page): Promise<{ publishing: { relaySet: boolean, reach: { portOpening: boolean, mapping: string, via: string, fellBack: string } }, packages?: { ipfs?: PublishSectionReading } }> {
   const open = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://report') && !window.isClosed())
   await runCommand(chrome, 'report.open')
   expect(await waitFor(() => open().length > 0)).toBe(true)
@@ -31,9 +31,27 @@ export async function readPublishSection (app: ElectronApplication, chrome: Page
   expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"packages"') }), text.slice(0, 300)).toBe(true)
   await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
   expect(await waitFor(() => open().length === 0)).toBe(true)
-  const section = (JSON.parse(text) as { diagnostics: { packages?: { ipfs?: PublishSectionReading } } }).diagnostics.packages?.ipfs
+  return (JSON.parse(text) as { diagnostics: Awaited<ReturnType<typeof readDiagnostics>> }).diagnostics
+}
+
+/** The section of the report as the page shows it before anything is sent. */
+export async function readPublishSection (app: ElectronApplication, chrome: Page): Promise<PublishSectionReading> {
+  const section = (await readDiagnostics(app, chrome)).packages?.ipfs
   expect(section, 'the package states its section of the report').toBeDefined()
   return section as PublishSectionReading
+}
+
+/** What the report says of publishing as a whole: the package's section, with the browser's own block (whether a relay is set, the way to reach this computer and how the node was started) joined to its reading of being reached. */
+export interface PublishingReading extends Omit<PublishSectionReading, 'reach' | 'reason'> {
+  readonly relaySet: boolean
+  readonly reach: { readonly portOpening: boolean, readonly mapping: string, readonly via: string, readonly fellBack: string, readonly reach: string, readonly reason: string }
+}
+
+export async function readPublishing (app: ElectronApplication, chrome: Page): Promise<PublishingReading> {
+  const { publishing, packages } = await readDiagnostics(app, chrome)
+  expect(packages?.ipfs, 'the package states its section of the report').toBeDefined()
+  const { reach, reason, ...counts } = packages?.ipfs as PublishSectionReading
+  return { ...counts, relaySet: publishing.relaySet, reach: { ...publishing.reach, reach, reason } }
 }
 
 /** The section once `ok` holds of it, for counts the page tells a moment after the call that made them. */

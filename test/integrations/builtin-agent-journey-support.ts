@@ -22,6 +22,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { say } from './builtin-agent-support.js'
 import { profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { nodePageRuns, setNodeSetting } from '../web3/ipfs-node-page-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { LaunchOptions, ModelRun } from './model-support.js'
 import { ROOMY, startPublishNode } from './swarm-publish-support.js'
@@ -99,9 +100,9 @@ export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'ar
         ORIVON_TEST_PASSWORD_KEYRING: '1'
       }
     })
-    await run.app.evaluate((_electron, relay) => {
-      (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (setting: string, value: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting('relay', relay)
-    }, RELAY)
+    // The relay is set where the person sets it: on the node's page, which keeps it and answers the publish group from it.
+    if (!await nodePageRuns(run.app)) throw new Error('the IPFS node\'s page did not start')
+    if (!await setNodeSetting(run.app, 'relay', RELAY)) throw new Error('the IPFS node\'s page did not take the relay')
   } catch (error) {
     await run?.close().catch(() => {})
     await closeAll()

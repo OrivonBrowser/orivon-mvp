@@ -26,7 +26,7 @@ import { installNodeSettings } from './node-settings/install-node-settings.js'
 export { IPFS_PACKET }
 export { keepsRootThrough } from './kept-root.js'
 export type { KeepAsk, KeepsRoot } from './kept-root.js'
-export { publishedRootsThrough } from './published-roots.js'
+export { publishedAddressesThrough, publishedRootsThrough } from './published-roots.js'
 
 /** The package's section of the bug report (`./node-report/publish-section.ts`): what the node's page counted of the calls of its publish and address groups, and where the node stands in being reached. Kept for the process, so a private window's registration adds to the counts a window of the profile made. */
 const publishing = createPublishSection()

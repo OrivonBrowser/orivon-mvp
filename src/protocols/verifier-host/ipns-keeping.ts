@@ -8,7 +8,6 @@ import { INTERNAL_PARTITION } from './keep-protocol.js'
 import type { HeldName } from './keep-protocol.js'
 import { isFailure, prepare } from './ipfs-keep.js'
 import type { Feature, KeepDeps } from './ipfs-keep.js'
-import { CODE_PARTITION } from './code-reads.js'
 import { KEPT_PUT_EVERY_SECONDS, KeptNames } from './kept-names.js'
 import type { KeptLimits, RecentRecords, SiteKeep, SiteLimits } from './kept-names.js'
 import type { TunnelRoute } from './protocol.js'
@@ -64,23 +63,11 @@ export interface KeeperOptions {
   readonly now?: () => number
   /** Called with the count of kept names whenever it changes. */
   readonly changed?: (count: number) => void
-  /** The names sites kept in an earlier run, from the profile; and whether they are put again at all (the person's switch for announcing). */
-  readonly siteNames?: { readonly on: boolean, readonly held: readonly HeldName[] }
+  /** Whether the names sites keep are put again at all (the person's switch for announcing). */
+  readonly siteNames?: { readonly on: boolean }
   /** Called with every name sites keep whenever that changes, for the profile to save. */
   readonly heldChanged?: (held: readonly HeldName[]) => void
   readonly log?: (line: string) => void
-}
-
-/** A name a site kept, as the profile saved it, or undefined when it is no record this build can read now. */
-function savedKeep (entry: HeldName): { readonly bytes: Uint8Array, readonly sequence: bigint, readonly validUntil: number } | undefined {
-  try {
-    const bytes = Uint8Array.from(Buffer.from(entry.record, 'base64'))
-    const record = unmarshalIPNSRecord(bytes)
-    const validUntil = Date.parse(record.validity)
-    return Number.isFinite(validUntil) ? { bytes, sequence: record.sequence, validUntil } : undefined
-  } catch {
-    return undefined
-  }
 }
 
 export function createNameKeeper (deps: KeepDeps, recent: RecentRecords, options: KeeperOptions): NameKeeper {
@@ -91,7 +78,7 @@ export function createNameKeeper (deps: KeepDeps, recent: RecentRecords, options
   let sitesOn = options.siteNames?.on ?? true
   let pausedUntil = 0
   let said = 0
-  let savedAs = JSON.stringify(options.siteNames?.held ?? [])
+  let savedAs = '[]'
   let queue: Promise<void> = Promise.resolve()
 
   const heldNow = (): HeldName[] => books.everySiteKeep().flatMap(({ site, keep }) => keep.bytes === undefined ? [] : [{ site, name: keep.name, record: Buffer.from(keep.bytes).toString('base64'), every: keep.every }])
@@ -143,13 +130,6 @@ export function createNameKeeper (deps: KeepDeps, recent: RecentRecords, options
 
   /** The period a put of `name` is asked for: the shortest any keeper wants. */
   const periodOf = (name: string): number => books.periodOf(name) ?? KEPT_PUT_EVERY_SECONDS
-
-  // Names kept in an earlier run are in the book at once, and put to the node when it is ready: a put of them waits for the node, and no call of a page does.
-  for (const entry of options.siteNames?.held ?? []) {
-    const saved = CODE_PARTITION.test(entry.site) ? savedKeep(entry) : undefined
-    if (saved === undefined || saved.validUntil <= now() || books.siteRoom(entry.site, entry.name) !== 'ok') continue
-    books.keepSite(entry.site, entry.name, saved.bytes, saved.sequence, saved.validUntil, entry.every)
-  }
 
   const sites: SiteNames = {
     room: (site, name) => books.siteRoom(site, name),
