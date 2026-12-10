@@ -1,7 +1,7 @@
 // Deleting a site that published, from Settings > Web3sites, against a fixture that stands in for the IPFS node Orivon runs and a second fixture
-// node that stands for a peer: the armed Delete asks about the site's lasting IPFS addresses (a count, no name), ticked unless the person unticks
-// it. Ticked, the second press stops the peer finding what the site announced and deletes its keys; unticked, it stops the announce and leaves
-// the keys; with the node unable to say (its keys locked), it keeps the keys and says the entry was not done.
+// node that stands for a peer: the armed Delete has no question about the site's lasting IPFS addresses, and the second press ends the site's id, so the
+// node's page stops the peer finding what the site announced and deletes its keys, in the background; with the node unable to say (its keys locked), the
+// keys stay until it can.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-delete-published-site.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -28,6 +28,8 @@ import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 
 const CODE = 'IPFS_0_2'
+/** The code that adds the names a site keeps put again, which `IPFS_0_2` has no functions for. */
+const NAMES = 'IPFS_0_3'
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
@@ -41,7 +43,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys', network })
+  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys,ipns-lifetime,ipns-put,ipns-put-once,ipns-put-background,addresses', network })
   peer = await startNamedGateway({}, { network })
   publicGateway = await startNamedGateway({})
   const launched = await launchShell({
@@ -72,8 +74,8 @@ const keyCount = (): number => node.keyScopes().reduce((total: number, scope: st
 const peerHas = async (cid: string): Promise<boolean> => (await fetch(`${peer.url}/ipfs/${cid}?format=raw`)).status === 200
 
 /** One call of the page's handle, with nothing in front of the person. */
-async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
-  return (await runCode(site, view, CODE, [{ fn, args }])).steps[0] as StepOutcome
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code: string = CODE): Promise<StepOutcome> {
+  return (await runCode(site, view, code, [{ fn, args }])).steps[0] as StepOutcome
 }
 
 /** A site that keeps a folder, announces it, makes a key and names the folder with it, and is a row in Settings under `name` with its tab closed. */
@@ -125,71 +127,59 @@ async function deletedLine (settings: Page): Promise<string> {
   return line
 }
 
-/** The row of `name`, armed: the page is told what goes, and the entry for the lasting addresses is in the question. */
+/** The row of `name`, armed: the button asks for the second press. The question has no row for lasting IPFS addresses: the Delete ends the site's id, and the node's page lets go of what is kept under it. */
 async function armed (settings: Page, name: string) {
   const row = await openWeb3site(settings, name)
   await row.locator('.w3s-actions').waitFor()
   const remove = deleteButton(row)
   await remove.click()
-  await row.locator('#w3s-armed-addresses').waitFor()
+  await row.locator('.w3s-actions .btn.danger.armed').waitFor()
   return { row, remove }
 }
 
-it('deletes the keys a site made and stops the peer finding what it announced, when the lasting addresses are left ticked, and tells the person no name', async () => {
+it('deletes the keys a site made and stops the peer finding what it announced, with no question about its lasting addresses, and tells the person no name', async () => {
   const { cid } = await publishedSite('delete-ticked', 'Garden site')
   const before = keyCount()
   expect(before).toBeGreaterThan(0)
   const settings = await openSettings(app, chrome, '/apps')
   const { row, remove } = await armed(settings, 'Garden site')
 
-  expect(await row.locator('#w3s-remove-addresses li').textContent()).toBe(`Its lasting IPFS addresses (${String(before)}): the sites you published under them stop being updatable`)
-  expect(await row.locator('#w3s-remove-addresses input').isChecked()).toBe(true)
-  expect(await row.locator('#w3s-armed-addresses').textContent()).toBe('Orivon deletes them from its IPFS node, and they cannot be made again.')
+  expect(await row.locator('#w3s-remove-addresses').count()).toBe(0)
+  expect(await row.locator('#w3s-armed-addresses').count()).toBe(0)
   expect(await peerHas(cid)).toBe(true)
   expect(keyCount()).toBe(before)
 
   await remove.click()
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Garden site' }).count() === 0, 60_000)).toBe(true)
   const told = await deletedLine(settings)
-  expect(told).toMatch(/Removed from your browser too: its lasting IPFS addresses\.$/)
-  expect(told).not.toMatch(/my-site|k51|bafy/)
-  expect(await waitFor(async () => !(await peerHas(cid)), 30_000)).toBe(true)
-  expect(keyCount()).toBe(0)
+  expect(told).not.toMatch(/lasting IPFS addresses|my-site|k51|bafy/)
+  // The node's page lets go of the announces under the retired space and of the keys under the ended id once the browser has told it: in the background, so it is waited for.
+  expect(await waitFor(async () => !(await peerHas(cid)), 60_000)).toBe(true)
+  expect(await waitFor(async () => keyCount() === 0, 60_000)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('stops the announce but leaves the keys when the lasting addresses are unticked, and says they can be used again', async () => {
-  const { cid } = await publishedSite('delete-unticked', 'Orchard site')
-  const before = keyCount()
-  expect(before).toBeGreaterThan(0)
-  const settings = await openSettings(app, chrome, '/apps')
-  const { row, remove } = await armed(settings, 'Orchard site')
-
-  await row.locator('#w3s-remove-addresses input').uncheck()
-  expect(await row.locator('#w3s-armed-addresses').textContent()).toMatch(/^They stay in Orivon's IPFS node, and .+ can use them again if you add it again\.$/)
-  await remove.click()
-  expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Orchard site' }).count() === 0, 60_000)).toBe(true)
-  expect(await deletedLine(settings)).not.toMatch(/Removed from your browser too/)
-  expect(await waitFor(async () => !(await peerHas(cid)), 30_000)).toBe(true)
-  expect(keyCount()).toBe(before)
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('keeps the keys and says the lasting addresses were not deleted when the node cannot be asked, without a way to try again', async () => {
+it('keeps the keys while the node cannot be asked, finishes the Delete without a word about them, and deletes them once it can', async () => {
   await publishedSite('delete-locked', 'Cellar site')
   const before = keyCount()
   const settings = await openSettings(app, chrome, '/apps')
   node.setKeysLocked(true)
   try {
-    const { row, remove } = await armed(settings, 'Cellar site')
-    expect(await row.locator('#w3s-remove-addresses input').isChecked()).toBe(true)
+    const { remove } = await armed(settings, 'Cellar site')
     await remove.click()
-    expect(await waitFor(async () => /lasting addresses/.test(await settings.locator('li.w3s-status').first().textContent().catch(() => '') ?? ''), 60_000)).toBe(true)
-    expect(await settings.locator('li.w3s-status').first().textContent()).toMatch(/could not reach its IPFS node to delete the lasting addresses this site made, so they stay/)
+    expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Cellar site' }).count() === 0, 60_000)).toBe(true)
+    expect(await deletedLine(settings)).not.toMatch(/lasting addresses/)
+    expect(keyCount()).toBe(before)
   } finally {
     node.setKeysLocked(false)
   }
-  expect(keyCount()).toBe(before)
+  // The ended id stays written down in the page until the node answers; the page asks again each time a call of any site finds the node well.
+  const poking = await openSite(app, chrome, 'delete-locked-poke', [{ code: CODE, groups: GROUPS }])
+  servers.push(poking.site)
+  expect(await waitFor(async () => {
+    await callOnce(poking.site, poking.view, 'published')
+    return keyCount() === 0
+  }, 60_000)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -213,7 +203,7 @@ async function clearOnly (options: readonly string[]): Promise<void> {
 
 it('keeps the name a site made and the names it keeps put again through a Clear of the site\'s data, and lets both go with a Delete of the site', async () => {
   const id = 'clear-then-delete'
-  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
+  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }, { code: NAMES, groups: GROUPS }])
   const { site, view } = opened
   servers.push(site)
   const dag = await buildDag({ 'index.html': '<!doctype html><title>Lasting</title><body>Lasting</body>' })
@@ -241,8 +231,8 @@ it('keeps the name a site made and the names it keeps put again through a Clear 
   const key = await generateKeyPair('Ed25519')
   const kept = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
   const record = marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${cid}`, 1n, 7 * 24 * 60 * 60 * 1000))
-  expect(await callOnce(site, view, 'namePut', [kept, bytesOf(record), { every: 3600 }])).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-  const listed = async (): Promise<{ keys: unknown, kept: unknown }> => ({ keys: (await callOnce(site, view, 'keys') as { value: unknown }).value, kept: ((await callOnce(site, view, 'nameKept')) as { value: Array<{ name: string }> }).value.map((each) => each.name) })
+  expect(await callOnce(site, view, 'namePut', [kept, bytesOf(record), { every: 3600 }], NAMES)).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  const listed = async (): Promise<{ keys: unknown, kept: unknown }> => ({ keys: (await callOnce(site, view, 'keys', [], NAMES) as { value: unknown }).value, kept: ((await callOnce(site, view, 'nameKept', [], NAMES)) as { value: Array<{ name: string }> }).value.map((each) => each.name) })
   const before = await listed()
   expect(before.kept).toEqual([kept])
   expect(before.keys).toEqual([{ label: 'lasting', name, cid, sequence: 1, published: expect.any(Number) }])
