@@ -1,5 +1,5 @@
 // What the IPFS node's page says of the files a principal's code keeps in the IPFS node: the bounds of an add, an import and a
-// listing, the imports the node answers with, and what it is asked to announce and to name. A pin, which the verifier host lists and lets go of for the
+// listing, the imports the node answers with, and what it is asked to announce and to name. A pin, which the verifier host lists for the
 // browser's own work, is `IpfsPin` of `src/protocols/verifier-host/protocol.ts`.
 
 import type { PunchState } from '../../../protocols/ipfs-node/reach.js'

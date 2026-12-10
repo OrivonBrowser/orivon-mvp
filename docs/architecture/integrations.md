@@ -604,8 +604,9 @@ site. Adding another when the site now serves other files is refused ('Update th
 **Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
 defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
 If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
-and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
-cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+and the standard leaves the live registry; only after that are the partitions its code kept in named anew, so what it kept
+in the IPFS node is out of reach and the node's page lets go of it when it is told (a partition that cannot be named anew is
+logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
 with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.

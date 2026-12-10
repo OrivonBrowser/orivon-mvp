@@ -1,6 +1,6 @@
 # `src/packages/ipfs/main/pinning/`: core's pinning service, asked of the pinning integration
 
-**What lives here.** The browser's side of letting go of a folder at the person's pinning service. Core asks a service through the port in
+**What lives here.** The browser's side of letting go of a folder at the person's pinning service, which nothing in the browser asks now. The port is in
 [`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) (`release`, `releaseMany`, `name`); this folder fills that port by asking the
 standard code `PINNING_0_1`, which the packet's `ipfs-pinning` declaration answers ([`../../pinning/README.md`](../../pinning/README.md)). The browser holds no token, makes no call to the service
 and keeps no vault: the declaration's page does, in its own session, with its own `secrets`.
@@ -24,8 +24,7 @@ fails a `release` ends in a failure kind, never in a throw.
 
 The service releases by content id, so two sites that published the same folder share one copy. `release` and `releaseMany` therefore take a question, `others`, which says
 which of the folders some other caller still keeps (pinned in its partition; a folder a site announces is one it keeps); the folders it names are not asked of the integration and are counted as
-`kept-for-another` in the report, by number and never by content id. When it cannot be answered no folder is let go of, the outcome is `unchecked`, and Delete says the
-service may still hold a copy. Nothing in the browser asks a release now: a Delete asks the service nothing.
+`kept-for-another` in the report, by number and never by content id. When it cannot be answered no folder is let go of, the outcome is `unchecked`. Nothing in the browser asks a release now: a Delete asks the service nothing.
 
 **Tied to Electron?** No: it takes a function that asks a standard code, a log and a clock. The door it is handed in `../index.ts` is the standards router's.
 

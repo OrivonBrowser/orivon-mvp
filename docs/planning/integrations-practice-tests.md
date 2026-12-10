@@ -9909,7 +9909,7 @@ PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin,
   Expected:  Step 2: the name is "Orivon " and the first 16 characters of the content id. Step 5: the pin Orivon made is gone and "my backup" is still there; Orivon's report counts one release as released
   Failure:   Step 2: another name or none (note how the service writes it). Step 5: Orivon's pin is still there and the Delete says nothing was held, or "my backup" is gone
   Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
-  Status:    open
+  Status:    obsolete: a Delete and a stop of the announce send the pinning service nothing, so no pin of Orivon's is asked to go and none of the person's is at risk
 ````
 
 ````

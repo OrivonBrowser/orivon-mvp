@@ -161,7 +161,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // For the whole removal, so a call that waited for the host's end finds nothing to start while the row is still listed.
       refuseStarts: (principal: Principal) => { ctx.integrationHost?.refuseStarts(principal) },
       allowStarts: (principal: Principal) => { ctx.integrationHost?.allowStarts(principal) },
-      // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
+      // After the row is unlisted and the grants are gone, so no host can start and keep again: the partitions the integration's code kept in are named anew, and the node's page lets go of the pins in them when it is told.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) },
       // With the grants, before the row is unlisted: what the wallet holds under the principal (its connections, and what it may use of an Account), and nothing of the site's or of another declaration's.
       // A wallet that is not running has the forget written down for its next start, so it never keeps an integration from being removed; a private window writes nothing down, and its removals are refused.
