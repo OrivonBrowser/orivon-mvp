@@ -1,14 +1,19 @@
 // Reads who publishes the site that offers an integration, as far as this build can tell, for the baseline an add records and the
 // comparison every later check makes (`../../integrations/publisher.ts`). A name whose namespace has a resolver that answers who controls a name
 // (`NAMES_OWNER_0_1`) is read through the person's name resolvers: the account that controls it and, when the name's default record is an IPNS key, that key,
-// and both answers must be proven, else the read says so and is never taken for an answer. An address that is its own content (an `ipfs`, `bzz` or IPNS-key origin)
-// cannot change hands; a DNS name served under `ipns` is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
+// and both answers must be proven, else the read says so and is never taken for an answer. An address of a claimed scheme that is its own content (a name in the one fixed form of the claim's record type, or a key of it)
+// cannot change hands; a DNS name the claim reads through DNSLink is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
 import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
 import { ipnsRecordKey, parseContentPath } from '../../protocols/ipfs/names.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { dnsNameOf } from '../../protocols/resolution/record-address.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
+import { fixedRecordOf } from '../../protocols/verifier-host/record-fetch.js'
+import { keyRecordOf } from '../../protocols/verifier-host/scheme-walk.js'
+import { dnsRecordOf } from '../../protocols/verifier-host/serve/scheme-dns-name.js'
 
 /** How long a read may take. */
 export const PUBLISHER_READ_MS = 20_000
@@ -42,9 +47,6 @@ export interface PublisherReaderDeps {
 
 export type PublisherReader = (origin: string, signal?: AbortSignal) => Promise<PublisherRead>
 
-/** The namespaces whose name is its own content. */
-const FIXED = new Set(['ipfs:', 'bzz:'])
-
 const read = (publisher: Publisher, block?: number): PublisherRead => ({ ok: true, publisher, ...(block === undefined ? {} : { block }) })
 
 /** The host of an `https` or `http` origin, which is a name when its namespace has a resolver; undefined for any other origin. */
@@ -69,10 +71,20 @@ function servedOf (origin: string): { readonly namespace: string, readonly name:
   }
 }
 
-/** The DNS name an `ipns` origin leads to, or undefined for a key, which is its own publisher. */
-function dnsNameOf (name: string): string | undefined {
-  const target = parseContentPath(`/ipns/${name}`)
-  return target?.kind === 'dnslink' ? target.domain : undefined
+/** The claim of the scheme whose namespace is `namespace` (`<scheme>:`), or undefined for a namespace no integration claims now. */
+function claimOf (namespace: string): SchemeClaim | undefined {
+  return BUILTIN_ADDRESSES.claimedSchemes().find((claim) => `${claim.scheme}:` === namespace)
+}
+
+/** The DNS name `name` is under `claim`, which is read through its DNSLink, or undefined for any other name. */
+function dnsNameUnder (claim: SchemeClaim, name: string): string | undefined {
+  const record = dnsRecordOf(BUILTIN_ADDRESSES, claim, name)
+  return record === undefined ? undefined : dnsNameOf(record)
+}
+
+/** Whether `name` under `claim` is its own content: a name in the one fixed form of the record type the claim's addresses are of, or a key of it. Neither can change hands. */
+function isItsOwnContent (claim: SchemeClaim, name: string): boolean {
+  return (claim.identity !== undefined && typeof fixedRecordOf(claim.identity, name) !== 'string') || keyRecordOf(claim, name) !== undefined
 }
 
 /** The first IPNS key a DNSLink names that a record can hold, in the order the values come (the sorted one every resolver agrees on); undefined when none names a key. */
@@ -142,10 +154,11 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
       return { ok: false, reason: 'the address of the site cannot be read' }
     }
     const served = servedOf(origin)
-    if (served !== undefined && FIXED.has(served.namespace)) return read({ kind: 'fixed' })
-    if (served?.namespace === 'ipns:') {
-      const domain = dnsNameOf(served.name)
-      return domain === undefined ? read({ kind: 'fixed' }) : await dnslinkPublisher(origin, domain, signal)
+    const claim = served === undefined ? undefined : claimOf(served.namespace)
+    if (served !== undefined && claim !== undefined) {
+      const domain = dnsNameUnder(claim, served.name)
+      if (domain !== undefined) return await dnslinkPublisher(origin, domain, signal)
+      if (isItsOwnContent(claim, served.name)) return read({ kind: 'fixed' })
     }
     const name = hostOf(origin)
     if (name === undefined || !deps.names.answersOwner(namespaceOf(name))) return read({ kind: 'unobservable' })

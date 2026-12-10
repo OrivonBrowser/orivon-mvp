@@ -69,15 +69,25 @@ function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined 
 }
 
 /**
- * The first hop of a typed address that names a key, as a name's record that names one is: the key, as the address spells it (`via: 'address'`). A key names no content by its hash, so no row can check a page
- * against it; what a row that hashes every block of what it read reports for it is that row's word for the key's latest value (`keyedReader`), which a pin of an install keeps the content by, naming the row.
- * None for an address that is not a key, or whose claim says its addresses are of another record type than a key's.
+ * The key a typed address names, as a name's record that names one is: the key, as the address spells it (`via: 'address'`), and that record. Undefined for an address that is not a key (a content id
+ * names content, a DNS name is read through its DNSLink, a word names none) or whose claim says its addresses are of another record type than a key's. One test for the walk and for whoever asks
+ * whether an address is a key of the claim's identity.
  */
-function keyHop (claim: SchemeClaim, name: string): PointerStep | undefined {
+export function keyRecordOf (claim: Pick<SchemeClaim, 'identity'>, name: string): { readonly key: string, readonly record: NameRecord } | undefined {
   const target = claim.identity === undefined || typeof fixedRecordOf(claim.identity, name) !== 'string' ? undefined : parseContentPath(`/ipns/${name}`)
   if (target?.kind !== 'ipns-key') return undefined
   const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: target.key }, provenance: { via: 'address' } }
-  return recordTypeOf(record) === claim.identity ? firstStep(target.key, record) : undefined
+  return recordTypeOf(record) === claim.identity ? { key: target.key, record } : undefined
+}
+
+/**
+ * The first hop of a typed address that names a key, as a name's record that names one is. A key names no content by its hash, so no row can check a page
+ * against it; what a row that hashes every block of what it read reports for it is that row's word for the key's latest value (`keyedReader`), which a pin of an install keeps the content by, naming the row.
+ * None for an address that is not a key (`keyRecordOf`).
+ */
+function keyHop (claim: SchemeClaim, name: string): PointerStep | undefined {
+  const keyed = keyRecordOf(claim, name)
+  return keyed === undefined ? undefined : firstStep(keyed.key, keyed.record)
 }
 
 /**

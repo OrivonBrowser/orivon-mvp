@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
@@ -12,6 +12,9 @@ const BLOCK = 20_000_000
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
 const OTHER = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const SWARM_CID = 'bah5acgza2hpjtffu2a47mvendeplez4go2pvqcajevvunbppgfuakjs6ufra'
+const SWARM_CLAIM = { scheme: 'bzz', followsNames: true, identity: 'bzz', by: { row: 'pswarm', name: 'Swarm' } } as const
+const ETH_CLAIM = { scheme: 'eth', followsNames: false, identity: 'ethfs', by: { row: 'peth', name: 'Ethereum files' } } as const
 
 const provenAt = (block: number | null = BLOCK): NameProvenance => ({ by: 'A resolver', proven: true, ...(block === null ? {} : { block }) })
 const unproven: NameProvenance = { by: 'a public node', proven: false }
@@ -210,5 +213,53 @@ describe('who publishes a site, as far as this build can tell', () => {
 
   it('is no answer for text that is not an address', async () => {
     expect(await reader().read('not an address')).toMatchObject({ ok: false })
+  })
+})
+
+// The read is made from what the claim of the origin's scheme says, with no scheme named: the same answers the IPFS package's schemes always had, for the Swarm and Ethereum claims as well.
+describe('who publishes a site served under a scheme an integration claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  const claimed = (...claims: readonly object[]): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), ...claims] as never) }
+
+  it('is fixed for a name in the one fixed form of the claim\'s record type, whichever scheme the claim is for, and asks nobody', async () => {
+    claimed(SWARM_CLAIM)
+    const { read, names, dnslinkValues } = reader()
+    expect(await read(`https://${SWARM_CID}.bzz.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${CID}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${CID}.ipns.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(names.owner).not.toHaveBeenCalled()
+    expect(dnslinkValues).not.toHaveBeenCalled()
+  })
+
+  it('is fixed for a key of the claim\'s record type, and is read through DNSLink for a DNS name it reads so', async () => {
+    claimed()
+    const { read, dnslinkValues } = reader(owned(), recorded(null), { ok: true, values: [`/ipns/${KEY}`] })
+    expect(await read(`https://${KEY}.ipns.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${KEY}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(dnslinkValues).not.toHaveBeenCalled()
+    expect(await read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'dnslink', key: KEY } })
+    expect(dnslinkValues).toHaveBeenCalledWith('https://example-com.ipns.orivon', 'example.com', expect.any(Number), undefined)
+  })
+
+  it('is not observable for a name of a claim with no record type, or one whose record type has no fixed form, a third party\'s scheme and eth:// among them', async () => {
+    claimed(ETH_CLAIM, { scheme: 'web3', followsNames: false, by: { row: 'pweb3', name: 'web3' } })
+    const { read, names, dnslinkValues } = reader()
+    expect(await read(`https://0x${'ab'.repeat(20)}.eth.orivon`)).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await read(`https://${CID}.web3.orivon`)).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await read('https://example-com.web3.orivon')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(names.owner).not.toHaveBeenCalled()
+    expect(dnslinkValues).not.toHaveBeenCalled()
+  })
+
+  it('is fixed for the content id of a third party\'s scheme whose claim names the record type of content ids, as for the IPFS package\'s own', async () => {
+    claimed({ scheme: 'mynet', followsNames: false, identity: 'ipfs', by: { row: 'pmynet', name: 'My network' } })
+    expect(await reader().read(`https://${CID}.mynet.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+  })
+
+  it('is not observable for a name of no claimed scheme at all, and keeps no answer for a scheme that is no longer claimed', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([])
+    const { read, names } = reader()
+    expect(await read(`https://${CID}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(names.owner).not.toHaveBeenCalled()
   })
 })
