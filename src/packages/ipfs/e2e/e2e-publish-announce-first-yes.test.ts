@@ -121,6 +121,14 @@ async function toldBy (site: AppServer, view: Page, fn: string, args: unknown[] 
   }, fn, args)
 }
 
+/** `provide` of `cid` with the person's Allow on the gate's sheet, which every announce is asked on before the page can answer it: what the page is told after the yes, in its code and its words. */
+async function toldAfterYes (site: AppServer, view: Page, cid: string): Promise<{ code: string, message: string } | 'answered'> {
+  const told = toldBy(site, view, 'provide', [cid])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow')
+  return await told
+}
+
 /** A site that keeps `files` in its own space as a folder, and the content id it was answered. */
 async function keeps (site: AppServer, view: Page, files: Record<string, string | Uint8Array>): Promise<string> {
   const dag = await buildDag(files)
@@ -189,7 +197,7 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
 
   await setSetting('web3.ipfsKeepAnnounced', false)
   try {
-    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: PAUSED_WORDS })
+    expect(await toldAfterYes(site, view, cid)).toEqual({ code: 'unavailable', message: PAUSED_WORDS })
     expect(await toldBy(site, view, 'keyCreate', ['says-why'])).toEqual({ code: 'unavailable', message: PAUSED_WORDS })
   } finally {
     await setSetting('web3.ipfsKeepAnnounced', true)
@@ -198,7 +206,7 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
   await routerGrant(false)
   await setSetting('web3.ipfsPublishRelay', '')
   try {
-    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: NO_WAY_WORDS })
+    expect(await toldAfterYes(site, view, cid)).toEqual({ code: 'unavailable', message: NO_WAY_WORDS })
   } finally {
     await routerGrant(true)
   }

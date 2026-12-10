@@ -277,7 +277,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   void held.then(async () => {
     await forget.retry()
     await sites.retry()
-    // A launch that finds the node held starts it with its port: it announces what it held, and the names sites keep are put again.
-    if (window.localStorage.getItem(HOLDS_KEY) === 'held') await refreshHeld(true)
+    // A launch that finds the node held starts it with its port: it announces what it held, and the names sites keep are put again. With Keep published sites announced off it starts nothing for them and asks the node nothing.
+    if (settings.view().keepAnnounced && window.localStorage.getItem(HOLDS_KEY) === 'held') await refreshHeld(true)
   })
 }
