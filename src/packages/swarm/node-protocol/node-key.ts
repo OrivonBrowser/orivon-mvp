@@ -1,6 +1,6 @@
 // The Swarm node's key, kept the one way the node reads that is encrypted: a Web3 Secret Storage v3 keystore at `keys/swarm.key`.
-// Without one the node writes its key as plain hex beside its state. The password that opens the keystore is main's, sealed in the
-// system's secret store and handed to this process for the start (../local-node/protocol.ts `NodeSecret`); it is never written here. The keystore
+// Without one the node writes its key as plain hex beside its state. The password that opens the keystore is the node's page's, sealed by
+// the browser's `secrets` door and handed to this process for the start (`NodeSecret` in ../../../protocols/local-node/protocol.ts); it is never written here. The keystore
 // also names the wallet's address, as the standard allows, so the browser can show it and check who signed a transaction without ever holding the key.
 
 import { pbkdf2, randomBytes, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto'

@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost } from '../protocol.js'
 import { NodeLinks, createNodeLink } from '../node-link.js'
-import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../../../packages/swarm/node-protocol/protocol.js'
+import { SWARM_NODE_IDENTITY } from '../../../packages/swarm/node-protocol/protocol.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../../ipfs-node/protocol.js'
 
 afterEach(() => { vi.useRealTimers() })
+
+/** The words a link says of a node it waits for: the link takes them from the one that makes it. */
+const SWARM_NODE_WORDS = { content: 'Swarm content', starting: "Orivon's Swarm node is still finding peers. Try again in a moment." } as const
 
 function harness (waitMs = 20_000): { link: ReturnType<typeof createNodeLink>, posted: FromHost[], traffic: FromHost[], clock: { now: number } } {
   const posted: FromHost[] = []

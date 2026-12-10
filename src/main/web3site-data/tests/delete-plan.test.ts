@@ -21,6 +21,7 @@ const ORDER = [
   'keptRecords',
   'dashboardHeld',
   'offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries',
+  // The step that retires the partitions, and so ends the ids a page drops its feeds under: after the permissions.
   'keptFiles',
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',

@@ -1,5 +1,6 @@
 // What the specs of the Swarm package read of what the node's page counted: the package's section of the bug report (`diagnostics.packages.<the package>`), as the report page shows it. The counts reach the browser
-// within a couple of seconds of what made them, so a read waits that long first. The section leaves out an outcome that never happened; this puts the zero back, so a spec asserts a count as before.
+// within a couple of seconds of what made them, so a read asks again until the count a spec expects is there, or, with none expected, until two reads agree. The section leaves out an outcome that never happened;
+// this puts the zero back, so a spec asserts a count as before, and keeps the text the report held, which a spec reads for what must not be in it.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { runCommand } from '../../../../test/support/auth-support.js'
@@ -21,6 +22,8 @@ export interface OwnNodeSection {
 }
 
 export interface SwarmCountsReading {
+  /** The section as the report held it, whole: what a spec reads to see that no address, token or reference is in it. */
+  readonly sectionText: string
   readonly ownNode: OwnNodeSection
   readonly feedCreates: Counts
   readonly feedUpdates: Counts
@@ -44,14 +47,19 @@ async function readReportText (app: ElectronApplication, chrome: Page): Promise<
   return text
 }
 
-/** What the page counted of the node the person named and of its feeds, from the report. */
-export async function swarmCounts (app: ElectronApplication, chrome: Page, settleMs = 3_000): Promise<SwarmCountsReading> {
-  await new Promise<void>((resolve) => { setTimeout(resolve, settleMs) })
+const POLL_MS = 500
+const POLL_WITHIN_MS = 20_000
+
+type Expected = { readonly [key: string]: unknown }
+
+/** One read of the section, from a report opened and closed again. */
+async function readSection (app: ElectronApplication, chrome: Page): Promise<SwarmCountsReading> {
   const text = await readReportText(app, chrome)
   const section = (JSON.parse(text) as { diagnostics: { packages?: Record<string, Record<string, unknown> | undefined> } }).diagnostics.packages?.[SWARM_PACKET.name]
   expect(section, 'the package states its section of the report').toBeDefined()
   const told = section as Record<string, unknown>
   return {
+    sectionText: JSON.stringify(told),
     ownNode: {
       chosen: typeof told['chosen'] === 'string' ? told['chosen'] : 'builtin',
       lastCheck: typeof told['lastCheck'] === 'string' ? told['lastCheck'] : 'never',
@@ -61,5 +69,28 @@ export async function swarmCounts (app: ElectronApplication, chrome: Page, settl
     },
     feedCreates: filled(FEED_OUTCOMES, told['feedCreates']),
     feedUpdates: filled(FEED_OUTCOMES, told['feedUpdates'])
+  }
+}
+
+const holds = (reading: SwarmCountsReading, expected: Expected): boolean => {
+  try {
+    expect(reading).toMatchObject(expected)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** What the page counted of the node the person named and of its feeds, from the report: read again until it holds what `expected` says, or until two reads agree when none is given. The last read comes back when time runs out, so the spec's own assertion shows what was there. */
+export async function swarmCounts (app: ElectronApplication, chrome: Page, expected?: Expected): Promise<SwarmCountsReading> {
+  const until = Date.now() + POLL_WITHIN_MS
+  let last = await readSection(app, chrome)
+  for (;;) {
+    if (expected !== undefined && holds(last, expected)) return last
+    if (Date.now() >= until) return last
+    await new Promise<void>((resolve) => { setTimeout(resolve, POLL_MS) })
+    const next = await readSection(app, chrome)
+    if (expected === undefined && next.sectionText === last.sectionText) return next
+    last = next
   }
 }

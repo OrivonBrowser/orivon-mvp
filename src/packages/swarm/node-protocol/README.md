@@ -5,7 +5,7 @@
 [`node-key.ts`](node-key.ts) makes the keystore of a data directory, [`key-files.ts`](key-files.ts) names the key's files (it stays apart because
 `node-key.ts` imports it and a page that writes the node's arguments loads no Node module), [`chain-mapper.ts`](../node/chain-mapper.ts) (in the package's `node/`) maps the node's chain reads to calls,
 [`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads of storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
-and [`protocol.ts`](protocol.ts) is its name and the notices the browser and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
+and [`protocol.ts`](protocol.ts) is its name. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
 declaration lists ([`page-node.ts`](../../../main/verifier/page-node.ts)).
 

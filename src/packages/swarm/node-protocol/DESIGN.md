@@ -105,8 +105,8 @@ A key an earlier version left in plain hex is not touched: it may be the only co
 lacks a secret store for a while (a keyring that is locked) must lose nothing. The node never reads it, because its data directory
 for the run is `session/`; the first start that has a secret store moves it into the keystore. Until then it is kept without
 protection, and the report says `plainLeft: true` and the Swarm node's card in Available networks says so in words. The node's
-wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The old plain
-password file is deleted at once, because it protects nothing.
+wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The plain
+password file an earlier version left is read by the package's move of the earlier node (`../main/move/`), and deleted only after the node's page has opened the key.
 
 **The gate on what the node broadcasts.** [`../integration/node-broadcast-gate.ts`](../integration/node-broadcast-gate.ts)
 decides on the raw bytes of every `eth_sendRawTransaction` before the call is made. The transaction is read strictly

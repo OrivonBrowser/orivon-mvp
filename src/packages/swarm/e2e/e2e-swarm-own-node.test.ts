@@ -59,8 +59,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function reading (): Promise<SwarmCountsReading> {
-  return await swarmCounts(app, chrome)
+async function reading (expected?: Parameters<typeof swarmCounts>[2]): Promise<SwarmCountsReading> {
+  return await swarmCounts(app, chrome, expected)
 }
 
 /** What the Swarm node's page keeps in its own storage: the setting of the node named, and everything else it holds there as one text, to read a token's absence from. */
@@ -194,9 +194,9 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   expect(existsSync(join(profile, 'swarm-own-node-token.json'))).toBe(false)
 
   // The report counts the checks by how they ended (a silent address, and the one the person said No to, twice, are unreachable) and says which node publishes, and holds no address or token.
-  const counts = await reading()
+  const counts = await reading({ ownNode: { chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 3, address: 2, token: 2 } } })
   expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 3, address: 2, token: 2 } })
-  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
+  expect(counts.sectionText).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -235,7 +235,7 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(reference).toBe(buildSite(GOOD, new Map()))
   expect(bee.gets('/chunks/').length).toBeGreaterThan(0)
   expect(world.node.posts('/bzz')).toHaveLength(0)
-  const uploaded = await reading()
+  const uploaded = await reading({ ownNode: { uploads: { done: 1 }, readBacks: { verified: 1 } } })
   expect(uploaded.ownNode.uploads).toMatchObject({ done: 1 })
   expect(uploaded.ownNode.readBacks).toMatchObject({ verified: 1 })
 
@@ -264,9 +264,9 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(world.node.posts('/feeds')).toHaveLength(1)
   expect(bee.posts('/feeds')).toHaveLength(0)
 
-  const counts = await reading()
+  const counts = await reading({ ownNode: { uploads: { done: 1 } } })
   expect(counts.ownNode).toMatchObject({ uploads: { done: 1 } })
-  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|${bee.port}|bafy|bafk|${reference}`))
+  expect(counts.sectionText).not.toMatch(new RegExp(`${OWN_TOKEN}|${bee.port}|bafy|bafk|${reference}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -286,7 +286,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   } finally {
     bee.lie = undefined
   }
-  const after = await reading()
+  const after = await reading({ ownNode: { uploads: { failed: (start.ownNode.uploads['failed'] ?? 0) + 1 }, readBacks: { mismatch: (start.ownNode.readBacks['mismatch'] ?? 0) + 1 } } })
   expect(after.ownNode.uploads['failed']).toBe((start.ownNode.uploads['failed'] ?? 0) + 1)
   expect(after.ownNode.readBacks['mismatch']).toBe((start.ownNode.readBacks['mismatch'] ?? 0) + 1)
 

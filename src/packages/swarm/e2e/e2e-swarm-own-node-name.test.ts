@@ -45,8 +45,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function reading (): Promise<SwarmCountsReading> {
-  return await swarmCounts(app, chrome)
+async function reading (expected?: Parameters<typeof swarmCounts>[2]): Promise<SwarmCountsReading> {
+  return await swarmCounts(app, chrome, expected)
 }
 
 /** A connection the Swarm node's page opens with its own sockets, to `host`:`port`: how it ended, as the code the browser gave it. */
@@ -90,10 +90,10 @@ it('[app:swarm-own-node-name-judged-where-it-leads] keeps no node named by a pub
   expect(await connecting).toBe('connected')
 
   // The report counts the check by how it ended, and holds no name, address or token.
-  const counts = await reading()
+  const counts = await reading({ ownNode: { checks: { ok: 0, unreachable: 1 }, lastCheck: 'unreachable' } })
   expect(counts.ownNode.checks).toMatchObject({ ok: 0, unreachable: 1 })
   expect(counts.ownNode.lastCheck).toBe('unreachable')
-  expect(JSON.stringify(counts)).not.toMatch(/127\.0\.0\.1|swarm-node|tok-9f2c/)
+  expect(counts.sectionText).not.toMatch(/127\.0\.0\.1|swarm-node|tok-9f2c/)
   expect(hostsAsked()).not.toContain(HOST_REBIND)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

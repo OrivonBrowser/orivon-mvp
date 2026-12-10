@@ -47,8 +47,6 @@ export interface EthTestSeam {
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
-  /** A fixture standing in for the Swarm node's storage: the node's API, on this computer. */
-  readonly swarmStorage?: { readonly node: string }
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -84,16 +82,6 @@ export function parseFixtureNodes (raw: string | undefined): FixtureNodes | unde
   return Object.keys(nodes).length === 0 ? undefined : nodes
 }
 
-/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin (loopback). Throws on anything else. */
-function parseSwarmStorage (raw: string | undefined): EthTestSeam['swarmStorage'] {
-  if (raw === undefined || raw.trim() === '') return undefined
-  const parsed: unknown = JSON.parse(raw)
-  const fields = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
-  const { node } = fields
-  if (typeof node !== 'string' || !LOOPBACK_ORIGIN.test(node)) throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>"}')
-  return { node: node.replace(/\/$/, '') }
-}
-
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
 export function parseEthTestSeam (env: Readonly<Record<string, string | undefined>>): EthTestSeam | undefined {
   const raw = env['ORIVON_TEST_ETH_FIXTURES']
@@ -107,9 +95,8 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
   const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
-  const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }) }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
 }
 
 /**

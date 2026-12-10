@@ -63,8 +63,7 @@ The page counts feed makings and updates by how they ended (including those past
 (`stats.ts`): counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
 its uploads, feed makings, updates and read-backs by outcome, and the requests by its name that were cancelled for where the name connected (by kind
 alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in the counts, nor in the log
-line each outcome writes (`[swarm-publish] upload: <outcome>`). The report states only the node's key and chain counts for now (`../main/report-section.ts`): the page's
-counts of publishing reach it once the package's section has words and room for them (*provisional*; the section holds 64 keys, which the chain's counts already fill).
+line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's section of the report (`../main/report-section.ts`) states them as closed words and whole counts: the feed makings and updates by outcome, which node publishes, how the last check ended, and the checks, uploads, uploads through the node named, read-backs and verdicts by outcome. A section holds at most 64 keys and 2 KiB, so when it is over either the chain's rarest calls go first and then whole groups in a fixed order (verdicts, read-backs, checks, uploads through the node named, uploads, feeds): the key's state, `plainLeft` and the broadcast counts always reach the report.
 
 ## Design notes
 

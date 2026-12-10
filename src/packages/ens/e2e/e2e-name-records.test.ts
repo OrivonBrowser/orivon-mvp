@@ -24,8 +24,6 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-hel
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
-import { ROOMY, startPublishNode } from '../../../../test/integrations/swarm-publish-support.js'
-import type { PublishNode } from '../../../../test/integrations/swarm-publish-support.js'
 
 const ME = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const SOMEONE = '0x00000000000000000000000000000000000000d4'
@@ -47,7 +45,6 @@ let chain: RunningEnsChain
 let node: Awaited<ReturnType<typeof startFixtureGateway>>
 let peer: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
-let swarm: PublishNode
 const servers: AppServer[] = []
 
 beforeAll(async () => {
@@ -55,8 +52,6 @@ beforeAll(async () => {
   node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
   peer = await startNamedGateway({}, { network })
   publicGateway = await startNamedGateway({})
-  swarm = await startPublishNode()
-  swarm.batches = [ROOMY]
   const held = OLD_HEX
   chain = await startEnsChain({
     'site.eth': { owner: ME, resolver: RESOLVER, contenthash: held },
@@ -80,7 +75,6 @@ beforeAll(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin }),
       ORIVON_TEST_PASSWORD_KEYRING: '1'
     }
   })
@@ -93,7 +87,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await Promise.all([node.close(), peer.close(), publicGateway.close(), swarm.close(), chain.close()])
+  await Promise.all([node.close(), peer.close(), publicGateway.close(), chain.close()])
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
