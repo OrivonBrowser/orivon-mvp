@@ -66,11 +66,10 @@ import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
 import { addLocalNode, configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
+import { configureIpfsNode, ipfsNode, ipfsPublishRelaySet, ipfsRouterWay } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
-import { forgetStats } from './forgotten-stats.js'
-export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
+export { ipfsPublishRelaySet, ipfsRouterWay } from './ipfs-node.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
@@ -143,7 +142,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Gives the verifier the places it reads the person's choices from. */
-export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -159,7 +158,7 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
+  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   configureLocalNodes({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { holder: options.portHolder.of }) })
   options.portHolder?.onChange(() => { if (refreshLocalNodes()) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
@@ -196,7 +195,7 @@ export function installedNodesChanged (): void {
 }
 
 /** What a change of the person's about the IPFS node does to the node and the host (`ipfs-setting-changes.ts`). */
-export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice(), keepAnnounced: ipfsKeepAnnounced })
+export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice() })
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition keys are made with is replaced, so nothing it kept
@@ -270,7 +269,7 @@ export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
 export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
 
-const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -282,14 +281,11 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   outcomeAdmitted: hostAsks.nameResolvers.admits, resolverRowOf: hostAsks.nameResolvers.rowOf,
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
-  siteIdGenerationOf: (principal, profile) => verifierStore().siteIds.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
-  noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
-  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) },
   loads: loadsInFlight
 })
-export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** The id of the site a call serves, named for the profile its page runs in and recorded for `host` (the integration's host, by `hostIdOf`) in one step (`SiteIds.hand`). */
 export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
@@ -297,17 +293,31 @@ export function verifierSiteId (space: { readonly principal: string, readonly th
   return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
 }
 
-/** What the integration hosts need of the ids of sites: the ids a Delete ended that each host is owed (told by the sender of every retirement, beside the stamps), and the removal of an integration, which is owed none. */
-export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released'> = {
+/** The id a call for `principal` is handed in the shared profile, recorded for no host. Throws when it cannot be named. */
+export function verifierSiteIdNamed (principal: string): string {
+  return verifierStore().siteIds.idOf(principal)
+}
+
+/** Every id each principal has had, recorded for `host`: for the one-time move of what an earlier build kept under the scope of a principal (`SiteIds.handEvery`). */
+export function verifierSiteIdsOf (principals: readonly string[], host: string): string[][] {
+  return verifierStore().siteIds.handEvery(host, principals)
+}
+
+/**
+ * What the integration hosts need of the ids of sites: the ids a Delete or a removal ended that each host is owed (told by the sender of every retirement, beside the stamps), the removal of an integration as a host,
+ * which is owed none, and the removal of an integration as a caller, which ends the id of its own calls.
+ */
+export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
   owed: (host) => verifierStore().siteIds.owedTo(host),
   settled: (host, ids) => { verifierStore().siteIds.settled(host, ids) },
   onEnded: (listener) => { verifierStore().siteIds.onEnded = listener },
-  released: (hosts) => { verifierStore().siteIds.released(hosts) }
+  released: (hosts) => { verifierStore().siteIds.released(hosts) },
+  endOwn: (principal) => { verifierStore().siteIds.endOwn(principal) }
 }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, siteIdGenerationOf: (principal, profile) => verifierStore().siteIds.generationOf(principal, profile), profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
-export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService })
+export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger({ has: (node) => localNode(node) !== undefined })

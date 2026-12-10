@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
-import type { PublishedFolder } from '../../../main/web3site-data/web3site-data-domain.js'
-import { publishedWords } from '../settings/web3sites/web3sites-published-words.js'
 import type { SiteRow } from '../settings/web3sites/web3sites-model.js'
 
 const free = { state: 'off', via: null, blocked: {} } as const
@@ -214,20 +212,3 @@ describe('the two lists', () => {
   })
 })
 
-describe('how a published folder reads on the site\'s panel', () => {
-  const folder = (pin: PublishedFolder['pin'], reason?: string): PublishedFolder => ({ folder: 'bafybeig...55fbzdi', announced: 'yes', pin, ...(reason === undefined ? {} : { reason }) })
-
-  it('says only whether it is announced when no pinning service is set', () => {
-    expect(publishedWords({ folder: 'x', announced: 'no', pin: 'none' }, undefined)).toEqual({ announce: 'Not announced', pin: undefined, tone: 'none' })
-    expect(publishedWords({ folder: 'x', announced: 'pending', pin: 'none' }, undefined).announce).toBe('Announced, and no peer has taken the record yet')
-  })
-
-  it('names the service in every state it holds the folder in, and the reason in the service\'s words', () => {
-    expect(publishedWords(folder('queued'), 'pins.example')).toMatchObject({ pin: 'Queued at pins.example', tone: 'waiting' })
-    expect(publishedWords(folder('pinning'), 'pins.example')).toMatchObject({ pin: 'pins.example is fetching it', tone: 'waiting' })
-    expect(publishedWords(folder('pinned'), 'pins.example')).toMatchObject({ announce: 'Announced', pin: 'Kept at pins.example', tone: 'ok' })
-    expect(publishedWords(folder('failed', 'the service says the account has no funds left'), 'pins.example')).toMatchObject({ pin: 'Not kept at pins.example: the service says the account has no funds left', tone: 'bad' })
-    expect(publishedWords(folder('unknown', 'the service did not accept the token'), 'pins.example')).toMatchObject({ pin: 'Not checked at pins.example: the service did not accept the token', tone: 'waiting' })
-    expect(publishedWords(folder('none'), 'pins.example')).toMatchObject({ pin: 'pins.example holds no copy of it', tone: 'bad' })
-  })
-})

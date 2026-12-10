@@ -1,6 +1,7 @@
 // What the person can refuse on the way to publishing a site the AI agent built, in the real shell over the scripted models and the fixtures of the
-// journey spec: Not now on the plan stops every write in it, even one a model tries anyway; Reject on a call's sheet and Not now on the browser's own
-// question for the announce or the Swarm upload each stop that one call and reach the model as words saying the person did not allow it, and the agent says what it could not do; a change
+// journey spec: Not now on the plan stops every write in it, even one a model tries anyway; Reject on a call's sheet and Not now on the gate's own
+// question for the announce ("Allow this?") each stop that one call and reach the model as words saying the person did not allow it, and the agent says what it could not do; the upload to Swarm by a
+// content id, which Swarm takes no more, ends as a call that failed after its sheet, with no question for Swarm; a change
 // of the name, which the ENS resolver answers unavailable, ends as a call that failed, with no sheet and nothing signed; the tool that keeps the built folder stops at the first call the person
 // refuses, outside a plan or on a sheet, and sends no more of the folder; the card, the Record and the report read each of those calls as the
 // person's no ("declined"), never as done and never as a failure, and a task in which nothing else happened is not headed Done; and a group the person
@@ -9,6 +10,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
 import { afterAll, expect, it } from 'vitest'
+import { TITLE } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -121,15 +123,15 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
       check(`the model read that the call was refused (${afterReject.slice(afterReject.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterReject.includes('The call was refused: the person did not allow it'))
       check('and the browser asked nothing more, and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
 
-      // ---- 3. Not now on the browser's own question for the announce ----
+      // ---- 3. Not now on the gate's own question for the announce ----
       const notAnnounced = await sendTask(journey, panel, [
         planOf('p3', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
         callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
         finalStep('You said not now to publishing, so the site is not published.')
       ], 'Publish it', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Not now' }])
-      check(`the browser's question came after the sheet (${titleOf(notAnnounced.sheets[2])}), and the agent said what it could not do`,
-        titleOf(notAnnounced.sheets[2]) === 'Publish this site?' && notAnnounced.card?.state === 'done' && (notAnnounced.card.steps.at(-1)?.text ?? '').startsWith('You said not now'))
-      check(`the call the browser's question was put for is shown as declined, not done, and the card is not headed Done (${JSON.stringify([callsOf(notAnnounced.card), notAnnounced.card?.heading])})`,
+      check(`the gate's question came after the sheet (${titleOf(notAnnounced.sheets[2])}), and the agent said what it could not do`,
+        titleOf(notAnnounced.sheets[2]) === TITLE && notAnnounced.card?.state === 'done' && (notAnnounced.card.steps.at(-1)?.text ?? '').startsWith('You said not now'))
+      check(`the call the gate's question was put for is shown as declined, not done, and the card is not headed Done (${JSON.stringify([callsOf(notAnnounced.card), notAnnounced.card?.heading])})`,
         callsOf(notAnnounced.card)[1] === 'IPFS_0_2 provide: declined refused: the person did not allow it' && notAnnounced.card?.heading === 'Nothing done after 3 steps: you said no')
       const afterNotNow = await lastRequestOf(journey, 3)
       check(`the model read that the person declined (${afterNotNow.slice(afterNotNow.indexOf('<untrusted-tool-result')).slice(0, 240)})`, afterNotNow.startsWith('UNTRUSTED DATA.') && afterNotNow.includes('{"verdict":"declined"}'))

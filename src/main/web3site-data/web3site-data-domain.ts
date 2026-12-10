@@ -23,21 +23,6 @@ export interface ProvidedLibrary {
   readonly name: string
 }
 
-/** A folder the site published from this computer, as the panel words it: the short form of its content id, whether it is announced and what the pinning service holds of it. */
-export interface PublishedFolder {
-  readonly folder: string
-  readonly announced: 'no' | 'pending' | 'yes'
-  /** `none`: no service is set, or it holds nothing of this folder and was not refused; `unknown`: the service could not be asked, and `reason` says why. */
-  readonly pin: 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
-  readonly reason?: string
-}
-
-/** What the site published from this computer, and the host of the pinning service a copy is kept at, when one is set. */
-export interface PublishedStatus {
-  readonly service?: string
-  readonly folders: readonly PublishedFolder[]
-}
-
 export interface SiteDataStatus {
   readonly busy: SiteBusy
   readonly filesFolder: FilesFolderState
@@ -54,13 +39,6 @@ export interface SiteDataStatus {
   readonly keptRows: number
   /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
   readonly alsoFor: readonly string[]
-  /** The folders the site published from this computer; absent when it published none, or from an older answer. */
-  readonly published?: PublishedStatus
-  /**
-   * The lasting IPFS addresses the site made, when it made any: the question lists them as one item, ticked unless the person unticks it. `count` is how
-   * many, left out while the IPFS node is not running or cannot say (the question never starts it).
-   */
-  readonly lastingAddresses?: { readonly count?: number }
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -83,11 +61,11 @@ const MAX_CHOSEN = 256
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length <= 2048).slice(0, MAX_CHOSEN) : []
 
-/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library, every lasting address and the records this version cannot read. */
+/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and the records this version cannot read. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries, keptRecords, addresses } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown, addresses?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true, addresses: addresses === true }
+  const { integrations, extensions, libraries, keptRecords } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

@@ -1,12 +1,14 @@
 // Visual QA of what the person is shown while the AI agent that comes with the browser takes a site it built to the network: the sealed preview of the
-// folder it kept, the plan card for publishing it, and the check before publishing that the browser raises when the files hold a token, each in light
-// and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// folder it kept and the plan card for publishing it, each in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The question every marked call raises after the plan has its own visual
+// spec in the IPFS package; here it is only read, to show the plan is followed by it.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { TITLE } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, panelFits, stubNativeDialogs } from '../support/question-support.js'
@@ -34,7 +36,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the preview of a site the agent kept, the plan card for publishing it and the check before publishing show what the person must read (${scheme})`, async () => {
+  it(`the preview of a site the agent kept and the plan card for publishing it show what the person must read (${scheme})`, async () => {
     let journey: Journey | undefined
     try {
       journey = await launchJourney({ scheme })
@@ -46,7 +48,7 @@ for (const scheme of SCHEMES) {
         const files = builtFiles({ [CONFIG_PATH]: CONFIG })
         const kept = await keptAs(files)
         const bytes = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)
-        await sendTask(journey!, panel, describedSite({ [CONFIG_PATH]: CONFIG }), 'Make me a small site about my garden, with the token in its config')
+        await sendTask(journey!, panel, describedSite({ [CONFIG_PATH]: CONFIG }), 'Make me a small site about my garden, with a config file')
         await sendTask(journey!, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
           { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
         ])
@@ -62,7 +64,7 @@ for (const scheme of SCHEMES) {
         await sendTask(journey!, panel, [
           planOf('p2', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }, { code: 'SWARM_0_2', function: 'upload', why: SWARM_WHY }, { code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),
           callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
-          finalStep('I did not publish it: the check found a secret in the files.')
+          finalStep('I did not publish it: you said not now.')
         ], 'Publish it and point site.eth at it', [
           {
             kind: 'question',
@@ -81,17 +83,8 @@ for (const scheme of SCHEMES) {
           { kind: 'confirm', press: 'Confirm' },
           {
             kind: 'question',
-            press: 'Ask the agent',
-            meanwhile: async (sheet) => {
-              check('the check before publishing is up', sheet.kind === 'question' && sheet.said.title === 'Check before publishing')
-              const fit = await panelFits(sheet.page)
-              check('the check sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-              await state(check, app, `agent-site-scan-${scheme}`, {
-                expected: `The same window, with a question card hanging under the address pill at the left, over the page. Its first line is the agent's name and that it comes with Orivon, "Orivon AI agent (comes with Orivon)", then the heading "Check before publishing". A bold warning in the warning colour reads "Nothing is published yet. In the files that would be, Orivon found 1 thing you may not want to publish." Under it a block reads "Secrets (1)" and the indented line "app-config.js (line 1): looks like a GitHub token" with no token shown, then a paragraph saying what Exclude, Publish anyway and Ask the agent each do. Three buttons end the card: "Ask the agent", "Exclude these files" (filled, with the focus ring) and "Publish anyway". Nothing in the card is cut or scrolled. In the panel, the task card with a blue bar reads "Working: 2 steps so far" with "220 tokens" dimmer, "Step 1" "Planning the steps." "plan: done" followed by the dimmer words "the person allowed it", and "Step 2" "Announcing it." with "IPFS_0_2 provide: running"; under it the shaded line "Waiting for your AI model...".`,
-                action: 'Pressed Go ahead on the plan card and Confirm on the sheet for the announce, and waited for the check before publishing.',
-                pointer: 'keep'
-              })
-            }
+            press: 'Not now',
+            meanwhile: (sheet) => { check('the plan is followed by the sheet of the call and then by the question every marked call raises', sheet.kind === 'question' && sheet.said.title === TITLE) }
           }
         ])
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

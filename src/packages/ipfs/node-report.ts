@@ -1,21 +1,12 @@
-// What the node's page tells the package's main side about itself, and the words the main side lends it back (`OFFER_REPORT`, `OFFER_VALUES`): the node settings the person made on the package's page,
-// which the browser's announcer reads, and where the node stands in being reached from the internet, which the report and the notice "Visitors cannot open this site now" read. The words lent back are the
-// cause to listen for when punching cannot work, and what the announcer alone knows of publishing: the person's yes, and whether the node holds something it announces. Apart from `main/` and
+// What the node's page tells the package's main side about itself (`OFFER_REPORT`): the node settings the person made on the package's page, which the browser reads, and where the node stands in being reached
+// from the internet, which the report reads. Apart from `main/` and
 // `node/` because both read it: the page builds the report and the main side takes it apart, and neither trusts the other's shape. Plain, so both run under plain vitest.
 import type { PageReport } from '../../main/integration-host/host-offer.js'
-import type { NodeReachReport, PublishingTold } from '../../main/announce/node-reach-hook.js'
+import type { NodeReachReport } from '../../main/announce/node-reach-hook.js'
 import { PUNCH_FAILURES } from '../../protocols/ipfs-node/reach.js'
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 import { NODE_VALUE_KEYS } from './node-values.js'
 import type { NodeValueKey, NodeValues } from './node-values.js'
-
-/** The value the main side lends the page when the announcer asked the node to listen instead of punching: the cause, as the node said it; empty for none. */
-export const PUNCH_FAILED_VALUE = 'punch-failed'
-
-/** The values the main side lends the page of what the announcer alone knows: how many yeses to publishing it took (absent for none), and `PUBLISH_HELD` while the node holds something it announces (absent otherwise). */
-export const PUBLISH_YES_VALUE = 'publish-yes'
-export const PUBLISH_HELD_VALUE = 'publish-held'
-export const PUBLISH_HELD = 'held'
 
 const MAPPINGS = ['off', 'searching', 'mapped', 'none', 'not-public'] as const
 const VIAS = ['port', 'punch', 'none'] as const
@@ -77,13 +68,3 @@ export function valuesOfReport (report: PageReport): Partial<Record<NodeValueKey
   return held
 }
 
-/** What the announcer has said of publishing, as the values the page is lent: nothing for a yes not yet taken and a node that holds nothing. */
-export function valuesOfTold (told: PublishingTold): Readonly<Record<string, string>> {
-  return { ...(told.yes > 0 && { [PUBLISH_YES_VALUE]: String(told.yes) }), ...(told.held && { [PUBLISH_HELD_VALUE]: PUBLISH_HELD }) }
-}
-
-/** What the lent values say of publishing: the yeses taken (zero when none or when the word is not a count) and whether the node holds something it announces. */
-export function toldOfValues (values: Readonly<Record<string, string>>): PublishingTold {
-  const count = Number(values[PUBLISH_YES_VALUE])
-  return { yes: Number.isSafeInteger(count) && count > 0 ? count : 0, held: values[PUBLISH_HELD_VALUE] === PUBLISH_HELD }
-}

@@ -59,6 +59,23 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     expect(pending.stored).toEqual([])
   })
 
+  it('tells how many spaces are still pending as it writes and reads them, and nothing when the list cannot be read', async () => {
+    const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid9'] })
+    held.state.up = false
+    const pending = storage()
+    const counts: number[] = []
+    const forget = createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending, counted: (count) => { counts.push(count) } })
+    await forget.hear([SPACE, OTHER])
+    expect(counts.at(-1)).toBe(2)
+    held.state.up = true
+    await forget.retry()
+    expect(counts.at(-1)).toBe(0)
+    const seen = counts.length
+    pending.breakReads = true
+    await forget.retry()
+    expect(counts).toHaveLength(seen)
+  })
+
   it('keeps a space pending when the node let go of some pins and failed on one, and does not hold up the others', async () => {
     const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid9'] })
     const real = held.keeps.pin

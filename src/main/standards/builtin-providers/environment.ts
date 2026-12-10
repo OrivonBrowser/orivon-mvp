@@ -15,7 +15,7 @@ import type { CallContext } from '../../../standards/call-context.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, the account it is paid to and the account that controls it, IPFS and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'> & {
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierRecordFetch'> & {
   /** Names and records the id of a site for the host a call is handed to; absent in a build with nothing to keep it in. */
   readonly verifierSiteId?: SiteIdHand
   /** The ids a Delete ended, which the sender of every retirement tells beside the stamps. */

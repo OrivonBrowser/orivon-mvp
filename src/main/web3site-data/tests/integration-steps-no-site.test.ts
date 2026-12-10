@@ -29,7 +29,6 @@ function stepsOver (files: Record<string, string>) {
   const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), list: () => [{ principal: KEPT }, { principal: RAN }] as never }
   const spared = vi.fn()
   const steps = integrationSteps({
-    lastingAddresses: { chosen: false, blocked: () => false, principalsOf: () => [], forget: async () => 'gone', kept: () => {} },
     chosen: [],
     integrations: () => service,
     principalsKeepingFor: () => [ORIGIN, KEPT, RAN],

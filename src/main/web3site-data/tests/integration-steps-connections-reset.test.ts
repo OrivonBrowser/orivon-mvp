@@ -38,7 +38,6 @@ const walletOver = (dir: string): Connections => createConnections({ dir, triage
 function deletes (connections: Connections, installed: IntegrationEntry[], owed: OwedPrincipals = new Map()) {
   return async (chosen: readonly string[]) => {
     const steps = integrationSteps({
-      lastingAddresses: { chosen: false, blocked: () => false, principalsOf: () => [], forget: async () => 'gone', kept: () => {} },
       chosen,
       integrations: () => ({ entries: () => installed, privateSession: false, namedUnreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
       principalsKeepingFor: () => [],

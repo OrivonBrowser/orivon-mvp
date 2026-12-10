@@ -11,8 +11,7 @@ import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
-import { keptNames } from '../announce/kept-names-store.js'
-import { ipfsKeepAnnounced, ipfsNodeEndpoint } from './ipfs-node.js'
+import { ipfsNodeEndpoint } from './ipfs-node.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { hostShell } from './shell-serves.js'
@@ -56,19 +55,6 @@ export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam 
   const overridden = rows.filter((row) => declaredGateways(row) && row.mode !== 'on')
   if (overridden.length > 0) tell(loadOrderOverrideLine(overridden.map((row) => row.id)))
   return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
-}
-
-/**
- * The key scope salt for the host's config, or nothing when it cannot be read or made: the host then makes, lists and uses no key, and reads
- * everything else as before. The salt is never in the line.
- */
-function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonly keyScopeSalt?: string } {
-  try {
-    return { keyScopeSalt: stored.keyScopeSalt() }
-  } catch (error) {
-    console.error('[verifier] the key scope could not be read, so no IPFS key is made or used:', error instanceof Error ? error.message : error)
-    return {}
-  }
 }
 
 type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode' | 'endpoint' | 'idle'>
@@ -146,7 +132,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
-    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), siteNames: { on: ipfsKeepAnnounced(), held: keptNames.held() } } }),
+    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice() } }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),

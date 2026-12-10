@@ -39,7 +39,6 @@ import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
-import { publishScanReading } from './publish-scan-hook.js'
 import { refreshPinningReading } from './pinning-hook.js'
 import { publishingReading } from './publishing-hook.js'
 import type { Post } from './report-channel.js'
@@ -168,7 +167,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     models: modelReadings(),
     webFetch: webFetchReading(),
     hostedRoads: hostedRoadsReading(),
-    publishScan: publishScanReading(),
     publishing: publishingReading(),
     packages: packageSections(),
     loads: loadReadings(),

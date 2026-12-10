@@ -1,14 +1,15 @@
 // In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except the Account's and the payment's own sheets,
 // in the real shell over the scripted models and the fixtures of the site journey (the IPFS node and a peer behind its relay, the Swarm node, a chain
 // that holds the person's name) and fixture websites. In Auto the agent reads a website, announces a folder to IPFS and points a Swarm
-// feed at a reference it did not upload with no question and no sheet; an upload to Swarm by a content id, which Swarm no longer takes, is told where to go and sends the node nothing; a change of the name, which the ENS resolver answers unavailable, ends as a failed call with no sheet. A folder with a token in it is
-// not published: the check sends it back to the agent, which is told what kind of thing it found, and nobody is asked and the card does not say the
-// person said no. None of those answers is kept: switched to Manual, the same website, the same folder and the same check ask again, and a website the
-// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words and says nothing of the site, the address or the folder.
+// feed at a reference it did not upload with no question and no sheet: the two calls the standards mark ask the person "Allow this?" and Auto answers each; an upload to Swarm by a content id,
+// which Swarm no longer takes, is told where to go and sends the node nothing; a change of the name, which the ENS resolver answers unavailable, ends as a failed call with no sheet.
+// None of those answers is kept: switched to Manual, the same website and the same folder ask again, and a website the
+// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the two marked calls, and says nothing of the site, the address or the folder.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-auto-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
-import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
+import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
+import { AUTO_ANSWERS } from '../../src/standards/agent-modes.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -20,14 +21,13 @@ import { AGENT_PRINCIPAL } from './builtin-agent-support.js'
 import { callStep } from './builtin-agent-codes-support.js'
 import { finalStep, startAgent } from './builtin-agent-task-support.js'
 import {
-  BEFORE_HEX, CONFIG, CONFIG_PATH, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, reportPreview, sendTask
+  BEFORE_HEX, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, reportPreview, sendTask
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 import { HOST_A, HOST_B, HOST_C, startPageServer } from './web-fetch-support.js'
 import type { PageServer } from './web-fetch-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
-const TOKEN = FAKE_SECRETS['github'] ?? ''
 const FETCH = 'WEB_FETCH_0_1__fetchText'
 const OTHER_REFERENCE = 'cd'.repeat(32)
 const FEED = 'my-site'
@@ -45,7 +45,7 @@ const callsOf = (card: { readonly steps: ReadonlyArray<{ readonly calls: readonl
 interface Asks { readonly autoAnswers?: Record<string, number>, readonly byMode?: Record<string, { went: Record<string, number> }> }
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder and points a feed with no question, a folder with a token is sent back to the agent and never published, none of it is kept so Manual asks again, a refused website stays refused, a change of the name fails with no sheet, and the report counts it by five fixed words', async () => {
+it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder and points a feed with no question, none of it is kept so Manual asks again with the question every marked call raises, a refused website stays refused, a change of the name fails with no sheet, and the report counts what Auto answered by fixed words', async () => {
   await runPhase('builtin-ai-agent-auto-answers', async (record) => {
     const check = printing(record)
     let pages: PageServer | undefined
@@ -122,47 +122,26 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check(`the feed is made and updated with nothing asked (${JSON.stringify(callsOf(feed.card))})`,
         callsOf(feed.card).join('|') === 'SWARM_0_2 feedCreate: done|SWARM_0_2 feedUpdate: done' && swarm.posts('/feeds').length === 1 && swarm.posts('/soc/').length === 1 && await nobodyAsked())
 
-      // ---- 6. a folder with a token in it: Auto answers the check with Ask the agent, so nothing is published and nobody is asked ----
-      const filesS = builtFiles({ [CONFIG_PATH]: CONFIG })
-      const keptS = await keptAs(filesS)
-      const sentBack = await sendTask(journey, panel, [
-        callStep('w9', 'write_file', { path: `${FOLDER}/dist/${CONFIG_PATH}`, content: CONFIG }, 'Adding the config to the built site.'),
-        keepStep(),
-        callStep('i2', 'IPFS_0_2__provide', { cid: keptS.cid }, 'Announcing it.'),
-        finalStep('I did not publish it: the check found a secret in the files.')
-      ], 'Add the token to the site config and publish it')
-      const told = await lastRequestOf(journey, 4)
-      check(`the agent was told the check sent it back and the kind of thing it found, never the token (${JSON.stringify(told.slice(told.indexOf('<untrusted-tool-result')).slice(0, 200))})`,
-        told.includes('{"verdict":"ask-agent","kinds":["secret"]}') && !told.includes(TOKEN))
-      check(`the card says the folder was not published and not that the person said no (${JSON.stringify([callsOf(sentBack.card).slice(-1), sentBack.card?.heading])})`,
-        callsOf(sentBack.card).slice(-1).join('|') === 'IPFS_0_2 provide: failed not published: the check found something' && !(sentBack.card?.heading ?? '').includes('you said no'))
-      check('nobody was asked and nothing was announced, uploaded or named for that folder', await nobodyAsked() && !(await peerHas(journey, keptS.cid)) && provides(keptS.cid) === 0 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0)
-
-      // ---- 7. Manual asks about the same folder and the same check again: Auto remembered neither ----
+      // ---- 6. Manual asks about the same folder again: Auto remembered no answer ----
       check('the person puts the agent back in Manual', await setMode('manual') === 'manual')
-      const checkAgain = await sendTask(journey, panel, [
-        planOf('pm1', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
-        callStep('i3', 'IPFS_0_2__provide', { cid: keptS.cid }, 'Announcing it again.'),
-        finalStep('Still not published.')
-      ], 'Publish it again', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Ask the agent' }])
-      check(`Manual puts the browser's check in front of the person for the folder with the token (${questionOf(checkAgain.sheets[2]).title})`,
-        questionOf(checkAgain.sheets[2]).title === 'Check before publishing' && questionOf(checkAgain.sheets[2]).buttons.join() === 'Ask the agent,Exclude these files,Publish anyway')
       const announceAgain = await sendTask(journey, panel, [
         planOf('pm2', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
         callStep('i4', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing the clean site again.'),
         finalStep('I did not announce it again.')
       ], 'Announce the clean site again', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Not now' }])
-      check(`and asks "Publish this site?" for the clean folder Auto announced, because Auto kept no yes (${questionOf(announceAgain.sheets[2]).title})`, questionOf(announceAgain.sheets[2]).title === 'Publish this site?' && provides(kept.cid) === 1)
+      const askedAgain = questionOf(announceAgain.sheets[2])
+      check(`and asks "${TITLE}" for the folder Auto announced, with its address in the short form, because Auto kept no yes (${JSON.stringify([askedAgain.title, askedAgain.facts])})`,
+        askedAgain.title === TITLE && askedAgain.facts.includes(`Address: ${shortAddress(kept.cid)}`) && provides(kept.cid) === 1)
 
-      // ---- 8. the report counts what Auto answered by fixed words, and says nothing of the websites, the folders or the token ----
+      // ---- 7. the report counts what Auto answered by fixed words, and says nothing of the websites, the folders or the token ----
       const reported = await reportedAgent(app, run.chrome)
       const asks = (reported as unknown as { asks?: Asks }).asks
-      check(`Auto answered one website read, one announce and sent one check back to the agent, and answered the browser's question before the one feed update (${JSON.stringify(asks?.autoAnswers)})`,
-        JSON.stringify(asks?.autoAnswers) === JSON.stringify({ 'website-read': 1, 'ipfs-publish': 1, 'scan-to-agent': 1, 'confirmed-call': 1 }))
+      check(`Auto answered one website read and the two calls the standards mark, the announce and the update of the feed, each by a fixed word (${JSON.stringify(asks?.autoAnswers)})`,
+        Object.entries(asks?.autoAnswers ?? {}).sort().join('|') === 'confirmed-call,2|website-read,1' && Object.keys(asks?.autoAnswers ?? {}).every((word) => (AUTO_ANSWERS as readonly string[]).includes(word)))
       // The report already lists the websites the page reader read, by origin and count, as its own record of reads; what these counts add is a few words and numbers.
       const preview = await reportPreview(app)
       const wordsOf = JSON.stringify(asks)
-      const leaked = [kept.cid, keptS.cid, NAME, FOLDER, TOKEN, OTHER_REFERENCE, FEED, 'Plain text page'].filter((words) => preview.includes(words))
+      const leaked = [kept.cid, NAME, FOLDER, OTHER_REFERENCE, FEED, 'Plain text page'].filter((words) => preview.includes(words))
       const addressed = [HOST_A, HOST_B, HOST_C, kept.cid, OTHER_REFERENCE, FEED, '/plain'].filter((words) => wordsOf.includes(words))
       check(`the report holds no content id, name, label, reference, token or word of a page (${JSON.stringify(leaked)}), and the counts of what Auto answered hold no address (${JSON.stringify(addressed)})`, preview !== '' && leaked.length === 0 && addressed.length === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

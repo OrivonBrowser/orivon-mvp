@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { clearNodeReach, publishingTold } from '../../announce/node-reach-hook.js'
+import { clearNodeReach } from '../../announce/node-reach-hook.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { configureIpfsNode, holdIpfsNode, ipfsRouterWay } from '../ipfs-node.js'
+import { configureIpfsNode, ipfsRouterWay } from '../ipfs-node.js'
 
 const PRINCIPAL = 'integration:https://ipfs.example#ipfs-node'
 
@@ -46,21 +46,5 @@ describe('whether the router\'s port is a way to be reached', () => {
     expect(ipfsRouterWay.opens()).toBe(false)
     configure(() => true, true, [])
     expect(ipfsRouterWay.opens()).toBe(false)
-  })
-})
-
-describe('what the announcer tells the node\'s page of publishing', () => {
-  it('counts a yes each time the announcer allows an announce', async () => {
-    expect(publishingTold().yes).toBe(0)
-    await ipfsRouterWay.yes()
-    await ipfsRouterWay.yes()
-    expect(publishingTold()).toEqual({ yes: 2, held: false })
-  })
-
-  it('says whether the node holds something it announces as the announcer\'s hold decides', () => {
-    holdIpfsNode(true)
-    expect(publishingTold().held).toBe(true)
-    holdIpfsNode(false)
-    expect(publishingTold().held).toBe(false)
   })
 })

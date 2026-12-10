@@ -1,10 +1,10 @@
-// The id of the site a call serves (`IntegrationCallContext.siteId`): named here, recorded for the host it is handed to, and ended by a Delete of the site.
+// The id of the site a call serves (`IntegrationCallContext.siteId`): named here, recorded for the host it is handed to, and ended by a Delete of the site or by the removal of the integration it is for.
 // - An id is made as `keyScopeOf` makes it over a principal's partition name at a generation in the profile the call runs in, with the salt a Clear never replaces. A site's id is the one of generation 0 until a Delete
 //   of the site ends it in that profile (or the removal of its separate storage there): the next is the same construction at the next generation. An integration's own call is handed the integration's own id, which
-//   no Delete ends. A pair (the site at the root of a chain, the integration that made a call inside it) has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never
-//   another integration's.
+//   no Delete of a site ends and the removal of the integration does (`endOwn`, in every profile): a reinstall is handed the next. A pair (the site at the root of a chain, the integration that made a call inside it)
+//   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never another integration's.
 // - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the store of
-//   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile) names a site's id anew, and owes each host that was handed one of the ids it ended.
+//   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile) and `endOwn` (the removal of an integration) name an id anew, and each owes every host that was handed one of the ids it ended.
 // - What is kept holds no origin: a record names a site by a digest made with that salt. The file survives a Clear and a Delete, so whoever holds the profile's files can test an origin against it.
 // - What is recorded is bounded: past a host's room, the hosts', or all the ids' together, the oldest records are let go of and the site is handed its id as before; a host is then not told of the ids let go of when
 //   a Delete ends them. Records are written in batches, shortly after the call that made them, so an id handed in the moments before the browser quits may not be recorded.
@@ -17,6 +17,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { fail } from '../../broker/errors.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { keyScopeOf } from '../../protocols/verifier-host/partition-key.js'
+import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
@@ -157,10 +158,14 @@ export class SiteIds {
     this.timer.unref()
   }
 
-  /** The generation of `owner` in `profile`: 0 for any principal that is no site. Throws when the file cannot be used, since a scope named without it could be one a Delete ended. */
+  /** The generation of `owner` in `profile`: 0 until a Delete of the site or the removal of the integration ended its id there. Throws when the file cannot be used, since a scope named without it could be one that was ended. */
   generationOf (owner: string, profile?: Profile): number {
-    if (parsePrincipal(owner)?.kind !== 'site') return 0
     return this.loaded().generations.get(this.tagOf(owner, profile)) ?? 0
+  }
+
+  /** The id of `owner`'s own calls in `profile` as it stands now, recorded for no host. Throws when the file cannot be used, since a scope named without it could be one that was ended. */
+  idOf (owner: string, profile?: Profile): string {
+    return siteIdOf(this.salt(), owner, this.generationOf(owner, profile), profile)
   }
 
   /** Lets the oldest records go of until each limit holds, never the one just made. */
@@ -191,21 +196,38 @@ export class SiteIds {
     if (dropped > 0) this.note('', 'ids in all', dropped)
   }
 
-  /**
-   * The id of `space`, handed to `host` and recorded for it in memory before it is returned, so a Delete that comes after finds the host to tell; the file follows within `SAVE_AFTER_MS`. An integration's own id is
-   * recorded for no one, since nothing ends it. Throws `unavailable` when the file cannot be used or an ending is not yet written down, and nothing is recorded.
-   */
-  hand (host: string, { owner, through, profile }: SiteIdSpace): string {
-    let state: State
+  /** Writes down that `host` was handed `id`, made for the owner of `tag`: the host recorded for longest ago is the one let go of first when there are too many, so a host handed a new id is the newest. */
+  private record (state: State, host: string, id: string, tag: string): void {
+    const held = state.handed.get(host)
+    if (held?.has(id) === true) return
+    const ids = held ?? new Map<string, string>()
+    ids.set(id, tag)
+    state.handed.delete(host)
+    state.handed.set(host, ids)
+    this.trimmed(state, host)
+    this.later()
+  }
+
+  /** The state a call may be named from: the file is usable and no ending is waiting to be written. Throws `unavailable` when it is not. */
+  private usable (): State {
     try {
-      state = this.loaded()
+      const state = this.loaded()
       if (this.unsaved) {
         this.flush()
         this.unsaved = false
       }
+      return state
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
     }
+  }
+
+  /**
+   * The id of `space`, handed to `host` and recorded for it in memory before it is returned, so a Delete or a removal that comes after finds the host to tell; the file follows within `SAVE_AFTER_MS`. Throws
+   * `unavailable` when the file cannot be used or an ending is not yet written down, and nothing is recorded.
+   */
+  hand (host: string, { owner, through, profile }: SiteIdSpace): string {
+    const state = this.usable()
     const tag = this.tagOf(owner, profile)
     const generation = state.generations.get(tag) ?? 0
     let id: string
@@ -214,35 +236,68 @@ export class SiteIds {
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
     }
-    if (through === undefined && parsePrincipal(owner)?.kind !== 'site') return id
-    const held = state.handed.get(host)
-    if (held?.has(id) === true) return id
-    const ids = held ?? new Map<string, string>()
-    ids.set(id, tag)
-    // The host recorded for longest ago is the one let go of first when there are too many: a host handed a new id is the newest.
-    state.handed.delete(host)
-    state.handed.set(host, ids)
-    this.trimmed(state, host)
-    this.later()
+    this.record(state, host, id, tag)
     return id
   }
 
   /**
+   * Every id each of `owners` has had in any profile, from generation 0 to the one it is at, recorded for `host` and written to the file before this returns: for a move of what an earlier build kept under the scope of a
+   * principal, which a Delete that ended the principal's id since left under an earlier generation's. One list for each owner, in order, empty for one that cannot be named. Throws `unavailable` when the file cannot
+   * be used or written, and then the move waits.
+   */
+  handEvery (host: string, owners: readonly string[]): string[][] {
+    const state = this.usable()
+    const every: ReadonlyArray<Profile | undefined> = [undefined, ...PROFILES]
+    const named = owners.map((owner) => {
+      try {
+        return every.flatMap((profile) => {
+          const tag = this.tagOf(owner, profile)
+          return Array.from({ length: (state.generations.get(tag) ?? 0) + 1 }, (_, generation) => ({ id: siteIdOf(this.salt(), owner, generation, profile), tag }))
+        })
+      } catch {
+        return []
+      }
+    })
+    for (const each of named) for (const { id, tag } of each) this.record(state, host, id, tag)
+    try {
+      this.flush()
+    } catch {
+      throw fail('unavailable', 'the ids handed to the host cannot be written down')
+    }
+    return named.map((each) => each.map(({ id }) => id))
+  }
+
+  /**
    * A Delete retired the principal `owner` in `profile`: the id of the site and the ids of its pairs there end, and the next call made for it is handed a new one. Every host that was handed one is owed it, and its
-   * sender is asked to tell it in the turn after. Only a site has an id that ends: any other principal's never does. A file that cannot be used names no id, so there is nothing to end.
+   * sender is asked to tell it in the turn after. Only a site's id ends here: an integration's own id ends with its removal (`endOwn`), never with the Delete of a site it was offered by. A file that cannot be used names no id, so there is nothing to end.
    */
   end (owner: string, profile?: Profile): void {
     if (parsePrincipal(owner)?.kind !== 'site') return
+    this.ending([this.tagOf(owner, profile)])
+  }
+
+  /**
+   * The integration `owner` was removed: its own id ends in every profile, and every host that was handed one is owed it, as for a site a Delete retired. A reinstall is handed the next, so what it keeps is never
+   * what the removed one kept. A site is no integration and ends only with a Delete (`end`).
+   */
+  endOwn (owner: string): void {
+    if (parsePrincipal(owner)?.kind === 'site') return
+    this.ending([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
+  }
+
+  /** Names the ids of `tags` anew, owes each host the ones it was handed, and writes the file at once: a quit must not lose an ending. */
+  private ending (tags: readonly string[]): void {
     let state: State
     try {
       state = this.loaded()
     } catch {
       return
     }
-    const tag = this.tagOf(owner, profile)
-    const next = (state.generations.get(tag) ?? 0) + 1
-    state.generations.delete(tag)
-    state.generations.set(tag, next)
+    for (const tag of tags) {
+      const next = (state.generations.get(tag) ?? 0) + 1
+      state.generations.delete(tag)
+      state.generations.set(tag, next)
+    }
     for (const oldest of [...state.generations.keys()]) {
       if (state.generations.size <= MAX_ID_GENERATIONS) break
       state.generations.delete(oldest)
@@ -250,7 +305,7 @@ export class SiteIds {
     const told: string[] = []
     for (const [host, ids] of state.handed) {
       for (const [id, each] of [...ids]) {
-        if (each !== tag) continue
+        if (!tags.includes(each)) continue
         ids.delete(id)
         const owing = state.owed.get(host) ?? new Set<string>()
         owing.add(id)
@@ -265,9 +320,9 @@ export class SiteIds {
     try {
       this.flush()
     } catch {
-      // Told of all the same; until it is written no id is named, so a restart never hands the id a Delete ended.
+      // Told of all the same; until it is written no id is named, so a restart never hands the id an ending ended.
       this.unsaved = true
-      this.log('[site-ids] the ids a Delete ended could not be written down: no id is named until they are')
+      this.log('[site-ids] the ids that were ended could not be written down: no id is named until they are')
     }
     if (told.length > 0) queueMicrotask(() => { this.onEnded?.(told) })
   }

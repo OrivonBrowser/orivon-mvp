@@ -147,12 +147,10 @@ export interface DeleteChoice {
   readonly libraries: readonly string[]
   /** Whether the records of the site this version of Orivon cannot read are set aside with it, which the question ticks unless the person unticks it. */
   readonly keptRecords: boolean
-  /** Whether the lasting IPFS addresses the site made are deleted. They belong to the person's node, not to the site, so only a tick takes them. */
-  readonly addresses: boolean
 }
 
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false, addresses: false }
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
 
 /**
  * What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept (`keptFilesRemain`), when its files folder could

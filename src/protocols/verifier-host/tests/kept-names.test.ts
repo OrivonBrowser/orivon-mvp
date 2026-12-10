@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { VerifiedIpnsRecord } from '../../ipfs/ipns.js'
-import { KEPT_LIMITS, KEPT_PUT_EVERY_SECONDS, KeptNames, MAX_KEPT_NAMES, MAX_KEPT_PER_PRINCIPAL, NODE_KEPT_RECORDS, RecentRecords, SITE_LIMITS } from '../kept-names.js'
+import { KEPT_LIMITS, KEPT_PUT_EVERY_SECONDS, KeptNames, MAX_KEPT_NAMES, MAX_KEPT_PER_PRINCIPAL, RecentRecords } from '../kept-names.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -154,99 +154,5 @@ describe('the names kept for the pages that read them', () => {
     kept.admit(OTHER, NAME(2), 1n, until)
     expect(kept.clear().sort()).toEqual([NAME(1), NAME(2)])
     expect(kept.count()).toBe(0)
-  })
-})
-
-describe('the names sites keep put again, in the one book with the names pages read', () => {
-  const bytes = new Uint8Array([9, 9])
-
-  it('keeps 32 names for one site and 256 records in the node whoever keeps them', () => {
-    expect(SITE_LIMITS).toEqual({ perSite: 32, nodeCap: 256 })
-    expect(NODE_KEPT_RECORDS).toBe(256)
-  })
-
-  it('gives a site room for 32 names and no more, a name it keeps already always, and another site its own 32', () => {
-    const book = new KeptNames(KEPT_LIMITS, clock().now)
-    for (let n = 0; n < 32; n += 1) book.keepSite(APP, NAME(n), bytes, 1n, 2_000_000, 3600)
-    expect(book.siteRoom(APP, NAME(40))).toBe('site-full')
-    expect(book.siteRoom(APP, NAME(3))).toBe('ok')
-    expect(book.siteRoom(OTHER, NAME(40))).toBe('ok')
-    expect(book.siteKeeps(APP)).toHaveLength(32)
-  })
-
-  it('says the node is full when it holds 256 records, whoever keeps them, and still lets a name already held be kept by one more', () => {
-    const book = new KeptNames(KEPT_LIMITS, clock().now, { perSite: 1000, nodeCap: 256 })
-    for (let n = 0; n < 256; n += 1) book.keepSite(`code:site${String(n % 20)}.example`, NAME(n), bytes, 1n, 2_000_000, 3600)
-    expect(book.count()).toBe(256)
-    expect(book.siteRoom(APP, NAME(999))).toBe('node-full')
-    expect(book.siteRoom(APP, NAME(5))).toBe('ok')
-  })
-
-  it('counts a name a read and a site keep as one record, and lets go of the site\'s keep without dropping the read\'s', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    book.admit(APP, NAME(1), 4n, time.now() + DAY, bytes)
-    book.keepSite(OTHER, NAME(1), bytes, 4n, time.now() + DAY, 3600)
-    expect(book.count()).toBe(1)
-    expect(book.unkeepSite(OTHER, NAME(1))).toEqual({ kept: true, gone: false })
-    expect(book.count()).toBe(1)
-    expect(book.unkeepSite(OTHER, NAME(1))).toEqual({ kept: false, gone: false })
-  })
-
-  it('lets go of the node\'s record only when no site and no read keeps it', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    book.keepSite(APP, NAME(1), bytes, 1n, time.now() + DAY, 3600)
-    book.keepSite(OTHER, NAME(1), bytes, 1n, time.now() + DAY, 7200)
-    expect(book.unkeepSite(APP, NAME(1))).toEqual({ kept: true, gone: false })
-    expect(book.unkeepSite(OTHER, NAME(1))).toEqual({ kept: true, gone: true })
-    expect(book.count()).toBe(0)
-  })
-
-  it('asks for the shortest period any keeper wants, and twelve hours for a read', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    expect(book.periodOf(NAME(1))).toBeUndefined()
-    book.admit(APP, NAME(1), 1n, time.now() + DAY, bytes)
-    expect(book.periodOf(NAME(1))).toBe(KEPT_PUT_EVERY_SECONDS)
-    book.keepSite(OTHER, NAME(1), bytes, 1n, time.now() + DAY, 5400)
-    expect(book.periodOf(NAME(1))).toBe(5400)
-    expect(book.periodOf(NAME(1), { site: OTHER, every: 86_400 })).toBe(KEPT_PUT_EVERY_SECONDS)
-  })
-
-  it('keeps the higher sequence: a record put once for a kept name replaces the book\'s when it is not older, and an older one changes nothing', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    book.keepSite(APP, NAME(1), new Uint8Array([1]), 5n, time.now() + DAY, 3600)
-    book.keepSite(OTHER, NAME(1), new Uint8Array([2]), 3n, time.now() + DAY)
-    expect(book.highest(NAME(1))).toBe(5n)
-    book.keepSite(OTHER, NAME(1), new Uint8Array([3]), 6n, time.now() + DAY)
-    expect(book.highest(NAME(1))).toBe(6n)
-    expect(book.siteKeeps(APP)[0]?.bytes).toEqual(new Uint8Array([3]))
-    // A put once of a name nobody keeps keeps nothing.
-    book.keepSite(OTHER, NAME(2), bytes, 1n, time.now() + DAY)
-    expect(book.count()).toBe(1)
-  })
-
-  it('forgets a deleted site\'s names, answers the ones nobody else keeps, and keeps the others', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    book.keepSite(APP, NAME(1), bytes, 1n, time.now() + DAY, 3600)
-    book.keepSite(APP, NAME(2), bytes, 1n, time.now() + DAY, 3600)
-    book.keepSite(OTHER, NAME(2), bytes, 1n, time.now() + DAY, 3600)
-    expect(book.forgetSite(APP)).toEqual([NAME(1)])
-    expect(book.siteKeeps(OTHER).map((keep) => keep.name)).toEqual([NAME(2)])
-  })
-
-  it('does not drop what a site keeps when the switch for reads goes off, and drops a record that has ended', () => {
-    const time = clock()
-    const book = new KeptNames(KEPT_LIMITS, time.now)
-    book.admit(APP, NAME(1), 1n, time.now() + DAY, bytes)
-    book.keepSite(OTHER, NAME(2), bytes, 1n, time.now() + HOUR, 3600)
-    book.keepSite(OTHER, NAME(3), bytes, 1n, time.now() + 2 * DAY, 3600)
-    expect(book.clear()).toEqual([NAME(1)])
-    expect(book.siteKeeps(OTHER).map((keep) => keep.name)).toEqual([NAME(2), NAME(3)])
-    time.advance(2 * HOUR)
-    expect(book.siteKeeps(OTHER).map((keep) => keep.name)).toEqual([NAME(3)])
   })
 })
