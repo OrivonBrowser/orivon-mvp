@@ -23,16 +23,18 @@ export async function feedStorageOf (target: ElectronApplication, node: PublishN
     const db = await request(indexedDB.open('swarm-node'))
     const files = db.transaction('files', 'readonly').objectStore('files')
     const names = (await request(files.getAllKeys())).map(String)
+    // Every record is read before any is opened: opening one waits on the page's secrets, and a transaction that has nothing queued by then is over.
+    const stored = new Map(await Promise.all(names.map(async (name) => [name, new Uint8Array(await request(files.get(name)))])))
     const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
     const out = { feeds: 0, counts: 0, unsealed: 0, sentToNode: 0 }
     for (const name of names) {
       if (name.startsWith('vault/fb-')) out.counts++
       if (!name.startsWith('vault/fk-')) continue
       out.feeds++
-      const stored = new Uint8Array(await request(files.get(name)))
-      const record = JSON.parse(new TextDecoder().decode(await window.orivonIntegration.secrets.decrypt(stored)))
-      const asText = new TextDecoder().decode(stored)
-      if (asText.includes(record.key) || hex(stored).includes(record.key) || asText.includes('"key"')) out.unsealed++
+      const bytes = stored.get(name)
+      const record = JSON.parse(new TextDecoder().decode(await window.orivonIntegration.secrets.decrypt(bytes)))
+      const asText = new TextDecoder().decode(bytes)
+      if (asText.includes(record.key) || hex(bytes).includes(record.key) || asText.includes('"key"')) out.unsealed++
       if (seen.some((sent) => sent.includes(record.key))) out.sentToNode++
     }
     db.close()

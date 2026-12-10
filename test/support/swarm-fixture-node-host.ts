@@ -11,6 +11,8 @@ import { overDoors, startOwnNodeRelay } from '../../src/packages/swarm/integrati
 import { tellCounts } from '../../src/packages/swarm/integration/own-node-wire.js'
 import { createIdbStore } from '../../src/packages/swarm/integration/page-store.js'
 import { createPageVault } from '../../src/packages/swarm/publisher/page-vault.js'
+import { createFeedCarry } from '../../src/packages/swarm/node/feed-carry.js'
+import { WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode } from '../../src/packages/swarm/node/import-offered.js'
 import { createPin } from '../../src/packages/swarm/integration/pin.js'
 import { forgetFeeds } from '../../src/packages/swarm/integration/forget-feeds.js'
 import { createOldCodes } from '../../src/packages/swarm/integration/old-codes.js'
@@ -45,7 +47,7 @@ surface.provide('SWARM_0_1', { get })
 const feedGet = createFeedGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 // The fourth code: the package's own publishing, over a node that is always ready and the stand-in node a spec starts at the port the package's declaration lists. A spec moves this page's clock on
 // by setting `__orivonFixtureSkewMs` on it (`swarm-fixture.ts`), as an upload that stalls is a matter of minutes.
-useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words) })
 const skewed = (): number => Date.now() + Number((window as unknown as { __orivonFixtureSkewMs?: number }).__orivonFixtureSkewMs ?? 0)
 const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
@@ -84,10 +86,23 @@ const flow = createStagedUpload({
   counted: counts.uploaded,
   verdicted: counts.verdicted
 })
+// The feeds an earlier version made are carried in as the package's page carries them, when the browser offers them: a feed call waits for that to be over, as the package's page makes it wait.
+const earlier = carryEarlierNode({
+  feeds: createFeedCarry({ vault, secrets: surface.secrets }),
+  fetch: async (input, init) => await fetch(input, init),
+  store: createIdbStore('swarm-node'),
+  secrets: surface.secrets,
+  own: { keep: async (setting, token) => { const kept = await keeper.carry(setting, token); void relay.tell(); return kept }, undo: async () => { await keeper.uncarry(); void relay.tell() } },
+  keep: (name, value) => { window.localStorage.setItem(name, value) },
+  forget: (name) => { window.localStorage.removeItem(name) },
+  sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
+  waiting: (on) => { if (on) surface.condition(WAITING_CONDITION, WAITING_CONDITION_WORDS); else surface.condition(WAITING_CONDITION) },
+  failed: (words) => { surface.condition(WAITING_CONDITION, words) }
+})
 // The feeds, kept as the package's page keeps them: in the page's vault under the id of the site each call serves.
 const feeds = createFeedKeys(vault)
 const feedFlow = createFeedFlow({ node, nodeReady: async () => undefined, chosen: () => keeper.chosen(), own: () => keeper.handle(), feeds, stats: new SwarmPublishStats(() => {}, () => keeper.chosen(), () => counts.reading()), now: skewed }, () => {})
-const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed, feeds: feedFlow, settled: async () => { await vault.ready() } })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed, feeds: feedFlow, settled: async () => { await vault.ready(); await beforeNodeStarts(earlier, (words) => surface.unavailable(words)) } })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 const publishOld = createOldCodes(publishing)
