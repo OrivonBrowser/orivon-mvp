@@ -47,6 +47,14 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     if (typeof words === 'string') sayings.set(made, words)
     return made
   }
+  /** The errors `unsent` made, kept as `limits` are: a write is said to have sent and kept nothing by an error this closure made and by nothing else. */
+  const unsents = new WeakSet<object>()
+  const wasUnsent = (error: unknown): boolean => {
+    try {
+      return typeof error === 'object' && error !== null && unsents.has(error)
+    } catch { /* a proxy that throws made no such error */ }
+    return false
+  }
   const wasLimit = (error: unknown): boolean => {
     try {
       return typeof error === 'object' && error !== null && limits.has(error)
@@ -94,6 +102,16 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
    */
   const unavailable = (words: unknown): Error => {
     const made = revive({ code: 'unavailable', message: typeof words === 'string' ? words.slice(0, 2048) : 'the integration could not answer' })
+    if (typeof words === 'string') sayings.set(made, words)
+    return made
+  }
+  /**
+   * `orivonIntegration.unsent(words)`: the error for a function that writes to throw when its write sent nothing and kept nothing. It is the browser's `unavailable`, which for a write does not end the
+   * router's walk; `words` are told as `unavailable`'s are. Never throws: words that are not text are none.
+   */
+  const unsent = (words: unknown): Error => {
+    const made = revive({ code: 'unavailable', message: typeof words === 'string' ? words.slice(0, 2048) : 'the integration could not answer' })
+    unsents.add(made)
     if (typeof words === 'string') sayings.set(made, words)
     return made
   }
@@ -301,8 +319,9 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         const message = messageOf(error)
         const declined = wasRefusal(error)
         const limited = !declined && wasLimit(error)
+        const sentNothing = !declined && !limited && wasUnsent(error)
         const words = typeof error === 'object' && error !== null ? sayings.get(error) : undefined
-        return { ok: false, code: declined ? 'invalid' : limited ? 'limit' : codeOf(error), ...(declined ? { refused: true } : {}), ...(limited ? { limited: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || !(declined || limited || codeOf(error) === 'unavailable') ? {} : { words }) }
+        return { ok: false, code: declined ? 'invalid' : limited ? 'limit' : sentNothing ? 'unavailable' : codeOf(error), ...(declined ? { refused: true } : {}), ...(limited ? { limited: true } : {}), ...(sentNothing ? { unsent: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || !(declined || limited || sentNothing || codeOf(error) === 'unavailable') ? {} : { words }) }
       } finally {
         mark.over = true
         if (!streaming) running.delete(id)
@@ -400,5 +419,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, use: useFor(undefined) }), enumerable: true })
     return
   }
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

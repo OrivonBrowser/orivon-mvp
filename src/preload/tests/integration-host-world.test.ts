@@ -54,7 +54,7 @@ describe('agent in the main world', () => {
 
   it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
     const { api } = stand(withPlan(async () => {}))
-    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'unsent', 'use', 'version'])
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
@@ -111,7 +111,7 @@ describe('agent.mode in the main world', () => {
 describe('the surface standing in the main world', () => {
   it('is version 0 with provide, use and unavailable and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
-    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'unsent', 'use', 'version'])
     expect(api.version).toBe(0)
     expect(Object.isFrozen(api)).toBe(true)
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
@@ -123,7 +123,7 @@ describe('the surface standing in the main world', () => {
     const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: secrets }
     serialised(fakeBridge(), target)
     const api = target.orivonIntegration as Api & { secrets?: unknown }
-    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'secrets', 'unavailable', 'unsent', 'use', 'version'])
     expect(api.secrets).toBe(secrets)
     expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
     expect('secrets' in stand().api).toBe(false)
@@ -135,7 +135,7 @@ describe('the surface standing in the main world', () => {
     const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: testValue }
     serialised(fakeBridge(), target)
     const api = target.orivonIntegration as Api & { testValue?: (name: unknown) => string | undefined }
-    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'testValue', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'testValue', 'unavailable', 'unsent', 'use', 'version'])
     expect(api.testValue?.('orivon.fixture')).toBe('value')
     expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
     expect('testValue' in stand().api).toBe(false)
@@ -474,6 +474,43 @@ describe('limit in the main world', () => {
     await expect(pull(7)).resolves.toEqual({ ok: false, code: 'limit', limited: true })
     await expect(run('getCode')).resolves.toEqual({ ok: true, stream: true })
     await expect(pull(7)).resolves.toEqual({ ok: false, code: 'limit' })
+  })
+})
+
+describe('unsent in the main world', () => {
+  interface Unsents { readonly unsent: (words?: unknown) => Error, readonly refusal: (reason?: unknown) => Error, readonly limit: (reason?: unknown) => Error }
+  function provideOne (implementation: (made: Unsents) => Record<string, unknown>): { run: (fn: string) => Promise<unknown> } {
+    const bridge = fakeBridge()
+    const api = stand(bridge).api as unknown as Api & Unsents
+    api.provide(CODE, implementation(api))
+    const entry = bridge.provided[0] as Provided
+    return { run: async (fn) => await entry.dispatch(7, fn, 1, 5000, []) }
+  }
+
+  it('makes a real error that carries unavailable and the words, reads words that are not text as none, and never throws', () => {
+    const { unsent } = stand().api as unknown as Unsents
+    expect(unsent('nothing was sent')).toMatchObject({ name: 'OrivonError', code: 'unavailable', message: 'nothing was sent' })
+    for (const words of [undefined, null, 7, {}, ['no']]) expect(unsent(words).message, JSON.stringify(words)).toBe('the integration could not answer')
+    expect(unsent('w'.repeat(10_000)).message).toHaveLength(2048)
+  })
+
+  it('answers a function that threw it with the mark and the words, and a refusal or a limit without it', async () => {
+    const { run } = provideOne(({ unsent, refusal, limit }) => ({ chainId: () => { throw unsent('nothing was sent') }, getBalance: async () => await Promise.reject(unsent('the node is down')), getCode: () => { throw refusal('no') }, getBlock: () => { throw limit('full') } }))
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'unavailable', unsent: true, message: 'nothing was sent', words: 'nothing was sent' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'unavailable', unsent: true, message: 'the node is down', words: 'the node is down' })
+    expect(await run('getCode')).not.toHaveProperty('unsent')
+    expect(await run('getBlock')).not.toHaveProperty('unsent')
+  })
+
+  it('does not take an error that only carries the code unavailable for one made here, nor one that only looks like one', async () => {
+    const { run } = provideOne(({ unsent }) => ({
+      chainId: () => { throw Object.assign(new Error('the node is down'), { code: 'unavailable' }) },
+      getBalance: () => { throw { ...unsent('copied'), unsent: true } },
+      getCode: () => { throw Object.assign(Object.create(unsent('prototype')), { message: 'inherited' }) }
+    }))
+    expect(await run('chainId')).not.toHaveProperty('unsent')
+    expect(await run('getBalance')).not.toHaveProperty('unsent')
+    expect(await run('getCode')).not.toHaveProperty('unsent')
   })
 })
 

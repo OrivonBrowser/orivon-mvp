@@ -240,7 +240,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition, message.siteId) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition, message.siteId) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown, unsent?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
@@ -256,7 +256,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
             ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }), ...(told === undefined ? {} : { words: told }) }
             : result?.limited === true
               ? { type: 'reply', id: message.id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }), ...(told === undefined ? {} : { words: told }) }
-              : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
+              : result?.unsent === true
+                ? { type: 'reply', id: message.id, ok: false, code: 'unavailable', unsent: true, ...(detail === undefined ? {} : { detail }), ...(told === undefined ? {} : { words: told }) }
+                : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
         }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }

@@ -131,6 +131,8 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string, readonly words?: string }
   /** The function threw the error `orivonIntegration.limit` made: the call reached a bound the integration keeps for its asker. `code` is `limit`; the asker reads `limit` and the router's walk ends. `words` is told as a refusal's are. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'limit', readonly limited: true, readonly detail?: string, readonly words?: string }
+  /** The function threw the error `orivonIntegration.unsent` made: its write sent nothing and kept nothing. `code` is `unavailable`, which for a function that writes does not end the router's walk; `words` is told as `unavailable`'s are. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'unavailable', readonly unsent: true, readonly detail?: string, readonly words?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
   | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true }
@@ -236,11 +238,12 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'proven', 'block', 'words', 'refused', 'limited'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'proven', 'block', 'words', 'refused', 'limited', 'unsent'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
       if (data.refused !== undefined && (data.refused !== true || data.ok !== false)) return refuse(id, 'only a failure is refused, and it says so with true')
       if (data.limited !== undefined && (data.limited !== true || data.ok !== false || data.refused !== undefined)) return refuse(id, 'only a failure reaches a limit, and it says so with true')
+      if (data.unsent !== undefined && (data.unsent !== true || data.ok !== false || data.refused !== undefined || data.limited !== undefined)) return refuse(id, 'only a failure sent nothing, and it says so with true')
       const sideless = !Object.hasOwn(data, 'proven') && !Object.hasOwn(data, 'block') && !Object.hasOwn(data, 'words')
       if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') && sideless ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
       if (data.ok === true) {
@@ -255,6 +258,7 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       const words = typeof data.words === 'string' && data.words.length <= MAX_FAILURE_DETAIL ? data.words : undefined
       if (data.refused === true) return { ok: true, message: { type, id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
       if (data.limited === true) return { ok: true, message: { type, id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
+      if (data.unsent === true) return { ok: true, message: { type, id, ok: false, code: 'unavailable', unsent: true, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
     }
     case 'step': {

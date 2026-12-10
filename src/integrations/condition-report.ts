@@ -35,6 +35,17 @@ export function limited<T extends Error> (error: T): T {
   return error
 }
 
+const UNSENT = Symbol('integration sent and kept nothing')
+
+/** Marks the error a function of an integration threw to say its write sent nothing and kept nothing (`orivonIntegration.unsent`): the asker reads `unavailable` and the router's walk goes on, for a function that writes as for one that reads. */
+export function unsentWrite<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNSENT, { value: true })
+  return error
+}
+
+/** Whether `error` ended a call because the integration said its write sent and kept nothing (`unsentWrite`), as opposed to any other failure of its function. */
+export const isUnsentWrite = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNSENT] === true
+
 /** Whether `error` ended a call because the integration said it reached a limit (`limited`), as opposed to any other failure of its function, a nested call's `limit` included. */
 export const isLimited = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[LIMITED] === true
 

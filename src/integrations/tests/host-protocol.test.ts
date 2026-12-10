@@ -367,6 +367,17 @@ describe('what an integration says of how it stands, and of a call it declined',
     ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
   })
 
+  it('reads a failure that said its write sent and kept nothing as unavailable with the mark, for a reply only, with the words beside it, and takes the mark on nothing else', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: true, detail: 'log', words: 'nothing was sent' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: true, detail: 'log', words: 'nothing was sent' } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'timeout', unsent: true })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: true } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: true, words: 7 })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: true } })
+    for (const message of [
+      { type: 'reply', id: 1, ok: true, value: 1, unsent: true }, { type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: false }, { type: 'reply', id: 1, ok: false, code: 'unavailable', unsent: 'yes' },
+      { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, unsent: true }, { type: 'reply', id: 1, ok: false, code: 'limit', limited: true, unsent: true },
+      { type: 'step', id: 1, ok: false, code: 'unavailable', unsent: true }
+    ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
+  })
+
   it('carries the words a declined call and a limit were given beside the detail, as a failure\'s words are taken: text only, within the bound a failure\'s words may have', () => {
     expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'log', words: 'the explorer said no' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'log', words: 'the explorer said no' } })
     expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words: 'the space is full' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words: 'the space is full' } })

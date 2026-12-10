@@ -6,7 +6,7 @@ import { measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
-import { declined, limited } from '../../integrations/condition-report.js'
+import { declined, limited, unsentWrite } from '../../integrations/condition-report.js'
 import { budgetReasonOf } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 
@@ -24,9 +24,9 @@ export const failureOf = (error: unknown): { readonly ok: false, readonly code: 
   return { ok: false, code, ...budgetReasonOf(code, isOrivonErrorLike(error) ? error.platformCode : undefined) }
 }
 
-/** The error a call ends with when the integration's document reported a failure: its code, and for a function that declined on purpose (`orivonIntegration.refusal`) the error the provider ends the router's walk with. */
-export const failedWith = (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true }): Error =>
-  message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : fail(message.code, 'the integration reported a failure')
+/** The error a call ends with when the integration's document reported a failure: its code, for a function that declined on purpose (`orivonIntegration.refusal`) the error the provider ends the router's walk with, and for a write that sent and kept nothing (`orivonIntegration.unsent`) the error the provider answers `unavailable`. */
+export const failedWith = (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true, readonly unsent?: true }): Error =>
+  message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : message.unsent === true ? unsentWrite(fail('unavailable', 'the integration sent and kept nothing')) : fail(message.code, 'the integration reported a failure')
 
 export interface InboundStreamOptions {
   /** The id of the call the integration answered. */

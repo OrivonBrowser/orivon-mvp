@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isLimited } from '../../../integrations/condition-report.js'
+import { isDeclined, isLimited, isUnsentWrite } from '../../../integrations/condition-report.js'
 import { reportedWords } from '../channel-words.js'
 import { NET, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
@@ -28,6 +28,7 @@ describe('the words the document gave for a failed call', () => {
       [{ code: 'unavailable', words: 'the explorer is down' }, 'the explorer is down'],
       [{ code: 'invalid', refused: true, words: 'the explorer said no' }, 'the explorer said no'],
       [{ code: 'limit', limited: true, words: 'this site keeps as much as it may' }, 'this site keeps as much as it may'],
+      [{ code: 'unavailable', unsent: true, words: 'nothing was sent' }, 'nothing was sent'],
       [{ code: 'invalid', words: 'plain invalid' }, undefined],
       [{ code: 'limit', words: 'a nested limit' }, undefined],
       [{ code: 'denied', words: 'you may not' }, undefined],
@@ -40,6 +41,18 @@ describe('the words the document gave for a failed call', () => {
       expect(reportedWords(error), JSON.stringify(failure)).toBe(words)
     }
     expect(r.strikes).toEqual([])
+  })
+
+  it('mark the error of a write the integration said sent and kept nothing, and of no other failure, so the router answers it unavailable', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'unavailable', unsent: true, words: 'nothing was sent' })
+    const error = await settled.catch((caught: unknown) => caught)
+    expect(isUnsentWrite(error)).toBe(true)
+    expect(isLimited(error) || isDeclined(error)).toBe(false)
+    const other = await ask(r)
+    r.channel.receive({ type: 'reply', id: other.id, ok: false, code: 'unavailable', words: 'the node answered 500' })
+    expect(isUnsentWrite(await other.settled.catch((caught: unknown) => caught))).toBe(false)
   })
 
   it('mark the error of a limit the integration said it keeps, so the router ends its walk', async () => {

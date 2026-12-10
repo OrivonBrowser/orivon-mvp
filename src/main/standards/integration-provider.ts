@@ -8,7 +8,7 @@
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
-import { conditionWordsOf, isDeclined, isLimited } from '../../integrations/condition-report.js'
+import { conditionWordsOf, isDeclined, isLimited, isUnsentWrite } from '../../integrations/condition-report.js'
 import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
 import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -140,6 +140,12 @@ const declinedCall = (saying?: string): Error => saying === undefined ? fail('in
 
 /** What a call the integration said reached a limit it keeps for its asker (`orivonIntegration.limit`) is to the router: `limit`, whose walk ends there for a read as for a write. The asker reads `saying` when the integration gave words, else the browser's own. */
 const limitedCall = (saying?: string): Error => saying === undefined ? fail('limit', 'the integration reached a limit') : failedSaying(saying, 'limit')
+
+/**
+ * What a write the integration said sent and kept nothing (`orivonIntegration.unsent`) is to the router: `unavailable`, as for a read, so its walk goes on and the next provider is handed the same bytes. The asker reads `saying`
+ * when the integration gave words, else the browser's own.
+ */
+const unsentCall = (saying?: string): Error => saying === undefined ? unavailable('the integration could not answer') : failedSaying(saying)
 
 /**
  * What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. `saying` is what the
@@ -317,6 +323,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const saying = sayingOf(options.name, holdsId ? undefined : given)
         if (isDeclined(error)) throw declinedCall(saying)
         if (isLimited(error)) throw limitedCall(saying)
+        if (isUnsentWrite(error)) throw unsentCall(saying)
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
         throw collapsed(options.registry, code, fn, saying)
