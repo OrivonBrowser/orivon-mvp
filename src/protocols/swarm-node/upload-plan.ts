@@ -106,7 +106,7 @@ export function chooseBatch (stamps: readonly Stamp[], neededBytes: number, owne
   if (best !== undefined) return { ok: true, batch: best }
   if (spendable.length > 0) {
     const roomiest = Math.max(...spendable.map((view) => view.roomBytes))
-    return { ok: false, why: 'too-big', words: `Send less, or use a larger batch: the folder needs ${sizeWords(neededBytes)}, the best has ${sizeWords(roomiest)}.` }
+    return { ok: false, why: 'too-big', words: owner === 'own' ? `Buy a larger batch on your node: needs ${sizeWords(neededBytes)}, the best has ${sizeWords(roomiest)}.` : `Use your own node (Swarm package): needs ${sizeWords(neededBytes)}, this has ${sizeWords(roomiest)}.` }
   }
   const state = PRECEDENCE.find((each) => views.some((view) => view.state === each)) ?? 'rejected'
   const why = state as 'waiting' | 'full' | 'expired' | 'rejected'
