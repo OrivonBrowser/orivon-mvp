@@ -247,10 +247,10 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(row).not.toContain(staged.id)
   expect(row).not.toContain(reference)
 
-  // A feed is made on the browser's own node: with the person's node chosen the page refuses it as past a limit and sends nothing to either node, never making it on a node they did not choose.
+  // A feed is made on the node the person chose: with their node chosen its manifest goes to their node, under their batch, and the browser's own node is sent nothing.
   const feeding = await visit(app, chrome, `${site.origin}/`)
-  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toEqual({ ok: false, code: 'limit' })
-  expect(bee.posts('/feeds')).toHaveLength(0)
+  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toMatchObject({ ok: true })
+  expect(bee.posts('/feeds')).toHaveLength(1)
   expect(world.node.posts('/feeds')).toHaveLength(0)
 
   // With the browser's own node chosen the same site's folder goes there and not to the person's node, which is sent nothing.
@@ -260,9 +260,10 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(await uploadAllowed(site, again, second.id)).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   expect(world.node.posts('/bzz')).toHaveLength(1)
   expect(bee.posts('/bzz')).toHaveLength(ownBzz + 1)
-  expect(await callOnce(site, again, 'feedCreate', ['my-site'], FEEDS)).toMatchObject({ ok: true })
+  // A feed the person's node already holds is the same feed from either node, so a new label is made, and it goes to the browser's own node alone.
+  expect(await callOnce(site, again, 'feedCreate', ['my-other-site'], FEEDS)).toMatchObject({ ok: true })
   expect(world.node.posts('/feeds')).toHaveLength(1)
-  expect(bee.posts('/feeds')).toHaveLength(0)
+  expect(bee.posts('/feeds')).toHaveLength(1)
 
   const counts = await reading({ ownNode: { uploads: { done: 1 } } })
   expect(counts.ownNode).toMatchObject({ uploads: { done: 1 } })

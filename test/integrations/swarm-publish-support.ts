@@ -194,12 +194,11 @@ export const GRANTS_NEW = [
  * publishes to and the browser's own feeds reach, and the fixture packet takes the package's place. One runs at a time, as the only node there is on this computer.
  */
 export async function startPageWorld (): Promise<World> {
-  const node = await startPublishNode(SWARM_API_PORT)
+  const page = await startSwarmPage()
   const ipfs = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
   const gateway = await startNamedGateway({})
-  const listing = await listSwarmNode()
   return {
-    node,
+    node: page.node,
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
       ...ipfsGatewayEnv(gateway),
@@ -207,10 +206,17 @@ export async function startPageWorld (): Promise<World> {
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
       ORIVON_TEST_PASSWORD_KEYRING: '1',
-      ...listing.env
+      ...page.env
     },
-    close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]); listing.dispose() }
+    close: async () => { await Promise.all([page.close(), ipfs.close(), gateway.close()]) }
   }
+}
+
+/** The Swarm node's page of a spec that needs one and nothing else of a publishing world: the stand-in node at the port the package's declaration lists, and the environment that takes the fixture packet's place. */
+export async function startSwarmPage (): Promise<{ readonly node: PublishNode, readonly env: Record<string, string>, readonly close: () => Promise<void> }> {
+  const node = await startPublishNode(SWARM_API_PORT)
+  const listing = await listSwarmNode()
+  return { node, env: listing.env, close: async () => { await node.close(); listing.dispose() } }
 }
 
 const PIECE = 900_000
