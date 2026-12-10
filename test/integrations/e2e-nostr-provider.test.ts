@@ -102,6 +102,7 @@ it('[app:nostr-provider-signs-through-nostr-0-1] asks once for the key, a declin
   expect(await questionGone(app)).toBe(true)
 
   const signedBefore = (await signedByAccount()).length
+  const keyReadsBefore = (await accountState(app, KEYS_PRINCIPAL)).keyReads
   const fresh = await dapp()
   const { reply } = await rig.connect(fresh, 'getPublicKey')
   const answered = await reply
@@ -110,7 +111,7 @@ it('[app:nostr-provider-signs-through-nostr-0-1] asks once for the key, a declin
   expect(await nostr(fresh, 'getPublicKey')).toEqual(answered)
   expect(await questionGone(app)).toBe(true)
   // The key comes from the installed Account, which was asked for it, and a key asks it to sign nothing.
-  expect((await accountState(app, KEYS_PRINCIPAL)).keyReads, 'the installed Account was asked for the key').toBeGreaterThan(0)
+  expect((await accountState(app, KEYS_PRINCIPAL)).keyReads, 'the installed Account was asked for the key').toBeGreaterThan(keyReadsBefore)
   expect((await signedByAccount()).length).toBe(signedBefore)
   expect(await confirmGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])

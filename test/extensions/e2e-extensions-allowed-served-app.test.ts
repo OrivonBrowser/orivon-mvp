@@ -17,7 +17,7 @@ import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 import { seedFixtureProtocol } from '../integrations/seed-support.js'
-import { servedOrigin } from '../integrations/served-site-support.js'
+import { servedOrigin } from './served-site-support.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { keepSiteOffline } from '../support/web3sites-kept-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'

@@ -4,8 +4,8 @@
 // (`withDeclaredTree`) when it has a manifest, so the browser reads it as it reads one that came from a content store; a site with none is a plain website.
 import { fixtureProtocolSiteFiles, FIXTURE_SCHEME } from '../apps/integrations/fixture-protocol/site.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { listFixtureSite, writeListing } from './preinstalled-support.js'
-import type { Listing } from './preinstalled-support.js'
+import { listFixtureSite, writeListing } from '../integrations/preinstalled-support.js'
+import type { Listing } from '../integrations/preinstalled-support.js'
 
 /** The origin the browser gives the site the protocol serves under `name`. */
 export const servedOrigin = (name: string): string => `https://${name}.${FIXTURE_SCHEME}.orivon`

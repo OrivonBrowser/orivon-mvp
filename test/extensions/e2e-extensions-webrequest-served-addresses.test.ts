@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { listServedSites, servedAddress, servedOrigin } from '../integrations/served-site-support.js'
+import { listServedSites, servedAddress, servedOrigin } from './served-site-support.js'
 
 const SERVED = { 'index.html': '<!doctype html><meta charset="utf-8"><title>served name fixture</title><body>served</body>' }
 const SLOW = { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow</body>' }
@@ -160,6 +160,7 @@ it('keeps an address a protocol integration serves out of reach of an extension 
       const afterAbort = await readExtension(running, extensionId)
       const aborts = (await navLog(running)).filter((nav) => nav.url === slowUrl)
       check('the slow address was still loading when the person left it', inFlight && !aborts.some((nav) => nav.ev === 'navigate'), JSON.stringify(aborts))
+      check('the extension heard the slow address\'s request begin, so the silence about its error is of a request it could hear', afterAbort.heard.some((entry) => entry.event === 'onBeforeRequest' && entry.url === slowUrl), JSON.stringify(afterAbort.heard.filter((entry) => entry.url === slowUrl)))
       check('the extension heard no error of the aborted load and took no tab', afterAbort.takeovers.length === 0 && !afterAbort.heard.some((entry) => entry.event === 'onErrorOccurred' && entry.url === slowUrl) && !afterAbort.urls.some((url) => url.endsWith('/taken.html')), JSON.stringify({ takeovers: afterAbort.takeovers, errors: afterAbort.heard.filter((entry) => entry.event === 'onErrorOccurred') }))
 
       // The same host over plain http and on a port nothing listens on: both loads fail inside Orivon, and neither is the extension's to answer.
