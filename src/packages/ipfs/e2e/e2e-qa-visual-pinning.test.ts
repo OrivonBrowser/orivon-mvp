@@ -25,7 +25,6 @@ import { IPFS_PACKET } from '../listing.js'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TALL = { width: 1280, height: 1000 }
-const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
 
 /** The package's own page, drawn in the node declaration's session over the package page's body: its pinning section is the form, once the pinning integration has said what it keeps. */
