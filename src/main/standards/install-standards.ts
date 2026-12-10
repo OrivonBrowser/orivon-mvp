@@ -135,8 +135,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // The book of the yes answers the gate asks, and what the report and a Delete reach of publishing.
   const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
-  // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
-  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ yes, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.
   seatPublishedAddresses(publishedAddressesThrough(standards.router.forBroker))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
