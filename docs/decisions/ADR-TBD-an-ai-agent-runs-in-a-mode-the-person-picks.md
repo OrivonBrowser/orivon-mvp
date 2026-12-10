@@ -142,8 +142,7 @@ because the person who picks it cannot see in advance what a page will tell the 
 
 - An agent in Auto can keep and publish files, read websites and send transactions that need no sheet of their own
   without any question; the panel and the report say which mode it is in, and the person is the one who put it there. A
-  pinning service the person set is asked to keep a copy of what an agent in Auto announced, as the sheet's Publish would
-  have had it.
+  publish sends the pinning service the person set nothing, in Auto as with the sheet's Publish.
 - An agent in Auto that publishes a folder the scan holds back is told what kinds of thing were found and nothing is
   announced: its next call, after it fixed the folder, is checked again.
 - Plan mode adds a path where a call is refused before it is asked about: the agent's instructions must say so, or it
