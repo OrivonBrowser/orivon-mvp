@@ -4,7 +4,9 @@ import { CHAIN_NAMES, CHAIN_OUTCOMES, keyReportOf, reportsOf } from '../../integ
 import { feedReportOf } from '../../integration/feed-report.js'
 import { REFUSALS } from '../../integration/node-broadcast-gate.js'
 import type { BroadcastCounts } from '../../integration/node-broadcast-gate.js'
-import { FEED_OUTCOMES } from '../../publisher/stats.js'
+import type { OwnNodeCountsReading } from '../../integration/own-node-counts.js'
+import { CHECK_OUTCOMES } from '../../publisher/own-node/words.js'
+import { FEED_OUTCOMES, READ_BACKS, UPLOAD_OUTCOMES, VERDICT_KINDS } from '../../publisher/stats.js'
 import { createSwarmSection } from '../report-section.js'
 
 const installed = (): ReturnType<typeof createSwarmSection> => {
@@ -59,5 +61,37 @@ describe('the feeds the Swarm node\'s page counted, in the package\'s section of
     const keys = (value: unknown): number => typeof value === 'object' && value !== null ? Object.entries(value).reduce((sum, [, entry]) => sum + 1 + keys(entry), 0) : 0
     expect(keys(stated)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
     expect(Object.keys(stated?.['chainCalls'] as object).length).toBeLessThan(CHAIN_NAMES.length)
+  })
+})
+
+describe('the node the person named and the uploads the Swarm node\'s page counted, in the package\'s section', () => {
+  const zero = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>
+  const reading = (over: Partial<OwnNodeCountsReading>): OwnNodeCountsReading => ({ lastCheck: 'never', checks: zero(CHECK_OUTCOMES), uploads: zero(UPLOAD_OUTCOMES), ownUploads: zero(UPLOAD_OUTCOMES), readBacks: zero(READ_BACKS), verdicts: zero(VERDICT_KINDS), ...over })
+
+  it('states which node publishes, how the last check ended and what went through the node by how each ended, leaving out what never happened', () => {
+    let told: OwnNodeCountsReading | undefined
+    const mine = createSwarmSection({ plainLeft: () => false, batch: () => 'usable', counts: () => told, chosen: () => 'own' })
+    mine.install('swarm')
+    expect(packageSections()['swarm']).toMatchObject({ chosen: 'own' })
+    expect(Object.keys(packageSections()['swarm'] ?? {})).not.toContain('uploads')
+    told = reading({ lastCheck: 'unreachable', checks: { ...zero(CHECK_OUTCOMES), unreachable: 1 }, uploads: { ...zero(UPLOAD_OUTCOMES), done: 2 }, ownUploads: { ...zero(UPLOAD_OUTCOMES), done: 1 }, readBacks: { ...zero(READ_BACKS), verified: 1 } })
+    expect(packageSections()['swarm']).toMatchObject({ chosen: 'own', lastCheck: 'unreachable', checks: { unreachable: 1 }, uploads: { done: 2 }, ownUploads: { done: 1 }, readBacks: { verified: 1 } })
+    expect(Object.keys(packageSections()['swarm'] ?? {})).not.toContain('verdicts')
+  })
+
+  it('stays within the section\'s keys with every outcome counted beside the feeds and the chain\'s calls, and holds no word of its own that the report would leave out', () => {
+    const every = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key, at) => [key, at + 1])) as Record<K, number>
+    const mine = createSwarmSection({ plainLeft: () => false, batch: () => 'usable', chosen: () => 'builtin', counts: () => reading({ lastCheck: 'ok', checks: every(CHECK_OUTCOMES), uploads: every(UPLOAD_OUTCOMES), ownUploads: every(UPLOAD_OUTCOMES), readBacks: every(READ_BACKS), verdicts: every(VERDICT_KINDS) }) })
+    mine.install('swarm')
+    mine.take(keyReportOf('kept'))
+    const calls = Object.fromEntries(CHAIN_NAMES.map((fn, at) => [fn, Object.fromEntries(CHAIN_OUTCOMES.map((outcome) => [outcome, at + 1]))]))
+    for (const report of reportsOf(calls, { allowed: 0, refused: Object.fromEntries(REFUSALS.map((reason) => [reason, 1])) as BroadcastCounts['refused'] })) mine.take(report)
+    const feeds = Object.fromEntries(FEED_OUTCOMES.map((outcome, at) => [outcome, at + 1]))
+    mine.take(feedReportOf(feeds, feeds, 1))
+    const stated = packageSections()['swarm']
+    expect(stated).toBeDefined()
+    const keys = (value: unknown): number => typeof value === 'object' && value !== null ? Object.entries(value).reduce((sum, [, entry]) => sum + 1 + keys(entry), 0) : 0
+    expect(keys(stated)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
+    expect(stated?.['readBacks']).toEqual(every(READ_BACKS))
   })
 })

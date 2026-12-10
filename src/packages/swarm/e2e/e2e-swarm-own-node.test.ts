@@ -14,7 +14,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { SwarmPublishingReading } from '../publisher/stats.js'
+import { swarmCounts } from './swarm-report-support.js'
+import type { SwarmCountsReading } from './swarm-report-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
@@ -58,9 +59,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function reading (target: ElectronApplication = app): Promise<SwarmPublishingReading> {
-  // Nothing exposes this seam now (the browser installs no publisher), so this reads nothing until the node's counts reach the report.
-  return await target.evaluate(() => (globalThis as { __orivonDevSwarmPublisher?: { stats: { reading: () => unknown } } }).__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
+async function reading (): Promise<SwarmCountsReading> {
+  return await swarmCounts(app, chrome)
 }
 
 /** What the Swarm node's page keeps in its own storage: the setting of the node named, and everything else it holds there as one text, to read a token's absence from. */
@@ -247,9 +247,9 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(row).not.toContain(staged.id)
   expect(row).not.toContain(reference)
 
-  // A feed is the older code's call, which still runs on the browser's own node: with the person's node chosen it is refused and sends nothing to either node, never made on a node they did not choose.
+  // A feed is made on the browser's own node: with the person's node chosen the page refuses it as past a limit and sends nothing to either node, never making it on a node they did not choose.
   const feeding = await visit(app, chrome, `${site.origin}/`)
-  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toEqual({ ok: false, code: 'unavailable' })
+  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toEqual({ ok: false, code: 'limit' })
   expect(bee.posts('/feeds')).toHaveLength(0)
   expect(world.node.posts('/feeds')).toHaveLength(0)
 

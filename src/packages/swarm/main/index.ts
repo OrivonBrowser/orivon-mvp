@@ -28,7 +28,7 @@ export type { FeedKeys }
 let lead = 'none'
 
 /** The package's section of the bug report: the plain key and the batch are read here, and the node's page tells the key's state and the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
-const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead })
+const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead, counts: () => sharedOwnNodeRelay().counts(), chosen: () => sharedOwnNodeRelay().chosen() })
 
 export interface SwarmPackageDeps {
   /** A private window has no node of this computer to move an earlier node's files into, no row of the node to follow and no node of its own to name. */

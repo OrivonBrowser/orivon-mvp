@@ -7,7 +7,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node-name.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import type { SwarmPublishingReading } from '../publisher/stats.js'
+import { swarmCounts } from './swarm-report-support.js'
+import type { SwarmCountsReading } from './swarm-report-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
@@ -44,9 +45,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function reading (): Promise<SwarmPublishingReading> {
-  // Nothing exposes this seam now (the browser installs no publisher), so this reads nothing until the node's counts reach the report.
-  return await app.evaluate(() => (globalThis as { __orivonDevSwarmPublisher?: { stats: { reading: () => unknown } } }).__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
+async function reading (): Promise<SwarmCountsReading> {
+  return await swarmCounts(app, chrome)
 }
 
 /** A connection the Swarm node's page opens with its own sockets, to `host`:`port`: how it ended, as the code the browser gave it. */
