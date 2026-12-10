@@ -115,6 +115,23 @@ describe('what the page lets go of for an id a Delete ended', () => {
     expect(await siteLetGo({ publishOps: { run: refuses }, forgetNames: async () => {} }, SITE_A, SPACE)).toBe(true)
   })
 
+  it('tells how many ended ids are still pending as it writes and reads them, and none when the list cannot be read', async () => {
+    const written = memoryList()
+    const counts: number[] = []
+    const forget = createSiteForget({ pending: written, letGo: async () => false, counted: (pending) => { counts.push(pending) } })
+    expect(await forget.record([SITE_A, SITE_B], [SPACE])).toBe(true)
+    await forget.retry()
+    expect(counts.at(-1)).toBe(2)
+    const letting = createSiteForget({ pending: written, letGo: async () => true, counted: (pending) => { counts.push(pending) } })
+    await letting.retry()
+    expect(counts.at(-1)).toBe(0)
+    expect(written.stored).toEqual([])
+    const before = counts.length
+    written.breakReads = true
+    await letting.retry()
+    expect(counts).toHaveLength(before)
+  })
+
   it('keeps an id written down while the node cannot be asked, and lets go of it at the next start from what was written', async () => {
     const written = memoryList()
     let reachable = false

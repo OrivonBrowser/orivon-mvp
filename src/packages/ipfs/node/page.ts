@@ -48,7 +48,7 @@ import { createReporter } from './report.js'
 import { createReachWatch } from './reach-watch.js'
 import type { NodeReach } from '../../../protocols/ipfs-node/reach.js'
 import { createToldOfPublishing } from './told.js'
-import { OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
+import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
 import { portStoreIn } from './publish-port-store.js'
 import { routerMapper } from './router-port.js'
 import { createPageFs } from './storage/page-fs.js'
@@ -96,7 +96,6 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       const secret = await startSecretOf(options, host.secrets, cipher)
       // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
       await openChoice.take()
-      await reporter.hear()
       await publishing.settle()
       const running = await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
@@ -107,8 +106,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (here), and the wait before the node is asked again (below).
   const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
   const settleMs = test?.settleMs
-  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to publishing or the node holds something it announces (both are
-  // the browser's to say, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
+  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to a publish or the node holds something it announces (the page's own word, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
   // the component at the next connection.
   const told = createToldOfPublishing()
   // What the node held when it was last asked: a launch starts the node with its port while it did.
@@ -127,19 +125,14 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
-  // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and is told if the announcer asks it to listen on its port.
-  const notes = createPublishNotes({ kept: () => names.count() })
+  // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and what it counts of its calls and holds.
+  const notes = createPublishNotes({ kept: () => names.count(), held: told.holds })
   const reporter = createReporter({
     notes,
     settings,
     publishing,
-    told,
     portChoice: openChoice,
     post: async (body) => (await fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).ok,
-    values: async () => {
-      const answer = await fetch(OFFER_VALUES)
-      return answer.status === 200 ? ((await answer.json()) as { readonly values?: Readonly<Record<string, string>> }).values : undefined
-    },
     log: (line) => { console.log(line) }
   })
   let stopReporting = (): void => {}
@@ -211,6 +204,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (!wake && !lifecycle.running()) return
     const reply = await publishOps.run({ op: { op: 'publishing' }, deadlineMs: 10_000 }).catch(() => undefined)
     if (reply === undefined || !reply.ok || reply.published.op !== 'publishing') return
+    notes.holding({ keys: reply.published.keys, roots: reply.published.roots, names: reply.published.names })
     const holds = reply.published.roots + reply.published.names > 0 || names.count() > 0
     keepHolds(window.localStorage, holds)
     if (told.hold(holds)) { publishing.changed(); lifecycle.rearm(); void reporter.tick(); void reachWatch.tick() }
@@ -237,10 +231,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   host.provide('IPFS_0_3', provided.IPFS_0_3)
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
-  const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
+  const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), counted: (spaces) => { notes.owing({ spaces }) }, before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
   // The browser stops owing the spaces once they are committed, and keeps owing any the storage could not take; letting go of the pins is the retry's.
   // A Delete ends the ids of the sites it deletes: the names they kept put again and the keys the node made for them go with them, and the ids are written down until the node has let go of them.
-  const sites = createSiteForget({ pending: lists(PENDING_SITES), letGo: async (id, space) => await siteLetGo({ publishOps, forgetNames: async (ended) => await names.forget(ended), changed: () => { void refreshHeld() } }, id, space), log: (line) => { console.log(line) } })
+  const sites = createSiteForget({ pending: lists(PENDING_SITES), counted: (sites) => { notes.owing({ sites }) }, letGo: async (id, space) => await siteLetGo({ publishOps, forgetNames: async (ended) => await names.forget(ended), changed: () => { void refreshHeld() } }, id, space), log: (line) => { console.log(line) } })
   host.onForget(siteForgetHandler(forget, sites))
   // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.
   void held.then(async () => {
