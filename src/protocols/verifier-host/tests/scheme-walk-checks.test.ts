@@ -46,7 +46,8 @@ describe('the key a typed address names', () => {
 
   it('is none for a content id, a DNS name or a word, for a claim with no record type, and for a claim whose addresses are of another record type', () => {
     for (const name of [CID, 'docs.example', 'hello', '']) expect(keyRecordOf(CLAIM, name), name).toBeUndefined()
-    expect(keyRecordOf({ ...CLAIM, identity: undefined }, KEY)).toBeUndefined()
+    const { identity: _identity, ...withoutIdentity } = CLAIM
+    expect(keyRecordOf(withoutIdentity, KEY)).toBeUndefined()
     expect(keyRecordOf({ ...CLAIM, identity: 'bzz' }, KEY)).toBeUndefined()
   })
 })
