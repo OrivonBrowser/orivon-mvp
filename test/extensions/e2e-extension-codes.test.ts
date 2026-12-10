@@ -12,13 +12,15 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-codes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { answerAndRead, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
 import type { AppServer } from '../integrations/code-support.js'
@@ -30,6 +32,8 @@ import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
+import { hostPartition } from '../../src/main/integration-host/host-partition.js'
+import { bundleFolder } from '../../src/main/integrations/bundle-folder.js'
 import { extensionPrincipal, integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { openExtensionPage, openExtensionsPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 import { loadedExtensionCount } from '../support/preinstalled-packets.js'
@@ -55,6 +59,10 @@ interface PageReport {
   readonly worker: { readonly orivon: string }
 }
 
+/** The node's files as loaded, and the same node answering chain 2: what a window reads from it says whether it runs the files pinned at the load or the folder's present ones. */
+const NODE_FILES = ethNodePageSiteFiles({ uses: [] })
+const MOVED_NODE_FILES = { ...NODE_FILES, 'node.js': (NODE_FILES['node.js'] as string).replace('const CHAIN_ID = 1', 'const CHAIN_ID = 2') }
+
 let rig: Rig
 /** The folder the node is loaded from: no site, name or content store serves it, and the browser reads it once and serves it at an address of its own under `.invalid`. */
 let folder: SiteFolder | undefined
@@ -62,7 +70,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rig = await startRig({}, {})
-  folder = siteFolder('codes-node', ethNodePageSiteFiles({ uses: [] }))
+  folder = siteFolder('codes-node', NODE_FILES)
 }, 60_000)
 
 afterAll(async () => {
@@ -215,11 +223,35 @@ async function readonlyHandle (app: ElectronApplication, id: string): Promise<re
       "window.orivon.use('ETH_NET_0_1_READONLY').then(function (handle) { return handle === null ? null : Object.keys(handle).filter(function (name) { return name !== 'code' }).sort() })", true) as unknown, [contents] as [number]) as readonly string[] | null
 }
 
-/** What a private window must leave as it found it: the files the profile keeps of its integrations, of the folders loaded and of what each was allowed. */
-const profileRecords = (profile: string): Record<string, string | null> => Object.fromEntries(['installed.json', 'unpacked.json', 'grants.json'].map((name) => {
-  const file = join(profile, 'integrations', name)
-  return [name, existsSync(file) ? readFileSync(file, 'utf8') : null]
-}))
+/**
+ * What a private window must leave as it found it: every file the profile keeps of its integrations (their rows, the folders loaded, what each was allowed, the pinned files and what they hold), of the codes
+ * granted, of the settings and of the storage of the node's page, each as a digest of what it holds, so a file written, rewritten or left behind shows by its name.
+ */
+function profileRecords (profile: string): Record<string, string> {
+  const found: Record<string, string> = {}
+  const visit = (relative: string): void => {
+    const path = join(profile, relative)
+    if (!existsSync(path)) { found[relative] = 'absent'; return }
+    if (statSync(path).isDirectory()) {
+      found[relative] = 'folder'
+      for (const name of readdirSync(path).sort()) visit(join(relative, name))
+    } else {
+      found[relative] = createHash('sha256').update(readFileSync(path)).digest('hex')
+    }
+  }
+  const storage = (hostPartition(nodeFolder().origin, ETH_NODE_ID) ?? '').replace(/^persist:/, '')
+  for (const relative of ['integrations', 'grants', 'settings.json', join('Partitions', storage)]) visit(relative)
+  return found
+}
+
+/** What a private window answers of the folders: it holds none, and reloads none. */
+async function holdsNoFolder (app: ElectronApplication, chrome: Page): Promise<void> {
+  const page = await openIntegrations(app, chrome)
+  const ask = async (command: object): Promise<unknown> => await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+  expect(await ask({ type: 'unpacked.list' }), 'the private window lists no folder').toMatchObject({ folders: [] })
+  expect(await ask({ type: 'unpacked.reload', origin: nodeFolder().origin }), 'the private window reloads no folder').toMatchObject({ kind: 'unavailable' })
+  expect(await page.locator('body').textContent(), 'no page of the private window names the folder').not.toContain(nodeFolder().path)
+}
 
 it('[app:extension-orivon-key-requests-codes] [app:unpacked-integration-follows-its-private-windows-switch] a private window starts with the codes of an extension allowed there, as a copy, and runs the node loaded from a folder only while its own switch allows it', async () => {
   const first = await launched()
@@ -241,6 +273,10 @@ it('[app:extension-orivon-key-requests-codes] [app:unpacked-integration-follows-
 
     // The node is let into private windows too, as the person does it in a normal one, on the page of its row: the window's copy of the registry holds what is allowed there.
     await allowEthNodeInPrivateWindows(first.app, first.chrome, nodeFolder().origin)
+
+    // The folder changes after it was loaded, and is not reloaded: a private window runs the files pinned at the load, never the folder's present ones.
+    expect(MOVED_NODE_FILES['node.js'], 'the moved node answers another chain').not.toBe(NODE_FILES['node.js'])
+    nodeFolder().put(MOVED_NODE_FILES)
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
@@ -258,6 +294,10 @@ it('[app:extension-orivon-key-requests-codes] [app:unpacked-integration-follows-
     expect(report.notRequestedNull).toBe(true)
     expect(await questionGone(second.app)).toBe(true)
     expect(await seam<string[]>(second.app, 'live'), 'the copy of the node answered in the private window').toContain(nodePrincipal())
+    const privateData = await second.app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    expect(privateData, 'the private window keeps its files in a folder of its own').not.toBe(profile)
+    expect(existsSync(bundleFolder(privateData, nodeFolder().origin)), 'the private window holds the copy of the pinned files').toBe(true)
+    await holdsNoFolder(second.app, second.chrome)
   } finally {
     await closeElectron(second.app, { keepProfile: true })
   }
@@ -274,6 +314,16 @@ it('[app:extension-orivon-key-requests-codes] [app:unpacked-integration-follows-
     expect(await readonlyHandle(third.app, id), 'nothing answers the read code in a private window the node is not allowed in').toBeNull()
     expect(await questionGone(third.app)).toBe(true)
     expect(await seam<string[]>(third.app, 'live'), 'the node was not started in the private window').not.toContain(nodePrincipal())
+
+    // Nothing answers because the node is not there, and not for another reason: the extension still holds its code in the window, and the registry the window was given holds no row of the node
+    // (its host is refused as unknown, and says that the registry holds no row for its address) and none of the node's files.
+    const privateData = await third.app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    expect(privateData, 'the private window keeps its files in a folder of its own').not.toBe(profile)
+    expect(existsSync(grantsFile(privateData, id)), 'the extension holds its code in the private window').toBe(true)
+    expect(await seam(third.app, 'start', nodePrincipal())).toEqual({ ok: false, reason: 'unknown' })
+    const told = mainOutput(third.app).split('\n').filter((line) => line.includes('its host was not started (unknown)'))
+    expect(told.some((line) => line.includes('no installed row of the registry holds this address')), `the pool's refusal said ${JSON.stringify(told)}`).toBe(true)
+    expect(existsSync(bundleFolder(privateData, nodeFolder().origin)), 'the private window holds no file of the node').toBe(false)
     expect(profileRecords(profile), 'the private window wrote nothing to the profile').toEqual(refused)
   } finally {
     await closeElectron(third.app)
