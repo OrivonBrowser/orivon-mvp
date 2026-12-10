@@ -1,6 +1,8 @@
 // What Delete does to the lasting addresses (IPNS keys) a site and its integrations made in the IPFS node: every key in every scope the principal can make
-// one in is deleted, and the principal leaves the record of who made one (`keyed-principals.ts`) only once none remains. A node that cannot be asked
-// keeps the keys and writes the debt down, and the next time the node runs it is paid. The counts and log lines are fixed words (`forgotten-stats.ts`).
+// one in is deleted, and the principal leaves the record of who made one (`keyed-principals.ts`) only once none remains. A site's scope follows its id, which
+// the retirement of a Delete ends, so a forget names the scope of each generation up to the one the id is at: it finds the addresses a Delete ended the id of,
+// whether it runs before the retirement, after it, or at a later start. A node that cannot be asked keeps the keys and writes the debt down, and the next time
+// the node runs it is paid. The counts and log lines are fixed words (`forgotten-stats.ts`).
 // Durable: no Electron.
 import type { IpfsForgetOp } from '../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
@@ -23,7 +25,10 @@ export type KeysOutcome = 'gone' | 'not-reachable' | 'failed'
 
 export interface KeyForgetDeps {
   readonly keyed: () => KeyedPrincipals
-  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
+  /** `generation` names the scope of the principal's id at that generation; absent, the generation it is at now. */
+  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number, generation?: number) => Promise<HostReplies['ipfs-publish']>
+  /** The generation of the id the principal is handed in `profile`: 0 for any principal that is no site, and when absent. Throws when it cannot be named. */
+  readonly generationOf?: (principal: string, profile: Profile | undefined) => number
   readonly stats: ForgetStats
   /** Whether the node runs now: a count is read only then, since asking would start it. */
   readonly ready: () => boolean
@@ -48,26 +53,35 @@ export interface KeyForget {
 
 type Listed = { readonly keys: readonly string[] } | { readonly kind: 'not-reachable' | 'failed' | 'none' }
 
+/** One scope a principal can hold addresses in: a profile's, at a generation of the principal's id. */
+interface Scope { readonly profile: Profile | undefined, readonly generation: number }
+
 export function createKeyForget (deps: KeyForgetDeps): KeyForget {
-  /** The labels of the keys the principal has in the scope of a profile, or why they could not be listed. */
-  async function list (principal: string, profile: Profile | undefined, deadlineMs: number): Promise<Listed> {
-    const reply = await deps.publish(principal, profile, { op: 'keys' }, deadlineMs)
+  /** Every scope the principal can hold addresses in: each profile's, at each generation from 0 to the one its id is at in that profile. */
+  function scopesOf (principal: string): Scope[] {
+    return EVERY_SCOPE.flatMap((profile) => Array.from({ length: (deps.generationOf?.(principal, profile) ?? 0) + 1 }, (_, generation) => ({ profile, generation })))
+  }
+
+  /** The labels of the keys the principal has in a scope, or why they could not be listed. */
+  async function list (principal: string, { profile, generation }: Scope, deadlineMs: number): Promise<Listed> {
+    const reply = await deps.publish(principal, profile, { op: 'keys' }, deadlineMs, generation)
     if (reply.ok) return reply.published.op === 'keys' ? { keys: reply.published.keys.map(({ label }) => label) } : { kind: 'failed' }
     // The host refuses only a scope name it would never keep a key in: nothing is held there.
     if (reply.failure === 'refused') return { kind: 'none' }
     return { kind: reply.failure === 'unavailable' ? 'not-reachable' : 'failed' }
   }
 
-  /** Deletes the keys of the principal in the scope of a profile. */
-  async function empty (principal: string, profile: Profile | undefined): Promise<KeysOutcome> {
+  /** Deletes the keys of the principal in one scope. */
+  async function empty (principal: string, scope: Scope): Promise<KeysOutcome> {
+    const { profile, generation } = scope
     // The names the site keeps put again are the host's own book and need no node to be let go of, so they go first: a node that cannot be asked keeps none for a deleted site.
-    const names = await deps.publish(principal, profile, { op: 'name-forget' }, CALL_DEADLINE_MS)
+    const names = await deps.publish(principal, profile, { op: 'name-forget' }, CALL_DEADLINE_MS, generation)
     if (!names.ok && names.failure !== 'refused' && names.failure !== 'not-found') return names.failure === 'unavailable' ? 'not-reachable' : 'failed'
-    const listed = await list(principal, profile, CALL_DEADLINE_MS)
+    const listed = await list(principal, scope, CALL_DEADLINE_MS)
     if ('kind' in listed) return listed.kind === 'none' ? 'gone' : listed.kind
     let outcome: KeysOutcome = 'gone'
     for (const label of listed.keys) {
-      const reply = await deps.publish(principal, profile, { op: 'key-delete', label }, CALL_DEADLINE_MS)
+      const reply = await deps.publish(principal, profile, { op: 'key-delete', label }, CALL_DEADLINE_MS, generation)
       if (reply.ok || reply.failure === 'not-found') continue
       if (reply.failure === 'unavailable') return 'not-reachable'
       outcome = 'failed'
@@ -81,10 +95,10 @@ export function createKeyForget (deps: KeyForgetDeps): KeyForget {
     if (keyed.blocked()) return 'failed'
     let outcome: KeysOutcome = 'gone'
     try {
-      for (const profile of EVERY_SCOPE) {
-        const scope = await empty(principal, profile)
-        if (scope === 'not-reachable') { outcome = 'not-reachable'; break }
-        if (scope === 'failed') outcome = 'failed'
+      for (const scope of scopesOf(principal)) {
+        const emptied = await empty(principal, scope)
+        if (emptied === 'not-reachable') { outcome = 'not-reachable'; break }
+        if (emptied === 'failed') outcome = 'failed'
       }
     } catch {
       outcome = 'not-reachable'
@@ -108,7 +122,7 @@ export function createKeyForget (deps: KeyForgetDeps): KeyForget {
       if (principals.length === 0) return 0
       if (!deps.ready()) return undefined
       try {
-        const listed = await Promise.all(principals.flatMap((principal) => EVERY_SCOPE.map(async (profile) => await list(principal, profile, COUNT_DEADLINE_MS))))
+        const listed = await Promise.all(principals.flatMap((principal) => scopesOf(principal).map(async (scope) => await list(principal, scope, COUNT_DEADLINE_MS))))
         let total = 0
         for (const each of listed) {
           if ('kind' in each) {

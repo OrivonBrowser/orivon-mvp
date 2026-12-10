@@ -142,10 +142,10 @@ export interface VerifierRequests {
   verifierIpfsPublish: (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-publish']>
   /**
    * What a Delete asks of the node for a principal it forgets, in the partition of one profile at the generation it holds now (`undefined`: the shared one) and the key
-   * scope of that profile: what it announces, withdrawing a root, and listing and removing its keys. It starts the node, as any request does. It is main's alone: it
+   * scope of that profile, at the generation of the principal's id now or at `generation` when the caller names one: what it announces, withdrawing a root, and listing and removing its keys. It starts the node, as any request does. It is main's alone: it
    * makes no key, names none and announces nothing, and a page's call never reaches it.
    */
-  verifierIpfsPublishIn: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
+  verifierIpfsPublishIn: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number, generation?: number) => Promise<HostReplies['ipfs-publish']>
   /**
    * What the IPFS node says of its publishing: how its keys are kept and what it holds, in counts. It is for no principal and not reachable from a page. It starts no
    * verifier host, and undefined is the answer when the host is not running or the node cannot say (it is off, is not a node that publishes, or answered something
@@ -385,10 +385,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     }
   }
 
-  async function verifierIpfsPublishIn (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number): Promise<HostReplies['ipfs-publish']> {
+  async function verifierIpfsPublishIn (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number, generation?: number): Promise<HostReplies['ipfs-publish']> {
     const { supervisor, partition } = await inProfile(principal, profile)
-    // Named before a Delete's retirement ends the site's id, as the Delete's own forget of the node's names is made first.
-    return await supervisor.request({ kind: 'ipfs-publish', partition, keys: codePartition(principal, inputs.siteIdGenerationOf?.(principal, profile) ?? 0, profile), publish, deadlineMs }, deadlineMs)
+    // The scope is the id's generation now unless the caller names one: a Delete's retirement ends the site's id before the Delete's forget of its lasting addresses runs, so that forget names each generation up to the one it is at (`key-forget.ts`).
+    return await supervisor.request({ kind: 'ipfs-publish', partition, keys: codePartition(principal, generation ?? inputs.siteIdGenerationOf?.(principal, profile) ?? 0, profile), publish, deadlineMs }, deadlineMs)
   }
 
   async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {

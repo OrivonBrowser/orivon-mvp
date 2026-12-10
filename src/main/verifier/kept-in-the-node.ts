@@ -40,8 +40,10 @@ export interface KeptInTheNodeDeps {
   readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
   /** Whether the tab's tunnel choice covers the page at `origin` but cannot carry it: a request for its code is refused then, and so is a question about what else keeps its folders. */
   readonly barredOf: (origin: string, webContentsId?: number) => boolean
-  /** What main asks the node of a principal's announces and keys. */
-  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
+  /** What main asks the node of a principal's announces and keys. `generation` names the scope of the principal's id at that generation (`KeyForgetDeps.publish`). */
+  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number, generation?: number) => Promise<HostReplies['ipfs-publish']>
+  /** The generation of the id a principal is handed in `profile` (`KeyForgetDeps.generationOf`). */
+  readonly siteIdGenerationOf?: (principal: string, profile: Profile | undefined) => number
   /** Whether the node announces now: the person keeps sites announced and has set a relay. */
   readonly announcing: () => boolean
   /** Whether the IPFS node runs now; a question about it is never allowed to start it. */
@@ -105,6 +107,6 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
         return cannotTell
       }
     },
-    keys: createKeyForget({ keyed: deps.keyed, publish: deps.publish, stats: deps.stats, ready: deps.nodeReady, changed: deps.changed })
+    keys: createKeyForget({ keyed: deps.keyed, publish: deps.publish, ...(deps.siteIdGenerationOf !== undefined && { generationOf: deps.siteIdGenerationOf }), stats: deps.stats, ready: deps.nodeReady, changed: deps.changed })
   }
 }
