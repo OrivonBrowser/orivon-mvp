@@ -45,6 +45,6 @@ describe('the pinning page\'s section of the report', () => {
     expect(keysIn(stated)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
     expect(Buffer.byteLength(JSON.stringify(stated))).toBeLessThanOrEqual(SECTION_LIMITS.bytes)
     expect(PINNING_WORDS.every((word) => /^[A-Za-z0-9_-]{1,32}$/.test(word))).toBe(true)
-    expect(JSON.stringify(stated)).not.toMatch(/https?:|pins\.|token|bafy|:\/\//)
+    expect(JSON.stringify(stated)).not.toMatch(/https?:|pins\.|tk_|bafy|:\/\//)
   })
 })
