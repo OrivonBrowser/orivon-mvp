@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHUNK_BYTES, effectiveBytes } from '../storage-plan.js'
+import { CHUNK_BYTES, effectiveBytes, sizeWords } from '../storage-plan.js'
 import type { Stamp } from '../storage-plan.js'
 import { chooseBatch, directoriesOf, batchView, uploadChunks, uploadBytes } from '../upload-plan.js'
 
@@ -86,7 +86,7 @@ describe('the batch an upload is stamped with', () => {
   it('is none while the only batch is still being learned of', () => {
     const choice = chooseBatch([stamp({ usable: false, propagating: true })], 1000)
     expect(!choice.ok && choice.why).toBe('waiting')
-    expect(!choice.ok && choice.words).toContain('Swarm package')
+    expect(!choice.ok && choice.words).toMatch(/^Try again in a minute/)
   })
 
   it('is none for a full, expired or rejected batch, each named', () => {
@@ -107,6 +107,8 @@ describe('the batch an upload is stamped with', () => {
     const choice = chooseBatch([stamp()], room + 1)
     expect(!choice.ok && choice.why).toBe('too-big')
     expect(!choice.ok && choice.words).toContain('Swarm package')
+    expect(!choice.ok && choice.words).toContain(sizeWords(room + 1))
+    expect(!choice.ok && choice.words.length).toBeLessThanOrEqual(80)
     expect(chooseBatch([stamp()], room).ok).toBe(true)
   })
 

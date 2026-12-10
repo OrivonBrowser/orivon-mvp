@@ -88,7 +88,7 @@ describe('how often a site may write to its feeds', () => {
   it('counts a write that did not reach the network, because it may have', async () => {
     const k = await withFeed()
     k.node.updateAnswer = async () => ({ ok: false, because: 'no-peer' })
-    for (let i = 1; i < MAX_FEED_WRITES_PER_DAY; i += 1) await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
+    for (let i = 1; i < MAX_FEED_WRITES_PER_DAY; i += 1) await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
     k.node.updateAnswer = async () => ({ ok: true })
     const before = k.node.updates.length
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ message: expect.stringContaining('times') as string })
