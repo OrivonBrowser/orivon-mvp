@@ -158,7 +158,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     holds: told.holds,
     announcing: () => settings.view().keepAnnounced,
     relaySet: () => settings.view().publishRelay !== '',
-    portOpens: () => host.router !== undefined && openChoice.on(),
+    // The router's way is read as the last ask left it: a grant the person took back is no way to be reached until the next announce asks again (`publishing.recheck`).
+    portOpens: () => host.router !== undefined && openChoice.on() && !publishing.denied(),
     mapping: publishing.mapping,
     settled: publishing.settled,
     reachNow,
@@ -235,6 +236,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     announcing: () => settings.view().keepAnnounced,
     relaySet: () => settings.view().publishRelay !== '',
     portOpens: () => host.router !== undefined && openChoice.on(),
+    denied: publishing.denied,
+    recheck: publishing.recheck,
     mapping: publishing.mapping,
     settled: publishing.settled,
     yes: publishing.yes,

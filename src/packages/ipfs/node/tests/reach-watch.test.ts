@@ -76,6 +76,19 @@ describe('the node page stating that visitors cannot open what it announces', ()
     }
   })
 
+  it('reads the router\'s way at each look and asks no router: a grant taken back clears what it stated, and one given back is looked at again', async () => {
+    const { watch, said, state } = rig()
+    await watch.tick()
+    expect(said.map((one) => one.words)).toEqual([reachWords('no-port-mapping')])
+    state.port = false
+    await watch.tick()
+    expect(said.at(-1)?.words).toBeUndefined()
+    expect(watch.stating()).toBeUndefined()
+    state.port = true
+    await watch.tick()
+    expect(said.at(-1)?.words).toBe(reachWords('no-port-mapping'))
+  })
+
   it('leaves what it stated as it is while the node cannot say, and while it has not decided', async () => {
     const { watch, said, state } = rig()
     await watch.tick()
