@@ -87,7 +87,7 @@ describe('provideTunnel standing in a tunnel host\'s main world', () => {
     installApi(hostBridge, surface)
     expect(surface.orivonIntegration?.['provideTunnel']).toBe(provideTunnel)
     expect(Object.getOwnPropertyDescriptor(surface, TUNNEL)).toBeUndefined()
-    expect(Object.keys(surface.orivonIntegration ?? {}).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'provideTunnel', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(surface.orivonIntegration ?? {}).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'provideTunnel', 'refusal', 'unavailable', 'unsent', 'use', 'version'])
   })
 
   it('refuses what is not a function, as a real Error carrying the code', () => {

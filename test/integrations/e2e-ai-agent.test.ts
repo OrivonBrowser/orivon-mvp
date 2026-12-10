@@ -118,7 +118,7 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       const hosts = await hosting<HostFacts[]>(app, 'hosts')
       check(`one host is alive, a view that is no window, at the entry the site declared (${JSON.stringify(hosts)})`, hosts.length === 1 && hosts[0]?.type === 'offscreen' && hosts[0].url === `${ORIGIN_A}/index.html`)
       const surface = await hosting<Surface>(app, 'surface', PRINCIPAL_A)
-      check(`the page is handed the integration surface with agent and no net and no provideTunnel (${JSON.stringify(surface)})`, surface.type === 'object' && surface.version === 0 && surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,use,version')
+      check(`the page is handed the integration surface with agent and no net and no provideTunnel (${JSON.stringify(surface)})`, surface.type === 'object' && surface.version === 0 && surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version')
       const sealed = await attempted(async (config) => await hosting(app!, 'call', PRINCIPAL_A, 'runSealProbe', config))
       check(`nothing the agent's page tries reaches the probe (${JSON.stringify(sealed.reached)})`, sealed.reached.length === 0)
       check(`and the page ran every attempt (${Object.keys(sealed.report).length})`, ATTEMPTS.every((kind) => kind in sealed.report))
@@ -179,7 +179,7 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       const next = await hosting<Started>(app, 'start', PRINCIPAL_B)
       check(`the chosen agent's host starts (${JSON.stringify(next)})`, next.ok)
       const nextSurface = await hosting<Surface>(app, 'surface', PRINCIPAL_B)
-      check(`and is handed no net and no provideTunnel either (${JSON.stringify(nextSurface)})`, nextSurface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,use,version')
+      check(`and is handed no net and no provideTunnel either (${JSON.stringify(nextSurface)})`, nextSurface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version')
       const nextSealed = await attempted(async (config) => await hosting(app!, 'call', PRINCIPAL_B, 'runSealProbe', config))
       check(`nothing it tries reaches the probe (${JSON.stringify(nextSealed.reached)})`, nextSealed.reached.length === 0)
 
