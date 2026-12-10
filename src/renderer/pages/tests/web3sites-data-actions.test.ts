@@ -7,6 +7,8 @@ import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-mo
 import type { OrivonInternal } from '../shared/bridge.js'
 
 const ORIGIN = 'https://site.example'
+/** What an armed Delete says first of every site. */
+const FIRST = 'Press again to delete. What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'
 const SITE = { origin: ORIGIN, appName: 'Site', display: ORIGIN, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } } as SiteRow
 
 function part (data: (command: { type: string }) => unknown): { apps: Web3sitesPart, request: ReturnType<typeof vi.fn> } {
@@ -183,13 +185,13 @@ describe('the question of an armed Delete', () => {
   it('lists each integration and then each extension the site added, and says they stay unless ticked', () => {
     const both = status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')], [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')])
     expect(deleteItems(both).map((each) => [each.kind, each.name])).toEqual([['integration', 'Site score'], ['extension', 'Carried blocker']])
-    expect(armedDeleteWords(site, both)).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:')
+    expect(armedDeleteWords(site, both)).toBe(`${FIRST} The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:`)
   })
 
   it('names the libraries of a site that added no integration or extension, since they go with it, and says nothing without any', () => {
     const libraries = [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }, { id: `${ORIGIN}#second`, name: 'Second adder' }]
-    expect(armedDeleteWords(site, { ...status([]), libraries })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder, Second adder.')
-    expect(armedDeleteWords(site, { ...status([]), libraries: [] })).toBeUndefined()
+    expect(armedDeleteWords(site, { ...status([]), libraries })).toBe(`${FIRST} The libraries scoresite.eth added to your browser go with it: Shared adder, Second adder.`)
+    expect(armedDeleteWords(site, { ...status([]), libraries: [] })).toBe(FIRST)
   })
 
   it('says under the list whether the libraries of the site go, which they do once every integration listed is ticked', () => {
@@ -202,10 +204,12 @@ describe('the question of an armed Delete', () => {
     expect(libraryWords(site, { ...status([]), libraries }, undefined)).toBeUndefined()
   })
 
-  it('says nothing for a site that added nothing, or when the status is not known yet', () => {
-    expect(armedDeleteWords(site, status([]))).toBeUndefined()
-    expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBeUndefined()
-    expect(armedDeleteWords(site, undefined)).toBeUndefined()
+  it('says only what integrations keep for a site that added nothing, or when the status is not known yet, and says it first for every other site', () => {
+    expect(armedDeleteWords(site, status([]))).toBe(FIRST)
+    expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBe(FIRST)
+    expect(armedDeleteWords(site, undefined)).toBe(FIRST)
+    expect(armedDeleteWords(site, { ...status([]), libraries: [] })).toBe(FIRST)
+    expect(FIRST).not.toMatch(/swarm|ipfs|feed|bzz/i)
   })
 
   it('offers no Try again for what main says a second delete does not retry, and tells it in main\'s words', () => {
@@ -672,7 +676,7 @@ describe('the records of the site this version cannot read, in the question of a
 
   it('are asked about alone for a site that added nothing else, in words that say what they hold', () => {
     const alone = withKept(2, { providedIntegrations: [] })
-    expect(armedDeleteWords(site, alone)).toBe('Press again to delete. scoresite.eth has records this version of Orivon cannot read, which hold integrations of it:')
+    expect(armedDeleteWords(site, alone)).toBe(`${FIRST} scoresite.eth has records this version of Orivon cannot read, which hold integrations of it:`)
     expect(armedDeleteWords(site, withKept(2))).toContain('stay there unless you tick them')
   })
 

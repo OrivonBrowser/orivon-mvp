@@ -105,7 +105,7 @@ it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs
 
       await remove.click()
       const armed = row.locator('#w3s-armed-integrations')
-      check('the first press arms Delete and lists the integration the site added', await waitFor(async () => /^Press again to delete\. The integrations and extensions .+ added to your browser stay there unless you tick them:$/.test((await armed.textContent().catch(() => null)) ?? '') && await removeChoice(row, 'Probe tunnel').isChecked() === false, 15_000), String(await armed.textContent().catch(() => null)))
+      check('the first press arms Delete and lists the integration the site added', await waitFor(async () => /^Press again to delete\. What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again\. The integrations and extensions .+ added to your browser stay there unless you tick them:$/.test((await armed.textContent().catch(() => null)) ?? '') && await removeChoice(row, 'Probe tunnel').isChecked() === false, 15_000), String(await armed.textContent().catch(() => null)))
       check('the first press ended nothing', (await liveOf(app)).join() === PRINCIPAL && installedIds(userData).length === 1)
 
       await removeChoice(row, 'Probe tunnel').check()

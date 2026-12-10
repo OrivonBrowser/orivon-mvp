@@ -299,22 +299,26 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
   return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || status?.lastingAddresses !== undefined
 }
 
-/** The line over the rows of an armed Delete of a site that added something to the browser or made lasting IPFS addresses, or undefined when it did neither. */
-export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
+/** What an armed Delete says first of every site, whatever it added: what integrations keep for it goes with it, and an address that goes can never be updated again. It names no service. */
+const INTEGRATIONS_KEEP_WORDS = 'What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'
+
+/** The line over the rows of an armed Delete: the first words of every site, then what it added to the browser or the lasting IPFS addresses it made, when it did. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string {
+  const first = `Press again to delete. ${INTEGRATIONS_KEEP_WORDS}`
   const addresses = status?.lastingAddresses !== undefined
   const items = deleteItems(status)
   const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
   const records = keptCount(status) > 0
   // What the site added, said once: the addresses end the sentence.
   const lead = added
-    ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
+    ? `${first} The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
     : records
-      ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
+      ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
       : undefined
   if (lead !== undefined) return addresses ? `${lead}, and its lasting IPFS addresses go unless you untick them:` : `${lead}:`
   const libraries = status?.libraries ?? []
-  if (libraries.length === 0) return addresses ? `Press again to delete. ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : undefined
-  return `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
+  if (libraries.length === 0) return addresses ? `${first} ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : first
+  return `${first} The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
 }
 
 /** The line of the Delete question for the site's lasting IPFS addresses, or undefined when it made none: a count, never a name or a label. */

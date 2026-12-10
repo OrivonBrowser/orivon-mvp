@@ -44,9 +44,6 @@ export interface SectionSources {
   readonly chosen?: () => string
 }
 
-/** The keys every section holds whatever the node counted: its five, `allowed` and `refused` of the broadcasts, and `batch`. The calls and the reasons a transaction was refused come on top. */
-const BASE_KEYS = 8
-
 /** The functions the node's page counts that fitting never drops: a transaction sent, and a call the node was refused, are the rarest and the ones a report is read for. */
 const KEPT_CALLS: readonly string[] = ['sendRawTransaction', 'other']
 
@@ -83,26 +80,37 @@ function together (base: Counts, now: Counts): Counts {
   return { calls, allowed: plus(base.allowed, now.allowed), refused: merged(base.refused, now.refused) }
 }
 
+/** The groups dropped once no call of the chain is left to drop, first to last: what the node the person named checked, uploaded and read back, then the feeds. */
+const DROP_ORDER: readonly string[] = ['verdicts', 'readBacks', 'checks', 'ownUploads', 'uploads', 'feedCreates', 'feedUpdates']
+
+/** The keys of `value` at every level, as the report counts them against `SECTION_LIMITS.keys`. */
+const keysIn = (value: unknown): number => typeof value === 'object' && value !== null ? Object.values(value).reduce<number>((sum, entry) => sum + 1 + keysIn(entry), 0) : 0
+
+type Counted = Record<string, number>
+
 /**
- * The calls dropped, fewest first, until what is left fits the keys and the bytes a section may hold: a section over the limit is left out whole, and a report that says nothing of the node is worse than one that
- * says nothing of its rarest call. A transaction sent and a call refused (`KEPT_CALLS`) stay whatever else goes.
+ * The section, with what it holds dropped until it fits the keys and the bytes a section may hold: a section over a limit is left out whole, and a report that says nothing of the node is worse than one that
+ * says nothing of its rarest count. The chain's calls go first, fewest first, but a transaction sent and a call refused (`KEPT_CALLS`) stay; then the groups of `DROP_ORDER`, one whole group at a time.
  */
-function fitted (calls: Calls, rest: number, tooBig: (calls: Calls) => boolean): Calls {
-  const keys = (): number => BASE_KEYS + rest + Object.values(calls).reduce((sum, outcomes) => sum + 1 + Object.keys(outcomes).length, 0)
+function fitted (calls: Calls, groups: Record<string, Counted>, build: (calls: Calls, groups: Record<string, Counted>) => ReportSection): ReportSection {
   const total = (outcomes: Record<string, number>): number => Object.values(outcomes).reduce((sum, count) => sum + count, 0)
-  while (keys() > SECTION_LIMITS.keys || tooBig(calls)) {
+  const fits = (section: ReportSection): boolean => keysIn(section) <= SECTION_LIMITS.keys && Buffer.byteLength(JSON.stringify(section)) <= SECTION_LIMITS.bytes
+  for (;;) {
+    const section = build(calls, groups)
+    if (fits(section)) return section
     const rarest = Object.entries(calls).filter(([fn]) => !KEPT_CALLS.includes(fn)).sort(([fnA, a], [fnB, b]) => total(a) - total(b) || (fnA < fnB ? -1 : 1))[0]
-    if (rarest === undefined) break
-    delete calls[rarest[0]]
+    const group = DROP_ORDER.find((name) => name in groups)
+    if (rarest !== undefined) delete calls[rarest[0]]
+    else if (group !== undefined) delete groups[group]
+    else return section
   }
-  return calls
 }
 
 type FeedSum = Record<FeedKind, Partial<Record<FeedOutcome, number>>>
 
 /** The groups of `reading` that counted anything, each by outcome with the outcomes that happened. */
-function ownNodeGroups (reading: OwnNodeCountsReading | undefined): Record<string, Record<string, number>> {
-  const out: Record<string, Record<string, number>> = {}
+function ownNodeGroups (reading: OwnNodeCountsReading | undefined): Record<string, Counted> {
+  const out: Record<string, Counted> = {}
   if (reading === undefined) return out
   for (const group of OWN_NODE_GROUPS) {
     const counted = Object.entries(reading[group]).filter(([, count]) => Number.isSafeInteger(count) && count > 0)
@@ -128,29 +136,33 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
   /** The load of the page that `now` is from; none until a report names one. */
   let load: number | undefined
   let key: NodeKeyState | 'unused' = 'unused'
-  /** What each load of the page counted of its feeds, by the stamp it reports under (none for a report with no stamp): two loads that are live at once keep apart. */
-  const feedLoads = new Map<number | undefined, FeedCounts>()
+  /** What the loads of the page before the one that last told its feeds counted, added up by kind and outcome, what that one counted, and its stamp (none for a report with no stamp). */
+  let feedsBefore: FeedSum = { create: {}, update: {} }
+  let feedsNow: FeedCounts = feedsBefore
+  let feedLoad: number | undefined
 
   const read = (): ReportSection => {
     const counts = together(before, now)
-    const feeds = feedSum(feedLoads.values())
-    const told = FEED_KINDS.filter((kind) => Object.keys(feeds[kind]).length > 0)
+    const feeds = feedSum([feedsBefore, feedsNow])
     const reading = sources.counts?.()
-    const groups = ownNodeGroups(reading)
     const chosen = sources.chosen?.()
-    const own = { ...(chosen === 'builtin' || chosen === 'own' ? { chosen } : {}), ...(reading === undefined ? {} : { lastCheck: reading.lastCheck }), ...groups }
-    const ownKeys = Object.entries(own).reduce((sum, [, value]) => sum + 1 + (typeof value === 'object' ? Object.keys(value).length : 0), 0)
-    const build = (calls: Calls): ReportSection => ({
+    // The node chosen is stated while it is the person's own, and once the page has counted anything: a session in which the node never ran says nothing of it.
+    const named = chosen === 'own' || (chosen === 'builtin' && reading !== undefined) ? { chosen } : {}
+    const groups: Record<string, Counted> = {
+      ...Object.fromEntries(FEED_KINDS.filter((kind) => Object.keys(feeds[kind]).length > 0).map((kind) => [FEED_KEY[kind], feeds[kind]])),
+      ...ownNodeGroups(reading)
+    }
+    const build = (calls: Calls, kept: Record<string, Counted>): ReportSection => ({
       key,
       plainLeft: sources.plainLeft(),
       chainCalls: calls,
       broadcasts: { allowed: counts.allowed, refused: counts.refused },
       storage: { batch: sources.batch() },
-      ...Object.fromEntries(told.map((kind) => [FEED_KEY[kind], feeds[kind]])),
-      ...own
+      ...named,
+      ...(reading === undefined ? {} : { lastCheck: reading.lastCheck }),
+      ...kept
     })
-    const rest = Object.keys(counts.refused).length + told.reduce((sum, kind) => sum + 1 + Object.keys(feeds[kind]).length, 0) + ownKeys
-    return build(fitted(counts.calls, rest, (calls) => Buffer.byteLength(JSON.stringify(build(calls))) > SECTION_LIMITS.bytes))
+    return fitted(counts.calls, groups, build)
   }
 
   return {
@@ -158,7 +170,11 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
     take (report) {
       const fed = feedCountsOfReport(report)
       if (fed !== undefined) {
-        feedLoads.set(fed.page, fed.counts)
+        if (fed.page !== feedLoad) {
+          feedsBefore = feedSum([feedsBefore, feedsNow])
+          feedLoad = fed.page
+        }
+        feedsNow = fed.counts
         return
       }
       const part = partOfReport(report)
