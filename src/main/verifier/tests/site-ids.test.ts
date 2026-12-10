@@ -476,3 +476,92 @@ describe('a file of ids that cannot be read', () => {
     expect(text).not.toContain('other.example')
   })
 })
+
+describe('whether an integration was handed the site\'s id', () => {
+  it('is no until a host was handed an id of the site, in any profile, its pairs\' included, and never for another site', () => {
+    const ids = idsOf()
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: OTHER_SITE })
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: SITE, profile: 'nym' })
+    expect(ids.handedFor(SITE)).toBe(true)
+    expect(ids.handedFor(OTHER_SITE)).toBe(true)
+    const pairOnly = idsOf()
+    pairOnly.hand(HOST, { owner: OTHER_SITE, through: MIDDLE })
+    expect(pairOnly.handedFor(OTHER_SITE)).toBe(true)
+  })
+
+  it('is no again once a Delete ended the ids handed, and yes when the site is handed the next', () => {
+    const ids = idsOf()
+    ids.hand(HOST, { owner: SITE })
+    ids.end(SITE, undefined)
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: SITE })
+    expect(ids.handedFor(SITE)).toBe(true)
+  })
+
+  it('is no when the file cannot be read, since no id is named then', () => {
+    writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
+    expect(idsOf().handedFor(SITE)).toBe(false)
+  })
+
+  it('is no, and throws nothing, when the salt the ids are made with cannot be read, so the Delete question still answers', () => {
+    let broken = false
+    const ids = new SiteIds(dir, () => { if (broken) throw new Error('the salt cannot be read'); return SALT }, () => {})
+    ids.hand(HOST, { owner: SITE })
+    expect(ids.handedFor(SITE)).toBe(true)
+    broken = true
+    expect(() => ids.handedFor(SITE)).not.toThrow()
+    expect(ids.handedFor(SITE)).toBe(false)
+  })
+})
+
+describe('a Delete on which the person unticked the id box', () => {
+  const retiredKeeping = (store: VerifierStore): void => { store.codePartitions.retire(SITE, undefined, { keepId: true }) }
+
+  it('names the partition anew and tells the stamps, and ends no id: the host is owed nothing and the site is handed the id it had', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    const pair = store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })
+    const told: string[] = []
+    store.codePartitions.onRetired = (stamp) => { told.push(stamp) }
+    retiredKeeping(store)
+    expect(store.codePartitions.generationOf(SITE)).toBe(1)
+    expect(told.length).toBeGreaterThan(0)
+    expect(store.siteIds.generationOf(SITE)).toBe(0)
+    expect(store.siteIds.owedTo(HOST)).toEqual([])
+    expect(store.siteIds.hand(HOST, { owner: SITE })).toBe(own)
+    expect(store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
+    expect(store.siteIds.handedFor(SITE)).toBe(true)
+  })
+
+  it('tells no host to let go of an id: the call to the sender of what the browser retired carries none', async () => {
+    const store = new VerifierStore(dir)
+    store.siteIds.hand(HOST, { owner: SITE })
+    const ended: string[][] = []
+    store.siteIds.onEnded = (hosts) => { ended.push([...hosts]) }
+    retiredKeeping(store)
+    await Promise.resolve()
+    expect(ended).toEqual([])
+  })
+
+  it('keeps the id across a restart, and the person\'s next Delete, left ticked, ends it and owes the host as every Delete does', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    store.siteIds.flush()
+    retiredKeeping(store)
+    const restarted = new VerifierStore(dir)
+    expect(restarted.siteIds.hand(HOST, { owner: SITE })).toBe(own)
+    restarted.codePartitions.retire(SITE)
+    expect(restarted.siteIds.owedTo(HOST)).toEqual([own])
+    expect(restarted.siteIds.hand(HOST, { owner: SITE })).not.toBe(own)
+  })
+
+  it('ends the id when the Delete was not told to keep it, as before', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    store.codePartitions.retire(SITE, undefined, {})
+    expect(store.siteIds.owedTo(HOST)).toEqual([own])
+    expect(store.siteIds.generationOf(SITE)).toBe(1)
+  })
+})

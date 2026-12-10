@@ -8729,7 +8729,7 @@ PT-S11-20-1  A site published from the browser is kept by a real pinning service
   Expected:  Step 1: Connected to the service's host, with the token not shown. Step 2: the sheet names the service and says you pay it. Step 3: queued or being fetched, then kept, within a minute or two for a few megabytes (Linux, a Kubo node fetching through a relay in a measurement: under three seconds); the words keep this computer on are shown until it is kept. Step 4: one pin of that content id in the state pinned. Step 6: the folder is fetched
   Failure:   Kept shown while the dashboard lists nothing or another content id: the state does not come from the exact content id. Queued for ever, or a failed with the service's reason: the service's nodes cannot reach this computer; write down the reason and whether the relay sent a limit. A folder that cannot be fetched at step 6 though the dashboard says pinned: the service does not serve what it pins to the public network, which the browser cannot tell from here
   Evidence:  The sheet, the site's row at each state with its time, the dashboard's list, the second computer's answer with its time, on each system
-  Status:    open
+  Status:    obsolete: a publish sends the pinning service nothing, so no copy is asked for or shown after Publish; the Pinning page is where a person pins by hand
 
 PT-S11-20-2  The token is sealed in the system's secret store on each system, survives a restart, and is in no file, log or report
   Added:     2026-11-07, S11-20, branch wip/int-S11-20
@@ -8751,7 +8751,7 @@ PT-S11-20-3  Deleting a site, or stopping its announce, asks the real service to
   Expected:  Step 2: the pin of the site's folder is gone and the pin made by hand stays. Step 3: Delete finishes the browser's part and says the pinning service may still hold a copy because it did not accept the token. Step 4: the pin that stayed can be removed at the dashboard
   Failure:   The pin made by hand is gone: the browser removed more than it asked for. A Delete that says nothing after a revoked token: the person is not told a copy of the site remains public
   Evidence:  The dashboard before and after each step, and the words Delete showed
-  Status:    open
+  Status:    obsolete: a publish sends the pinning service nothing, so no copy is asked for or shown after Publish; the Pinning page is where a person pins by hand
 
 PT-S11-20-4  The publish sheet names the service, and a yes given before it was connected is asked again
   Added:     2026-11-07, S11-20, branch wip/int-S11-20
@@ -8762,7 +8762,7 @@ PT-S11-20-4  The publish sheet names the service, and a yes given before it was 
   Expected:  Step 3: a sheet appears (the earlier yes did not cover a service). Step 4: it names the service and says you pay it; the dashboard lists nothing. Step 5: the dashboard lists the pin
   Failure:   No sheet at step 3, or a pin at step 4: the service was asked without the person's yes to it
   Evidence:  The sheet at steps 3 and 5 and the dashboard after each step
-  Status:    open
+  Status:    obsolete: a publish sends the pinning service nothing, so no copy is asked for or shown after Publish; the Pinning page is where a person pins by hand
 ````
 ### S11-21g A node named by a name is judged by where its answers connected, and Publish anyway on the check's sheet is not the yes to Swarm: the real node, the real network and a real name
 
@@ -9153,7 +9153,7 @@ PT-S11-20b-1  Two sites that published the same folder leave one copy at a real 
   Expected:  Step 2: one pin for the folder, not two. Steps 4 and 6: the pin is still there; the report counts one folder left for another after each of steps 3 and 5, with no content id. Step 8: the pin is gone, and the report counts the removal
   Failure:   A second pin at step 2: the second site asked the service again for what it holds. A pin gone after step 3 or 5: the first site let go of the copy the second relies on. A pin left after step 7: the last site did not ask for it to go, and the person keeps paying for a site that no longer exists
   Evidence:  The dashboard after each step and the report's releases line after steps 4, 6 and 8, on one system
-  Status:    open
+  Status:    obsolete: a publish sends the pinning service nothing, so no copy is asked for or shown after Publish; the Pinning page is where a person pins by hand
 
 PT-S11-20b-2  The announce sheet follows Publish anyway on the check's sheet, with and without a pinning service, and Not now on it announces nothing
   Added:     2026-11-07, S11-20b, branch wip/int-S11-20b
@@ -9161,7 +9161,7 @@ PT-S11-20b-2  The announce sheet follows Publish anyway on the check's sheet, wi
   Why here:  The e2e spec reads the sheets in a test window. Only a person reading both in turn on screen can say whether the second reads as a new question and not as a repeat, and whether they would know from it what is sent to the relay
   Setup:     The session of PT-S11-19b-1 on any system, a folder with a file the check blocks (a sample secret of a known shape), once with no pinning service connected and once with one
   Steps:     1. Call provide for the folder, press Publish anyway on the check's sheet (twice, as it asks), and read the sheet that follows. 2. Answer Not now, and ask the second computer for the content id. 3. Call provide again, press Publish on the announce sheet, and ask the second computer again. 4. Connect a pinning service, delete the site, add it again, and repeat steps 1 and 3
-  Expected:  Step 1: a second sheet, titled Publish this site?, that names the relay, says the announce cannot be taken back and, in step 4, names the service and says you pay it. Step 2: the call returns declined and the second computer finds nothing. Step 3: only the announce sheet, as the check's answer is kept, and the second computer finds the folder. Step 4: both sheets again, in that order
+  Expected:  Step 1: a second sheet, titled Publish this site?, that names the relay and says the announce cannot be taken back. Step 2: the call returns declined and the second computer finds nothing. Step 3: only the announce sheet, as the check's answer is kept, and the second computer finds the folder. Step 4: both sheets again, in that order, and neither names the service: a publish sends it nothing
   Failure:   No second sheet after Publish anyway: the check's sheet was taken for the yes to a network it never named. A second computer that finds the folder after step 2: Not now did not stop the announce
   Evidence:  Both sheets at each step in light and dark, the second computer's answer after steps 2 and 3, and the report's sheet counts
   Status:    open

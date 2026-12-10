@@ -61,7 +61,7 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   codes: ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'],
   local: true,
   background: true,
-  uses: [{ code: NODE_USES_PINNING, why: 'Connects the pinning service your published sites are kept at, from this package\'s page.' }],
+  uses: [{ code: NODE_USES_PINNING, why: 'Connects a pinning service you choose, from this package\'s page.' }],
   capabilities: {
     net: {
       tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`, ...NODE_RESOLVER_PATTERNS], listen: { local: [String(NODE_API_PORT)], network: [NODE_PUBLISH_PORTS] }, router: [NODE_PUBLISH_PORTS] },

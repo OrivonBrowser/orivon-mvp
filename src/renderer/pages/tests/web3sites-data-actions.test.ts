@@ -8,7 +8,7 @@ import type { OrivonInternal } from '../shared/bridge.js'
 
 const ORIGIN = 'https://site.example'
 /** What an armed Delete says first of every site. */
-const FIRST = 'Press again to delete. What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'
+const FIRST = 'Press again to delete.'
 const SITE = { origin: ORIGIN, appName: 'Site', display: ORIGIN, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } } as SiteRow
 
 function part (data: (command: { type: string }) => unknown): { apps: Web3sitesPart, request: ReturnType<typeof vi.fn> } {
@@ -204,7 +204,7 @@ describe('the question of an armed Delete', () => {
     expect(libraryWords(site, { ...status([]), libraries }, undefined)).toBeUndefined()
   })
 
-  it('says only what integrations keep for a site that added nothing, or when the status is not known yet, and says it first for every other site', () => {
+  it('says only that a second press deletes for a site that added nothing, or when the status is not known yet, and says it first for every other site', () => {
     expect(armedDeleteWords(site, status([]))).toBe(FIRST)
     expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBe(FIRST)
     expect(armedDeleteWords(site, undefined)).toBe(FIRST)

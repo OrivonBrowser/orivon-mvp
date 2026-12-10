@@ -10,7 +10,7 @@ import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
 import { budgetItem } from '../../shared/budget-row.js'
-import { BUDGET_REFUSED, armedDeleteWords, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { BUDGET_REFUSED, ID_ROW_WORDS, armedDeleteWords, asksAboutId, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, idWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import { noExportWords, noImportWords } from './data-transfer-words.js'
 import { keptRecordsWords } from './kept-records-words.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
@@ -174,6 +174,22 @@ function deleteChoices (site: SiteRow, part: Web3sitesPart): HTMLElement {
   }))
 }
 
+/** The box of the Delete question that ends the site's id: ticked unless the person unticks it, with a line under it for what happens to the id and who can recognise the site afterwards. */
+function idChoice (site: SiteRow, part: Web3sitesPart): HTMLElement {
+  const kept = part.idKept.has(site.origin)
+  const input = h('input', { type: 'checkbox', checked: !kept })
+  input.dataset['focusKey'] = `${site.origin}|remove|id`
+  input.dataset['removeKind'] = 'id'
+  input.addEventListener('change', () => {
+    // A click leaves the box focused, and a focused input that is not settled holds every redraw (main.ts).
+    input.dataset['settled'] = 'true'
+    part.tickId(site.origin, input.checked)
+  })
+  return h('div', {},
+    h('ul', { className: 'w3s-remove-list', id: 'w3s-remove-id' }, h('li', {}, h('label', { className: 'check' }, input, h('span', { textContent: ID_ROW_WORDS })))),
+    h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-id', textContent: idWords(site, kept) }))
+}
+
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (part.armedDelete === site.origin) {
@@ -184,6 +200,7 @@ function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
     return h('div', { className: 'w3s-status-block' },
       h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }),
       deleteItems(status).length === 0 ? null : deleteChoices(site, part),
+      asksAboutId(status) ? idChoice(site, part) : null,
       kept === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-kept', textContent: kept }),
       libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }))
   }

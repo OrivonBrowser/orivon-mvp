@@ -69,6 +69,8 @@ interface Options {
   /** What the steps call when they spare what a row this build cannot read may own (default a spy). */
   readonly spared?: (origin: string) => void
   /** What the verifier says of deleting the keys of a principal (default gone). */
+  /** The person unticked the Delete question's box that ends the site's id. */
+  readonly keepId?: boolean
 }
 
 const nothing = (name: string): DeleteStep => ({ name, run: () => {} })
@@ -97,7 +99,7 @@ function stepsAround (integration: IntegrationSteps, sharedLibraries: DeleteStep
 function rig (options: Options = {}) {
   let entries = options.entries ?? profile()
   const calls: string[] = []
-  const forgetCodeFiles = vi.fn(async (principal: string) => { calls.push(`files ${principal}`) })
+  const forgetCodeFiles = vi.fn(async (principal: string, _options?: { readonly keepId?: boolean }) => { calls.push(`files ${principal}`) })
   const refuse = (): void => {
     if (options.connectionsUnread === 'owed') throw new ConnectionsOwed('the site connections could not be read, so the forget is written down')
     if (options.connectionsUnread === true) throw new ConnectionsNotRead('the site connections could not be read, so nothing was forgotten')
@@ -135,6 +137,7 @@ function rig (options: Options = {}) {
     }),
     principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
     forgetCodeFiles,
+    ...(options.keepId === true ? { keepId: true } : {}),
     connections: () => options.noWallet === true ? undefined : connections,
     owed: options.owed ?? new Map(),
     setAsideChosen: options.setAside !== undefined,
@@ -168,6 +171,22 @@ describe('what a Delete forgets of the files the site\'s code kept in the IPFS n
     const { plan, forgetCodeFiles } = rig({ privateSession: true })
     await deleteSiteData(plan, ORIGIN)
     expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+  })
+
+  it('ends the site\'s id with them unless the question left its box unticked, and then asks every forget to keep it', async () => {
+    const ended = rig({ chosen: [SCORE] })
+    expect(await deleteSiteData(ended.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(ended.forgetCodeFiles.mock.calls).toEqual([[ORIGIN, {}]])
+    const kept = rig({ chosen: [SCORE], keepId: true, keeping: [principalOf('https://gone.example#old')] })
+    expect(await deleteSiteData(kept.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(kept.forgetCodeFiles.mock.calls).toEqual([[ORIGIN, { keepId: true }], [principalOf('https://gone.example#old'), { keepId: true }]])
+  })
+
+  it('still removes everything else of the site when its id is kept: the ticked integration goes through its removal, its permissions go, and the storage steps run', async () => {
+    const kept = rig({ chosen: [SCORE], keepId: true })
+    expect(await deleteSiteData(kept.plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(kept.remove.mock.calls.map(([id]) => id)).toEqual([SCORE])
+    expect(kept.connections.forget).toHaveBeenCalledTimes(1)
   })
 })
 

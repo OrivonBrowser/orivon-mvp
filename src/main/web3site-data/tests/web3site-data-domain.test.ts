@@ -48,6 +48,15 @@ describe('the web3siteData domain', () => {
     }
   })
 
+  it('ends the site\'s id unless the request says to keep it with a true, and nothing else keeps it: an unreadable request ends it', () => {
+    expect(choiceOf({ keepId: true }).keepId).toBe(true)
+    for (const keepId of [false, 'true', 1, null, [], {}]) expect(choiceOf({ keepId }).keepId).toBeUndefined()
+    expect(choiceOf({}).keepId).toBeUndefined()
+    expect(choiceOf('keep').keepId).toBeUndefined()
+    expect(choiceOf(undefined).keepId).toBeUndefined()
+    expect(choiceOf({ integrations: [`${ORIGIN}#score`], keptRecords: true }).keepId).toBeUndefined()
+  })
+
   it('bounds the ids a Delete request names', () => {
     const many = Array.from({ length: 1000 }, (_, index) => `${ORIGIN}#item${String(index)}`)
     expect(choiceOf({ integrations: many }).integrations).toHaveLength(256)

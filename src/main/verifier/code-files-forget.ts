@@ -34,6 +34,11 @@ export interface CodeFilesForgetDeps extends CodeFilesDeps {
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
+/** What a forget of a principal's files may be told: `keepId` keeps the id of the site (`CodePartitions.retire`), which a Delete on which the person unticked that box asks for; every other forget ends it. */
+export interface ForgetOptions {
+  readonly keepId?: boolean
+}
+
 /** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
 export interface Remains { readonly reason: string, readonly unavailable: boolean }
 
@@ -72,9 +77,9 @@ async function letGoOfListedPins (principal: string, profile: Profile | undefine
  * of them; any other failure is kept and the walk goes on to the next partition. Throws, with the first reason, when the node
  * could not be asked or did not let go of a pin.
  */
-export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string) => Promise<void> {
+export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string, options?: ForgetOptions) => Promise<void> {
   const profiles = deps.profiles ?? EVERY_PARTITION
-  return async (principal) => {
+  return async (principal, options = {}) => {
     const partitions = deps.partitions()
     let remains: string | undefined
     try {
@@ -97,7 +102,7 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
       const unnamed: unknown[] = []
       for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) {
         try {
-          partitions.retire(principal, profile)
+          partitions.retire(principal, profile, options)
         } catch (error) {
           unnamed.push(error)
         }
