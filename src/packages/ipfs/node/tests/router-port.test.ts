@@ -69,3 +69,54 @@ describe('the router as the publishing decision asks it', () => {
     expect(r.closed).toEqual([51_000])
   })
 })
+
+describe('the grant the person takes back, read by asking', () => {
+  const denial = (): Error => Object.assign(new Error('denied'), { code: 'denied' })
+
+  it('reads no port after a denied answer, until an ask is answered', async () => {
+    const mapper = routerMapper({ router: rig([denial(), { state: 'none' }, denial(), { state: 'mapped', port: 51_000 }]).router, log: () => {} })
+    expect(mapper.denied()).toBe(false)
+    expect(await mapper.open(51_000)).toEqual({ state: 'off' })
+    expect(mapper.denied()).toBe(true)
+    // An answer of any state is an answered ask: the grant is held again.
+    expect(await mapper.open(51_000)).toEqual({ state: 'none' })
+    expect(mapper.denied()).toBe(false)
+    expect(await mapper.check(51_000)).toEqual({ state: 'off' })
+    expect(mapper.denied()).toBe(true)
+    expect(await mapper.check(51_000)).toEqual({ state: 'mapped', port: 51_000 })
+    expect(mapper.denied()).toBe(false)
+  })
+
+  it('does not call a router that failed in some other way, or a host with no router, a denial', async () => {
+    const failed = routerMapper({ router: rig([new Error('the router is gone')]).router, log: () => {} })
+    await failed.open(51_000)
+    expect(failed.denied()).toBe(false)
+    const none = routerMapper({ router: undefined })
+    await none.open(51_000)
+    expect(none.denied()).toBe(false)
+  })
+
+  it('asks a port it holds again with no searching between, and tells a listener nothing when the answer is the one it holds', async () => {
+    const r = rig([{ state: 'mapped', port: 51_000 }, { state: 'mapped', port: 51_000 }])
+    const mapper = routerMapper({ router: r.router, ...r.deps })
+    await mapper.open(51_000)
+    const seen: string[] = []
+    mapper.onChange(() => { seen.push(mapper.state().state) })
+    expect(await mapper.check(51_000)).toEqual({ state: 'mapped', port: 51_000 })
+    expect(r.opened).toEqual([51_000, 51_000])
+    expect(seen).toEqual([])
+  })
+
+  it('tells a listener the grant was taken back, once, as the port going off, and still lets go of the port at close', async () => {
+    const r = rig([{ state: 'mapped', port: 51_000 }, denial()])
+    const mapper = routerMapper({ router: r.router, ...r.deps, log: () => {} })
+    await mapper.open(51_000)
+    const seen: string[] = []
+    mapper.onChange(() => { seen.push(mapper.state().state) })
+    expect(await mapper.check(51_000)).toEqual({ state: 'off' })
+    expect(seen).toEqual(['off'])
+    expect(mapper.denied()).toBe(true)
+    await mapper.close()
+    expect(r.closed).toEqual([51_000])
+  })
+})

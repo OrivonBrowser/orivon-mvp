@@ -12,6 +12,8 @@
 //   - A node that punches and says punching cannot work here (`punchFailed`) is started again to listen on the port, as one that cannot punch is, so a
 //     port the person forwards by hand still serves. That is remembered for the run: the node is never sent back to punching, and never started again
 //     more than once for it.
+//   - An announce that needs the port asks the router again before it goes on (`recheck`), so a grant the person took back is read at that ask, as the contract says, and one given back is read too. A router that refused
+//     (`denied`) is a port nobody asked for: no node is started for the yes.
 //
 // The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Beside it a second port is chosen for each
 // publishing session, held while it lasts and let go when it stops (`punch-port.ts`): the one port the node may dial from, so a visitor who dials it back
@@ -29,6 +31,10 @@ export interface PortMapper {
   readonly open: (port: number) => Promise<MappingState>
   /** Tells the router to let go of the port. Never rejects. */
   readonly close: () => Promise<void>
+  /** Asks the router again for `port` and resolves with what it said, with no `searching` between: a grant still held answers as it stands, one taken back rejects as `denied`. Absent, the router is not asked again. */
+  readonly check?: (port: number) => Promise<MappingState>
+  /** Whether the router's last word was that no grant covers the port, until an ask is answered. Absent, never. */
+  readonly denied?: () => boolean
   /** Where the router stands: `off` while nothing is asked. */
   readonly state: () => MappingState
   /** Calls the listener at each change of the router's answer; the returned function stops it. */
@@ -104,6 +110,13 @@ export interface PublishPort {
   readonly settle: () => Promise<void>
   /** The person said yes to publishing: the router is asked for the port and the node is started with it, when it is wanted. Resolves once the node has been asked to start. Never rejects. */
   readonly yes: () => Promise<void>
+  /**
+   * An announce that needs the router's port is about to go on: the router is asked again for the port already asked for, so a grant the person took back is read now (`denied`) and one given back is read too. A mapped port
+   * is answered as it stands and the router is asked nothing new. In a run that asked nothing yet this is the first ask a yes makes. Nothing is asked while the choice or announcing is off. Never rejects.
+   */
+  readonly recheck: () => Promise<void>
+  /** Whether the router's last word was that the person took the grant back: no port is a way to be reached until an ask is answered. */
+  readonly denied: () => boolean
   /** The switch, the announcing setting or what is held changed: the router is asked for the port, or told to let go, as it is now wanted. The node is not started again: whoever changed the setting does that. Never rejects. */
   readonly changed: () => void
   /** Where the router stands. */
@@ -189,6 +202,20 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     asked = open
     pending = deps.mapper.open(open).catch(() => {})
   }
+
+  /** The person said yes, or an announce that needs the port begins: the port is wanted for the grace period, the router is asked for it, and what nothing came of ends by itself. The port, or none when it is not wanted. */
+  function begin (): number | undefined {
+    yesUntil = now() + YES_GRACE_MS
+    const open = wanted()
+    if (open === undefined) return undefined
+    ask(open)
+    if (timer !== undefined) clearTimer(timer)
+    timer = setTimer(() => { reconcile(true) }, YES_GRACE_MS + 1)
+    return open
+  }
+
+  /** Whether the router's last word was that no grant covers the port. */
+  const denied = (): boolean => deps.mapper.denied?.() === true
 
   /** Waits for the router's answer to the ask in hand, unless it is in, but not longer than a search takes. */
   async function waitForAnswer (open: number): Promise<void> {
@@ -289,21 +316,37 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     yes: async () => {
       try {
         if (!deps.openPort() || !deps.announcing()) return
-        yesUntil = now() + YES_GRACE_MS
-        const open = wanted()
-        if (open === undefined) return
         // The router is asked while the node starts: its first answer about being reached comes about ten seconds in, and asks again every minute.
-        ask(open)
-        if (timer !== undefined) clearTimer(timer)
-        timer = setTimer(() => { reconcile(true) }, YES_GRACE_MS + 1)
+        const open = begin()
+        if (open === undefined) return
         // The node is started once the router has said what it did, so it is started the way that answer asks.
         await waitForAnswer(open)
+        // A grant the person took back leaves the node no port: nothing is started for it.
+        if (denied()) return
         if (applied === open && appliedPunch === punches(open) && deps.node.state().state !== 'off') await deps.node.ensure()
         else await deps.node.restart()
       } catch (error) {
         log(`[ipfs-publish-port] opening the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
       }
     },
+
+    recheck: async () => {
+      try {
+        if (!deps.openPort() || !deps.announcing()) return
+        if (asked === undefined) {
+          // Nothing was asked in this run: the first ask a yes would make is made now, and its answer is waited for as the yes waits for it.
+          const open = begin()
+          if (open !== undefined) await waitForAnswer(open)
+          return
+        }
+        // The port already asked for is asked for again, whatever the router said before: a held grant answers as it stands and a grant taken back is refused.
+        await deps.mapper.check?.(asked)
+      } catch (error) {
+        log(`[ipfs-publish-port] asking the router again failed: ${error instanceof Error ? error.message : 'unknown'}`)
+      }
+    },
+
+    denied,
 
     changed: () => {
       try {

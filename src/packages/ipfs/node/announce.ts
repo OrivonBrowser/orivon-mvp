@@ -34,8 +34,12 @@ export interface AnnounceDeps {
   readonly announcing: () => boolean
   /** Whether the person has named a relay the node publishes through. */
   readonly relaySet: () => boolean
-  /** Whether the router may be asked for a port: the other way for visitors to reach this computer. */
+  /** Whether the router may be asked for a port: the other way for visitors to reach this computer. The person's choice is on and the host has one; what the router said of the grant is `denied`. */
   readonly portOpens: () => boolean
+  /** Whether the router's last word was that the person took the grant back: the port is no way to be reached until an ask is answered. */
+  readonly denied: () => boolean
+  /** Asks the router again before an announce goes on, so a grant taken back, or given back, is read now. Asked nothing new of a router that holds the port. Never rejects. */
+  readonly recheck: () => Promise<void>
   /** Where the router stands, and whether the node has run long enough for its peers' answers to count. */
   readonly mapping: () => MappingState
   readonly settled: () => boolean
@@ -71,9 +75,18 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   const unavailable = (words: string): Error => marked(deps.unavailable(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
   /** The error of a call refused before anything was sent to the node: a write ends `unavailable` with it and no other provider is handed the call, and a read ends `unavailable` as with any other. */
   const unsent = (words: string): Error => marked(deps.unsent(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
-  const hasWay = (): boolean => deps.relaySet() || deps.portOpens()
+  const hasWay = (): boolean => deps.relaySet() || (deps.portOpens() && !deps.denied())
   const needSwitch = (): void => { if (!deps.announcing()) throw unsent(PAUSED_WORDS) }
-  const needWay = (): void => { if (!hasWay()) throw unsent(NO_WAY_WORDS); needSwitch() }
+  /** What asking the router cannot change: a relay is named or the router may be asked at all. */
+  const needWay = (): void => { if (!deps.relaySet() && !deps.portOpens()) throw unsent(NO_WAY_WORDS); needSwitch() }
+  /**
+   * The way to be reached as it stands now: with no relay named the router is asked again, so a grant the person took back since the last ask refuses the call here and one given back lets it through. It goes after every check that
+   * can refuse a call for another reason, so a call refused anyway asks no router, and a refusal is before anything is sent to the node.
+   */
+  async function needWayNow (): Promise<void> {
+    if (!deps.relaySet() && deps.portOpens()) await deps.recheck()
+    if (!hasWay()) throw unsent(NO_WAY_WORDS)
+  }
   const refused = (): Error => refusal('the request was refused')
   const stopped = (context: IntegrationCallContext): void => { if (context.signal.aborted) throw marked(deps.unavailable(''), 'stopped') }
 
@@ -135,6 +148,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       const cid = canonicalCid(text(raw)) ?? (() => { throw refused() })()
       needWay()
       if (!await keeps(context, cid)) throw refused()
+      await needWayNow()
       stopped(context)
       await opened()
       stopped(context)
@@ -199,7 +213,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     // A name for a folder not announced yet is the first word of it on the network: it needs a way to be reached, and the person's yes (the gate's) opens the port.
     let asked = false
     if (!(await announcedRoots(context)).some((item) => item.cid === cid)) {
-      if (!hasWay()) throw unsent(NO_WAY_WORDS)
+      await needWayNow()
       await opened()
       asked = true
     }
