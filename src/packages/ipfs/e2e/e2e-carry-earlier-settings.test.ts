@@ -1,6 +1,6 @@
 // A profile that comes from an earlier build kept the IPFS node's switches, the relay and the choice of opening a port in the browser's own settings file. The browser lends the value of each the person changed to
 // the node's page once, through the listing's carry, before the node starts: the page's settings read them, the reader asks no name service while the lookup switch is off, the node's `tcp.router` grant is withdrawn for
-// the earlier "off" of opening a port, and the browser puts each key back to its default only after the page said it holds it. A name opened before the page has imported asks no name service either: the browser's copy of the switch answers until the page tells it. A second launch carries nothing.
+// the earlier "off" of opening a port, and the browser puts each key back to its default only after the page said it holds it. A name opened before the page is waited for asks no name service either (the browser's own copy of the switch answers until the page tells it, which the package's units hold). A second launch carries nothing.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-carry-earlier-settings.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -92,7 +92,7 @@ it('lends the earlier settings to the node\'s page once: the page holds them, th
     const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
     expect(listening, 'the verifier host reported listening').toBe(true)
 
-    // The name is opened before the page is waited for: the node's page has not imported or told the browser anything yet, so the browser's own earlier copy of the switch is what stops the reader asking a name service.
+    // The name is opened as soon as the host listens, before the page is waited for: from the first load the reader asks no name service. The page has usually told the browser by then; the window before its first report is held by the units of `node-settings.test.ts` and `private-window.test.ts`.
     const chrome = findChrome(app)
     await waitForAddressBarStable(chrome)
     const before = service.requests.length
