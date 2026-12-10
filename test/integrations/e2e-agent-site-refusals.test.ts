@@ -142,10 +142,10 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
         finalStep('The upload to Swarm by a content id could not be made, so nothing was uploaded.')
       ], 'Upload it to Swarm', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }])
       const afterSwarm = await lastRequestOf(journey, 3)
-      check(`the sheet of the agent's call is the last: no question for Swarm came, the model read that nothing could answer the call, and the agent said what it could not do (${afterSwarm.slice(afterSwarm.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
-        notUploaded.sheets.length === 2 && afterSwarm.includes('The call failed: nothing could answer it just now') && (notUploaded.card?.steps.at(-1)?.text ?? '').startsWith('The upload to Swarm by a content id could not be made'))
+      check(`the sheet of the agent's call is the last: no question for Swarm came, the model read that the call took too long, and the agent said what it could not do (${afterSwarm.slice(afterSwarm.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
+        notUploaded.sheets.length === 2 && afterSwarm.includes('The call failed: it took too long and was ended.') && (notUploaded.card?.steps.at(-1)?.text ?? '').startsWith('The upload to Swarm by a content id could not be made'))
       check(`and the upload is shown as failed, not done and not declined (${JSON.stringify([callsOf(notUploaded.card), notUploaded.card?.heading])})`,
-        callsOf(notUploaded.card)[1] === 'SWARM_0_2 upload: failed failed: nothing could answer' && notUploaded.card?.state === 'done' && notUploaded.card.heading === 'Done in 3 steps')
+        callsOf(notUploaded.card)[1] === 'SWARM_0_2 upload: failed failed: took too long' && notUploaded.card?.state === 'done' && notUploaded.card.heading === 'Done in 3 steps')
       check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
 
       // ---- 5. the change of the name: no sheet of the wallet, the call fails and the model reads that nothing could answer it ----

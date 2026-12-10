@@ -78,7 +78,7 @@ import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
-import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, modeOfEarlier, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateCarriedSettings } from './integrations/migrate-carried-settings.js'
 import { carryAndMigrateLoadOrder } from './integrations/migrate-load-order.js'
 import { isListedOrigin } from './integrations/listed-origins.js'
@@ -361,7 +361,6 @@ export function boot (runtime: Runtime): void {
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
       routerHeld: (principal) => ctx.broker?.app.heldSync(principal, 'tcp.router') ?? true,
       settings: shell.settings,
-      swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
     })
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.

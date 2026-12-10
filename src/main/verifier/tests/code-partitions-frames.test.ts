@@ -6,7 +6,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { feedKeyPrincipals } from '../../web3site-data/feed-principals.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, EVERY_PARTITION } from '../code-partitions.js'
 import type { Profile } from '../../route/site-partition.js'
@@ -43,7 +42,6 @@ describe('a frame\'s kept files, when the page that framed it is deleted', () =>
     const parts = framed()
     expect(parts.principalsOf(PAGE)).toEqual([PAGE])
     expect(parts.principalsOf(FRAME)).toEqual([FRAME])
-    expect(feedKeyPrincipals({ origin: PAGE, keeping: parts.principalsOf(PAGE), ticked: [], installed: [] })).toEqual([PAGE])
   })
 
   it('keeps its pins, its partitions and its record, while the page\'s own are let go of and retired', async () => {

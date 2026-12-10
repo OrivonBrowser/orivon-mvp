@@ -6,10 +6,8 @@ import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } 
 import { configureNodeRoute } from '../node-route.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
-import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
-import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
 import { ethTestSeam } from '../test-seam.js'
 import type { EthTestSeam } from '../test-seam.js'
@@ -117,16 +115,6 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     it('is not told in a build that is not a test build', () => {
       expect(told(rowsOf('on', 'ask'), undefined)).toEqual([])
     })
-  })
-})
-
-describe('swarmEndpoints', () => {
-  it('lists none in a test build, which runs no node', () => {
-    expect(swarmEndpoints(seam())).toEqual([])
-  })
-
-  it('lists the Swarm node Orivon runs in an ordinary build', () => {
-    expect(swarmEndpoints(undefined)).toEqual([swarmNodeEndpoint()])
   })
 })
 

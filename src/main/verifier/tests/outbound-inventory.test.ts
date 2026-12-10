@@ -12,7 +12,7 @@ describe('the outbound-requests inventory and the notice', () => {
   it('has a row for the Swarm node, with the code that asks it and the switch that stops it', () => {
     const row = rows.find((line) => line.startsWith('| 21 | Swarm node |'))
     expect(row).toBeDefined()
-    for (const part of ['reveals site', 'SWARM_0_1', 'Swarm row', 'src/protocols/verifier-host/code-reads.ts', 'src/main/verifier/swarm-node-subsystem.ts']) expect(row, part).toContain(part)
+    for (const part of ['reveals site', 'SWARM_0_1', 'Swarm row', 'src/protocols/verifier-host/code-reads.ts', 'src/packages/swarm/main/node-subsystem.ts']) expect(row, part).toContain(part)
   })
 
   it('does not say that a Swarm address or a site\'s Swarm read sends no request', () => {

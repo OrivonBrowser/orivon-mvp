@@ -81,7 +81,6 @@ function stepsAround (integration: IntegrationSteps, sharedLibraries: DeleteStep
     offlineServing: nothing('offline serving'),
     permissions,
     sharedLibraries,
-    feedKeys: nothing('feed keys'),
     choices: nothing('choices'),
     loadChoices: nothing('load choices'),
     confirmedGrants: nothing('confirmed grants'),

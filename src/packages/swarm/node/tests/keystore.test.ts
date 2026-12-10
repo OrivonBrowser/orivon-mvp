@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newSecretKey, openKey as openWithNode, sealKey as sealWithNode } from '../../../../protocols/swarm-node/node-key.js'
+import { newSecretKey, openKey as openWithNode, sealKey as sealWithNode } from '../../node-protocol/node-key.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import { addressOfKey, ensureKeystore, keptKeyFor, openKey, sealKey } from '../keystore.js'
 

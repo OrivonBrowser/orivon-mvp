@@ -4,8 +4,8 @@
 // told to the browser, whose gate keeps pages away from that node. A token is only in the ask of a check, and is handed to the keeper: nothing this page sends holds it. Plain TypeScript for a Chromium page:
 // it runs under plain vitest with a fake channel.
 import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
-import { BATCH_STATES, batchStateOf, effectiveBytes, fillOf } from '../../../protocols/swarm-node/storage-plan.js'
-import type { BatchState, Stamp } from '../../../protocols/swarm-node/storage-plan.js'
+import { BATCH_STATES, batchStateOf, effectiveBytes, fillOf } from '../node-protocol/storage-plan.js'
+import type { BatchState, Stamp } from '../node-protocol/storage-plan.js'
 import { GUI_CHANGED, LISTED_BATCHES, LISTED_UPLOADS, askOf } from '../gui-channel.js'
 import type { GuiAnswer, GuiAsk, GuiBatch, GuiView, NodeState, Said } from '../gui-channel.js'
 import type { NodeApi } from '../publisher/node-api.js'

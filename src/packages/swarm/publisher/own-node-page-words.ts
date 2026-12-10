@@ -1,7 +1,7 @@
 // The words a site is told when the node the person named is why an upload was refused. An integration's words reach the asker as one line of at most 80 characters, so each is short and says
 // what to do; the longer words the person reads about the same node are in `./own-node/words.ts`. Fixed text: nothing a node answers, no address and no token is ever put into one.
 
-import type { WhyNot } from '../../../protocols/swarm-node/upload-plan.js'
+import type { WhyNot } from '../node-protocol/upload-plan.js'
 
 export const OWN_NODE_PAGE_WORDS = {
   none: 'No node of yours is named in the Swarm package: name one, or use the default.',

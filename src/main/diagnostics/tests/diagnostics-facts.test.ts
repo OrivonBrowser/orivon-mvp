@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishing', 'swarmPublishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -431,20 +431,6 @@ describe('buildDiagnostics', () => {
     expect(fellBack('symmetric-nat')).toBe('symmetric-nat')
     expect(fellBack('no-public-relay')).toBe('no-public-relay')
     for (const odd of ['/ip4/93.184.216.34/tcp/4821', 'ready', 'bafy', 7, undefined]) expect(fellBack(odd), String(odd)).toBe('none')
-  })
-
-  it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
-    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 } }
-    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 }, ownNode: own }
-    const wider = {
-      ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN },
-      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN }, readBacks: { ...own.readBacks, broken: Number.NaN } }
-    }
-    const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes', 'ownNode'])
-    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks'])
-    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3|192\.168|tok-9f2c/)
   })
 
   it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {

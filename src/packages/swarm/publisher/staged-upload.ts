@@ -4,9 +4,9 @@
 // rejoins with `uploadStatus`, which answers what `upload` answers now. A refusal is the answer, never an error; what the site may not ask is `invalid`, the same for an id it never
 // began, one another space began and one already sent.
 
-import { hasErrorDocument, hasIndexDocument, tarLength, tarOf } from '../../../protocols/swarm-node/site-tar.js'
-import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
-import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../../../protocols/swarm-node/upload-plan.js'
+import { hasErrorDocument, hasIndexDocument, tarLength, tarOf } from '../node-protocol/site-tar.js'
+import type { TarFile } from '../node-protocol/site-tar.js'
+import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../node-protocol/upload-plan.js'
 import type { NodeApi } from './node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE, TOO_MUCH } from './page-words.js'
 import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from './own-node-page-words.js'

@@ -1,8 +1,8 @@
 // How the package's own page draws what the node's page tells it: the node's state, the batches it lists with what they hold and how long they last, the uploads under way, and the node the person named. Each
 // function writes into an element the document already holds (`page.ts`), so a box the person is typing in is never rebuilt. Everything shown is words the node's page wrote or this file's fixed words; a token is
 // never drawn, since no view holds one.
-import { daysLeftWords, sizeWords, stateWords } from '../../../protocols/swarm-node/storage-plan.js'
-import type { BatchState } from '../../../protocols/swarm-node/storage-plan.js'
+import { daysLeftWords, sizeWords, stateWords } from '../node-protocol/storage-plan.js'
+import type { BatchState } from '../node-protocol/storage-plan.js'
 import type { GuiBatch, GuiUpload, GuiView } from '../gui-channel.js'
 import type { OwnNodeForm } from './own-node-form.js'
 import { CHECKING, LIST_NEEDS_NODE, NODE_WORDS, NO_STORAGE, OWN_ASKING, OWN_BUILTIN, OWN_CHECK, OWN_FORGET, OWN_LISTED, OWN_NONE_NAMED, OWN_NOT_ASKED, OWN_NO_STORAGE, OWN_OWN, OWN_TOKEN_KEPT, OWN_TOKEN_NONE, OWN_TOKEN_THIS_RUN, UPLOAD_SITE, UPLOAD_STATE } from './words.js'

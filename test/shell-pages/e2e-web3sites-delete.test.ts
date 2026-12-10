@@ -177,6 +177,7 @@ it('[app:site-delete-keeps-what-it-added-unless-ticked] lists the records of a s
       await row.locator('.w3s-actions').waitFor()
       await deleteButton(row).click()
       await row.locator('#w3s-armed-integrations').waitFor()
+      check('the armed Delete says first, in the one sentence every site gets, that what integrations keep for the site goes with it, lasting addresses included, which can then never be updated again', (await row.locator('#w3s-armed-integrations').textContent() ?? '').startsWith('Press again to delete. What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'))
       check(`the armed Delete lists the record, ticked at first (${JSON.stringify(await removeChoices(row))})`, JSON.stringify(await removeChoices(row)) === JSON.stringify(['1 record this version of Orivon cannot read (set aside, a copy kept)|ticked']))
       check('and says it copies grants.json first and takes back what the integration it holds was given', (await row.locator('#w3s-armed-kept').textContent() ?? '').startsWith('Orivon copies grants.json first, then sets it aside and takes back what the integrations it holds were given'))
       check('nothing is changed by the first press', readFileSync(grants, 'utf8') === before && copies().length === 0)

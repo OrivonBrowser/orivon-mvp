@@ -1,8 +1,8 @@
 // What the package's own page and the node's page say to each other: a channel of the origin (the two run in one session, so they share it and no other page does), the asks the page sends, and the
 // answers the node's page gives. The node's page is the keeper of everything shown (the node's state, the batches it lists, the uploads under way, the node the person named); the other page only asks and
 // shows. A typed token is in the `check` ask and in nothing the node's page sends back. Pure data and checks.
-import type { BatchState } from '../../protocols/swarm-node/storage-plan.js'
-import { BATCH_STATES } from '../../protocols/swarm-node/storage-plan.js'
+import type { BatchState } from './node-protocol/storage-plan.js'
+import { BATCH_STATES } from './node-protocol/storage-plan.js'
 import type { NodeKind } from './publisher/ports.js'
 import type { NodeRoad } from './publisher/own-node/address.js'
 import type { OwnNodeView } from './publisher/own-node/view.js'

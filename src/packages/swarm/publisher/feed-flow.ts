@@ -3,7 +3,7 @@
 // asks the network where the feed ends rather than guess. Order matters: nothing is made or signed before a batch is known to take it.
 
 import { nextUpdateIndex, signFeedUpdate } from '../../../protocols/swarm/feed-update.js'
-import { CHUNK_BYTES } from '../../../protocols/swarm-node/storage-plan.js'
+import { CHUNK_BYTES } from '../node-protocol/storage-plan.js'
 import { listBatches, pickBatch } from './batch-pick.js'
 import type { Notify } from './batch-pick.js'
 import { FEED_LABEL as LABEL, FEED_REFERENCE as REFERENCE } from './feed-arguments.js'

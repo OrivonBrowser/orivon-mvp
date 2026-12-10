@@ -1,5 +1,5 @@
-// How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
-// publishing, the way to reach this computer, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
+// How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the
+// way to reach this computer and keeping a folder at a pinning service. Counts and fixed words only, never a content id, a reference, a key or a name.
 import type { PublishingReading } from './diagnostics-facts.js'
 
 /** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
@@ -11,38 +11,6 @@ export interface PinningReading {
   readonly releases: Readonly<Record<string, number>>
   /** Folders read at the service by the state they showed. */
   readonly checks: Readonly<Record<string, number>>
-}
-
-/** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
-export interface SwarmPublishingReading {
-  /** Uploads by how each ended: done, paused then done, failed, refused by the check, declined, or no batch. */
-  readonly uploads: Readonly<Record<string, number>>
-  readonly feedCreates: Readonly<Record<string, number>>
-  readonly feedUpdates: Readonly<Record<string, number>>
-  /** The verdicts of the check before publishing by kind, for the uploads that reached it. */
-  readonly verdicts: Readonly<Record<string, number>>
-  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
-  readonly sheet: Readonly<Record<string, number>>
-  /** Feed keys by where they stood: sealed by the secret store, kept for this run only, or a record this version cannot read. */
-  readonly keys: Readonly<Record<string, number>>
-  /** Where the index of a feed update came from: kept state, or read back from the network after state was lost. */
-  readonly indexes: Readonly<Record<string, number>>
-  /** The node the person named, if any: which node publishes, how its last check ended and what went through it. Never its address or its token. */
-  readonly ownNode: OwnNodeReading
-}
-
-export interface OwnNodeReading {
-  /** `builtin` or `own`. */
-  readonly chosen: string
-  /** `never` until a check was made, else how the last one ended. */
-  readonly lastCheck: string
-  readonly checks: Readonly<Record<string, number>>
-  /** The uploads and feed makings and updates that went through the node the person named, by how each ended. */
-  readonly uploads: Readonly<Record<string, number>>
-  readonly feedCreates: Readonly<Record<string, number>>
-  readonly feedUpdates: Readonly<Record<string, number>>
-  /** What reading an upload or a feed's manifest back from the node showed. */
-  readonly readBacks: Readonly<Record<string, number>>
 }
 
 /** What the browser knows of the way to reach this computer, as a report states it: fixed words only. Who can open the sites, and why not, is a package's own section of the report. */
@@ -84,15 +52,6 @@ function reachStated (reach: PortReading): PortReading {
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
 export function publishingStated ({ relaySet, reach, pinning }: PublishingReading): PublishingReading {
   return { relaySet, reach: reachStated(reach), pinning: pinningStated(pinning) }
-}
-
-/** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verdicts, sheet, keys, indexes, ownNode }: SwarmPublishingReading): SwarmPublishingReading {
-  const { chosen, lastCheck, checks, uploads: ownUploads, feedCreates: ownCreates, feedUpdates: ownUpdates, readBacks } = ownNode
-  return {
-    uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes),
-    ownNode: { chosen, lastCheck, checks: counted(checks), uploads: counted(ownUploads), feedCreates: counted(ownCreates), feedUpdates: counted(ownUpdates), readBacks: counted(readBacks) }
-  }
 }
 
 /** The pinning reading, restated field by field: a reader that knows more cannot put it in a report. */
