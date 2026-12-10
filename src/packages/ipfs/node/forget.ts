@@ -104,13 +104,13 @@ export function createForget (deps: ForgetDeps): Forget {
       for (const space of (await pending()) ?? []) {
         let done = false
         try { done = await letGo(space) } catch { /* the next sweep lists again */ }
-        if (done) {
-          released++
-          await serial(async () => {
-            const held = await pending()
-            if (held !== undefined) await write(held.filter((each) => each !== space))
-          })
-        } else left++
+        // A space the node let go of is released only when it left the list: one whose write failed is still pending, and asking for it again each round would never end.
+        const listed = done && await serial(async () => {
+          const held = await pending()
+          return held !== undefined && await write(held.filter((each) => each !== space))
+        })
+        if (listed) released++
+        else left++
       }
       // A node that answered for one space after another could not be asked for is asked for that one again; one that answered for none is left until it is next held or healthy.
       again = released > 0 && left > 0

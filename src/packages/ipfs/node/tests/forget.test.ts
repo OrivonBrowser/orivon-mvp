@@ -92,6 +92,30 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     expect(pending.stored).toEqual([])
   })
 
+  it('counts a space as let go of only when it left the list: a storage that cannot be written beside a node that cannot be asked for another space ends the sweep, and the space stays pending', async () => {
+    const asked: Record<string, number> = {}
+    let up = false
+    const keeps = {
+      pins: async (space: string) => {
+        asked[space] = (asked[space] ?? 0) + 1
+        if (asked[space] > 30) throw new Error('the sweep never ended')
+        return space === SPACE || up ? { ok: true as const, pins: [] } : { ok: false as const, failure: 'unavailable' as const, reason: 'the node is down' }
+      },
+      pin: async () => ({ ok: false as const, failure: 'unavailable' as const, reason: 'x' })
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    const forget = createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending })
+    expect(await forget.record([SPACE, OTHER])).toBe(true)
+    pending.breakWrites = true
+    await forget.retry()
+    expect(asked[SPACE]).toBe(1)
+    expect(pending.stored).toEqual([SPACE, OTHER])
+    pending.breakWrites = false
+    up = true
+    await forget.retry()
+    expect(pending.stored).toEqual([])
+  })
+
   it('lists again until the node lists none, so a list cut short at the most it holds is not the end', async () => {
     const lists = [['a', 'b'], ['c'], []]
     const unpinned: string[] = []
