@@ -33,14 +33,20 @@ const context = (partition: string | null = SPACE): IntegrationCallContext => ({
 
 const failed = (failure: 'refused' | 'limit' | 'unavailable' | 'not-found' | 'unverifiable', reason: string): CodeReply<never> => ({ ok: false, failure, reason })
 
-function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps> } = {}): { page: ReturnType<typeof createProvided>, imports: ImportBook, lines: string[] } {
+function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps>, announces?: readonly string[] } = {}): { page: ReturnType<typeof createProvided>, imports: ImportBook, lines: string[] } {
   const lines: string[] = []
   const imports = new ImportBook({ log: (line) => { lines.push(line) }, error: (code, reason) => coded(code === 'invalid' ? 'invalid' : 'limit')(reason) })
   const reads = parts.reads as Reads | undefined
   const keeps = parts.keeps as Keeps | undefined
-  // The publish and address groups, over a node that is never asked: what these specs call is a call that carries no site's names, and the checks that end a call before the node is.
+  // The publish and address groups, over a node that is asked only what it announces: what these specs call is a call that carries no site's names, and the checks that end a call before the node is.
   const announced = createAnnounced({
-    node: { run: async () => { throw new Error('the node is not asked') }, addresses: async () => { throw new Error('the node is not asked') } } as unknown as PublishOps,
+    node: {
+      run: async (request: { readonly op: { readonly op: string } }) => {
+        if (request.op.op !== 'provided') throw new Error('the node is not asked')
+        return { ok: true, published: { op: 'provided', provided: (parts.announces ?? []).map((cid) => ({ cid, announced: 1 })), reachable: true } }
+      },
+      addresses: async () => { throw new Error('the node is not asked') }
+    } as unknown as PublishOps,
     names: {} as SiteNames,
     keeps: keeps ?? {} as Keeps,
     announcing: () => true,
@@ -139,6 +145,16 @@ describe('the keeps of the node page for the code of a site', () => {
     expect(keeps.pin).toHaveBeenLastCalledWith(SPACE, CID, true, signal, undefined)
     expect(await page.IPFS_0_1.pins!(context())).toEqual([CID, 'bafy2'])
     expect(keeps.pins).toHaveBeenCalledWith(SPACE, signal)
+  })
+
+  it('refuses to unpin a folder the node still announces for the caller, and lets go of one it does not, so a pin never goes while its root is put to the network', async () => {
+    const pin = vi.fn(async () => ({ ok: true as const, pin: { cid: CID } }))
+    const announcing = pageOf({ keeps: { pin }, announces: [CID] })
+    expect(await told(async () => await announcing.page.IPFS_0_2.unpin!(context(), CID))).toEqual({ code: 'invalid', message: 'the folder is still announced: withdraw it first' })
+    expect(pin).not.toHaveBeenCalled()
+    const other = pageOf({ keeps: { pin }, announces: [GOOD_ROOT] })
+    expect(await other.page.IPFS_0_2.unpin!(context(), CID)).toBe(true)
+    expect(pin).toHaveBeenCalledTimes(1)
   })
 
   it('answers false for unpinning a content id the node does not hold', async () => {
