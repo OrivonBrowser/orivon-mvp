@@ -230,4 +230,36 @@ describe('the checks the page keeps', () => {
     expect(await spaces.fns['published']?.(spaces.context)).toMatchObject({ sites: [{ cid: ROOT, announced: 'no' }] })
     expect(await spaces.fns['published']?.({ ...spaces.context, partition: SPACE_B } as IntegrationCallContext)).toMatchObject({ sites: [] })
   })
+
+  /** A node that announces the folder and holds a key only for the first site's space and id: what it is asked for any other it answers empty. */
+  const nodeOfSiteA: AnnounceDeps['node'] = {
+    run: async (request) => {
+      const own = request.space === SPACE_A
+      if (request.op.op === 'provided') return { ok: true, published: { op: 'provided', provided: own ? [{ cid: ROOT, announced: 1 }] : [], reachable: true } } as never
+      if (request.op.op === 'keys') return { ok: true, published: { op: 'keys', keys: request.siteId === SITE_A ? [{ label: 'blog', name: 'k51own', cid: ROOT, sequence: 1, published: 1 }] : [] } } as never
+      return { ok: false, failure: 'unavailable', reason: 'no node here' } as never
+    },
+    addresses: async () => ({ ok: false, failure: 'unavailable', reason: 'no node here' })
+  }
+  const keepsOfSiteA: AnnounceDeps['keeps'] = { pins: async (space) => ({ ok: true, pins: space === SPACE_A ? [{ cid: ROOT }] : [] }) }
+
+  it('list only what the caller announced: another site\'s id and space are told none of the folders or names of the first', async () => {
+    const first = answered({ node: nodeOfSiteA, keeps: keepsOfSiteA })
+    expect(await first.fns['published']?.(first.context)).toMatchObject({ sites: [{ cid: ROOT, announced: 'yes', names: ['k51own'] }] })
+    const other = { ...first.context, partition: SPACE_B, siteId: SITE_B } as IntegrationCallContext
+    const seen = await first.fns['published']?.(other) as { sites: unknown[] }
+    expect(seen.sites).toEqual([])
+    expect(JSON.stringify(seen)).not.toMatch(/bafkrei|k51own/)
+  })
+
+  it('never tell a site of a pinning service: every folder it lists reads the one state of a page that holds no service, and no word of one is in the answer', async () => {
+    const first = answered({ node: nodeOfSiteA, keeps: keepsOfSiteA })
+    const listed = await first.fns['published']?.(first.context) as { sites: Array<Record<string, unknown>> }
+    expect(listed.sites).toHaveLength(1)
+    for (const site of listed.sites) {
+      expect(Object.keys(site).sort()).toEqual(['announced', 'cid', 'held', 'names', 'pin'])
+      expect(site['pin']).toEqual({ state: 'none' })
+    }
+    expect(JSON.stringify(listed)).not.toMatch(/service|token|pins\./i)
+  })
 })
