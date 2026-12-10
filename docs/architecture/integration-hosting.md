@@ -348,7 +348,7 @@ went away) counts for nothing. The reason is the latest refusal's:
 |---|---|
 | Connected to this computer, a local network address or a reserved address, and the broker refused it | `the tunnel's code tried to connect to this computer, and a tunnel reaches public addresses only` (`a local network`, `a reserved address`) |
 | Threw an error with a code, or passed one to `refuse(...)` | `the tunnel's code refused a connection (<code>): "<words>"`, the words cleaned to one line and cut at 120 characters, quoted as the tunnel's own |
-| Threw an error with no code | `the tunnel's code failed`. For a folder loaded for testing only, the thrown words follow, cleaned to one line and cut at 120 characters: `the tunnel's code failed; the code said: "<words>"` |
+| Threw an error with no code | `the tunnel's code failed`. For a folder loaded for testing only, and never in a private window, the thrown words follow, cleaned to one line and cut at 120 characters: `the tunnel's code failed; the code said: "<words>"` |
 | Did not answer before the deadline | `the tunnel's code did not answer in time` |
 
 A refusal for an address kind is read only when the host's own `net` refused a literal address (or a `localhost` name) during the connection that then failed: a name that resolves to a private address

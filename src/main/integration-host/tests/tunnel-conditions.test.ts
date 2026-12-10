@@ -14,10 +14,10 @@ const FOLDER = integrationPrincipal(unpackedOrigin('relay-site-0a1b2c3d'), 'rela
 /** What the bridge rejects with for a stream the document would not open: `unreachable`, carrying what the document said. */
 const refusedBy = (failure: OrivonErrorCode | undefined, detail?: string): Error => Object.assign(fail('unreachable', 'the tunnel could not open the connection'), { refusal: { failure, detail } })
 
-function rig () {
+function rig (privateSession = false) {
   let time = 1_000_000
   const lines: string[] = []
-  const conditions = createTunnelConditions({ now: () => time, log: (line) => { lines.push(line) } })
+  const conditions = createTunnelConditions({ now: () => time, log: (line) => { lines.push(line) }, ...(privateSession ? { privateSession } : {}) })
   const open = async (principal: string, error: Error | null, requested = 'example.com'): Promise<'carried' | Error> => {
     try {
       await conditions.watch(principal, requested, async () => { if (error !== null) throw error; return 'stream' })
@@ -273,6 +273,19 @@ describe('the log of refused connections', () => {
         `[integration-host] ${who} tunnel connection to a name failed (timeout): the tunnel's code did not answer in time`
       ])
     }
+  })
+
+  it('holds none of a folder\'s own text in a private session, in the log or on the pages, as for an installed tunnel, and still names the tunnel, the kind, the code and the browser\'s own words', async () => {
+    const { conditions, lines, open } = rig(true)
+    await open(FOLDER, refusedBy('unavailable', 'no record for secret.example'), 'secret.example')
+    await open(FOLDER, refusedBy(undefined, 'TypeError: secret.example is not a function'), 'secret.example')
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, 'TypeError: secret.example is not a function'), 'secret.example')
+    expect(lines.slice(0, 2)).toEqual([
+      `[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code refused a connection (unavailable)`,
+      `[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code failed`
+    ])
+    expect(lines.join('\n')).not.toContain('secret.example')
+    expect(conditions.conditionOf(FOLDER)).toMatchObject({ reason: 'the tunnel\'s code failed' })
   })
 
   it('keeps the browser\'s own reason for a connection the code reached for that no integration may make, for every tunnel, and the code\'s text for a folder only', async () => {

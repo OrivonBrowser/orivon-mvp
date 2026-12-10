@@ -26,8 +26,10 @@ for a pre-installed site, because a folder has none.
   and an entry it gained goes through the install, which asks for those alone. Files that fail a check leave what runs
   as it was.
 - The question names the source as a folder on this computer that no site publishes.
-- An integration loaded from a folder has the identity of any pinned install, `integration:<bundle hash>#<declaration id>`,
-  with no provider rating it and no verified publisher. It never runs in a private window and the update watch never asks
+- An integration loaded from a folder has the identity of any pinned install, `integration:<origin>#<declaration id>`, the origin being the address the folder is served at,
+  with no provider rating it and no verified publisher. It runs in a private window only while its own 'Allow in private windows' switch is
+  on, as an installed integration does (off until the person turns it on), from a copy of the pinned files that the window is given; a private window holds
+  no folder and adds, reloads or removes none. The update watch never asks
   the network about it.
 - The install is the one route that accepts the origin: the plan refuses an unpacked origin unless the deps the unpacked
   runner makes say a folder is being installed, and nothing a request carries can set that.

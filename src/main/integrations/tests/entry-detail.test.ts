@@ -316,10 +316,13 @@ describe('Allow in private windows', () => {
     expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })
   })
 
-  it('is not a switch for an integration loaded from a folder, which never runs in a private window, even one a hand edit switched on', () => {
+  it('is a switch for an integration loaded from a folder, as for an installed one: off until the person allows it, in the words of an installed one', () => {
     const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
-    const all = seeded(installed(NODE, READ, origin)).map((entry) => ({ ...entry, privateWindows: true }))
-    expect(detailOf(all, `${origin}#mine`, grantFor(NODE, origin)).privateWindows).toEqual({ settable: false, allowed: false, words: 'An unpacked integration never runs in a private window' })
+    const folder = seeded(installed(NODE, READ, origin))
+    const site = seeded(installed(NODE, READ))
+    const asSite = detailOf(site, `${ORIGIN}#mine`, grantFor(NODE)).privateWindows
+    expect(detailOf(folder, `${origin}#mine`, grantFor(NODE, origin)).privateWindows).toEqual({ settable: true, allowed: false, words: asSite.words })
+    expect(detailOf(folder.map((entry) => ({ ...entry, privateWindows: true })), `${origin}#mine`, grantFor(NODE, origin)).privateWindows).toEqual({ settable: true, allowed: true, words: asSite.words })
   })
 })
 

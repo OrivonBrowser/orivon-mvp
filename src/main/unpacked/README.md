@@ -47,8 +47,8 @@ While the setting is off every request but `unpacked.list` and `unpacked.setOn` 
 `unpacked-words.ts` is pure and imports nothing of the runner, so the install and update questions and the page's rows draw the words without importing the runner's files. The files the bundle hash covers, and the files served as a site, are not here either: `../shipped-bundle/listed-files.ts` and
 `../shipped-bundle/files-fetch.ts`, which the pre-installed sites use as well.
 
-An integration loaded from a folder never runs in a private window (`allowedInPrivateWindows` in [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts)),
-and the plan refuses its origin unless the deps made here say a folder is being installed (`install-plan.ts`). The one place `unpacked: true` is set is `unpacked-runner.ts`.
+An integration loaded from a folder runs in a private window exactly when its own 'Allow in private windows' switch says so, as an installed one's does (`allowedInPrivateWindows` in [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts); off until the person turns it on). The window is given the rows and the pinned files the profile holds for it (`../launch/private-integrations.ts`) and holds no folder: it adds, reloads and removes none, and writes nothing to the profile.
+The plan refuses its origin unless the deps made here say a folder is being installed (`install-plan.ts`). The one place `unpacked: true` is set is `unpacked-runner.ts`.
 
 **Tied to Electron?** The runner's files and `unpacked-commands.ts`, `unpacked-words.ts` import no `electron` and run under plain vitest (durable). `unpacked-deps.ts` is tied to Electron through the folder picker, and `registry-unpacked.ts` through the context type, importing nothing from `electron` at runtime.
 

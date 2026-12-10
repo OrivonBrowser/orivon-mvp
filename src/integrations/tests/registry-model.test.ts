@@ -188,10 +188,18 @@ describe('Allow in private windows', () => {
     expect(allowedInPrivateWindows({ ...system!, privateWindows: true })).toBe(true)
   })
 
-  it('is never on for an integration loaded from a folder, whatever the row says', () => {
+  it('follows the row\'s own answer for an integration loaded from a folder, as it does for an installed one: off until the person allows it', () => {
     const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
     const [row] = seeded(installed(nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY', { origin }))
+    const [site] = seeded(installed(nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY'))
+    expect(allowedInPrivateWindows(row!)).toBe(allowedInPrivateWindows(site!))
     expect(allowedInPrivateWindows(row!)).toBe(false)
+    expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(true)
+    expect(allowedInPrivateWindows({ ...row!, privateWindows: false })).toBe(false)
+  })
+
+  it('is never on for a payment, even one a hand edit switched on', () => {
+    const [row] = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
     expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
   })
 
