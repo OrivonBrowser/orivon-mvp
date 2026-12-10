@@ -446,8 +446,8 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     expect((await controller.siteTrustFor('https://listed.eth'))?.displayedLevel).toBe(4)
     const unlisted = await controller.siteTrustFor('https://other.eth')
     expect(unlisted).toMatchObject({ displayedLevel: 2, nameBinding: 'unlisted', judgedElsewhere: true })
-    // The content's own address is a host the browser serves once the protocol that reads it has claimed its scheme, as the shell does when that protocol is installed.
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ab', name: 'Reader' } }])
+    // The content's own address is a host the browser serves once the protocol that reads it has claimed its scheme, with the record type of the content id its addresses name, as the shell does when that protocol is installed.
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Reader' } }])
     try {
       expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
     } finally {
