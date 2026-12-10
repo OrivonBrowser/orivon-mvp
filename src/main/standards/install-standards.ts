@@ -115,7 +115,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.countLookups(nameLookups.note)
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
   const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
-  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }) })
+  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(settings !== undefined && { earlierSetting: (key: string) => settings.retiredValue(key) }), ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker, ...(settings !== undefined && { settings }) })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.

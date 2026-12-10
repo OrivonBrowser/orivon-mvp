@@ -197,6 +197,24 @@ function fileHolding (initial: Record<string, unknown>, loaded = true): RetiredS
 type Lent = { offered: { files: unknown[], values: Record<string, string> }, imported: (said: unknown) => Promise<void> }
 
 describe('lending the settings a packet says its page takes over', () => {
+  it('lends the value of no key a setting of this build is, none the registry keeps, and none two carries name: the person\'s own choice reaches no page', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const odd: PacketListing = { ...SETTINGS_PACKET, carries: [
+      { setting: 'network.tunnel.everywhere', to: PAGE },
+      { setting: 'web3.loadOrder', to: PAGE },
+      { setting: 'earlier.twice', to: PAGE },
+      { setting: 'earlier.twice', to: 'another' },
+      { from: 'row', declaration: PAGE, record: 'fixture', setting: { key: 'earlier.switch', when: true, mode: 'off' } },
+      { setting: 'earlier.switch', to: PAGE }
+    ] }
+    const settings = fileHolding({ 'network.tunnel.everywhere': true, 'web3.loadOrder': '[]', 'earlier.twice': 1, 'earlier.switch': false })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [odd], settings })
+    expect(hostOfferOf(principal)).toBeUndefined()
+    expect(hostOfferOf(integrationPrincipal(ORIGIN, 'another')!)).toBeUndefined()
+    expect(settings.dropped).toEqual([])
+  })
+
   it('offers each value the settings file holds as the JSON text of what it holds, under the key the earlier build wrote, with no file to list', async () => {
     const dir = profile()
     const settings = fileHolding({ 'earlier.switch': false, 'earlier.text': '/ip4/203.0.113.9/tcp/4001', 'unlisted.key': true })

@@ -8,7 +8,7 @@ import { heldTo } from './held-fetch.js'
 import { createPinningConnection } from './pinning-connection.js'
 import type { CipherStore } from './pinning-connection.js'
 import { createPinningService } from './pinning-service.js'
-import { reportingSetup } from './pinning-report.js'
+import { reportAround, reportingSetup } from './pinning-report.js'
 import { createPinningSetup } from './pinning-setup.js'
 import { createPinningProvided } from './provided.js'
 import { createTcpFetch } from './tcp-fetch.js'
@@ -33,11 +33,12 @@ const acts = createPinningService({ connection, fetchFor, now: Date.now })
 const setup = reportingSetup(createPinningSetup({ connection, fetchFor }), async (url, init) => await fetch(url, init))
 
 surface.provide(PINNING_CODE, createPinningProvided({ acts, setup, refusal: surface.refusal }))
-void setup.start().catch(() => undefined)
 
 // What an earlier version kept in the browser's vault, if the packet's listing carries it: taken in once, the browser then lets go of it. The wait ends when the browser has answered.
-void askUntilAnswered({
+const carried = askUntilAnswered({
   ask: async () => await takeCarried({ fetch: async (input, init) => await fetch(input, init), secrets: surface.secrets, connection }).then((outcome) => outcome === 'waiting' ? OFFER_WAITING : outcome),
   sleep: async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) },
   waiting: () => undefined
 }).catch(() => undefined)
+// Whether a service is set is said at the start and again once the carry has ended, since a connection taken in from the vault changes it.
+void reportAround(setup, carried)

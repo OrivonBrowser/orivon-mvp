@@ -10,12 +10,12 @@ import { YesBook } from './yes-book.js'
 
 /** What tells the process that cached data was cleared: the verifier's `forget-events.ts`, handed in by `index.ts`. */
 export interface ForgetNotices {
-  /** Cached data was cleared: the node's store is gone with every announce. Returns the unsubscribe. */
+  /** Cached data was cleared. Returns the unsubscribe. */
   readonly onCleared: (listener: () => void) => () => void
 }
 
 export interface ConfirmEachCallInputs {
-  /** Told when cached data was cleared: what the person said yes to is forgotten, as the files the yes was for are gone from the node. */
+  /** Told when cached data was cleared: what the person said yes to is forgotten. */
   readonly forgets?: ForgetNotices | undefined
   /** Whether the person's mode answers the sheet for an AI agent (Auto does). */
   readonly answeredByMode?: AnsweredByMode | undefined

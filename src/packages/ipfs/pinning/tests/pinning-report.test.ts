@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../../test/apps/pinning-service/service.mjs'
 import { memorySecrets, memoryStore } from '../../main/pinning/tests/pinning-rig.test-helpers.js'
 import { createPinningConnection } from '../pinning-connection.js'
-import { partOfPinningReport, reportingSetup } from '../pinning-report.js'
+import { partOfPinningReport, reportAround, reportingSetup } from '../pinning-report.js'
 import { createPinningSetup } from '../pinning-setup.js'
 
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
@@ -18,7 +18,7 @@ function world (deliver = true) {
     if (!deliver) throw new Error('the browser did not take it')
     sent.push((JSON.parse(String(init.body)) as { report: Record<string, string | number> }).report)
   }
-  return { reporting: reportingSetup(setup, post, () => 77), sent }
+  return { reporting: reportingSetup(setup, post, () => 77), sent, setup }
 }
 
 describe('what the pinning page tells the browser of its setup calls', () => {
@@ -48,5 +48,30 @@ describe('what the pinning page tells the browser of its setup calls', () => {
     await reporting.start()
     expect((await reporting.connect({ url: service.url, gateway: '', token: service.token })).ok).toBe(true)
     expect((await reporting.forget()).ok).toBe(true)
+  })
+})
+
+describe('what the pinning page says once the carry of an earlier connection has ended', () => {
+  it('says a service is set when the carry brought a connection in after the page said none', async () => {
+    const { reporting, sent, setup } = world()
+    let end: () => void = () => {}
+    const carried = new Promise<void>((resolve) => { end = resolve })
+    const done = reportAround(reporting, carried)
+    for (let wait = 0; wait < 200 && sent.length === 0; wait++) await new Promise<void>((resolve) => { setTimeout(resolve, 10) })
+    expect(sent.map((report) => partOfPinningReport(report)?.set), 'the start said none while the carry was still asking').toEqual([false])
+    // The carry writes the connection beside the report: it is no call of the reporting setup, as the vault's value is taken in by the carry and not by a person.
+    expect((await setup.connect({ url: service.url, gateway: '', token: service.token })).ok).toBe(true)
+    end()
+    await done
+    expect(sent.map((report) => partOfPinningReport(report)?.set)).toEqual([false, true])
+  })
+
+  it('says it once when the carry brought nothing, and also when the carry failed', async () => {
+    const quiet = world()
+    await reportAround(quiet.reporting, Promise.resolve())
+    expect(quiet.sent.map((report) => partOfPinningReport(report)?.set)).toEqual([false])
+    const failed = world()
+    await reportAround(failed.reporting, Promise.reject(new Error('the vault could not be read')))
+    expect(failed.sent.map((report) => partOfPinningReport(report)?.set)).toEqual([false])
   })
 })

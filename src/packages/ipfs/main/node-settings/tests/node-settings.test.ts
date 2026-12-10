@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EARLIER_SETTING_KEYS } from '../../../node-settings-file.js'
 import { NODE_DEFAULTS, acceptable, createNodeSettings, valuesOfFile } from '../node-settings.js'
 import type { NodeSettingsFile } from '../node-settings.js'
 
@@ -54,5 +55,76 @@ describe('the node settings the package holds', () => {
     expect(valuesOfFile('{ not json')).toEqual({})
     expect(valuesOfFile(JSON.stringify({ version: 2, values: { keepAnnounced: false } }))).toEqual({})
     expect(valuesOfFile(JSON.stringify({ version: 1, values: { keepAnnounced: false, publishRelay: 'nope', lookupService: 'x' } }))).toEqual({ keepAnnounced: false })
+  })
+})
+
+describe('what an earlier version kept in the browser\'s settings, until the page has told the value', () => {
+  /** The browser's own settings file as the package reads it: what it holds by the key the earlier version wrote, and what it was asked for. */
+  function browser (held: Record<string, unknown>): { readonly held: Record<string, unknown>, readonly asked: string[], readonly earlier: (key: string) => unknown } {
+    const asked: string[] = []
+    return { held, asked, earlier: (key) => { asked.push(key); return held[key] } }
+  }
+
+  it('reads a switch the person turned Off and the relay they named before the page has told anything, and writes nothing', () => {
+    const file = memoryFile()
+    const { earlier } = browser({ [EARLIER_SETTING_KEYS.lookupService]: false, [EARLIER_SETTING_KEYS.publishRelay]: RELAY })
+    const settings = createNodeSettings(file, () => {}, undefined, earlier)
+    expect(settings.lookupService()).toBe(false)
+    expect(settings.publishRelay()).toBe(RELAY)
+    expect(settings.view()).toEqual({ lookupService: false, publishRelay: RELAY, keepAnnounced: true })
+    expect(file.writes, 'reading moves nothing').toBe(0)
+  })
+
+  it('reads the same in a run that keeps nothing: the values last for the run and the browser\'s copy is only read', () => {
+    const { earlier, asked } = browser({ [EARLIER_SETTING_KEYS.lookupService]: false })
+    const settings = createNodeSettings(undefined, () => {}, JSON.stringify({ version: 1, values: {} }), earlier)
+    expect(settings.lookupService()).toBe(false)
+    expect(asked.every((key) => key.startsWith('web3.ipfs'))).toBe(true)
+  })
+
+  it('reads no default the earlier version left, and no value it could not have kept', () => {
+    const { earlier } = browser({ [EARLIER_SETTING_KEYS.lookupService]: true, [EARLIER_SETTING_KEYS.publishRelay]: 'not an address', [EARLIER_SETTING_KEYS.keepAnnounced]: 'no' })
+    expect(createNodeSettings(memoryFile(), () => {}, undefined, earlier).view()).toEqual(NODE_DEFAULTS)
+  })
+
+  it('never reads over a value the package holds, even one that is a default', () => {
+    const file = memoryFile(JSON.stringify({ version: 1, values: { lookupService: true } }))
+    const { earlier, asked } = browser({ [EARLIER_SETTING_KEYS.lookupService]: false })
+    expect(createNodeSettings(file, () => {}, undefined, earlier).lookupService()).toBe(true)
+    expect(asked, 'the browser\'s copy of a value the package holds is not even looked at').toEqual([])
+  })
+
+  it('is the page\'s word from the moment it tells the value: the earlier copy is read no more, and the package keeps what the page said', () => {
+    const file = memoryFile()
+    const { earlier, held } = browser({ [EARLIER_SETTING_KEYS.lookupService]: false, [EARLIER_SETTING_KEYS.publishRelay]: RELAY })
+    const settings = createNodeSettings(file, () => {}, undefined, earlier)
+    expect(settings.lookupService()).toBe(false)
+    expect(settings.set('lookupService', false)).toBe(true)
+    expect(JSON.parse(file.text ?? '{}').values, 'what the page held is kept in the file, as the earlier Off no longer stands for it').toEqual({ lookupService: false })
+    // The browser lets go of its copy once the page holds the value; the relay was not told yet and still reads as it was.
+    delete held[EARLIER_SETTING_KEYS.lookupService]
+    expect(settings.lookupService()).toBe(false)
+    expect(settings.publishRelay()).toBe(RELAY)
+    expect(settings.set('relay', '')).toBe(true)
+    expect(settings.publishRelay(), 'a page that holds no relay says so, and the earlier one is not read again').toBe('')
+    held[EARLIER_SETTING_KEYS.publishRelay] = RELAY
+    expect(settings.publishRelay()).toBe('')
+  })
+
+  it('keeps an earlier value it has seen when the browser lets go of it before the page tells, and reads a value the browser\'s file held only later', () => {
+    const { earlier, held } = browser({})
+    const settings = createNodeSettings(memoryFile(), () => {}, undefined, earlier)
+    expect(settings.lookupService(), 'the browser\'s file is not read yet').toBe(true)
+    held[EARLIER_SETTING_KEYS.lookupService] = false
+    expect(settings.lookupService()).toBe(false)
+    delete held[EARLIER_SETTING_KEYS.lookupService]
+    expect(settings.lookupService(), 'the page holds the value by now and tells it a moment after the browser let go of its copy').toBe(false)
+  })
+
+  it('reads the default after the page tells it: a page that could not keep the earlier value says the default, and the browser offers the value again at the next start', () => {
+    const { earlier } = browser({ [EARLIER_SETTING_KEYS.lookupService]: false })
+    const settings = createNodeSettings(memoryFile(), () => {}, undefined, earlier)
+    expect(settings.set('lookupService', true)).toBe(true)
+    expect(settings.lookupService()).toBe(true)
   })
 })

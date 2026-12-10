@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey } from '../schema.js'
-import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
+import { NYM_HELD_SETTINGS, everywhereBeforeReady, forceSettingsFile, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
 
 let dir: string
 let file: string
@@ -138,5 +139,19 @@ describe('everywhereBeforeReady', () => {
       expect(settingsFileProblem(file), text).toBe('unreadable')
       expect(everywhereBeforeReady(file), text).toBe(true)
     }
+  })
+})
+
+describe('forceSettingsFile', () => {
+  it('holds the forced choices and keeps the rest, the values an earlier version left for what took a setting over included, so a private session reads them as its profile does', async () => {
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsLookupService': false, 'web3.loadOrder': '[]', 'appearance.theme': 'dark', 'unknown.key': 1 } }))
+    forceSettingsFile(file, NYM_HELD_SETTINGS)
+    const written: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    expect(retiredFromFile(written).get('web3.ipfsLookupService')).toBe(false)
+    expect(retiredFromFile(written).get('web3.loadOrder')).toBe('[]')
+    const { overrides } = settingsFromFile(written)
+    expect(overrides.get('appearance.theme')).toBe('dark')
+    expect(overrides.get('network.tunnel.everywhere')).toBe(true)
+    expect(overrides.has('unknown.key' as never)).toBe(false)
   })
 })

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { carriedSettingsOf } from './carried-settings.js'
+import { REGISTRY_RETIRED_KEYS, carriedSettingsOf } from './carried-settings.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -35,7 +35,7 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
  * the next start. They are read and written back. The settings a package's row took over (`RowCarry.setting`) are kept the same way, until the row's mode has been carried. The list is read at each call, not when the module loads: the build's list of
  * packets is a module this one must not wait for.
  */
-export const keptRetiredKeys = (): readonly string[] => ['web3.scoreProvider', 'web3.loadOrder', ...carriedSettingsOf()]
+export const keptRetiredKeys = (): readonly string[] => [...REGISTRY_RETIRED_KEYS, ...carriedSettingsOf()]
 export type KeptRetiredKey = string
 
 const isKeptRetiredKey = (key: string): boolean => keptRetiredKeys().includes(key)
@@ -132,9 +132,11 @@ export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<
  * must not start without it.
  */
 export function forceSettingsFile (filePath: string, forced: ReadonlyMap<SettingKey, SettingValue>): void {
-  let values: Record<string, SettingValue> = {}
+  let values: Record<string, unknown> = {}
   try {
-    values = Object.fromEntries(settingsFromFile(JSON.parse(readFileSync(filePath, 'utf8'))).overrides)
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    // The retired values stay as they were: a private session reads what an earlier version kept the way the profile does, and one it never moves.
+    values = { ...Object.fromEntries(retiredFromFile(parsed)), ...Object.fromEntries(settingsFromFile(parsed).overrides) }
   } catch {
     // Missing or unusable: nothing to keep.
   }

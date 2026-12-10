@@ -12,6 +12,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { noteSecret } from '../diagnostics/secret-scrub.js'
 import { originOf } from '../integrations/install-entry-points.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
+import { carriedKeysOf } from '../settings/carried-settings.js'
 import { isFileCarry, isSecretCarry, isSettingCarry } from '../shipped-bundle/packet.js'
 import type { FileCarry, PacketListing, SecretCarry, SettingCarry } from '../shipped-bundle/packet.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
@@ -47,8 +48,8 @@ interface Move {
   readonly settings: SettingCarry[]
 }
 
-/** The moves of `packet`, by declaration and state file. A carry that names a path, a state file or a vault the door would refuse is left out: it carries nothing. */
-function movesOf (packet: PacketListing): readonly Move[] {
+/** The moves of `packet`, by declaration and state file. A carry that names a path, a state file or a vault the door would refuse, or a setting `lent` does not hold (`carriedKeysOf`), is left out: it carries nothing. */
+function movesOf (packet: PacketListing, lent: ReadonlySet<string>): readonly Move[] {
   const by = new Map<string, Move>()
   const slot = (to: string, named: string | undefined): Move => {
     const state = named !== undefined && isProfilePath(named) ? named : stateFileOf(to)
@@ -60,13 +61,14 @@ function movesOf (packet: PacketListing): readonly Move[] {
   for (const carry of packet.carries ?? []) {
     if (isFileCarry(carry) && isProfilePath(carry.file)) slot(carry.to, carry.state).files.push(carry)
     else if (isSecretCarry(carry) && secretParts(carry.secret) !== undefined) slot(carry.to, carry.state).secrets.push(carry)
-    else if (isSettingCarry(carry) && carry.setting !== '') slot(carry.to, carry.state).settings.push(carry)
+    else if (isSettingCarry(carry) && lent.has(carry.setting)) slot(carry.to, carry.state).settings.push(carry)
   }
   return [...by.values()]
 }
 
 export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED_PACKETS, settings: settingsFile }: CarryInputs): void {
   if (isPrivate || folder === undefined) return
+  const { pages } = carriedKeysOf(packets)
   for (const packet of packets) {
     let origin: string
     try {
@@ -75,7 +77,7 @@ export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED
       // An address no site can have is refused where the packet is tried; it carries nothing.
       continue
     }
-    for (const { to, state, files, secrets: sealed, settings: lent } of movesOf(packet)) {
+    for (const { to, state, files, secrets: sealed, settings: lent } of movesOf(packet, pages)) {
       // A move of settings alone, in a build that gives the door no settings file, has nothing to read and so nothing to lend.
       if (settingsFile === undefined && files.length === 0 && sealed.length === 0) continue
       const principal = integrationPrincipal(origin, to)

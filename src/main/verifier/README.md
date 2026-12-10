@@ -263,7 +263,7 @@ Swarm package's is [`../../packages/swarm/main/node-subsystem.ts`](../../package
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
 `hold(true)` (the IPFS node, while it keeps a published root or name) keeps it running through both, starts nothing,
 and gives it the ten minutes again when released. A held node is stopped by `forget`, by quitting, by `reconsider` when it must not run and by
-`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node never keeps old arguments or route:
+`restart`, and by `recycle`, which `ipfsSettingsChanged` (a flip of the node's row of the load order) and `tunnelDefaultChanged` call so that a node never keeps old arguments or route:
 it stops, and while held it is started again. It does
 not start when a proxy the system itself sets is configured (its sockets would go around it, T20); with the whole
 browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies
@@ -295,8 +295,7 @@ then hashes the bytes it runs itself), or in a build that serves its content fro
 kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off, or
-the lookup service switch changes and its next start reads the routing mode again (the controller's `options`).
+**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off; the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
 `loadOrderChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are

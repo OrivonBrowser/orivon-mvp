@@ -55,6 +55,16 @@ export function partOfPinningReport (report: Readonly<Record<string, string | nu
 }
 
 /**
+ * Tells the browser's side whether a service is set when the page starts, and again once `carried` has ended: taking in the connection an earlier version kept changes the answer, and a page that is not opened would
+ * otherwise say `none` for the whole first run after the update. A carry that failed or never came leaves the answer as it was.
+ */
+export async function reportAround (setup: Pick<ReturnType<typeof reportingSetup>, 'start'>, carried: Promise<unknown>): Promise<void> {
+  await setup.start().catch(() => undefined)
+  await carried.catch(() => undefined)
+  await setup.start().catch(() => undefined)
+}
+
+/**
  * `setup` told to the browser's side as it goes: whether a service is set, once the page knows, and each connect or forget by how it ended. A report that was not delivered is never a reason to fail the call it
  * was about.
  */

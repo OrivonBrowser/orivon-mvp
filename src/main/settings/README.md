@@ -31,7 +31,7 @@ and no choice is a person who set up their own server: it reads as `socks5`, and
 address with no choice is a person who chose Nym. A build that reads only version 1 ignores a version 2 file whole.
 
 **A retired setting is read once into its successor.** `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is kept in the file like the
-settings a package's row took over, and the settings a listing lends its page once (`SettingCarry`; the door is `../integration-host/carry-offer.ts`) (`carriedSettingsOf`): the carry of the IPFS package's rows (`../integrations/migrate-carried-settings.ts`) gives the node Off
+settings a package's row took over, and the settings a listing lends its page once (`SettingCarry`; the door is `../integration-host/carry-offer.ts`) (`carriedSettingsOf`; a carry may name only a key no setting of this build is, and a key a page is lent is named by that one carry alone, so a listing's slip never turns a person's setting into a carried one): the carry of the IPFS package's rows (`../integrations/migrate-carried-settings.ts`) gives the node Off
 and the gateways On when the file holds `gateways` and no order of its own, and the key leaves the file once the registry has kept the rows; `node` was the default, so it only leaves. It is not counted as refused.
 The file version stays 2, as no choice of the old setting needs telling from a missing one.
 `web3.loadOrder` is kept in the file (`retiredValue`) until the registry has kept the order, and then dropped (`dropRetired`).

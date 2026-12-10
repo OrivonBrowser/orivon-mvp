@@ -72,7 +72,7 @@ line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's se
   `../node-protocol/upload-clock.ts`, never a failure while chunks may still move.
 - **No chequebook is built.** The node runs without one (`../node-protocol/README.md`, What an upload costs before a chequebook); an
   upload fails only at the ceiling or when the node says so.
-- **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the announcer's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
+- **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the gate's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
 - **Feed keys in the vault, not the node.** The node's key and a feed's key have different owners: a node that was compromised or replaced must not
   be able to sign for a site's address.
 - **The pending mark.** The index is moved only after a post is known to have landed. After a post of unknown end the mark stays, and the next

@@ -3,7 +3,7 @@
 // computer (`way`: whether a relay is set, whether the router's port may be asked for, where the router stands, how the node was started and why it was sent back from punching). The page counts them and tells them as it makes them (`../../publish-report.ts`, `../../node-report.ts`); this side adds up the loads of the page, which each count from none, and states the sum. Counts and fixed
 // words only: no content id, label, name, site or relay address. Every key and word the section may hold is declared, so one that is not is left out whole by the report (`src/main/diagnostics/package-sections.ts`).
 // Not tied to Electron.
-import { registerReportSection } from '../../../../main/diagnostics/package-sections.js'
+import { SECTION_LIMITS, registerReportSection } from '../../../../main/diagnostics/package-sections.js'
 import type { ReportSection } from '../../../../main/diagnostics/package-sections.js'
 import { PUNCH_FAILURES } from '../../../../protocols/ipfs-node/reach.js'
 import { MAPPING_WORDS, VIA_WORDS } from '../../node-report.js'
@@ -35,6 +35,27 @@ function safely<T> (read: () => T, otherwise: T): T {
 }
 
 type Counted = Record<PublishGroup, Partial<Record<PublishOutcome, number>>>
+
+/** Keys and bytes of `value` as a section is counted (`SECTION_LIMITS`): every key at every level, and the text. */
+const keysIn = (value: unknown): number => typeof value === 'object' && value !== null ? Object.values(value).reduce<number>((sum, entry) => sum + 1 + keysIn(entry), 0) : 0
+const within = (section: Record<string, unknown>): boolean => keysIn(section) <= SECTION_LIMITS.keys && Buffer.byteLength(JSON.stringify(section)) <= SECTION_LIMITS.bytes
+
+/** The counts of the groups that counted something: a group no call ended in is left out, so it takes no key. */
+const stated = (counts: Counted): Partial<Counted> => Object.fromEntries(PUBLISH_GROUPS.filter((group) => Object.keys(counts[group]).length > 0).map((group) => [group, counts[group]]))
+
+/**
+ * `fixed` with the counts of `counts` beside it, within the limits of a section: when a run counted more kinds of ending than a section has keys for, the counts with the fewest calls are left out, one at a time, so
+ * the rest of the section (where the node stands, what it holds, the way to reach this computer) is stated whatever the calls were.
+ */
+function withinLimits (fixed: Record<string, unknown>, counts: Counted): Record<string, unknown> {
+  const rare = PUBLISH_GROUPS.flatMap((group) => PUBLISH_OUTCOMES.flatMap((outcome) => (counts[group][outcome] ?? 0) > 0 ? [{ group, outcome, count: counts[group][outcome] as number }] : [])).sort((a, b) => a.count - b.count)
+  const kept = together(none(), counts)
+  for (const { group, outcome } of rare) {
+    if (within({ ...fixed, ...stated(kept) })) break
+    delete kept[group][outcome]
+  }
+  return { ...fixed, ...stated(kept) }
+}
 
 const none = (): Counted => ({ announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} })
 const plus = (a: number, b: number): number => Math.min(a + b, Number.MAX_SAFE_INTEGER)
@@ -74,15 +95,15 @@ export function createPublishSection (): PublishSection {
   const read = (): ReportSection => {
     const counts = [...loads.values()].reduce(together, none())
     const { pendingSites, pendingSpaces } = state
-    return {
+    const fixed = {
       reach: state.reach,
       reason: state.reason,
       kept: state.kept,
       holds: { any: state.held, roots: state.roots, names: state.names, keys: state.keys },
       owes: { ...(pendingSites === undefined ? {} : { sites: pendingSites }), ...(pendingSpaces === undefined ? {} : { spaces: pendingSpaces }) },
-      way: { relay: safely(sources.relaySet, false) ? 'set' : 'none', port: safely(sources.portOpens, false) ? 'on' : 'off', mapping: reach.mapping.state, via: reach.via, fellBack: reach.fellBack },
-      ...counts
+      way: { relay: safely(sources.relaySet, false) ? 'set' : 'none', port: safely(sources.portOpens, false) ? 'on' : 'off', mapping: reach.mapping.state, via: reach.via, fellBack: reach.fellBack }
     }
+    return withinLimits(fixed, counts) as ReportSection
   }
 
   return {

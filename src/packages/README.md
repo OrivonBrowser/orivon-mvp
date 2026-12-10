@@ -30,7 +30,7 @@ A package folder holds `main/` (the code that runs in the main process, tied to 
 
 **The door.** Core reaches a package through one file, `<name>/main/index.ts`, called once from where the standards install and where the internal pages start. A package's own page is not core's code at all: it is a file
 of the package's bundle, drawn by the declaration its manifest names (`package.guiHost`) and asking that declaration's page, never the browser. Everything else under a package is its own: core imports none of it, and a test of core may. What a
-package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (the pinning port and the settings hooks core once held for the IPFS node are gone: its page and its section of the report are the package's),
+package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (the IPFS node's settings, its pinning client and its sections of the report are the package's),
 so the dependency runs from the package to core and never the other way.
 
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`, and `boltz/` imports the Boltz client `../payments/clients/boltz.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.

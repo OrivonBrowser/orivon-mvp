@@ -26,6 +26,20 @@ describe('the node\'s settings in a private window', () => {
     removePrivateDir(sessionDir, tmp)
   })
 
+  it('read an earlier version\'s Off from the browser\'s settings for the run, and move nothing: the earlier value is only read, and nothing is written', () => {
+    const profileDir = profile()
+    const tmp = profile()
+    const sessionDir = createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf())
+    const asked: string[] = []
+    const earlier = (key: string): unknown => { asked.push(key); return key === 'web3.ipfsLookupService' ? false : undefined }
+    const settings = installNodeSettings({ folder: sessionDir, isPrivate: true, tmp, log: () => {}, earlier })
+    expect(settings.lookupService(), 'the profile\'s earlier Off stands before the page has told anything').toBe(false)
+    expect(asked).toContain('web3.ipfsLookupService')
+    expect(existsSync(join(sessionDir, PACKAGE_PREFERENCES_DIR)), 'reading wrote nothing, not even in the session\'s own directory').toBe(false)
+    expect(existsSync(join(profileDir, PACKAGE_PREFERENCES_DIR)), 'nothing reached the profile').toBe(false)
+    removePrivateDir(sessionDir, tmp)
+  })
+
   it('write nothing to the profile: a change made in a private window is kept in that session\'s own copy, and the profile\'s file is as it was', () => {
     const { profileDir, sessionDir, tmp } = privateFromProfileWithLookupOff()
     const file = join(profileDir, PACKAGE_PREFERENCES_DIR, NODE_SETTINGS_FILE)

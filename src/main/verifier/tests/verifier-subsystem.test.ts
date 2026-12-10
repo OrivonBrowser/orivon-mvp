@@ -201,15 +201,13 @@ describe('the verifier subsystem', () => {
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
-    it('stops the IPFS node whether it is held or not when a setting that decides its arguments changes, and when the tunnel setting does', async () => {
+    it('stops the IPFS node whether it is held or not when the tunnel setting changes', async () => {
       const launched = await launchWith(() => 'node')
       const { ipfsNode } = await import('../ipfs-node.js')
       const recycled = vi.spyOn(ipfsNode, 'recycle')
       const slept = vi.spyOn(ipfsNode, 'verifierIdle')
-      launched.ipfsSettingsChanged('relay')
-      expect(recycled).toHaveBeenCalledTimes(1)
       launched.tunnelDefaultChanged()
-      expect(recycled).toHaveBeenCalledTimes(2)
+      expect(recycled).toHaveBeenCalledTimes(1)
       expect(slept).not.toHaveBeenCalled()
     })
 
@@ -333,18 +331,6 @@ describe('the verifier subsystem', () => {
         setSystemProxyProbe(undefined)
         leaveOwnRequests()
       }
-    })
-
-    it('leaves the running host and the light client running, and tells the host nothing, when the lookup service changes', async () => {
-      const launched = await launchWith(() => 'node')
-      void launched.request()
-      await vi.advanceTimersByTimeAsync(0)
-      forks()[0]?.listens()
-      const sentBefore = forks()[0]?.sent.length
-      launched.ipfsSettingsChanged('lookupService')
-      expect(forks()[0]?.killed).toBe(false)
-      expect(forks()).toHaveLength(1)
-      expect(forks()[0]?.sent.length).toBe(sentBefore)
     })
 
     it('hands the host a per-profile salt for the node\'s partition keys, the same at every start', async () => {

@@ -20,6 +20,7 @@ import { IPFS_PINNING_DECLARATION_ID } from '../pinning/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
+import type { EarlierSetting } from './node-settings/node-settings.js'
 
 export { IPFS_PACKET }
 export { publishedAddressesThrough } from './published-roots.js'
@@ -34,6 +35,8 @@ export interface IpfsPackageInputs {
   /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
   readonly folder: string | undefined
   readonly isPrivate: boolean
+  /** What the browser's settings file still holds of the settings an earlier version kept (by the key it wrote them under), read only: until the node's page has taken them, a switch the person turned Off answers Off, in a private window as well. */
+  readonly earlierSetting?: EarlierSetting
   /** The principals the browser knows and the id a call for each is handed, for the one-time move of the names sites kept put again that an earlier version wrote in the profile. Without it they stay where they are. */
   readonly keptNamesOwners?: KeptNamesOwners
   /** What the one-time move of who made a lasting address in the node, which an earlier version wrote in the profile, records the ids of each principal with. Without it the file stays where it is. */
@@ -46,9 +49,9 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
   if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
-  // This side's copy of the node's settings (the lookup service, the relay) is read from the file the package keeps in the profile; the page's reports keep it current.
+  // This side's copy of the node's settings (the lookup service, the relay) is read from the file the package keeps in the profile; the page's reports keep it current, and until it has told a value the browser's earlier copy answers.
   // The node's page keeps the settings and takes the file an earlier version kept, and the settings it kept in the browser's own file, once (`../listing.ts` carries them); it then tells this side.
-  const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
+  const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate, ...(inputs.earlierSetting !== undefined && { earlier: inputs.earlierSetting }) })
   // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports.
   // The person's earlier choice not to open a port is carried once as a withdrawal of the node's `tcp.router` grant, through the broker's own revoke, when the page says it.
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)

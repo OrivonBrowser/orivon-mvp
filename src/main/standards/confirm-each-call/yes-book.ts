@@ -28,7 +28,7 @@ export class YesBook {
     }
   }
 
-  /** Forgets every yes: cached data was cleared, which took the files they were given for out of the node. */
+  /** Forgets every yes: cached data was cleared. */
   clear (): void {
     this.#kept.clear()
   }

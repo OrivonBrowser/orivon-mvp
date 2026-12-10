@@ -98,7 +98,7 @@ describe('the package\'s section of the report', () => {
     expect(section.take(first)).toBe(true)
     expect(section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })).toBe(true)
     expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3, 'pub.held': 1, 'pub.keys': 'locked', 'pub.roots': 2, 'pub.names': 1, 'pub.pending-sites': 4, 'pub.pending-spaces': 0 })).toBe(true)
-    expect(packageSections().ipfs).toEqual({ reach: 'direct', reason: 'none', kept: 3, holds: { any: true, roots: 2, names: 1, keys: 'locked' }, owes: { sites: 4, spaces: 0 }, way: { relay: 'none', port: 'off', mapping: 'off', via: 'none', fellBack: 'none' }, announces: { ok: 3, invalid: 1 }, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} })
+    expect(packageSections().ipfs).toEqual({ reach: 'direct', reason: 'none', kept: 3, holds: { any: true, roots: 2, names: 1, keys: 'locked' }, owes: { sites: 4, spaces: 0 }, way: { relay: 'none', port: 'off', mapping: 'off', via: 'none', fellBack: 'none' }, announces: { ok: 3, invalid: 1 } })
     clearReportSections()
   })
 
@@ -122,7 +122,8 @@ describe('the package\'s section of the report', () => {
     expect(section.take({ 'pub.state': 'now', 'pub.reach': 'somewhere', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })).toBe(true)
     expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'a key', 'pub.roots': 0, 'pub.names': 0 })).toBe(true)
     expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'sealed', 'pub.roots': -1, 'pub.names': 0 })).toBe(true)
-    expect(section.read()).toMatchObject({ reach: 'unknown', holds: { any: false, keys: 'unknown' }, owes: {}, announces: {} })
+    expect(section.read()).toMatchObject({ reach: 'unknown', holds: { any: false, keys: 'unknown' }, owes: {} })
+    expect(section.read(), 'a report of a group that is not one of the closed words counts nothing, and no group is stated for it').not.toHaveProperty('announces')
     expect(section.take({ keepAnnounced: true, mapping: 'off' })).toBe(false)
   })
 })

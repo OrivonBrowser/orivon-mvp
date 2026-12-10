@@ -1,6 +1,6 @@
 // A profile that comes from an earlier build kept the IPFS node's switches, the relay and the choice of opening a port in the browser's own settings file. The browser lends the value of each the person changed to
 // the node's page once, through the listing's carry, before the node starts: the page's settings read them, the reader asks no name service while the lookup switch is off, the node's `tcp.router` grant is withdrawn for
-// the earlier "off" of opening a port, and the browser puts each key back to its default only after the page said it holds it. A second launch carries nothing.
+// the earlier "off" of opening a port, and the browser puts each key back to its default only after the page said it holds it. A name opened before the page has imported asks no name service either: the browser's copy of the switch answers until the page tells it. A second launch carries nothing.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-carry-earlier-settings.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -88,10 +88,18 @@ it('lends the earlier settings to the node\'s page once: the page holds them, th
   try {
     profile = profileDirOf(app) ?? ''
     expect(profile).not.toBe('')
-    expect(await nodePageRuns(app), 'the node\'s page runs').toBe(true)
     const running = app
     const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
     expect(listening, 'the verifier host reported listening').toBe(true)
+
+    // The name is opened before the page is waited for: the node's page has not imported or told the browser anything yet, so the browser's own earlier copy of the switch is what stops the reader asking a name service.
+    const chrome = findChrome(app)
+    await waitForAddressBarStable(chrome)
+    const before = service.requests.length
+    await clickAddressBarRetrying(chrome, 'ipfs://first.eth/')
+    expect(await waitFor(async () => (await pageText(app, chrome, 'https://first.eth/')).includes('Load through public gateways'), 90_000), 'the tab offers the public gateways in place of the site, before the page has told the browser its settings').toBe(true)
+    expect(service.requests.length, 'nothing reached the name service before the page took the earlier settings').toBe(before)
+    expect(await nodePageRuns(app), 'the node\'s page runs').toBe(true)
 
     // The page's settings read what the earlier build kept.
     expect(await waitFor(async () => {
@@ -102,10 +110,7 @@ it('lends the earlier settings to the node\'s page once: the page holds them, th
     // The earlier "off" of opening a port is carried as a withdrawal of the node's grant.
     expect(await waitFor(async () => await routerWord(app).catch(() => 'failed') === 'denied', 90_000), 'the node\'s router grant is withdrawn').toBe(true)
 
-    // The reader asks no name service while the lookup switch is off.
-    const chrome = findChrome(app)
-    await waitForAddressBarStable(chrome)
-    const before = service.requests.length
+    // The reader asks no name service while the lookup switch is off, now that the page holds it.
     await clickAddressBarRetrying(chrome, 'ipfs://first.eth/')
     expect(await waitFor(async () => (await pageText(app, chrome, 'https://first.eth/')).includes('Load through public gateways'), 90_000), 'the tab offers the public gateways in place of the site').toBe(true)
     expect(service.requests.length, 'nothing reached the name service').toBe(before)

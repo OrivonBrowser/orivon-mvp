@@ -61,13 +61,40 @@ describe('the way to reach this computer, in the package\'s section of the repor
     expect(SECTION_WORDS.every((word) => /^[A-Za-z0-9_-]{1,32}$/.test(word))).toBe(true)
   })
 
-  it('leaves room for the counts of at least forty calls beside its fixed part', () => {
+  it('leaves a group no call ended in out, so it takes no key, and leaves room for the counts of at least forty calls beside its fixed part', () => {
     const section = createPublishSection()
     section.install('ipfs')
     section.follow({ relaySet: () => true, portOpens: () => true })
     section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'sealed', 'pub.roots': 1, 'pub.names': 1, 'pub.pending-sites': 1, 'pub.pending-spaces': 1 })
+    expect(Object.keys(packageSections().ipfs ?? {}), 'no group is stated before a call ended in it').toEqual(['reach', 'reason', 'kept', 'holds', 'owes', 'way'])
     const fixed = keysIn(packageSections().ipfs)
     expect(SECTION_LIMITS.keys - fixed).toBeGreaterThanOrEqual(40)
+    section.take({ 'pub.group': 'puts', 'pub.page': 1, 'pub.ok': 3 })
+    expect(Object.keys(packageSections().ipfs ?? {})).toContain('puts')
+    expect(Object.keys(packageSections().ipfs ?? {})).not.toContain('lists')
+  })
+
+  it('states the section whole when every group counted every ending at the largest counts: the way and the state are stated, and the counts of the fewest calls are the ones left out', () => {
+    const section = createPublishSection()
+    section.install('ipfs')
+    section.follow({ relaySet: () => true, portOpens: () => true })
+    section.reached({ mapping: { state: 'not-public' }, via: 'punch', fellBack: 'no-public-relay' })
+    const huge = Number.MAX_SAFE_INTEGER
+    const [last, ...fullGroups] = [...PUBLISH_GROUPS].reverse()
+    for (const group of fullGroups) section.take({ 'pub.group': group, 'pub.page': huge, ...Object.fromEntries(PUBLISH_OUTCOMES.map((outcome) => [`pub.${outcome}`, huge])) })
+    // One count that is the fewest of all, in a group of its own.
+    section.take({ 'pub.group': last as string, 'pub.page': huge, 'pub.ok': 1 })
+    section.take({ 'pub.state': 'now', 'pub.reach': 'unreachable', 'pub.reason': 'no-port-mapping', 'pub.kept': huge, 'pub.held': 1, 'pub.keys': 'unknown', 'pub.roots': huge, 'pub.names': huge, 'pub.pending-sites': huge, 'pub.pending-spaces': huge })
+    const stated = packageSections().ipfs
+    expect(stated, 'the section is not left out').toBeDefined()
+    expect(stated?.['way']).toEqual({ relay: 'set', port: 'on', mapping: 'not-public', via: 'punch', fellBack: 'no-public-relay' })
+    expect(stated?.['holds']).toEqual({ any: true, roots: huge, names: huge, keys: 'unknown' })
+    expect(keysIn(stated)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
+    expect(Buffer.byteLength(JSON.stringify(stated))).toBeLessThanOrEqual(SECTION_LIMITS.bytes)
+    const counted = PUBLISH_GROUPS.flatMap((group) => Object.entries((stated?.[group] ?? {}) as Record<string, number>).map(([outcome, count]) => ({ group, outcome, count })))
+    expect(counted.length, 'every key the section has room for holds a count').toBeGreaterThan(40)
+    expect(counted.every(({ count }) => count === huge), 'only the largest counts are stated').toBe(true)
+    expect(Object.keys(stated ?? {}), 'the group whose one count was the fewest is left out whole').not.toContain(last)
   })
 
   it('states no address a relay or a router could have given: only the closed words of its own', () => {

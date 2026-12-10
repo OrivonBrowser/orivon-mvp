@@ -2,6 +2,7 @@
 // The counts reach the browser within a couple of seconds of the call that made them, so a spec reads the section until it holds what it waits for.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
+import { PUBLISH_GROUPS } from '../publish-report.js'
 import type { PublishGroup, PublishOutcome } from '../publish-report.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { openIntegrations, openPlace } from '../../../../test/support/integrations-page-support.js'
@@ -9,7 +10,7 @@ import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.m
 import { activeTabId, closeSiteTab } from '../../../../test/support/web3site-data-support.js'
 import { NODE_ID } from '../integration/tests/ipfs-rows.test-helpers.js'
 
-/** The package's section as the report states it: the reading of being reached, how many names sites keep put again, and the counts of each group by how its calls ended. */
+/** The package's section as the report states it: the reading of being reached, how many names sites keep put again, and the counts of each group by how its calls ended (a group no call ended in reads as none). */
 export interface PublishSectionReading {
   readonly reach: string
   readonly reason: string
@@ -42,7 +43,8 @@ export async function readPublishSection (app: ElectronApplication, chrome: Page
   const text = await readReportText(app, chrome)
   const section = (JSON.parse(text) as { diagnostics: { packages?: { ipfs?: PublishSectionReading } } }).diagnostics.packages?.ipfs
   expect(section, 'the package states its section of the report').toBeDefined()
-  return section as PublishSectionReading
+  // A group no call ended in is left out of the section, so it reads as no counts.
+  return { ...section, ...Object.fromEntries(PUBLISH_GROUPS.map((group) => [group, (section as Partial<PublishSectionReading>)[group] ?? {}])) } as PublishSectionReading
 }
 
 /** The section once `ok` holds of it, for counts the page tells a moment after the call that made them. */

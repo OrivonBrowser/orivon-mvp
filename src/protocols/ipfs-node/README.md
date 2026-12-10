@@ -25,7 +25,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
 `add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
-announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
+announced to no one, until a site's announce has passed the checks of the node's page (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
 branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
@@ -67,7 +67,7 @@ of cached data and every Delete. The key file's lock directory is removed at eac
 left as it is and every key route answers `503 {"error":"keys-locked"}`; `GET /orivon/publishing` says `sealed`, `memory` or `locked`, with counts of what the
 node holds and of its republishes, and no key, content id or name. Clearing cached data deletes `blocks.db` and its side files and no file of the keys
 (the page's own files). Announcing is the browser's own act, taken after a check and a yes
-that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
+that no page can skip, so the routes are reached only through the node's page.
 
 **A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,
 so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The node's page holds the node running for as long as
