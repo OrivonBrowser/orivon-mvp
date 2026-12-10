@@ -66,8 +66,10 @@ beforeAll(async () => {
   }
   siteA = (await openSite(app, chrome, 'site-id-a', GRANTS)).site
   servers.push(siteA)
-  siteB = (await openSite(app, chrome, 'site-id-b', GRANTS)).site
+  const opened = await openSite(app, chrome, 'site-id-b', GRANTS)
+  siteB = opened.site
   servers.push(siteB)
+  shown = { origin: siteB.origin, view: opened.view }
 }, 240_000)
 
 afterAll(async () => {
@@ -79,9 +81,19 @@ afterAll(async () => {
 const stateOf = async (principal: string): Promise<PageState> => await seam<PageState>(app, 'call', principal, 'nodeState')
 const step = (fn: string, label: string): CodeStep => ({ fn, args: [label] })
 
-/** Shows `site` in the tab, as the tab holds one site at a time, and runs `steps` of `code` from it. */
+/** The site the tab shows and its page. */
+let shown: { readonly origin: string, readonly view: Page } | undefined
+
+/** The page of the tab showing `site`, as the tab holds one site at a time. The address is typed only when the tab shows another site: the same address typed again reloads the page under whoever holds it. */
+async function show (site: AppServer): Promise<Page> {
+  if (shown?.origin === site.origin && !shown.view.isClosed()) return shown.view
+  shown = { origin: site.origin, view: await visit(app, chrome, `${site.origin}/`) }
+  return shown.view
+}
+
+/** Shows `site` and runs `steps` of `code` from it. */
 async function callFrom (site: AppServer, code: string, steps: readonly CodeStep[], options?: { readonly words?: boolean }): ReturnType<typeof runCode> {
-  return await runCode(site, await visit(app, chrome, `${site.origin}/`), code, steps, options)
+  return await runCode(site, await show(site), code, steps, options)
 }
 
 /** The calls one site makes in a phase, each labelled: the recorder visited, the echo visited, the echo's relay (which visits the recorder inside the call) and its own visit of the recorder. */
@@ -173,7 +185,7 @@ it('[app:integration-call-carries-the-id-of-the-site-it-serves] never hands the 
   expect(calls.steps[2]).toMatchObject({ ok: false, code: 'unavailable' })
   expect(JSON.stringify(calls)).not.toContain(id)
 
-  const view = await visit(app, chrome, `${siteA.origin}/`)
+  const view = await show(siteA)
   await startRun(siteA, view, 'leak', ECHO_CODE, 'streamWithId', [SITE_A])
   const streamed = await runWhen(siteA, view, 'leak', ended)
   expect(streamed.loop, JSON.stringify(streamed)).toMatch(/^error:/)
@@ -207,10 +219,11 @@ it('[app:integration-call-carries-the-id-of-the-site-it-serves] [app:integration
 
 it('[app:integration-hears-the-site-ids-a-delete-ended] [app:integration-call-carries-the-id-of-the-site-it-serves] ends the id of a site that is deleted and tells each page the id it was handed, and no other, and the next call made for that site carries a new one', async () => {
   // The tab shows the site, then a new tab replaces it, so no page holds the site while it is deleted.
-  await visit(app, chrome, `${siteA.origin}/`)
+  await show(siteA)
   const tab = await activeTabId(chrome)
   await runCommand(chrome, 'tab.new')
   await closeSiteTab(app, chrome, tab, siteA.origin)
+  shown = undefined
   await devGrant(app, grantRequest(siteA.origin, manifestOf('app.orivon.siteids.a', NAME_A)))
   const settings = await openSettings(app, chrome, '/apps')
   const settingsTab = await activeTabId(chrome)
