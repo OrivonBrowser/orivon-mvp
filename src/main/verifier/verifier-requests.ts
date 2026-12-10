@@ -109,6 +109,8 @@ export interface VerifierRequestInputs {
   readonly resolverRowOf?: (nameRow: string) => { readonly row: string } | undefined
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
+  /** The generation of the id a site is handed in `profile` (`SiteIds.generationOf`): the scope the node keeps a principal's names under follows it, so what the node holds and what an integration is handed name the same site until a Delete ends both. Absent: 0. */
+  readonly siteIdGenerationOf?: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
   /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed; `topOrigin` is the origin of the page whose load made the record, when it was not the principal's own. Throws when it cannot be recorded. */
@@ -297,7 +299,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /**
    * What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route.
-   * `keys` is the same name at generation 0, which a Delete does not retire: the scope the principal's IPNS keys are kept under.
+   * `keys` is the same name at the generation of the principal's site id (`siteIdGenerationOf`), which a Clear does not retire and a Delete ends with the id: the scope the principal's IPNS keys are kept under, the id an integration is handed for the same site.
    */
   async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly keys: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of. A read asked again after the host's sleep (`readAgainOnIdle`) names them anew, together.
@@ -305,7 +307,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const route = routeForProfile(profile)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
-    return { supervisor, partition, keys: codePartition(principal, 0, profile), route }
+    return { supervisor, partition, keys: codePartition(principal, inputs.siteIdGenerationOf?.(principal, profile) ?? 0, profile), route }
   }
 
   /**
@@ -385,7 +387,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   async function verifierIpfsPublishIn (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number): Promise<HostReplies['ipfs-publish']> {
     const { supervisor, partition } = await inProfile(principal, profile)
-    return await supervisor.request({ kind: 'ipfs-publish', partition, keys: codePartition(principal, 0, profile), publish, deadlineMs }, deadlineMs)
+    // Named before a Delete's retirement ends the site's id, as the Delete's own forget of the node's names is made first.
+    return await supervisor.request({ kind: 'ipfs-publish', partition, keys: codePartition(principal, inputs.siteIdGenerationOf?.(principal, profile) ?? 0, profile), publish, deadlineMs }, deadlineMs)
   }
 
   async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {

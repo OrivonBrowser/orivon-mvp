@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { IpfsPageOp } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { ListeningGate } from '../listening-gate.js'
+import { codePartition } from '../code-partitions.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 import type { VerifierRequestInputs } from '../verifier-requests.js'
 
@@ -67,6 +68,35 @@ describe('the record that comes before a key is made', () => {
     const { request, requests } = up()
     for (const label of ['.', '..']) await expect(requests.verifierIpfsPublish('https://app.example', { op: 'key-create', label }, 8_000), label).rejects.toThrow('label')
     expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('the scope the node keeps a principal\'s names under', () => {
+  const scopeOf = (request: ReturnType<typeof up>['request']): string => (request.mock.calls.at(-1) as unknown as [{ keys: string }])[0].keys
+
+  it('follows the generation of the id the site is handed: 0 until a Delete ends the id, then the next, and it never follows the partition\'s own generation', async () => {
+    let siteIdGeneration = 0
+    const { request, requests } = up({ siteIdGenerationOf: () => siteIdGeneration }, () => 5)
+    await requests.verifierIpfsPublish('https://app.example', { op: 'keys' }, 8_000)
+    const first = scopeOf(request)
+    expect(first).toBe(codePartition('https://app.example', 0, undefined))
+    siteIdGeneration = 1
+    await requests.verifierIpfsPublish('https://app.example', { op: 'keys' }, 8_000)
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', 1, undefined))
+    expect(scopeOf(request)).not.toBe(first)
+  })
+
+  it('is the principal\'s at generation 0 where nothing keeps ids, so what an integration published under its own id stays where it was', async () => {
+    const { request, requests } = up({}, () => 5)
+    await requests.verifierIpfsPublish('https://app.example', { op: 'keys' }, 8_000)
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', 0, undefined))
+  })
+
+  it('is read, for the Delete\'s own forget of the names, before the Delete ends the id', async () => {
+    let siteIdGeneration = 2
+    const { request, requests } = up({ siteIdGenerationOf: () => siteIdGeneration })
+    await requests.verifierIpfsPublishIn('https://app.example', undefined, { op: 'name-forget' }, 8_000)
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', siteIdGeneration, undefined))
   })
 })
 

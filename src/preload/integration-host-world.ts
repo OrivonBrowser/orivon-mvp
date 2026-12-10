@@ -208,11 +208,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return single ? handles[0] : Object.freeze(handles)
   }
 
-  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired, or none and `cleared` when it retired every one, and the site ids of a Delete's sites it was handed (none for a clear). */
+  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired, or none and `cleared` when it retired every one, and the site ids of a Delete's sites it was handed (none for a clear); a handler of fewer than three arguments is not called for ids alone. */
   const onForget = (handler: unknown): void => {
     if (typeof handler !== 'function') throw invalid('onForget takes a function')
     try {
-      bridge.onForget((partitions, cleared, siteIds) => (handler as (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>)(partitions, cleared, siteIds))
+      const hears = handler as (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>
+      // A handler that declares two arguments cannot read the ids, so a message that carries ids alone is not a call it can tell from a retirement of no stamps: it is not called, and the message counts as received.
+      bridge.onForget((partitions, cleared, siteIds) => (partitions.length === 0 && !cleared && hears.length < 3 ? undefined : hears(partitions, cleared, siteIds)))
     } catch (error) {
       throw revive(error, 'invalid')
     }

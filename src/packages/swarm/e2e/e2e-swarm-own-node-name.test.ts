@@ -1,5 +1,5 @@
 // A Swarm node the person names by a public name is judged by where the name leads, at every dial, by the browser's own check of a connection: the Swarm node's page resolves nothing itself
-// and dials only the addresses that check hands back, so a name that leads to this computer is refused whatever the person typed and whatever the page was granted, and nothing reaches the
+// and dials only the addresses that check hands back, so a name that leads to this computer is refused whatever the person typed while nothing the page holds names that address (its wildcard covers only a public address, and a name is never asked about), and nothing reaches the
 // listener there. Here a name is mapped to this computer by the run's resolver and a stand-in Bee node listens there. The person names the node by that name: nothing is kept and the stand-in
 // hears nothing. The page, asked to open a connection to the name itself, is refused by the browser, and the same page's connection to the stand-in's address, which the person allows when the
 // browser asks, is let through: the refusal of the name is the browser's judgment of where it leads, not the network's. The report counts the check by kind and never by name or address.

@@ -110,7 +110,7 @@ it('[tunnel-bridge] ten megabytes through a page tunnel arrive byte for byte, ea
       check(`its host starts (${JSON.stringify(started)})`, started.ok)
 
       const surface = await hostCall<Surface>(app, 'probeSurface')
-      check(`the host is handed provideTunnel and net (${JSON.stringify(surface)})`, surface.keys.join() === 'condition,limit,net,onForget,provide,provideTunnel,refusal,secrets,unavailable,use,version' && surface.provideTunnel === 'function')
+      check(`the host is handed provideTunnel and net (${JSON.stringify(surface)})`, surface.keys.join() === 'condition,limit,net,onForget,provide,provideTunnel,refusal,router,secrets,unavailable,use,version' && surface.provideTunnel === 'function')
       check('a second opener is refused', await hostCall<string | null>(app, 'probeProvideAgain') === 'invalid')
 
       const endpoint = await seam<Endpoint>(app, 'tunnelServer', RELAY)

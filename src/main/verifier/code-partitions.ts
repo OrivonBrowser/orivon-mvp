@@ -3,13 +3,9 @@
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
 // the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
 // database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
-// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
-// generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
-// code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
-// version, stops code storage for every principal until the clear, for the same reason, whatever the copy beside it and whatever it holds: no zero is made of
-// a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasAnnounced`, `hasRead` and `principalsOf` answer from doubt and a Delete
-// or the removal of a profile's storage reports that it could not finish; the Delete's debt is written down in a file of its own (`code-forgets-owed.json`), which is paid at the host's next start. Only a stopped store owes: a
-// generation this build cannot read for one principal's key fails that principal's Delete with `PartitionUnnamed` and writes no debt, since a later start cannot name that partition either.
+// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
+// file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
+// owes its forget in a file of its own (`code-forgets-owed.json`), paid at the host's next start; `DESIGN.md` section A stopped store says what answers from doubt.
 
 import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -203,6 +199,8 @@ export class CodePartitions {
 
   /** Called with the stamp of each space `retire` names anew, on the direct route and on each tunnel's, for the sender of what the browser retired (`retired-spaces.ts`). */
   onRetired: ((stamp: string) => void) | undefined
+  /** Called with each principal and profile `retire` names anew, before the stamps are told: the site's id in that profile ends with its partition (`site-ids.ts`), so a host hears the id beside the stamps. */
+  onRetire: ((principal: string, profile: Profile | undefined) => void) | undefined
 
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
     this.log = prefixed(sink, STORE)
@@ -331,6 +329,7 @@ export class CodePartitions {
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
+    this.onRetire?.(principal, profile)
     // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
     for (const route of ['direct', ...TUNNEL_KINDS] as const) this.onRetired?.(partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)

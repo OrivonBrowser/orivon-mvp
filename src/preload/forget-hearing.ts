@@ -3,7 +3,7 @@
 import type { ToIntegration } from '../integrations/host-protocol.js'
 import { acknowledgeWhenSettled } from './forget-settle.js'
 
-/** Partitions of `forget` messages held until the document registers its function. */
+/** Partitions and site ids of `forget` messages held until the document registers its function. */
 const MAX_HELD_FORGET_PARTITIONS = 4096
 
 type Retirement = Extract<ToIntegration, { type: 'forget' }>
@@ -25,7 +25,7 @@ export function createForgetHearing (acknowledge: (id: number) => void): ForgetH
   const hear = (message: Retirement): void => {
     if (handler === undefined) {
       held.push(message)
-      while (held.reduce((sum, each) => sum + Math.max(1, each.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) held.shift()
+      while (held.reduce((sum, each) => sum + Math.max(1, each.partitions.length + (each.siteIds?.length ?? 0)), 0) > MAX_HELD_FORGET_PARTITIONS) held.shift()
       return
     }
     acknowledgeWhenSettled(() => handler?.(Object.freeze([...message.partitions]), message.all === true, Object.freeze([...(message.siteIds ?? [])])), () => { acknowledge(message.id) }, bounded)

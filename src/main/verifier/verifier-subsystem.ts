@@ -14,6 +14,8 @@ import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-s
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
+import type { SiteIds } from './site-ids.js'
+import type { EndedIds } from '../integration-host/forget-ids.js'
 import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
@@ -286,6 +288,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   outcomeAdmitted: hostAsks.nameResolvers.admits, resolverRowOf: hostAsks.nameResolvers.rowOf,
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
+  siteIdGenerationOf: (principal, profile) => verifierStore().siteIds.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
@@ -293,6 +296,20 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   loads: loadsInFlight
 })
 export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
+
+/** The id of the site a call serves, named for the profile its page runs in and recorded for `host` (the integration's host, by `hostIdOf`) in one step (`SiteIds.hand`). */
+export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
+  const profile = space.origin === undefined ? undefined : profileOf(space.origin, space.webContentsId)
+  return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
+}
+
+/** What the integration hosts need of the ids of sites: the ids a Delete ended that each host is owed (told by the sender of every retirement, beside the stamps), and the removal of an integration, which is owed none. */
+export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released'> = {
+  owed: (host) => verifierStore().siteIds.owedTo(host),
+  settled: (host, ids) => { verifierStore().siteIds.settled(host, ids) },
+  onEnded: (listener) => { verifierStore().siteIds.onEnded = listener },
+  released: (hosts) => { verifierStore().siteIds.released(hosts) }
+}
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })

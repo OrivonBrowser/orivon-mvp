@@ -170,7 +170,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         turn.start(() => {
           // A stamp retired while the call waited (in the window, or for the host to start) is refused here: the integration would keep what it writes under it, and is never told that stamp again.
-          if (retired.refuses(request.partition, routed)) {
+          if (retired.refuses(request.partition, routed) || retired.refusesId(request.siteId, routed)) {
             finish({ ok: false, error: failures.ended(held.what, 'unavailable', RETIRED_WORDS, 'the space this call served was retired') })
             return
           }
@@ -466,7 +466,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     call,
     receive,
     forget: (spaces, cleared, siteIds) => {
-      retired.retire(spaces, cleared === true)
+      retired.retire(cleared === true || siteIds === undefined ? spaces : [...spaces, ...siteIds], cleared === true)
       const id = nextId++
       if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}), ...(cleared === true || siteIds === undefined || siteIds.length === 0 ? {} : { siteIds: [...siteIds] }) })) return false
       return new Promise<boolean>((resolve) => { forgetting.set(id, resolve) })

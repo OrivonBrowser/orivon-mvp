@@ -104,11 +104,13 @@ export interface IntegrationCallContext {
   /**
    * The opaque id of the site a call serves, for an integration that keeps something for each site beyond what a Clear of the site's data removes: what it keeps under the id is that site's alone. The rules bind every
    * browser that hands out a context, and an integration may rely on each:
-   * - Present on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` in a site's chain, where it is the id of the pair of the site at the root of the chain and the
-   *   integration that made the nested call, never the site's own and never another integration's. Left out on a call that serves no site: one the browser made for itself and an integration's own.
+   * - Present on a call that serves a site's own request (the site's id); on a nested call made through `IntegrationCallContext.use` in a site's chain (the id of the pair of the site at the root of the chain and the
+   *   integration that made the nested call, never the site's own and never another integration's); and on a call of an integration's own (`OrivonIntegrationHost.use`), where it is the integration's own id,
+   *   the same in every profile it is handed in and never ended by a site's Delete. Left out on a call the browser made for itself and on one in a chain that began at another integration.
    * - It is the same on every call made for the site (or for the pair) in this profile, and it is kept across a Clear of the site's data (`OrivonIntegrationHost.onForget`'s `cleared`), where `partition` is replaced. Only
-   *   a Delete of the site ends it, with the id of every pair made with the site at the root of a chain: the next call made for the site afterwards is handed a new id, and `onForget` tells the integration the ids a
-   *   Delete ended as `siteIds`.
+   *   a Delete of the site ends it (in one profile too: the removal of the site's separate storage there), with the id of every pair made with the site at the root of a chain: the next call made for the site
+   *   afterwards is handed a new id, and `onForget` tells the integration the ids a Delete ended as `siteIds`. The browser remembers the generation of at most 65,536 deleted sites in a profile's folder; a site deleted
+   *   before the newest of them may be handed an id it was handed before.
    * - It is opaque: text that cannot be turned back into an origin or a name, never the same for two sites, and never handed to the site itself. An integration does not put it in an answer; the asker would learn it.
    * - An integration may therefore recognise a site it has met before, after the person cleared that site's data. The id tells it nothing else about the site.
    */
@@ -386,9 +388,12 @@ export interface OrivonIntegrationHost {
    * when it next starts, before any call. The stamps the browser holds a record of reach the handler in the calls before the clear, but a host that slept through more of them than the browser keeps for
    * one host is told the clear alone, which names none: a handler that ignores `cleared` can miss stamps.
    *
-   * `siteIds` lists the ids (`IntegrationCallContext.siteId`) of the sites a Delete ended that this integration was handed, each one it was given before and none it was not, at most 64 at a time: drop what is kept
-   * under each. It is told on a Delete only, never on a Clear: a Clear of a site's data leaves the id where it is, so `siteIds` is empty then, as it is for a Delete of a site the integration was handed no id for. A
-   * handler that takes two arguments hears no difference.
+   * `siteIds` lists the ids (`IntegrationCallContext.siteId`) of the sites a Delete ended that this integration was handed, at most 64 at a time and in the same message as the stamps that Delete retired: drop what is
+   * kept under each. It holds at most the ids this integration was handed, and may hold an id that reached it on no call or that it kept nothing under. The browser keeps a bounded record of the ids each integration was handed
+   * (*provisionally* 8,192 each and 65,536 together: an integration is not told of the oldest ones past it) and of those a Delete ended that an integration has not yet received (4,096 each, the oldest let go of). It is told on a Delete only, never on a
+   * Clear: a Clear of a site's data leaves the id where it is, so `siteIds` is empty then, as it is for a Delete of a site the integration was handed no id for. A Delete may name ids and no stamps (an integration
+   * handed an id after a Clear holds no stamp that Delete retires): a handler that declares three arguments is called then, with `partitions` empty and `cleared` false, and a handler that declares two is not called, since it
+   * reads no id. A host asleep at the Delete is told the ids with the stamps it missed, in one message, when it next starts.
    *
    * The handler may return a promise. The browser counts the stamps handled, and stops owing them to this host, only once that promise fulfils (within a minute): a delete that commits later, or that
    * fails, keeps them owed and they are told again when the host next starts, whatever ends the page first. A handler that returns nothing, or throws, is counted at once, as before.

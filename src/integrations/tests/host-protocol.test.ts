@@ -407,6 +407,12 @@ describe('the site id the browser hands a call, and the site ids of a Delete, as
     for (const siteId of ['', 7, null, ['id-a'], 'k'.repeat(257)]) expect(parseToIntegration({ ...CALL, siteId }), String(siteId)).toMatchObject({ ok: false })
   })
 
+  it('reads the site ids a Delete ended alone, when the host holds no stamp the Delete retired, and no forget that names nothing', () => {
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], siteIds: ['id-a'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: [], siteIds: ['id-a'] } })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], siteIds: [] })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, siteIds: ['id-a'] })).toMatchObject({ ok: false })
+  })
+
   it('reads a Delete with the site ids of its sites, and a Delete with none', () => {
     expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'], siteIds: ['id-a', 'id-b'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: ['a'], siteIds: ['id-a', 'id-b'] } })
     expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: ['a'] } })

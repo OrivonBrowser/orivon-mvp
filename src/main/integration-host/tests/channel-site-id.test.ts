@@ -73,3 +73,32 @@ describe('the site ids of a Delete', () => {
     expect(message).not.toHaveProperty('siteIds')
   })
 })
+
+describe('a call that carries an id a Delete ended', () => {
+  it('is refused `unavailable` when the Delete came while it waited, and nothing is posted for it', async () => {
+    const r = rig()
+    const deadlineAt = Date.now() + 60_000
+    const waiting = r.channel.call({ code: NET, fn: 'getBlockHeight', args: [], depth: 1, deadlineAt, signal: new AbortController().signal, serves: { caller: SITE, depth: 1, deadlineAt }, partition: 'space-a', siteId: 'id-a' })
+    const outcome = waiting.then(() => 'answered', (error: { code?: string }) => error.code)
+    void r.channel.forget([], undefined, ['id-a'])
+    await settle()
+    await expect(outcome).resolves.toBe('unavailable')
+    expect(callsOf(r.sent)).toEqual([])
+  })
+
+  it('is posted when a clear came while it waited, since a clear ends no id', async () => {
+    const r = rig()
+    const deadlineAt = Date.now() + 60_000
+    const waiting = r.channel.call({ code: NET, fn: 'getBlockHeight', args: [], depth: 1, deadlineAt, signal: new AbortController().signal, serves: { caller: SITE, depth: 1, deadlineAt }, siteId: 'id-a' })
+    waiting.catch(() => {})
+    void r.channel.forget([], true)
+    await settle()
+    expect(callsOf(r.sent).at(-1)).toMatchObject({ siteId: 'id-a' })
+  })
+
+  it('is told to the host alone, with no stamp, when the host holds none the Delete retired', () => {
+    const r = rig()
+    void r.channel.forget([], undefined, ['id-a'])
+    expect(forgets(r)[0]).toMatchObject({ partitions: [], siteIds: ['id-a'] })
+  })
+})
