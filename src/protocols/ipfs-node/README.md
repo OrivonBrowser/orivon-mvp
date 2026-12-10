@@ -50,7 +50,7 @@ and a build that does not declare `punch` is given `--p2p-port` as before. A rel
 is started as before, because a build that does not seal would keep the keys in plain. The pinned build declares both. The manifest's words are Orivon's own and say which flags a build is given
 (`publish` for `--publish`, `sealed-keys`, `punch` for `--punch-port`); the node's header says which requests it answers (`provide`, `ipns`, `sealed-keys`, `relay`, `punch`). The two lists are
 not compared in code: both come from the pinned build, so a manifest that names `punch` is a build that accepts `--punch-port`, and the unit test of the manifest pins the list. The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
-`unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
+`unavailable` when the running node lacks it (the node's page asks the node itself: [`../../packages/ipfs/node/publish.ts`](../../packages/ipfs/node/publish.ts)). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
@@ -70,8 +70,8 @@ node holds and of its republishes, and no key, content id or name. Clearing cach
 that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
 
 **A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,
-so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The main process holds the node running for as long as
-the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
+so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The node's page holds the node running for as long as
+the node says it keeps a published root or name ([`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md)), which costs about 180 MiB received a day for one
 published site, nearly all of it the hourly refresh of the routing table. Announcing reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
 [`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
 argument, and the page does not ask the keyring. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent

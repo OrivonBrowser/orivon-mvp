@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PUBLISH_HELD, PUBLISH_HELD_VALUE, PUBLISH_YES_VALUE, toldOfValues, valuesOfTold } from '../../node-report.js'
+import { PUBLISH_HELD, PUBLISH_HELD_VALUE, PUBLISH_YES_VALUE, toldOfValues } from '../../node-report.js'
 import { createToldOfPublishing } from '../told.js'
 
 describe('what the browser says of whether the node holds something it announces', () => {
@@ -50,11 +50,9 @@ describe('what the browser says of the person\'s yes to publishing', () => {
   })
 })
 
-describe('the values the browser lends for it', () => {
-  it('say nothing before a yes and while nothing is held, and read back as they were said', () => {
-    expect(valuesOfTold({ yes: 0, held: false })).toEqual({})
-    expect(valuesOfTold({ yes: 2, held: true })).toEqual({ [PUBLISH_YES_VALUE]: '2', [PUBLISH_HELD_VALUE]: PUBLISH_HELD })
-    expect(toldOfValues(valuesOfTold({ yes: 2, held: true }))).toEqual({ yes: 2, held: true })
+describe('the values the page is lent for it', () => {
+  it('read as none before a yes and while nothing is held, and as the words say otherwise', () => {
     expect(toldOfValues({})).toEqual({ yes: 0, held: false })
+    expect(toldOfValues({ [PUBLISH_YES_VALUE]: '2', [PUBLISH_HELD_VALUE]: PUBLISH_HELD })).toEqual({ yes: 2, held: true })
   })
 })

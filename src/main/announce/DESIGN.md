@@ -4,13 +4,8 @@ The README is the map; this holds the reasons for the decisions there, to read w
 
 ## The page answers, the browser keeps only what the page cannot
 
-The node's page holds the folders, keys and names of each site under the id the browser hands its calls, so a Clear of a site's data leaves them and a Delete that ends the id takes them. The browser keeps the book of yes answers
-because a Delete of a site and a clear of cached data must empty it with the others (the gate and the Swarm publisher share it), and the hold because the person's switch and the profile's record of what the node held outlive
-a page.
-
-## The hold asks the node and nothing else
-
-A call of a site is only the occasion to ask: what the node holds is what the node says. A node that cannot answer, or is not running, changes nothing, so a held node stays held and asking never starts one.
+The node's page holds the folders, keys and names of each site under the id the browser hands its calls, so a Clear of a site's data leaves them and a Delete that ends the id takes them, and it keeps the node running
+while it announces or names something. The browser keeps the book of yes answers because a Delete of a site and a clear of cached data must empty it with the others (the gate and the Swarm publisher share it).
 
 ## The names a site keeps are the page's alone
 
