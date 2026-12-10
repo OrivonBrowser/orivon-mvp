@@ -39,7 +39,8 @@ export function catalogueRows (entries: readonly IntegrationEntry[]): readonly C
 
 /**
  * The origin of the name `address` when a name resolver the person has on serves it now, the one the shield would show the site at; undefined for any other address. A resolver counts
- * when it is asked for the name's own top-level domain: one placed for every other name, a row that is off, stopped or revoked and a table that could not be read serve nothing here.
+ * when it is on and asked ahead of the engine in the group the router routes the name through (the name's own top-level domain's, else the one placed for every other name); a row that is off,
+ * stopped or revoked, a special-use name, an address and a table that could not be read serve nothing here.
  */
 const servedOriginOf = (address: string): string | undefined => NAME_ROUTER.hasResolverFor(address) ? BUILTIN_ADDRESSES.nameOrigin(address) : undefined
 

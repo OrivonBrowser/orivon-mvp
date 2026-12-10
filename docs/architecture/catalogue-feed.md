@@ -94,8 +94,9 @@ at most five.
 
 - An entry at a name is offered and rated only while a name resolver the person has on serves that name (`.eth` for one, any other
   top-level domain a resolver declares for another), checked when the need is matched, so adding a resolver brings its names' entries in and turning it off takes them out. A resolver
-  serves a name when it is asked for the name's own top-level domain: one the person placed for every other name serves none, and neither does one that is off, stopped or revoked, so
-  an ordinary web address in a feed is never offered. An entry at a name nothing serves is left out before any score is asked for, so the provider is never asked about it. A row
+  serves a name when it is on and asked ahead of the built-in engine in the group the name router routes the name through: the group of the name's own top-level domain when the person has one, else
+  the group of every other name. A resolver of every other name never serves a name whose own group has none on, and neither does one that is off, stopped or revoked, so a web address is offered
+  only while a resolver the person put there serves it. No resolver serves a special-use name (`localhost`, `.test`, `.invalid`, which holds a developer's folder) or an address, whichever is on. An entry at a name nothing serves is left out before any score is asked for, so the provider is never asked about it. A row
   is checked again when it is chosen, so a resolver turned off since the sheet was drawn adds nothing.
 - A row reads 'Add <name> to the browser', with 'from <catalogue> · Score L4' beneath and the
   shield beside it. The catalogue named is the row's name, which the person saw when they added
