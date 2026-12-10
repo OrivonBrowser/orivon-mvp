@@ -340,6 +340,7 @@ it('opens a site\'s folder, waits while a tab of the site is open, and deletes i
       await remove.click()
       check('the first press arms Delete with the words and the label that say what goes', await waitFor(async () => (await remove.textContent()) === ARMED) && (await remove.getAttribute('aria-label'))?.startsWith('Click again to delete the files, browser storage, permissions and offline copy of') === true && (await remove.getAttribute('class'))?.includes('armed') === true)
       check('nothing is deleted by the first press', siteFolders(userData, first.origin).files && await page.locator('li.w3s-site', { hasText: 'Behaviour delete-first' }).count() === 1)
+      check('the question holds no box that ends the site\'s id: no integration was handed one for a site that called none', await quiet.locator('#w3s-remove-id').count() === 0 && await quiet.locator('#w3s-armed-id').count() === 0)
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour delete-first' }).count() === 0, 30_000))
       const notice = page.locator('.w3s-list[data-list="permissions"] .w3s-status')
