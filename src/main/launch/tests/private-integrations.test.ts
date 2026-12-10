@@ -27,6 +27,7 @@ import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-ke
 import { grantAtInstall } from '../../integrations/principal-grants.js'
 import { registerInstalledPrincipals } from '../../integrations/principal-manifest.js'
 import { followProfile, readPrivateSource } from '../../integrations/private-follow.js'
+import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -497,6 +498,55 @@ describe('the integrations a private session starts with', () => {
     copyPrivateIntegrations(from, into, { log })
     expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'link.txt'))).toBe(false)
     expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'std', 'module.json'))).toBe(true)
+  })
+})
+
+describe('an integration loaded from a folder, in a private session', () => {
+  const FOLDER = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+  const FOLDER_ROW = `${FOLDER}#node`
+
+  it('is carried with its record, its code grants and the files it was pinned from once the person allowed it, as an installed one is', () => {
+    install(node, 'IPFS_0_1', { allow: true, origin: FOLDER })
+    const pinned = holdBundle(node, FOLDER)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([FOLDER_ROW])
+    const session = open(into, true)
+    expect(session.entries().map((entry) => entry.id)).toEqual([FOLDER_ROW])
+    expect(session.grants.get(principalOf(node, FOLDER))?.bundleHash).toBe(`sha256:${'a'.repeat(64)}`)
+    expect(codeGrantStorageFor(into, true).read(principalOf(node, FOLDER))).toEqual([ROW])
+    expect(readFileSync(join(bundleFolder(into, FOLDER), 'assets', 'std', 'module.json'), 'utf8')).toBe('{"v":1}')
+    expect(existsSync(join(bundleFolder(into, FOLDER), 'staging'))).toBe(false)
+    expect(existsSync(pinned)).toBe(true)
+    expect(messages).toEqual([])
+  })
+
+  it('is left out, with its grants and its files, while the person has not allowed it or has taken the switch back', () => {
+    install(node, 'IPFS_0_1', { origin: FOLDER })
+    holdBundle(node, FOLDER)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(join(into, 'integrations', 'bundles'))).toBe(false)
+    expect(existsSync(codesFile(into, principalOf(node, FOLDER)))).toBe(false)
+
+    expect(open(from).setPrivateWindows(FOLDER_ROW, true).ok).toBe(true)
+    expect(open(from).setPrivateWindows(FOLDER_ROW, false).ok).toBe(true)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(open(into, true).entries()).toEqual([])
+    expect(existsSync(join(into, 'integrations', 'bundles'))).toBe(false)
+  })
+
+  it('is carried beside an installed one without either borrowing the other\'s answer', () => {
+    install(node, 'IPFS_0_1', { allow: true, origin: FOLDER })
+    install(wallet, 'BTC_0_1', { origin: FOLDER })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([FOLDER_ROW])
+    expect(open(into, true).entries().map((entry) => entry.id)).toEqual([FOLDER_ROW])
+  })
+
+  it('is written nowhere in the profile by the copy', () => {
+    install(node, 'IPFS_0_1', { allow: true, origin: FOLDER })
+    holdBundle(node, FOLDER)
+    const files = (): string[] => readdirSync(from, { recursive: true }).map(String).sort()
+    const before = files()
+    copyPrivateIntegrations(from, into, { log })
+    expect(files()).toEqual(before)
   })
 })
 

@@ -230,12 +230,10 @@ const BUILT_IN_WORDS = 'Orivon runs it there too. What changes there is forgotte
 const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
 const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
-const UNPACKED_WORDS = 'An unpacked integration never runs in a private window'
 
 /** What the switch 'Allow in private windows' says it does for this integration. */
 export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string, origin?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
-  if (entry.origin !== undefined && isUnpackedOrigin(entry.origin)) return UNPACKED_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
   if (entry.builtIn && entry.type !== 'ai-agent') return `${BUILT_IN_WORDS} ${LATER}`
@@ -427,7 +425,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants(), facts.standardOff ?? (() => false)),
     update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), ...(first.builtIn || grant?.version === undefined ? {} : { version: grant.version }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
-    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension' && (first.origin === undefined || !isUnpackedOrigin(first.origin)), allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
+    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn,
     ...(!first.builtIn && first.origin !== undefined && first.declaration !== undefined && facts.keptFiles?.(first.origin, first.declaration) === true ? { removeWarning: KEPT_REMOVE_WARNING } : {})

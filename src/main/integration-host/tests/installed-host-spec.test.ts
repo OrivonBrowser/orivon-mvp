@@ -9,6 +9,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
+import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec, libraryLinks } from '../installed-host-spec.js'
 
@@ -42,6 +43,15 @@ describe('installedHostSpec', () => {
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
+  })
+
+  it('lets a private window run the host of a folder\'s row exactly when the person allowed that row there, as for a site\'s', () => {
+    const folder = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    const who = integrationPrincipal(folder, 'node')!
+    const spec = (privateWindows?: boolean): ReturnType<typeof installedHostSpec> => specOf(seeded(installed(node, 'BTC_NET_0_1', folder)).map((row) => ({ ...row, ...(privateWindows === undefined ? {} : { privateWindows }) })), grantFor(node, folder, { bundleHash: HASH }), who)
+    expect(spec()).toMatchObject({ origin: folder, allowedInPrivate: false })
+    expect(spec(true)).toMatchObject({ origin: folder, allowedInPrivate: true })
+    expect(spec(false)).toMatchObject({ origin: folder, allowedInPrivate: false })
   })
 
   it('gives a host `net` when its declaration declares a socket kind of any scope, and not when it declares none', () => {

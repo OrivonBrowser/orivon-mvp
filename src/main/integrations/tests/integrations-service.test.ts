@@ -306,13 +306,23 @@ describe('the changes a person makes', () => {
 describe('the switch for private windows on an integration loaded from a folder', () => {
   const FOLDER_ORIGIN = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
 
-  it('answers that there is nothing to switch, and the row stays off in a private window', () => {
+  it('switches as an installed integration\'s does, the row staying off in a private window until the person allows it', () => {
     const userData = profile()
     const service = open(userData)
     service.seedBuiltIns([IPFS])
     service.install(installed(DECLARED, 'IPFS_0_1', FOLDER_ORIGIN))
-    expect(service.setPrivateWindows(`${FOLDER_ORIGIN}#mynode`, true)).toEqual({ ok: false, reason: 'wrong-state' })
-    expect(service.entries().find((entry) => entry.id === `${FOLDER_ORIGIN}#mynode`)?.privateWindows).toBeUndefined()
+    const privateWindows = (): boolean | undefined => service.entries().find((entry) => entry.id === `${FOLDER_ORIGIN}#mynode`)?.privateWindows
+    expect(privateWindows()).toBeUndefined()
+    expect(service.setPrivateWindows(`${FOLDER_ORIGIN}#mynode`, true).ok).toBe(true)
+    expect(privateWindows()).toBe(true)
+    expect(service.setPrivateWindows(`${FOLDER_ORIGIN}#mynode`, false).ok).toBe(true)
+    expect(privateWindows()).toBe(false)
+  })
+
+  it('is refused inside a private session, which never changes what the profile allows', () => {
+    const userData = profile()
+    open(userData).install(installed(DECLARED, 'IPFS_0_1', FOLDER_ORIGIN))
+    expect(open(userData, true).setPrivateWindows(`${FOLDER_ORIGIN}#mynode`, true)).toEqual({ ok: false, reason: 'private-session' })
   })
 
   it('still switches an installed integration of a site', () => {
