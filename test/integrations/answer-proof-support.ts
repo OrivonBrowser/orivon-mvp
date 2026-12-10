@@ -49,6 +49,11 @@ export interface ProofRun {
   askedBy: (onNode: Which, address: string) => Promise<{ readonly routed: Routed, readonly asked: readonly Asked[] }>
   /** Calls `fn` of the node `onNode` through the router, pinned to that node, and returns what the asker is told. */
   routedBy: (onNode: Which, fn: string, args: readonly unknown[]) => Promise<Routed>
+  /** Calls `fn` through the router pinned to no node, so it walks the person's order of the nodes, and returns what the asker is told. */
+  routed: (fn: string, args: readonly unknown[]) => Promise<Routed>
+  /** The transactions the node was handed, as bytes, since the nodes' state was last reset, and clears what every node recorded. */
+  sentTo: (node: Which) => Promise<readonly (readonly number[])[]>
+  forgetState: () => Promise<void>
   /** Tells the node's page whether it says its balances are proven. */
   proves: (node: Which, on: boolean) => Promise<void>
   /** The addresses the node answered a read of, in the order it did. */
@@ -93,7 +98,7 @@ export async function launchProofNodes ({ broadcasts = false }: { readonly broad
     const placed = await seam<{ ok: boolean }>(running, 'place', `${origin(which)}#node`, row?.key ?? '', index)
     if (!placed.ok) throw new Error(`the ${which} node was not placed: ${JSON.stringify(placed)}`)
   }
-  const state = async (which: Which): Promise<{ asked: Asked[], read: string[], told: string[] }> => await seam(running, 'call', principal[which], 'nodeState')
+  const state = async (which: Which): Promise<{ asked: Asked[], read: string[], told: string[], sent: number[][] }> => await seam(running, 'call', principal[which], 'nodeState')
   return {
     app: running,
     rig,
@@ -108,6 +113,9 @@ export async function launchProofNodes ({ broadcasts = false }: { readonly broad
       return { routed, asked: (await state(onNode)).asked }
     },
     routedBy: async (onNode, fn, args) => await seam<Routed>(running, 'routed', { code: ETH, fn, args, provider: principal[onNode], timeoutMs: 30_000 }),
+    routed: async (fn, args) => await seam<Routed>(running, 'routed', { code: ETH, fn, args, timeoutMs: 30_000 }),
+    sentTo: async (node) => (await state(node)).sent,
+    forgetState: async () => { for (const which of ['plain', 'proving'] as const) await seam(running, 'call', principal[which], 'resetNodeState') },
     proves: async (node, on) => { await seam(running, 'call', principal[node], 'setProves', on) },
     read: async (node) => (await state(node)).read,
     told: async (node) => (await state(node)).told,

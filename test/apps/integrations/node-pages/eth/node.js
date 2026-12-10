@@ -56,7 +56,7 @@ const WRITE_WORDS = 'the explorer takes no transactions now'
 const UNSENT_WORDS = 'the explorer was not reached: nothing was sent'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [] }
+const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [], sent: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
@@ -334,6 +334,7 @@ if (window.forwardChain !== undefined) Object.assign(readonly, forwardedReads)
 if (window.broadcasts === true) {
   readonly.sendRawTransaction = (_context, bytes) => {
     if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes[0] !== 2) throw window.orivonIntegration.refusal('these bytes are not a signed transaction')
+    state.sent.push(Array.from(bytes))
     switch (bytes[1]) {
       case 1: throw window.orivonIntegration.unavailable(WRITE_WORDS)
       case 2: throw window.orivonIntegration.refusal('log: the transaction is declined', REFUSAL_WORDS)
