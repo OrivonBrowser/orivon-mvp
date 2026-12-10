@@ -93,7 +93,7 @@ window.orivonIntegration.provide('PROTOCOL_0_1', {
         await new Promise((resolve) => { setTimeout(resolve, (config.slowMs ?? 4000) / SLOW_STEPS) })
       }
     }
-    const pages = name === 'slow' ? window.PROTOCOL_TABLE.hello : window.PROTOCOL_TABLE[name]
+    const pages = name === 'slow' ? (window.PROTOCOL_TABLE.slow ?? window.PROTOCOL_TABLE.hello) : window.PROTOCOL_TABLE[name]
     if (pages === undefined && window.POINTER !== undefined) return await mountPointed(name, partition)
     if (pages === undefined) return { mountId: null, identity: null, problem: 'not-found', detail: `There is no ${name} in ${config.scheme}://.` }
     minted++
