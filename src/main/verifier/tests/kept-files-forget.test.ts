@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +6,7 @@ import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { TUNNEL_KINDS } from '../../route/route-state.js'
-import { createCodeFilesForgetter, createOriginProfileForgetter } from '../code-files-forget.js'
+import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, codePartition } from '../code-partitions.js'
 
 // What Delete and the removal of a profile's separate storage do about a principal's files, read off the partition names the store retires and the stamps it tells of: the forgetters are built here as
@@ -17,7 +17,6 @@ const SITE = 'https://tracker.example'
 const SALT = 'a'.repeat(64)
 const dirs: string[] = []
 afterEach(() => {
-  vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true })
 })
 
@@ -71,15 +70,35 @@ describe('what removing a profile\'s separate storage forgets of a site\'s files
   })
 })
 
-describe('what a forget asks of anything outside the browser', () => {
-  it('is nothing: no network call is made, and no pinning service is asked, whatever the site kept', async () => {
-    const { keep, kept } = setup()
-    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('a forget makes no network call'))
+describe('what a forget says of an integration it did not reach', () => {
+  it('is a rejection once every partition is named anew, asked of the stamps it told and no other', async () => {
+    const { keep, told, kept, partitions } = setup()
     keep(SITE)
-    keep(`integration:${SITE}#feed`)
-    await createCodeFilesForgetter(kept)(SITE)
-    await createCodeFilesForgetter(kept)(`integration:${SITE}#feed`, { keepId: true })
-    await createOriginProfileForgetter(kept)(SITE, 'nym')
-    expect(fetched).not.toHaveBeenCalled()
+    const asked: string[] = []
+    await expect(createCodeFilesForgetter({ ...kept, asleep: (stamps) => { asked.push(...stamps); return true } })(SITE)).rejects.toThrow(/not reached/)
+    for (const profile of [undefined, ...PROFILES] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(new Set(asked)).toEqual(new Set(told))
+  })
+
+  it('is nothing when every integration was reached, or when it is not asked', async () => {
+    const { keep, kept } = setup()
+    keep(SITE)
+    await expect(createCodeFilesForgetter({ ...kept, asleep: () => false })(SITE)).resolves.toBeUndefined()
+    keep(SITE)
+    await expect(createCodeFilesForgetter(kept)(SITE)).resolves.toBeUndefined()
+  })
+
+  it('is not asked of the forgets owed at a start, which are made before any integration runs', async () => {
+    const { keep, kept, partitions } = setup()
+    keep(SITE)
+    expect(partitions.owed().add(SITE)).toBe(true)
+    const logged: string[] = []
+    const payer = createForgetsPayer({ ...kept, asleep: () => { throw new Error('asked') }, log: (line) => { logged.push(line) } })
+    expect(payer.owes()).toBe(true)
+    await payer.pay()
+    expect(logged).toEqual([])
+    expect(partitions.generationOf(SITE)).toBe(1)
+    expect(partitions.owed().list()).toEqual([])
   })
 })

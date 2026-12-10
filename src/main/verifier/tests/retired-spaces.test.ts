@@ -160,3 +160,18 @@ describe('a watcher of the spaces told', () => {
     expect(listened).toEqual([[ONE]])
   })
 })
+
+describe('whether a host that held data under a retired space was reached', () => {
+  it('is what the listener answers, and false when nobody listens or the listener leaves', () => {
+    const spaces = createRetiredSpaces()
+    expect(spaces.asleep([ONE])).toBe(false)
+    spaces.listen(() => {}, (retired) => retired.includes(ONE))
+    expect(spaces.asleep([ONE, TWO])).toBe(true)
+    expect(spaces.asleep([TWO])).toBe(false)
+    spaces.listen(() => {})
+    expect(spaces.asleep([ONE])).toBe(false)
+    spaces.listen(() => {}, () => true)
+    spaces.listen(undefined)
+    expect(spaces.asleep([ONE])).toBe(false)
+  })
+})

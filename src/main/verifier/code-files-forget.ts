@@ -1,6 +1,7 @@
 // What Delete and the removal of a profile's storage forget of what a principal's code kept in a store: the partitions the principal can keep in are named anew (`CodePartitions.retire`), so
 // what a store cached under an old name can no longer be asked for, and the browser tells every integration the stamps of the spaces retired. What an integration holds in a retired space (a node's
-// pins, what it announces and names there) is its own to let go of (`onForget`). A forget that could not name a partition because code storage is stopped as a whole is written down
+// pins, what it announces and names there) is its own to let go of (`onForget`), when its page runs: a forget says so (it throws) when an integration that held data under a stamp was not reached and hears
+// it at its next start. A forget that could not name a partition because code storage is stopped as a whole is written down
 // (`CodePartitions.owed`) and made at the host's next start, by `createForgetsPayer`; one that reached a partition whose generation this build cannot read says so and owes nothing, since no later
 // start can name that partition.
 
@@ -15,6 +16,8 @@ export interface CodeFilesDeps {
 export interface CodeFilesForgetDeps extends CodeFilesDeps {
   /** The partitions to forget in, every one the browser names when left out. */
   readonly profiles?: readonly (Profile | undefined)[]
+  /** Whether an integration that held data under one of the stamps just retired was not reached (`RetiredSpaces.asleep`); without it nothing is said of the integrations. */
+  readonly asleep?: (stamps: readonly string[]) => boolean
 }
 
 /** What a forget of a principal's files may be told: `keepId` keeps the id of the site (`CodePartitions.retire`), which a Delete on which the person unticked that box asks for; every other forget ends it. */
@@ -25,16 +28,20 @@ export interface ForgetOptions {
 /**
  * The forget of one principal's files, for Delete and for the removal of one integration: it names every partition the principal can keep in anew, whatever the principal kept, so blocks
  * left behind as cache can no longer be read in any profile. The shared partition is named last: it is the one that forgets the principal kept anything. A partition that cannot be named anew
- * (its generation is one this build cannot read) does not stop the others from being. Throws, with the first reason, when a partition could not be named anew.
+ * (its generation is one this build cannot read) does not stop the others from being. Throws, with the first reason, when a partition could not be named anew, and, when `asleep` is given and the
+ * principal asked something to keep data, when an integration that held data under an old name was not reached: that data stays until the integration next runs, which is what the person is told.
  */
 export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string, options?: ForgetOptions) => Promise<void> {
   const profiles = deps.profiles ?? EVERY_PARTITION
   return async (principal, options = {}) => {
     const partitions = deps.partitions()
+    // Read before the shared partition is named anew, which forgets that the principal kept anything.
+    const kept = partitions.hasKept(principal)
     const unnamed: unknown[] = []
+    const stamps: string[] = []
     for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) {
       try {
-        partitions.retire(principal, profile, options)
+        stamps.push(...partitions.retire(principal, profile, options))
       } catch (error) {
         unnamed.push(error)
       }
@@ -42,6 +49,8 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
     // A forget that could not name a partition because the whole store is stopped is written down to be made at a start that can, since nothing is made unreachable until then.
     if (unnamed.length > 0 && partitions.stopped() && !partitions.owed().add(principal)) console.error('[code-partitions] a forget that is owed could not be written down')
     if (unnamed.length > 0) throw unnamed[0]
+    // Only a principal that asked something to keep data: one that only read leaves a cache the integration's own store ages out.
+    if (kept && deps.asleep?.(stamps) === true) throw new Error('an integration that holds data under the retired names was not reached and lets go of it when it next starts')
   }
 }
 
@@ -90,7 +99,8 @@ export interface ForgetsPayer {
  * afresh after each principal, since the clear of cached data replaces it; a site it removed is not forgotten, and the file is not written again.
  */
 export function createForgetsPayer (deps: CodeFilesForgetDeps & { readonly log?: (line: string) => void }): ForgetsPayer {
-  const forget = createCodeFilesForgetter(deps)
+  // The forgets owed are paid at a start, before any host runs: nothing is said then of an integration that has not started yet.
+  const forget = createCodeFilesForgetter({ partitions: deps.partitions, ...(deps.profiles === undefined ? {} : { profiles: deps.profiles }) })
   const owed = () => deps.partitions().owed()
   return {
     owes: () => !deps.partitions().stopped() && owed().list().length > 0,

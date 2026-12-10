@@ -320,8 +320,8 @@ export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
 }
 
 /** What Delete and the removal of a profile's storage forget of what code kept: the partitions it kept in are named anew. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions })
-export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, asleep: (stamps) => retiredSpaces.asleep(stamps) })
+export const { principalsKeepingFor, forgetCodeFiles, forgetCodeFilesForDelete, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger({ has: (node) => localNode(node) !== undefined })

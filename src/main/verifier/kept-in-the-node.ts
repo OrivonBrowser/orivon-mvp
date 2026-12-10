@@ -1,6 +1,6 @@
 // What Delete and the removal of a profile's storage forget of what a site's code kept in a store: the partitions it kept in are named anew, so what is cached under the old names can no longer be
 // read. What a node's page announces, names and pins under the site's id and the retired spaces is the page's to let go of when the browser tells it of them (`onForget`). Each forget throws when a
-// partition could not be named anew. No Electron: what the host can do comes in.
+// partition could not be named anew, and a Delete's also when an integration that held data under a stamp was not reached. No Electron: what the host can do comes in.
 
 import type { Profile } from '../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from './code-files-forget.js'
@@ -9,6 +9,8 @@ import type { CodePartitions } from './code-partitions.js'
 
 export interface KeptInTheNodeDeps {
   readonly partitions: () => CodePartitions
+  /** Whether an integration that held data under one of the stamps just retired was not reached, so it lets go of it at its next start (`RetiredSpaces.asleep`). */
+  readonly asleep?: (stamps: readonly string[]) => boolean
 }
 
 export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
@@ -16,6 +18,8 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly principalsKeepingFor: (origin: string) => string[]
   /** Every partition of a principal; with `keepId` the id of the site is not ended (a Delete on which the person unticked the id box). */
   readonly forgetCodeFiles: (principal: string, options?: ForgetOptions) => Promise<void>
+  /** `forgetCodeFiles` for a Delete, which also rejects, once every partition is named anew, when an integration that held data under a stamp was not reached and lets go of it at its next start: the person is told. */
+  readonly forgetCodeFilesForDelete: (principal: string, options?: ForgetOptions) => Promise<void>
   /** One profile of a site. */
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>
   /**
@@ -33,6 +37,7 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   return {
     principalsKeepingFor: (origin) => deps.partitions().principalsOf(origin),
     forgetCodeFiles: createCodeFilesForgetter(forgetting),
+    forgetCodeFilesForDelete: createCodeFilesForgetter({ ...forgetting, ...(deps.asleep === undefined ? {} : { asleep: deps.asleep }) }),
     forgetKeptFilesInProfile: createOriginProfileForgetter(forgetting),
     afterOwed: (then) => {
       if (paying === undefined && !payer.owes()) {

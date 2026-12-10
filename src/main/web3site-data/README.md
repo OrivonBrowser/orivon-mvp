@@ -163,7 +163,7 @@ what could not be): it retires the principal's partition in the shared partition
 runs in now, so blocks a store holds as cache (what the site read, what an unpinned file leaves) are no longer under a name the site can ask for.
 It asks no node, host or pinning service: the browser tells each integration handed a stamp retired, and the IPFS node's page lets go of every pin
 it holds there, in the background (`packages/ipfs/node/forget.ts`). The step is named *files its code kept* when a partition could not be named anew,
-and the others are named even then. The Swarm chunks and the feed floors the Swarm pages kept
+or when an integration that held data for the site's code was not running to hear the stamps (it hears them at its next start), and the others are named even then. The Swarm chunks and the feed floors the Swarm pages kept
 for the site (its page's partition, and each partition the step retires) are told to the pages through the browser's retirement of the site's spaces, and a page that
 sleeps hears it when it next runs; that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
