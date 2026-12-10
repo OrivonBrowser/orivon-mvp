@@ -3,7 +3,7 @@
 // looked up before a file is answered. The answer is held for a few seconds so a page of many files asks once, and only a list that was
 // read is held: a list that could not be read is "no" for this file and asked again for the next.
 
-import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 
 export interface KeptCheckInputs {
   readonly cid: string
@@ -14,7 +14,7 @@ export interface KeptCheckInputs {
 }
 
 export function createKeptCheck (inputs: KeptCheckInputs): (signal: AbortSignal) => Promise<boolean> {
-  const wanted = canonicalCid(inputs.cid) ?? inputs.cid
+  const wanted = canonicalContentId(inputs.cid) ?? inputs.cid
   let held: { readonly at: number, readonly kept: boolean } | undefined
   let asking: Promise<boolean> | undefined
 
@@ -26,7 +26,7 @@ export function createKeptCheck (inputs: KeptCheckInputs): (signal: AbortSignal)
       return false
     }
     if (listed === undefined) return false
-    const kept = listed.some((cid) => (canonicalCid(cid) ?? cid) === wanted)
+    const kept = listed.some((cid) => (canonicalContentId(cid) ?? cid) === wanted)
     held = { at: inputs.now(), kept }
     return kept
   }

@@ -25,7 +25,7 @@ import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
 import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
 import type { NameBinding, ShownAt } from '../../trust/name-binding.js'
 import { originHost } from '../../trust/home-line.js'
-import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { NO_MIX } from '../../trust/score-mix.js'
@@ -325,7 +325,7 @@ export function providerIdFor (trust: SiteTrust): string | undefined {
   const { level, assessable } = trust.level
   if (level !== 2 || assessable === undefined) return undefined
   // A root reached through IPNS or a DNSLink can be a CIDv0; a provider files CIDs as v1.
-  const value = assessable.kind === 'cid' ? canonicalCid(assessable.value) : assessable.value
+  const value = assessable.kind === 'cid' ? canonicalContentId(assessable.value) : assessable.value
   return value === undefined ? undefined : scoreIdOf({ kind: assessable.kind, value })
 }
 

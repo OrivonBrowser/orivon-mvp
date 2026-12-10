@@ -9,7 +9,7 @@ import { compareVersions } from '../../broker/policy/update.js'
 import type { LoadResult, LoadUpdateAvailable } from '../../loader/index.js'
 import type { QuietOffer, UpdateOfferRecord } from '../../loader/update-offer.js'
 import { isQuiet, withQuiet } from '../../loader/update-offer.js'
-import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { updateTrust } from '../../trust/app-update-trust.js'
 import type { UnverifiedReason } from '../../trust/app-update-trust.js'
 import { originHost } from '../../trust/home-line.js'
@@ -108,7 +108,7 @@ export interface AppUpdates {
 }
 
 const cidId = (cid: string): string | undefined => {
-  const value = canonicalCid(cid)
+  const value = canonicalContentId(cid)
   return value === undefined ? undefined : scoreIdOf({ kind: 'cid', value })
 }
 

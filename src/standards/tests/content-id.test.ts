@@ -24,8 +24,8 @@ describe('canonicalContentId', () => {
     expect(canonicalContentId(base36Form)).toBe(V1)
   })
 
-  it('reads an upper case base32 CID as the CID it spells', () => {
-    expect(canonicalContentId(V1.toUpperCase())).toBe(V1)
+  it('refuses an upper case base32 CID: the multibase prefix is its own letter', () => {
+    expect(canonicalContentId(V1.toUpperCase())).toBeUndefined()
   })
 
   it('is undefined for anything that is no CID', () => {
