@@ -6,7 +6,6 @@ import { IPFS_PACKET } from '../listing.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
 import { followIpfsRows } from './node-follows-row.js'
-import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
 import { createPublishSection } from './node-report/publish-section.js'
 import { lendKeptNamesCarry } from './lend-kept-names-carry.js'
@@ -31,8 +30,6 @@ export interface IpfsPackageInputs extends PinningInputs {
   /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
   readonly folder: string | undefined
   readonly isPrivate: boolean
-  /** The browser's earlier setting of opening a port on the router, lent once to the node's page; on when absent. */
-  readonly earlierOpenPort?: () => boolean
   /** The principals the browser knows and the id a call for each is handed, for the one-time move of the names sites kept put again that an earlier version wrote in the profile. Without it they stay where they are. */
   readonly keptNamesOwners?: KeptNamesOwners
   /** What the one-time move of who made a lasting address in the node, which an earlier version wrote in the profile, records the ids of each principal with. Without it the file stays where it is. */
@@ -46,8 +43,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
   if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
-  // What core reads of the node's settings (whether published sites stay announced, the relay) is read through the hook this fills, from the file an earlier version kept in the profile.
-  // The node's page keeps the settings now and takes that file once (`../listing.ts` carries it), so the hook holds the defaults after the move.
+  // What core reads of the node's settings (the lookup service, the relay) is read through the hook this fills, from the file the package keeps in the profile.
+  // The node's page keeps the settings and takes the file an earlier version kept, and the settings it kept in the browser's own file, once (`../listing.ts` carries them); it then tells this side.
   const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
   // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports.
   // The person's earlier choice not to open a port is carried once as a withdrawal of the node's `tcp.router` grant, through the broker's own revoke, when the page says it.
@@ -58,8 +55,6 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
   if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF }))
-  // The node's page keeps the person's earlier choice of opening a port once, at its first start: its host is lent the browser's setting until then (`./node-settings/earlier-open-port.ts`).
-  lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort)
   // The names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under the id each site carries now.
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.keptNamesOwners !== undefined) lendKeptNamesCarry({ folder: inputs.folder, principal: node, ...inputs.keptNamesOwners })
   // Who made a lasting address in the node, which an earlier version wrote in the profile, is moved the same way: every id of each principal is recorded for the page, and the ids a Delete owed it are offered.

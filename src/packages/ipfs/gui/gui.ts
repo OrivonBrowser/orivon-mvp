@@ -1,7 +1,7 @@
 // The package's own page, joined to its document: it asks the node's page for the settings it holds, shows them, and carries each change to it over the channel of the origin; and it sets the pinning
 // service up through `orivonIntegration.use('PINNING_0_1')`, which the browser gives this page because the node's declaration (the one that draws it) uses the code. The node's page keeps the values and says
 // whether it took a change; the token typed for the pinning service is read from its box into the call of `connect`, the box is emptied at once, and it is kept nowhere else.
-import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import type { NodeSetting } from '../node-values.js'
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
 import type { NodeValues } from '../node-values.js'
 import { createSettingsClient } from './client.js'

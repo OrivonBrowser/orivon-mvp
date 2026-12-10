@@ -130,33 +130,11 @@ describe('the settings schema', () => {
   })
 
   // The browser's own order holds no IPFS row: the package that serves IPFS declares its node row On and its gateways row asked (`carried-modes.test.ts`, the package's `declaration.test.ts`).
-  it('leaves the load order to the registry, and reads IPFS from a lookup service unless told otherwise', () => {
+  it('leaves the load order to the registry, and holds none of the settings the IPFS package keeps now', () => {
     expect('web3.loadOrder' in SETTINGS).toBe(false)
     expect('web3.ipfsSource' in SETTINGS).toBe(false)
     expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBeUndefined()
-    expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
-  })
-
-  it('keeps published sites announced until the person turns that off', () => {
-    expect(SETTINGS['web3.ipfsKeepAnnounced']).toEqual({ kind: 'bool', default: true })
-    expect(validateSetting(SETTINGS['web3.ipfsKeepAnnounced'], false)).toBe(false)
-  })
-
-  it('opens a port for published sites until the person turns that off, and takes only a boolean', () => {
-    expect(SETTINGS['web3.ipfsOpenPort']).toEqual({ kind: 'bool', default: true })
-    expect(validateSetting(SETTINGS['web3.ipfsOpenPort'], false)).toBe(false)
-    expect(validateSetting(SETTINGS['web3.ipfsOpenPort'], 'yes')).toBeUndefined()
-  })
-
-  it('has no relay to publish through until the person sets one, and takes only a public libp2p address with a relay id', () => {
-    const relay = SETTINGS['web3.ipfsPublishRelay']
-    expect(relay).toMatchObject({ kind: 'text', default: '' })
-    const address = '/dns4/relay.example.org/tcp/443/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
-    expect(validateSetting(relay, '')).toBe('')
-    expect(validateSetting(relay, address)).toBe(address)
-    expect(validateSetting(relay, '/dns4/relay.example.org/tcp/443')).toBeUndefined()
-    expect(validateSetting(relay, 'https://relay.example.org')).toBeUndefined()
-    expect(validateSetting(relay, '/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja')).toBeUndefined()
+    for (const key of ['web3.ipfsLookupService', 'web3.ipfsPublishRelay', 'web3.ipfsKeepAnnounced', 'web3.ipfsOpenPort']) expect(key in SETTINGS, `${key} is the package's, carried to its page once`).toBe(false)
   })
 
   it('leaves the Ethereum test networks off unless the person turns them on', () => {

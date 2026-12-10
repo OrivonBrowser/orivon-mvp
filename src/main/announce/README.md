@@ -9,7 +9,7 @@ states the way to be reached from.
 |---|---|
 | `yes-book.ts` | The yes answers kept per (caller, content id, network); `clear()` forgets them all |
 | `install-publishing.ts` | Builds the book and the reader the report states the way to be reached from, and forgets the yes answers when cached data is cleared |
-| `node-settings-hook.ts` | The settings the person made on the package's page, as core reads them: the package fills it |
+| `node-settings-hook.ts` | The lookup switch and the relay the person made on the package's page, as the host's lookup and the report read them: the package fills it |
 | `node-reach-hook.ts` | What the node's page said of its reach: the package fills it |
 | `pin-port.ts` | The pinning service as core asks of it (types); the IPFS package fills it |
 

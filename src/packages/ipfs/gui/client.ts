@@ -3,7 +3,7 @@
 import { SETTINGS_CHANGED, answerOf } from '../node-settings-channel.js'
 import type { SettingsAnswer, SettingsAsk } from '../node-settings-channel.js'
 import type { NodeValues } from '../node-values.js'
-import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import type { NodeSetting } from '../node-values.js'
 
 /** What the client needs of a channel: a message out, a message in. */
 export interface AskChannel {

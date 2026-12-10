@@ -11,7 +11,7 @@ import type { Imported, Offered, OfferedFile } from '../../../integrations/host-
 import { refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../integrations/offer-wait.js'
 import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY } from '../earlier-node.js'
-import { NODE_SETTINGS_CARRY } from '../node-settings-file.js'
+import { EARLIER_SETTING_KEYS, NODE_SETTINGS_CARRY } from '../node-settings-file.js'
 import { KEPT_NAMES_CARRY_PATH } from '../kept-names-file.js'
 import { KEYED_CARRY_PATH } from '../keyed-principals-file.js'
 import { PUBLISHING_CARRY_PATH } from '../publishing-file.js'
@@ -22,6 +22,8 @@ export const KEY_SECRET_NAME = 'key-secret'
 const storagePath = (path: string): string => path.startsWith(`${EARLIER_NODE_FOLDER}/`) ? path.slice(EARLIER_NODE_FOLDER.length + 1) : path
 /** Where an offered text is kept: the key's secret is the one the page reads as `KEY_SECRET_NAME`. */
 const keptName = (name: string): string => name === EARLIER_NODE_KEY ? KEY_SECRET_NAME : name
+/** The names the browser lends the settings an earlier version kept in its own file under: texts of the offer that are no sealed secret. */
+const EARLIER_SETTING_NAMES: ReadonlySet<string> = new Set(Object.values(EARLIER_SETTING_KEYS))
 /** Present in the storage while a copy runs, so a copy a quit cut short is redone and storage the node wrote is never written over. */
 export const IMPORTING_MARK = '.importing'
 
@@ -32,6 +34,8 @@ export interface ImportDeps {
   readonly forget: (name: string) => void
   /** Keeps the text of the node's settings file as the page's own settings; false when it could not. Without it a page takes no settings. */
   readonly settings?: (text: string) => boolean
+  /** Keeps the settings an earlier version kept in the browser's own file, as the browser lends them (the JSON text of each value by its key), where the page holds none of its own; false when it could not. Without it a page takes none. */
+  readonly earlier?: (offered: Readonly<Record<string, string>>) => boolean
   /** Keeps the names sites kept put again, as the browser offers them; `failed` leaves the browser holding them. Without it a page takes none. */
   readonly keptNames?: (text: string) => Promise<'carried' | 'failed'>
   /** Keeps the word of whether the node held something it announces or names, as the browser offers it; false leaves the browser holding it. Without it a page takes none. */
@@ -182,7 +186,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const publishing = offered.files.filter((file) => file.path === PUBLISHING_CARRY_PATH)
   const ended = offered.files.filter((file) => file.path === KEYED_CARRY_PATH)
   const apart = new Set([NODE_SETTINGS_CARRY, KEPT_NAMES_CARRY_PATH, PUBLISHING_CARRY_PATH, KEYED_CARRY_PATH])
-  const sealed: Offered = { files: offered.files.filter((file) => !apart.has(file.path)), values: offered.values }
+  const earlier = Object.fromEntries(Object.entries(offered.values).filter(([name]) => EARLIER_SETTING_NAMES.has(name)))
+  const sealed: Offered = { files: offered.files.filter((file) => !apart.has(file.path)), values: Object.fromEntries(Object.entries(offered.values).filter(([name]) => !EARLIER_SETTING_NAMES.has(name))) }
   const owesStorage = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let wrote = false
   try {
@@ -203,6 +208,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     }
     // The settings take the values the person has not set here, so keeping them again after a failed word changes nothing.
     for (const file of settings) held.push(await keepSettings(deps, file))
+    // The settings an earlier version kept in the browser's own file come after the profile's file, so the package's file wins over them. A page that cannot keep them fails the carry: the browser puts them back to their defaults only once it has the page's word.
+    if (Object.keys(earlier).length > 0 && deps.earlier?.(earlier) !== true) throw new Error('the page could not keep the earlier settings')
     // The names sites kept put again are the page's own book, apart from the node's storage and from the move of the node: they are said as held only once the page's durable list has them all, and a page that cannot
     // keep them leaves them with the browser, which offers them again at the next start, while the node starts.
     for (const file of names) {

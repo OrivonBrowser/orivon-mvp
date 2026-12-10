@@ -2,9 +2,10 @@
 // announced: off" and the relay the person named hold for the browser as they hold for the page, and where the node stands in being reached reaches the report's reach reading. Nothing the page says
 // is a command: a setting goes through the same rules the person's own change does (`set` refuses a value no setting takes), and a report whose reach words are not the page's is left unread. No Electron, so the rules run under plain vitest.
 import { reportNodeReach } from '../../../../main/announce/node-reach-hook.js'
-import type { NodeSetting, NodeSettingsPort } from '../../../../main/announce/node-settings-hook.js'
 import type { OfferReport } from '../../../../main/integration-host/host-offer.js'
 import { KEY_OF, NODE_VALUE_KEYS } from '../../node-values.js'
+import type { NodeSetting } from '../../node-values.js'
+import type { NodeSettingsPort } from '../node-settings/node-settings.js'
 import { reachOfReport, valuesOfReport, withdrawsRouter } from '../../node-report.js'
 import type { PublishSection } from './publish-section.js'
 

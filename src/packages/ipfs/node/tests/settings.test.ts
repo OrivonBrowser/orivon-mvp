@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EARLIER_SETTING_KEYS } from '../../node-settings-file.js'
 import { NODE_DEFAULTS } from '../../node-values.js'
 import { SETTINGS_KEY, createNodeSettingsStore } from '../settings.js'
 
@@ -73,5 +74,46 @@ describe('the node\'s settings kept in the page\'s storage', () => {
     const held = storage()
     held.refuse()
     expect(createNodeSettingsStore(held).take(earlier({ keepAnnounced: false }))).toBe(false)
+  })
+
+  describe('the settings an earlier version kept in the browser\'s own file', () => {
+    /** What the browser lends: the JSON text of each value under the key the earlier version wrote. */
+    const lent = (values: Partial<Record<keyof typeof EARLIER_SETTING_KEYS, unknown>>): Record<string, string> => Object.fromEntries(Object.entries(values).map(([key, value]) => [EARLIER_SETTING_KEYS[key as keyof typeof EARLIER_SETTING_KEYS], JSON.stringify(value)]))
+
+    it('takes each value the person changed, for every value the page holds none of', () => {
+      const store = createNodeSettingsStore(storage())
+      expect(store.takeEarlier(lent({ publishRelay: RELAY, keepAnnounced: false, lookupService: false }))).toBe(true)
+      expect(store.view()).toEqual({ lookupService: false, publishRelay: RELAY, keepAnnounced: false })
+    })
+
+    it('never replaces a value the page holds, even one the person set back to its default', () => {
+      const store = createNodeSettingsStore(storage())
+      expect(store.set('announce', true)).toBe(true)
+      expect(store.set('relay', RELAY)).toBe(true)
+      expect(store.takeEarlier(lent({ keepAnnounced: false, publishRelay: '', lookupService: false }))).toBe(true)
+      expect(store.view()).toEqual({ lookupService: false, publishRelay: RELAY, keepAnnounced: true })
+    })
+
+    it('lets the profile\'s own file win over the browser\'s copy when both are taken, in that order', () => {
+      const store = createNodeSettingsStore(storage())
+      expect(store.take(earlier({ keepAnnounced: false }))).toBe(true)
+      expect(store.takeEarlier(lent({ keepAnnounced: true, lookupService: false }))).toBe(true)
+      expect(store.view()).toEqual({ lookupService: false, publishRelay: '', keepAnnounced: false })
+    })
+
+    it('carries no default, and takes nothing it could not have kept: a text that is no value, a relay that is no address, a switch that is no boolean', () => {
+      const held = storage()
+      const store = createNodeSettingsStore(held)
+      expect(store.takeEarlier(lent({ lookupService: true, publishRelay: '', keepAnnounced: true }))).toBe(true)
+      expect(store.takeEarlier(lent({ publishRelay: 'not an address', lookupService: 'no', keepAnnounced: 3 }))).toBe(true)
+      expect(store.takeEarlier({ [EARLIER_SETTING_KEYS.lookupService]: 'not json', [EARLIER_SETTING_KEYS.openPort]: 'false' })).toBe(true)
+      expect(held.held.size).toBe(0)
+    })
+
+    it('says it did not take them when the storage refuses, so the browser keeps its copy', () => {
+      const held = storage()
+      held.refuse()
+      expect(createNodeSettingsStore(held).takeEarlier(lent({ keepAnnounced: false }))).toBe(false)
+    })
   })
 })

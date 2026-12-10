@@ -25,7 +25,7 @@ import { capabilityGrantId } from '../../../main/integrations/capability-grant-i
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
-import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import type { NodeSetting } from '../node-values.js'
 import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 
 const CODE = 'IPFS_0_2'

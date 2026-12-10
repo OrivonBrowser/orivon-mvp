@@ -36,7 +36,7 @@ import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/kee
 import type { PublishGroup, PublishOutcome } from '../publish-report.js'
 import { gained, publishSectionWhere, readPublishSection, readReportText, reachConditionWhere } from './ipfs-publish-report-support.js'
 import type { PublishSectionReading } from './ipfs-publish-report-support.js'
-import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import type { NodeSetting } from '../node-values.js'
 import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 

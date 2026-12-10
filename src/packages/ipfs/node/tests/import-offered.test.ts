@@ -3,7 +3,7 @@ import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX 
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { KEPT_NAMES_CARRY_PATH } from '../../kept-names-file.js'
-import { NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
+import { EARLIER_SETTING_KEYS, NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
 import { KEYED_CARRY_PATH } from '../../keyed-principals-file.js'
 import { PUBLISHING_CARRY_PATH } from '../../publishing-file.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
@@ -259,6 +259,50 @@ describe('importing the earlier node\'s settings file', () => {
     const { deps } = page()
     const words: Imported[] = []
     expect(await importOffered(deps({ ...lent, offered: only, words }))).toBe('failed')
+    expect(words).toEqual([{ ok: false }])
+  })
+})
+
+describe('importing the settings an earlier version kept in the browser\'s own file', () => {
+  const values = { [EARLIER_SETTING_KEYS.lookupService]: 'false', [EARLIER_SETTING_KEYS.openPort]: 'false' }
+  const only: Offered = { files: [], values }
+  const settingsText = JSON.stringify({ version: 1, values: { publishRelay: '' } })
+
+  it('gives the values to the page, not to the node\'s storage or its secrets, and says it holds what it was offered: no file to list', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const taken: Array<Readonly<Record<string, string>>> = []
+    expect(await importOffered({ ...deps({ files: {}, offered: only, words }), earlier: (offered) => { taken.push(offered); return true } })).toBe('imported')
+    expect(taken).toEqual([values])
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([{ ok: true, files: [] }])
+  })
+
+  it('takes them after the profile\'s own settings file, and beside the earlier node, whose files are copied as before and whose secret is kept as before', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const order: string[] = []
+    const both: Offered = { files: [...offered.files, { path: NODE_SETTINGS_CARRY, size: settingsText.length }], values: { ...offered.values, ...values } }
+    expect(await importOffered({ ...deps({ files: { ...files, [NODE_SETTINGS_CARRY]: text(settingsText) }, offered: both, words }), settings: () => { order.push('file'); return true }, earlier: (taken) => { order.push(Object.keys(taken).sort().join()); return true } })).toBe('imported')
+    expect(order).toEqual(['file', Object.values(EARLIER_SETTING_KEYS).filter((key) => key in values).sort().join()])
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect([...kept.keys()]).toEqual([KEY_SECRET_NAME])
+  })
+
+  it('fails, says it did not import and leaves nothing behind when the page cannot keep them: the browser keeps its copy and offers it again', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ files, offered: { files: offered.files, values: { ...offered.values, ...values } }, words }), earlier: () => false })).toBe('failed')
+    expect(words).toEqual([{ ok: false }])
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
+  })
+
+  it('fails when the page is given no way to keep them, rather than letting the browser take the value out of its file', async () => {
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ files: {}, offered: only, words }))).toBe('failed')
     expect(words).toEqual([{ ok: false }])
   })
 })

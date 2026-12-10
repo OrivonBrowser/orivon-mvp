@@ -20,6 +20,7 @@ import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import { lendCarries } from '../integration-host/install-carries.js'
+import type { RetiredSettingsPort } from '../integration-host/install-carries.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
@@ -71,8 +72,8 @@ export interface InstallStandardsInputs {
   readonly publishRelaySet?: () => boolean
   /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
   readonly publishPort?: PortWay
-  /** The browser's earlier setting of opening a port on the router: lent once to the node page of the package that holds a router grant. */
-  readonly earlierOpenPort?: () => boolean
+  /** The settings file, for the settings a packet's listing says its page takes over once; without it no setting is lent. */
+  readonly settings?: RetiredSettingsPort
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
   /** Told when cached data was cleared. */
@@ -92,7 +93,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, settings, publishPort, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const nameLookups = createNameLookupCounts()
@@ -119,9 +120,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.countLookups(nameLookups.note)
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
   const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
-  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
+  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
-  lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
+  lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker, ...(settings !== undefined && { settings }) })
   // The book of the yes answers the gate asks, and what the report and a clear of cached data reach of publishing.
   const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(forgets !== undefined && { forgets }) })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.

@@ -7,7 +7,6 @@ import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTE
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/servers/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
-import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_SEARCH_MODE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
@@ -123,14 +122,6 @@ const SPECS = {
   'web3.gnosisServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
   'web3.gnosisRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
   'web3.gnosisBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
-  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
-  'web3.ipfsLookupService': { kind: 'bool', default: true },
-  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
-  'web3.ipfsPublishRelay': { kind: 'text', default: '', maxLength: MAX_RELAY_ADDRESS, check: isEmptyOrRelayAddress },
-  // An earlier version's switch for asking the router to forward a port, which the IPFS package holds now as its `tcp.router` grant. Nothing reads it but the package's carry, which lends the value the person set to the node's page once.
-  'web3.ipfsOpenPort': { kind: 'bool', default: true },
-  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
-  'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
   'web3.scoreMix': { kind: 'bool', default: true },
   // The Web3 Score providers whose block list is not used, by the id of their row in Integrations, one per line. A provider that publishes a list has it used unless it is named here (docs/architecture/web3-score-provider.md section Block lists). Applied at once.

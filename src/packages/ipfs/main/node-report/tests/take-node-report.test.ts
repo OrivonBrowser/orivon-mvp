@@ -20,20 +20,15 @@ function world () {
 describe('what the node page says of the settings', () => {
   it('reaches the settings core reads, so keep announced off and a relay hold', () => {
     const { settings, taker } = world()
-    const changed: string[] = []
-    settings.onChange((setting) => { changed.push(setting) })
     taker.take(reportOf({ ...NODE_DEFAULTS, keepAnnounced: false, publishRelay: '/dns4/relay.example.org/tcp/443/p2p/12D3KooWGzxzKZYveHXtpG6AsrUJBcWxHBFS2HsEoGTxrMLvKXtf' }, REACH))
-    expect(settings.keepAnnounced()).toBe(false)
+    expect(settings.view().keepAnnounced).toBe(false)
     expect(settings.publishRelay()).toContain('relay.example.org')
-    expect(changed.sort()).toEqual(['announce', 'relay'])
   })
 
-  it('changes nothing, and notifies nobody, for what core already reads', () => {
+  it('changes nothing for what core already reads', () => {
     const { settings, taker } = world()
-    const changed: string[] = []
-    settings.onChange((setting) => { changed.push(setting) })
     taker.take(reportOf(NODE_DEFAULTS, REACH))
-    expect(changed).toEqual([])
+    expect(settings.view()).toEqual(NODE_DEFAULTS)
   })
 
   it('takes a value no setting takes for nothing and says so in fixed words', () => {

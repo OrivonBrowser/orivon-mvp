@@ -5,7 +5,7 @@ import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from './node/declaration.js'
 import { IPFS_TUNNEL_DECLARATION_ID } from './tunnel/declaration.js'
 import { IPFS_PINNING_DECLARATION_ID, PINNING_CARRIED_SECRET } from './pinning/declaration.js'
 import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY, EARLIER_NODE_STATE } from './earlier-node.js'
-import { NODE_SETTINGS_CARRY, NODE_SETTINGS_FILE, NODE_SETTINGS_STATE } from './node-settings-file.js'
+import { EARLIER_SETTINGS_STATE, EARLIER_SETTING_KEYS, NODE_SETTINGS_CARRY, NODE_SETTINGS_FILE, NODE_SETTINGS_STATE } from './node-settings-file.js'
 
 /** The package `orivon.ipfs`, whose packet holds the node's page, the reader's, the page that reads for a site on a tunnel and the pinning client's: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
 export const IPFS_PACKET: PacketListing = {
@@ -23,6 +23,8 @@ export const IPFS_PACKET: PacketListing = {
     { secret: EARLIER_NODE_KEY, to: IPFS_NODE_DECLARATION_ID, state: EARLIER_NODE_STATE, encoding: 'hex' },
     // The node's settings are the node page's own now: it keeps them in its storage and takes the profile's file once.
     { file: NODE_SETTINGS_CARRY, to: IPFS_NODE_DECLARATION_ID, state: NODE_SETTINGS_STATE },
+    // An earlier version kept the node's switches, the relay and the choice of opening a port in the browser's own settings; the node's page takes each the person changed once, and the browser puts it back to its default.
+    ...Object.values(EARLIER_SETTING_KEYS).map((setting) => ({ setting, to: IPFS_NODE_DECLARATION_ID, state: EARLIER_SETTINGS_STATE })),
     // An earlier version kept the connection to the person's pinning service in the browser's credential vault; the pinning client's page takes it, sealed for that page, and the vault's entry goes once the page holds it.
     { secret: PINNING_CARRIED_SECRET, to: IPFS_PINNING_DECLARATION_ID }
   ],

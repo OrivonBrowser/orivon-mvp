@@ -1,10 +1,10 @@
 // The node's settings, kept in this page's own storage: whether the node may ask a lookup service, the relay a published site is reached through, and whether published sites stay
 // announced. The page is their keeper: it answers the package's own page, which reads and changes them over a channel of this origin (`settings-channel.ts`), and reads the lookup-service
 // switch itself when it starts the node. The rules for what each takes are the package's (`../node-values.ts`). The values are kept as one text in the storage; the file an earlier version kept
-// in the profile arrives once, from the browser's offer (`../earlier-node.ts` names nothing of it), and never replaces a value the person already set here.
-import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+// in the profile, and the settings it kept in the browser's own file, arrive once, from the browser's offer, and never replace a value the person already set here.
+import { EARLIER_SETTING_KEYS } from '../node-settings-file.js'
 import { FILE_VERSION, KEY_OF, NODE_DEFAULTS, NODE_VALUE_KEYS, acceptable, valuesOfFile } from '../node-values.js'
-import type { NodeValueKey, NodeValues } from '../node-values.js'
+import type { NodeSetting, NodeValueKey, NodeValues } from '../node-values.js'
 
 /** The name the values are kept under in the page's storage. */
 export const SETTINGS_KEY = 'node-settings'
@@ -22,6 +22,11 @@ export interface NodeSettingsStore {
   readonly set: (setting: NodeSetting, value: unknown) => boolean
   /** Takes the values an earlier file held, for every value the person has not set here. False when the storage refused them; a text that holds none is taken as nothing. */
   readonly take: (text: string) => boolean
+  /**
+   * Takes the settings an earlier version kept in the browser's own file, as the browser lends them (the JSON text of each value under the key the earlier version wrote), for every value the person has
+   * not set here. A value that is its default, or one this setting does not take, is taken as nothing. False when the storage refused them.
+   */
+  readonly takeEarlier: (offered: Readonly<Record<string, string>>) => boolean
 }
 
 export function createNodeSettingsStore (storage: SettingsStorage): NodeSettingsStore {
@@ -50,6 +55,22 @@ export function createNodeSettingsStore (storage: SettingsStorage): NodeSettings
       const moved = NODE_VALUE_KEYS.filter((key) => !(key in held) && key in earlier)
       if (moved.length === 0) return true
       return keep({ ...held, ...Object.fromEntries(moved.map((key) => [key, earlier[key]])) })
+    },
+    takeEarlier: (offered) => {
+      const held = own()
+      const moved: Array<[NodeValueKey, boolean | string]> = []
+      for (const key of NODE_VALUE_KEYS) {
+        const text = offered[EARLIER_SETTING_KEYS[key]]
+        if (text === undefined || key in held) continue
+        let value: unknown
+        try {
+          value = JSON.parse(text)
+        } catch {
+          continue
+        }
+        if (acceptable(key, value) && value !== NODE_DEFAULTS[key]) moved.push([key, value as boolean | string])
+      }
+      return moved.length === 0 || keep({ ...held, ...Object.fromEntries(moved) })
     }
   }
 }

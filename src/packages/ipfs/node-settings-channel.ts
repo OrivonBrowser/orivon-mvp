@@ -1,6 +1,6 @@
 // What the package's own page and the node's page say to each other about the node's settings: a channel of the origin (the two run in one session, so they share it and no other page
 // does), the asks the page sends, and the answers the node's page gives. The node's page is the keeper of the values; the other page only asks and shows. Pure data and checks.
-import type { NodeSetting } from '../../main/announce/node-settings-hook.js'
+import type { NodeSetting } from './node-values.js'
 import type { NodeValues } from './node-values.js'
 
 /** The name of the channel. */

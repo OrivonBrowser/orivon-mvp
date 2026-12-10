@@ -80,8 +80,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (message.type === 'failed') host.condition('node', message.message)
   }
 
-  // The person's earlier choice of opening a port is asked of the host once, at the first start, and kept in this page's storage.
-  const openChoice = createOpenPortChoice({ ask: async (path) => await fetch(path), storage: window.localStorage, log: (line) => { console.log(line) } })
+  // The person's earlier choice of opening a port is lent in the offer the page takes before its node starts, and kept in this page's storage.
+  const openChoice = createOpenPortChoice({ storage: window.localStorage, log: (line) => { console.log(line) } })
   // The node's settings are this page's own: kept in its storage, answered to the package's page over the channel of the origin, and read here for the routing the component starts with.
   // A switch turned while it runs starts the component again.
   const settings = createNodeSettingsStore(window.localStorage)
@@ -179,6 +179,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     keep: (name, value) => { window.localStorage.setItem(name, value) },
     forget: (name) => { window.localStorage.removeItem(name) },
     settings: settings.take,
+    earlier: (offered) => settings.takeEarlier(offered) && openChoice.takeEarlier(offered),
     publishing: (text) => takeEarlierHolds(text, window.localStorage, (now) => { told.hold(now) }),
     keptNames: async (text) => await names.take(text),
     keyed: async (text) => await takeEndedIds(text, sites),
