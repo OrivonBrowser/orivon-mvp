@@ -73,7 +73,7 @@ function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined 
  * names content, a DNS name is read through its DNSLink, a word names none) or whose claim says its addresses are of another record type than a key's. One test for the walk and for whoever asks
  * whether an address is a key of the claim's identity.
  */
-export function keyRecordOf (claim: Pick<SchemeClaim, 'identity'>, name: string): { readonly key: string, readonly record: NameRecord } | undefined {
+export function keyRecordOf (claim: SchemeClaim, name: string): { readonly key: string, readonly record: NameRecord } | undefined {
   const target = claim.identity === undefined || typeof fixedRecordOf(claim.identity, name) !== 'string' ? undefined : parseContentPath(`/ipns/${name}`)
   if (target?.kind !== 'ipns-key') return undefined
   const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: target.key }, provenance: { via: 'address' } }
