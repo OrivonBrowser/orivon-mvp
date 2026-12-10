@@ -20,9 +20,11 @@ export interface OrivonTrust {
    * gives it, or only the first provider when the person turned mixing off.
    *
    * `address` is what a page would open: `ipfs://<cid>[/...]`,
-   * `bzz://<reference>[/...]`, `https://<name>.eth[/...]`, or a bare
-   * `<name>.eth`. A `.eth` name is resolved to its content first, which a
-   * cold light client can take seconds to tens of seconds to do.
+   * `bzz://<reference>[/...]`, `https://<name>[/...]`, or a bare `<name>`,
+   * where `<name>` is a name under a top-level domain a name resolver the
+   * person has on serves now (`.eth` is one). A name is resolved to its
+   * content first, which a cold light client can take seconds to tens of
+   * seconds to do; a name no resolver serves names nothing.
    *
    * Never rejects because the providers could not help: no provider on,
    * an address that names no content, no evaluation, providers that are
