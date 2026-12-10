@@ -54,7 +54,7 @@ export async function askNodePage<T> (app: ElectronApplication, expression: stri
 
 /**
  * Changes a setting of the node's package where the person does: on the node's page, which keeps it in its own storage and tells the browser's announcer at each change and at each start. The browser's
- * announcer is then told the value at once as well, so a spec that reads it straight away finds it; a browser started again on the profile reads what the page kept. False when the page did not take the value.
+ * announcer is told within a couple of seconds, and a browser started again on the profile reads what the page kept; the page answers calls from its own settings, so a call made after this one sees the value at once. False when the page did not take the value.
  */
 export async function setNodeSetting (app: ElectronApplication, setting: NodeSetting, value: unknown): Promise<boolean> {
   const answer = await askNodePage<{ readonly ok: boolean }>(app, `new Promise((resolve) => {
@@ -65,8 +65,7 @@ export async function setNodeSetting (app: ElectronApplication, setting: NodeSet
     asker.postMessage({ id, type: 'set', setting: ${JSON.stringify(setting)}, value: ${JSON.stringify(value)} })
     setTimeout(() => { done(false) }, 15000)
   })`)
-  if (!answer.ok) return false
-  return await app.evaluate((_electron, [name, v]) => (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v), [setting, value] as const)
+  return answer.ok
 }
 
 /** One request of the node's principal for a socket or a lookup through `orivonIntegration.net`, answered as `{ ok }` or `{ ok: false, code }`; a socket that opened is closed again. */

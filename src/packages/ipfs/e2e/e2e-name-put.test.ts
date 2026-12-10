@@ -13,6 +13,8 @@ import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
@@ -83,7 +85,8 @@ const setSetting = async (key: string, value: unknown): Promise<void> => {
     await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
     return
   }
-  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+  // The node's page keeps the setting and answers by it: it is changed there, as the person changes it on the package's page.
+  expect(await setNodeSetting(app, setting as NodeSetting, value), `the node's page takes ${key}`).toBe(true)
 }
 
 /** A key a page could hold, the name it makes, and the records it signs for that name: the browser never sees the key. */
@@ -316,7 +319,7 @@ it('[app:ipfs-code-peer-addresses] says where the node can be dialled, public an
 
   const pending = call(site, view, 'provide', [cid])
   await waitQuestion(app)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
   expect(await pending).toMatchObject({ ok: true, value: { verdict: 'ok' } })
 
   // Loopback, private and name addresses the node has are left out; the two a peer can dial are given, each ending in the node's peer id.
@@ -352,9 +355,13 @@ it('[app:ipfs-code-keys-list] lists the keys the site made with what each points
 
   const pending = call(site, view, 'provide', [cid])
   await waitQuestion(app)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
   await pending
-  expect(await call(site, view, 'namePublish', ['garden', cid])).toMatchObject({ ok: true, value: { verdict: 'ok', name } })
+  // Naming the folder is another group of the standard: the gate asks about it on its own, and the yes to the announce does not cover it.
+  const naming = call(site, view, 'namePublish', ['garden', cid])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow')
+  expect(await naming).toMatchObject({ ok: true, value: { verdict: 'ok', name } })
   expect(await call(site, view, 'keys')).toEqual({ ok: true, value: [{ label: 'garden', name, cid, sequence: 1, published: expect.any(Number) }] })
   expect(await call(other.site, other.view, 'keys')).toEqual({ ok: true, value: [] })
   expect(await call(site, view, 'unprovide', [cid])).toEqual({ ok: true, value: true })

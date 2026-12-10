@@ -7,7 +7,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-announce-first-yes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import type { AnnouncingReading } from '../../../main/announce/stats.js'
+import { publishSectionWhere, readPublishSection } from './ipfs-publish-report-support.js'
+import type { PublishSectionReading } from './ipfs-publish-report-support.js'
 import { NOT_ON_NETWORK_WORDS, NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
@@ -91,11 +92,10 @@ const routerGrant = async (on: boolean): Promise<void> => {
   routerGranted = on
 }
 
-async function reading (): Promise<AnnouncingReading> {
-  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAnnouncer: { stats: { reading: () => unknown } } }).__orivonDevAnnouncer.stats.reading()) as AnnouncingReading
-}
+/** What the node's page counted so far, as the report states it (`packages.ipfs`). */
+const reading = async (): Promise<PublishSectionReading> => await readPublishSection(app, chrome)
 
-const listed = (before: AnnouncingReading, after: AnnouncingReading, outcome: string): number => (after.lists[outcome] ?? 0) - (before.lists[outcome] ?? 0)
+const listed = (before: PublishSectionReading, after: PublishSectionReading, outcome: 'ok' | 'unavailable'): number => (after.lists[outcome] ?? 0) - (before.lists[outcome] ?? 0)
 
 const stepOf = (run: CodeRun): StepOutcome => run.steps[0] as StepOutcome
 
@@ -159,22 +159,24 @@ it('[app:ipfs-code-published-lists-before-the-first-yes] lists what the site kee
   })
   expect(await questionGone(app)).toBe(true)
   expect(await peerHas(cid)).toBe(false)
-  const before = await reading()
-  expect(listed(start, before, 'idle')).toBeGreaterThanOrEqual(2)
+  // The page counted both lists as answered (a node not started to publish is no failure of the list), and none as unavailable.
+  const before = await publishSectionWhere(app, chrome, (section) => (section.lists['ok'] ?? 0) - (start.lists['ok'] ?? 0) >= 2)
+  expect(listed(start, before, 'ok')).toBeGreaterThanOrEqual(2)
   expect(listed(start, before, 'unavailable')).toBe(0)
 
   // The announce is where the person is asked. The node is started to publish by that yes: the fixture advertises it from then on.
   const asking = callOnce(site, view, 'provide', [cid])
   const said = await readQuestion(await waitQuestion(app))
-  expect(said.title).toBe('Publish this site?')
+  expect(said.title).toBe('Allow this?')
+  expect(said.buttons).toEqual(['Not now', 'Allow'])
   node.setFeatures(PUBLISH_MODE)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
   expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   expect(await peerHas(cid)).toBe(true)
   expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: true, sites: [{ cid, held: 'this-computer', announced: 'yes' }] } })
-  const after = await reading()
-  expect(listed(before, after, 'listed')).toBeGreaterThanOrEqual(1)
-  expect(listed(before, after, 'idle')).toBe(0)
+  const after = await publishSectionWhere(app, chrome, (section) => (section.announces['ok'] ?? 0) - (before.announces['ok'] ?? 0) >= 1)
+  expect((after.announces['ok'] ?? 0) - (before.announces['ok'] ?? 0)).toBe(1)
+  expect(listed(before, after, 'ok')).toBeGreaterThanOrEqual(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
