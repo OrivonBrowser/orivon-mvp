@@ -28,8 +28,8 @@ export type NodeOp =
   | { readonly op: 'publishing' }
 
 export interface NodeRequest {
-  /** The space of the site (`IntegrationCallContext.partition`). */
-  readonly space: string
+  /** The space of the site (`IntegrationCallContext.partition`); none for the node's state, which is no site's. */
+  readonly space?: string | undefined
   /** The id of the site (`IntegrationCallContext.siteId`), which the key operations need and nothing else does. */
   readonly siteId?: string | undefined
   readonly op: NodeOp
@@ -221,7 +221,7 @@ export function createPublishOps (deps: KeepDeps): PublishOps {
       if (refused !== undefined) return fail('refused', refused)
       const { op } = request
       // The node's state is a question to the node and no site's: it is sent no space and no scope.
-      const ready = await prepare(deps, op.op === 'publishing' ? undefined : request.space, needs(op), request.cancelled, request.deadlineMs, op.op === 'publishing' ? { anonymous: true } : {})
+      const ready = await prepare(deps, request.space, needs(op), request.cancelled, request.deadlineMs, request.space === undefined && (op.op === 'publishing' || op.op === 'keys' || op.op === 'key-delete') ? { anonymous: true } : {})
       if (isFailure(ready)) return ready
       // A site's id goes only with a key operation: the node keeps a key under it, and a root under the space.
       const headers = op.op === 'publishing' ? {} : isKeyOp(op) ? { ...ready.headers, [KEYS_HEADER]: request.siteId as string } : ready.headers

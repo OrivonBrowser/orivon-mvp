@@ -33,6 +33,8 @@ export interface LifecycleDeps {
   readonly now?: () => number
   /** Called once a stopped component has ended, or has not within `END_WAIT_MS`, to let go of what it left behind (the files it opened: WASI closes none at exit). A start waits for it, so it never lets go of what the next node opened. */
   readonly released?: () => Promise<void>
+  /** True while the node holds something it announces or names: the idle stop waits, so the node stays up to be reached. */
+  readonly keepAwake?: () => boolean
 }
 
 export interface NodeLifecycle {
@@ -45,6 +47,8 @@ export interface NodeLifecycle {
    * run again at once, one that was not waits for its next connection. The port stays held, and a failure of `work` is passed on.
    */
   readonly whileStopped: (work: () => Promise<void>) => Promise<void>
+  /** The idle clock is looked at again: what held the node awake may have let go. */
+  readonly rearm: () => void
   /** Ends the component and gives the port back. */
   readonly close: () => Promise<void>
 }
@@ -80,7 +84,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   function armIdle (): void {
     clearTimeout(idle)
     idle = undefined
-    if (run === undefined || active > 0) return
+    if (run === undefined || active > 0 || deps.keepAwake?.() === true) return
     idle = setTimeout(() => { void stopNode() }, deps.idleMs)
   }
 
@@ -228,6 +232,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       return true
     },
     running: () => run !== undefined,
+    rearm: armIdle,
     whileStopped: async (work) => {
       // A start under way finishes first; the line after the loop runs before any other can begin.
       while (starting !== undefined) await starting

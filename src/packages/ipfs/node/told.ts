@@ -9,6 +9,10 @@ type Values = Readonly<Record<string, string>> | undefined
 export interface ToldOfPublishing {
   /** Whether the browser says the node holds something it announces. False until it has said so. */
   readonly held: () => boolean
+  /** Whether the node holds something it announces or names, as this page knows it, or as the browser says: the node is held awake while it does. */
+  readonly holds: () => boolean
+  /** What this page knows of what the node holds now (`publishing`'s roots and names, and the names sites keep); true when what `holds` says changed. */
+  readonly hold: (now: boolean) => boolean
   /** Takes the held word of the values; true when it changed. */
   readonly takeHeld: (values: Values) => boolean
   /** Takes the count of yeses of the values; true when it grew since the last look, never at the first one. */
@@ -17,10 +21,17 @@ export interface ToldOfPublishing {
 
 export function createToldOfPublishing (): ToldOfPublishing {
   let held = false
+  let own = false
   /** The count the last look read, none before the first. */
   let yes: number | undefined
   return {
-    held: () => held,
+    held: () => held || own,
+    holds: () => held || own,
+    hold: (now) => {
+      const before = held || own
+      own = now
+      return (held || own) !== before
+    },
     takeHeld: (values) => {
       if (values === undefined) return false
       const now = toldOfValues(values).held

@@ -43,7 +43,6 @@ import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './built
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
-import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
@@ -182,8 +181,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
-  // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
-  standards.providers.add(createIpfsAnnounceProvider(announcer, env), { core: true })
   // Publishing to Swarm is the browser's alone for the same reason, and the keys of the feeds it signs never leave this process.
   if (swarmPublishing !== undefined) standards.providers.add(createSwarmPublishProvider(swarmPublishing.publisher, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
