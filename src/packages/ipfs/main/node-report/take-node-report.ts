@@ -10,6 +10,7 @@ import type { PunchFailure } from '../../../../protocols/ipfs-node/reach.js'
 import { KEY_OF, NODE_VALUE_KEYS } from '../../node-values.js'
 import { PUNCH_FAILED_VALUE, reachOfReport, valuesOfReport, valuesOfTold, withdrawsRouter } from '../../node-report.js'
 import type { NodeReachReport } from '../../../../main/announce/node-reach-hook.js'
+import type { PublishSection } from './publish-section.js'
 
 const SETTING_OF = Object.fromEntries(Object.entries(KEY_OF).map(([setting, key]) => [key, setting])) as Readonly<Record<string, NodeSetting>>
 
@@ -26,10 +27,12 @@ export interface NodeReportInputs {
   readonly log?: (line: string) => void
   /** Withdraws the node's `tcp.router` grant: how the person's earlier choice not to open a port is carried, once, when the page says it. */
   readonly withdrawRouter?: () => Promise<void>
+  /** Takes the reports of what the page counted of its publishing; the report's section of the package. */
+  readonly publishing?: Pick<PublishSection, 'take'>
 }
 
 /** Takes the page's reports, and answers the announcer's ask to listen. Installs both into core's hooks. */
-export function installNodeReport ({ settings, log = (line) => { console.log(line) }, withdrawRouter }: NodeReportInputs): NodeReportTaker {
+export function installNodeReport ({ settings, log = (line) => { console.log(line) }, withdrawRouter, publishing }: NodeReportInputs): NodeReportTaker {
   let last: NodeReachReport | undefined
   let asked: PunchFailure | undefined
   setNodeToListen((cause) => {
@@ -40,6 +43,7 @@ export function installNodeReport ({ settings, log = (line) => { console.log(lin
   })
   return {
     take: (report) => {
+      if (publishing?.take(report) === true) return
       if (withdrawRouter !== undefined && withdrawsRouter(report)) {
         withdrawRouter().then(() => { log('[ipfs] the earlier choice not to open a port is carried: the node\'s router grant is withdrawn') }, () => { log('[ipfs] the router grant was not withdrawn for the earlier choice not to open a port') })
       }

@@ -27,6 +27,8 @@ const nextFiles = { [NODE_ENTRY]: '<!doctype html><title>node, new</title>', [IP
 const SHAPES: Readonly<Record<string, unknown>> = {
   pins: [],
   published: { relay: 'none', reachable: false, reach: 'off', sites: [] },
+  nameKept: [],
+  keys: [],
   importBegin: { chunkBytes: 1 },
   importChunk: { received: 0 }
 }

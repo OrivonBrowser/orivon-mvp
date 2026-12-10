@@ -9,16 +9,7 @@ type Announced = Omit<PublishingReading, 'pinning'>
 
 const NOTHING: Announced = {
   relaySet: false,
-  reach: { portOpening: false, mapping: 'off', reach: 'unknown', reason: 'none', via: 'none', fellBack: 'none' },
-  announces: {},
-  withdrawals: {},
-  keys: {},
-  names: {},
-  lists: {},
-  puts: {},
-  kept: { names: 0, sites: 0 },
-  verdicts: {},
-  sheet: {},
+  reach: { portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' },
   keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: NO_PUNCH },
   delete: {}
 }

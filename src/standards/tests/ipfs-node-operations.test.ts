@@ -36,13 +36,13 @@ describe('IPFS_0_3 beside the IPFS_0_2 it widens', () => {
     }
   })
 
-  it('keeps the new reads in the read group the browser does not answer alone, and the rest in the groups only the browser answers', () => {
+  it('keeps the new reads in the read group, and the rest in the publish and address groups, none of which the browser answers alone', () => {
     expect([...registry.functionsFor('IPFS_0_3', ['read'])].sort()).toEqual(['block', 'get', 'nameGet', 'nameRecord', 'providers', 'resolve', 'stat'])
     expect([...registry.functionsFor('IPFS_0_3', ['address'])].sort()).toEqual(['keyCreate', 'keys', 'nameKept', 'namePublish', 'namePut', 'nameUnkeep'])
     expect([...registry.functionsFor('IPFS_0_3', ['publish'])].sort()).toEqual(['peerAddresses', 'provide', 'published', 'unprovide'])
     expect(registry.isCoreAnswered('IPFS_0_3', 'read')).toBe(false)
-    expect(registry.isCoreAnswered('IPFS_0_3', 'address')).toBe(true)
-    expect(registry.isCoreAnswered('IPFS_0_3', 'publish')).toBe(true)
+    expect(registry.isCoreAnswered('IPFS_0_3', 'address')).toBe(false)
+    expect(registry.isCoreAnswered('IPFS_0_3', 'publish')).toBe(false)
   })
 
   it('leaves every risk where IPFS_0_2 has it', () => {

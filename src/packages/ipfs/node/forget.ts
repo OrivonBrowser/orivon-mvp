@@ -26,6 +26,8 @@ export interface ForgetDeps {
   readonly kept?: KeptSpaces
   /** Stops the node, deletes its block and pin store and lets it start again (`clear-store.ts`); rejects when it could not, so the browser keeps owing the clear. */
   readonly emptyStore: () => Promise<void>
+  /** Told first of each space the node is to let go of: the announces under it are withdrawn before the pins are let go of. False leaves the space pending. */
+  readonly before?: (space: string) => Promise<boolean>
   readonly log?: (line: string) => void
 }
 
@@ -65,6 +67,7 @@ export function createForget (deps: ForgetDeps): Forget {
 
   /** Whether nothing remains of the space in the node: false when the node could not be asked or did not let go of a pin, which leaves it pending. */
   async function letGo (space: string): Promise<boolean> {
+    if (await deps.before?.(space) === false) return false
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const listed = await deps.keeps.pins(space)
       // A refused space is one the node would never keep in: nothing is held there.
@@ -158,5 +161,80 @@ export function storeEmptiedAfter (carry: Promise<unknown>, empty: () => Promise
   return async () => {
     await carry.catch(() => {})
     await empty()
+  }
+}
+
+/** The sites a Delete ended, written down until what is kept under each id has been let go of: the id leaves the list only when its names and its keys are gone. */
+export const PENDING_SITES = 'pending-sites'
+/** The most ids held pending: more than a Delete tells at once (`IntegrationCallContext`'s 64) piled up while the node could not be asked. */
+export const MAX_PENDING_SITES = 4096
+
+export interface SiteForgetDeps {
+  readonly pending: PendingStore
+  /** Lets go of what is kept under `id`: its names, and the keys the node made for it. False when the node could not be asked: the id stays pending. */
+  readonly letGo: (id: string, space: string | undefined) => Promise<boolean>
+  readonly log?: (line: string) => void
+}
+
+export interface SiteForget {
+  /** Writes the ids down as pending; true only when every one is committed, and nothing written when not. A Clear tells none. */
+  readonly record: (ids: readonly string[], spaces: readonly string[]) => Promise<boolean>
+  /** Lets go of the ids still pending. Never rejects; two calls at once are one. */
+  readonly retry: () => Promise<void>
+}
+
+/** The ids a Delete ended, let go of in the node and in the book; each is written down first, so a quit between the two loses none. */
+export function createSiteForget (deps: SiteForgetDeps): SiteForget {
+  let running: Promise<void> | undefined
+  let turn: Promise<unknown> = Promise.resolve()
+  const serial = <T>(step: () => Promise<T>): Promise<T> => {
+    const next = turn.then(step)
+    turn = next.then(() => undefined, () => undefined)
+    return next
+  }
+  /** The space a node call names for an id: a retired space of the same Delete, or none. */
+  let lastSpace: string | undefined
+  const read = async (): Promise<string[] | undefined> => {
+    try { return [...new Set(await deps.pending.read())] } catch { deps.log?.('[ipfs-node] the ended sites could not be read'); return undefined }
+  }
+  async function sweep (): Promise<void> {
+    for (const id of (await read()) ?? []) {
+      let done = false
+      try { done = await deps.letGo(id, lastSpace) } catch { /* the next sweep asks again */ }
+      if (done) await serial(async () => {
+        const held = await read()
+        if (held !== undefined) await deps.pending.write(held.filter((each) => each !== id)).catch(() => { deps.log?.('[ipfs-node] the ended sites could not be written down') })
+      })
+    }
+  }
+  return {
+    record: async (ids, spaces) => {
+      if (ids.length === 0) return true
+      lastSpace = spaces[0] ?? lastSpace
+      return await serial(async () => {
+        const held = await read()
+        if (held === undefined) return false
+        const next = [...new Set([...held, ...ids])]
+        if (next.length > MAX_PENDING_SITES) { deps.log?.('[ipfs-node] too many ended sites are still waiting for the node'); return false }
+        try { await deps.pending.write(next); return true } catch { deps.log?.('[ipfs-node] the ended sites could not be written down'); return false }
+      })
+    },
+    retry: async () => {
+      if (running !== undefined) { await running; return }
+      running = sweep().finally(() => { running = undefined })
+      await running
+    }
+  }
+}
+
+/** What the page gives `onForget`: the spaces first (as `forgetHandler`), then the ids a Delete ended, answered for only once they are written down. */
+export function siteForgetHandler (spaces: Pick<Forget, 'record' | 'retry'>, sites: SiteForget): (spaces: readonly string[], cleared: boolean, siteIds: readonly string[]) => Promise<void> {
+  const handle = forgetHandler(spaces)
+  return async (named, cleared, siteIds) => {
+    await handle(named, cleared)
+    // A Clear leaves the id where it is: the names and keys it kept stay, and no id is told.
+    if (cleared || siteIds.length === 0) return
+    if (!await sites.record(siteIds, named)) throw new Error('the ended sites could not be written down')
+    void sites.retry()
   }
 }

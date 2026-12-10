@@ -51,8 +51,18 @@ export interface PinningReading {
   readonly checks: Readonly<Record<string, number>>
 }
 
-/** Who can open the sites, as a report states it: fixed words only. */
-export interface ReachReading {
+/** What the browser knows of the way to reach this computer, as a report states it: fixed words only. Who can open the sites, and why not, is a package's own section of the report. */
+export interface PortReading {
+  readonly portOpening: boolean
+  readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'
+  /** How the node was last started to be reached: on a port the router mapped, by punching a hole, or neither. */
+  readonly via: 'port' | 'punch' | 'none'
+  /** Why the node was sent back from punching a hole to listening on its port in this run: the node's own word, or `none`. */
+  readonly fellBack: 'symmetric-nat' | 'no-public-relay' | 'none'
+}
+
+/** Who can open the sites, as the announcer reads it: the way to reach this computer, the last reading of whether it is reached and, when not, why. */
+export interface ReachReading extends PortReading {
   readonly portOpening: boolean
   readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'
   readonly reach: 'direct' | 'punch' | 'relay' | 'checking' | 'unreachable' | 'off' | 'unknown'
@@ -107,20 +117,18 @@ export function punchStated (punch: unknown): PunchReading {
 }
 
 /** The reach reading restated word by word: a word the type does not name is not carried into a report. */
-function reachStated (reach: ReachReading): ReachReading {
+function reachStated (reach: PortReading): PortReading {
   return {
     portOpening: reach.portOpening === true,
     mapping: oneOf(reach.mapping, ['off', 'searching', 'mapped', 'none', 'not-public'], 'off'),
-    reach: oneOf(reach.reach, ['direct', 'punch', 'relay', 'checking', 'unreachable', 'off', 'unknown'], 'unknown'),
-    reason: oneOf(reach.reason, ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel', 'symmetric-nat', 'no-public-relay', 'none'], 'none'),
     via: oneOf(reach.via, ['port', 'punch', 'none'], 'none'),
     fellBack: oneOf(reach.fellBack, ['symmetric-nat', 'no-public-relay', 'none'], 'none')
   }
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, reach, announces, withdrawals, keys, names, lists, puts, kept, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, reach: reachStated(reach), announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), puts: counted(puts), kept: { names: whole(kept.names), sites: whole(kept.sites) }, verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
 }
 
 /** The pinning reading, restated field by field: a reader that knows more cannot put it in a report. */

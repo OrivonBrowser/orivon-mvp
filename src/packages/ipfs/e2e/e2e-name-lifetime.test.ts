@@ -107,7 +107,7 @@ it('[app:ipfs-code-name-lifetime] names a folder for as long as the page asks, u
   const plainName = (made[1] as { value: { name: string } }).value.name
 
   // The sheet that follows is the same as for a name that lasts two days, and the person is told what the call is before it is answered.
-  const long = await callAnswering(site, view, 'namePublish', ['long', cid, { lifetime: 90 * DAY_S }], 'Publish')
+  const long = await callAnswering(site, view, 'namePublish', ['long', cid, { lifetime: 90 * DAY_S }], 'Allow')
   expect(long).toMatchObject({ ok: true, value: { verdict: 'ok', name: longName, sequence: 1 } })
   expect(validForSeconds(longName)).toBeGreaterThan(90 * DAY_S - 600)
   expect(validForSeconds(longName)).toBeLessThanOrEqual(90 * DAY_S)
@@ -139,7 +139,9 @@ it('[app:ipfs-code-name-lifetime] refuses a lifetime over a year, below a second
   expect(node.requests.slice(before).filter((path: string) => path.startsWith('/orivon/ipns/publish'))).toEqual([])
   const older = await openSite(app, chrome, 'lifetime-older', [{ code: 'IPFS_0_2', groups: ['address'] }])
   servers.push(older.site)
+  // IPFS_0_2's `namePublish` takes a label and a content id and no options: a third argument breaks its shape, so the call is `invalid` before the gate asks anything.
   const second = await runCode(older.site, older.view, 'IPFS_0_2', [{ fn: 'namePublish', args: ['site', cid, { lifetime: 60 }] }], { groups: ['address'] })
   expect(second.steps).toEqual([{ ok: false, code: 'invalid' }])
+  expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

@@ -13,14 +13,17 @@ import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_PEER } from '../../../../test/apps/ipfs-gateway/name-routes.mjs'
+import { PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
-import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { bytesOf, grantCode, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
@@ -53,7 +56,9 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_IPFS_NODE: nodeUrl,
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
   ORIVON_TEST_ROUTER_MAPPING: 'none',
-  ORIVON_TEST_IPFS_SETTLE_MS: '0'
+  ORIVON_TEST_IPFS_SETTLE_MS: '0',
+  // The node's page starts the stand-in as it starts the real node, so the names a site keeps are put to it again after a start.
+  ORIVON_TEST_IPFS_STARTS: '1'
 })
 
 beforeAll(async () => {
@@ -83,7 +88,8 @@ const setSetting = async (key: string, value: unknown): Promise<void> => {
     await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
     return
   }
-  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+  // The node's page keeps the setting and answers by it: it is changed there, as the person changes it on the package's page.
+  expect(await setNodeSetting(app, setting as NodeSetting, value), `the node's page takes ${key}`).toBe(true)
 }
 
 /** A key a page could hold, the name it makes, and the records it signs for that name: the browser never sees the key. */
@@ -131,6 +137,9 @@ async function keeps (site: AppServer, view: Page, files: Record<string, string>
 }
 
 const OFF_FUNCTIONS = ['namePut', 'nameKept', 'nameUnkeep', 'keys', 'peerAddresses'] as const
+
+/** What a page is told when the node's page fails one of these calls in words of its own: the groups hold writes, so it is `timeout`, with the words under the node's name and cut at 80 characters. */
+const saidByNode = (words: string): string => `Orivon's IPFS node: ${words.length > 80 ? `${words.slice(0, 79)}…` : words}`
 
 it('[app:ipfs-code-name-put] puts a record its key signed to the network from this computer, once or kept, asking the person nothing and before any yes to publishing, and the browser holds no key', async () => {
   const { site, view } = await newSite('put')
@@ -258,31 +267,36 @@ it('[app:ipfs-code-name-keep] lets a site keep 32 names and answers the 33rd as 
   const listed = await call(site, view, 'nameKept')
   expect(listed.ok && (listed as { value: unknown[] }).value).toHaveLength(SITE_MAX)
 
-  // Nothing stays behind for the next case: every name this site kept is let go.
+  // Nothing stays behind for the next case: every name this site kept is let go. A page's calls on one code are counted in a bucket of 64 that gains 8 a second, which the calls above have emptied.
+  await delay(4_000)
   const gone = await runCode(site, view, CODE, signers.slice(1).map((made) => ({ fn: 'nameUnkeep', args: [made.name] })), { groups: GROUPS })
   expect(gone.steps.every((step) => step.ok)).toBe(true)
   expect(await call(site, view, 'nameKept')).toEqual({ ok: true, value: [] })
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:ipfs-code-name-put] answers unavailable, and asks the node nothing, while announcing is switched off, and works again once it is on, with what the site kept still listed', async () => {
+it('[app:ipfs-code-name-put] fails with the words that announcing is switched off, and asks the node nothing, while it is, and works again once it is on, with what the site kept still listed', async () => {
   const { site, view } = await newSite('switch')
   const mine = await signer()
   expect(await call(site, view, 'namePut', [mine.name, bytesOf(await mine.record(1)), { every: HOUR_S }])).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   const requests = node.requests.length
 
   await setSetting('web3.ipfsKeepAnnounced', false)
-  const off = await runCode(site, view, CODE, [
-    { fn: 'namePut', args: [mine.name, bytesOf(await mine.record(2))] },
-    { fn: 'nameKept' },
-    { fn: 'nameUnkeep', args: [mine.name] },
-    { fn: 'keys' },
-    { fn: 'peerAddresses' }
-  ], { groups: GROUPS })
-  expect(off.steps).toEqual(OFF_FUNCTIONS.map(() => ({ ok: false, code: 'unavailable' })))
-  expect(node.requests.slice(requests).filter((path: string) => path.startsWith('/orivon/ipns/put') || path.startsWith('/orivon/addresses'))).toEqual([])
-  expect(networkSequence(mine.name)).toBe(1)
+  try {
+    const off = await runCode(site, view, CODE, [
+      { fn: 'namePut', args: [mine.name, bytesOf(await mine.record(2))] },
+      { fn: 'nameKept' },
+      { fn: 'nameUnkeep', args: [mine.name] },
+      { fn: 'keys' },
+      { fn: 'peerAddresses' }
+    ], { groups: GROUPS, words: true })
+    // These functions are in write groups, so a failure of the page's own is `timeout`, with its words under the node's name.
+    expect(off.steps).toEqual(OFF_FUNCTIONS.map(() => ({ ok: false, code: 'timeout', message: saidByNode(PAUSED_WORDS) })))
+    expect(node.requests.slice(requests).filter((path: string) => path.startsWith('/orivon/ipns/put') || path.startsWith('/orivon/addresses'))).toEqual([])
+    expect(networkSequence(mine.name)).toBe(1)
+  } finally {
+    await setSetting('web3.ipfsKeepAnnounced', true)
+  }
 
-  await setSetting('web3.ipfsKeepAnnounced', true)
   expect(await call(site, view, 'nameKept')).toMatchObject({ ok: true, value: [{ name: mine.name, sequence: 1 }] })
   expect(await call(site, view, 'keys')).toEqual({ ok: true, value: [] })
   expect(await call(site, view, 'namePut', [mine.name, bytesOf(await mine.record(2)), { every: HOUR_S }])).toMatchObject({ ok: true, value: { verdict: 'ok', sequence: 2 } })
@@ -290,7 +304,7 @@ it('[app:ipfs-code-name-put] answers unavailable, and asks the node nothing, whi
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:ipfs-code-name-put] is unavailable against a node that lacks a word a put needs, in words that say what the node cannot do, and puts nothing', async () => {
+it('[app:ipfs-code-name-put] fails against a node that lacks a word a put needs, and puts nothing', async () => {
   const { site, view } = await newSite('older-node')
   const mine = await signer()
   const record = bytesOf(await mine.record(1))
@@ -298,7 +312,7 @@ it('[app:ipfs-code-name-put] is unavailable against a node that lacks a word a p
     node.setFeatures(WORDS.filter((feature) => feature !== word).join(','))
     try {
       const before = node.puts.length
-      expect(await call(site, view, 'namePut', [mine.name, record, { every: HOUR_S }]), word).toEqual({ ok: false, code: 'unavailable' })
+      expect(await call(site, view, 'namePut', [mine.name, record, { every: HOUR_S }]), word).toEqual({ ok: false, code: 'timeout' })
       expect(node.puts, word).toHaveLength(before)
     } finally {
       node.setFeatures(FEATURES)
@@ -316,7 +330,7 @@ it('[app:ipfs-code-peer-addresses] says where the node can be dialled, public an
 
   const pending = call(site, view, 'provide', [cid])
   await waitQuestion(app)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
   expect(await pending).toMatchObject({ ok: true, value: { verdict: 'ok' } })
 
   // Loopback, private and name addresses the node has are left out; the two a peer can dial are given, each ending in the node's peer id.
@@ -333,7 +347,8 @@ it('[app:ipfs-code-peer-addresses] says where the node can be dialled, public an
 
   node.setFeatures(WORDS.filter((feature) => feature !== 'addresses').join(','))
   try {
-    expect(await call(site, view, 'peerAddresses')).toEqual({ ok: false, code: 'unavailable' })
+    // A write group's failure of the page's own is `timeout`, with no words when the node's lack is not one a site can act on.
+    expect(await call(site, view, 'peerAddresses')).toEqual({ ok: false, code: 'timeout' })
   } finally {
     node.setFeatures(FEATURES)
   }
@@ -352,9 +367,13 @@ it('[app:ipfs-code-keys-list] lists the keys the site made with what each points
 
   const pending = call(site, view, 'provide', [cid])
   await waitQuestion(app)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
   await pending
-  expect(await call(site, view, 'namePublish', ['garden', cid])).toMatchObject({ ok: true, value: { verdict: 'ok', name } })
+  // Naming the folder is another group of the standard: the gate asks about it on its own, and the yes to the announce does not cover it.
+  const naming = call(site, view, 'namePublish', ['garden', cid])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow')
+  expect(await naming).toMatchObject({ ok: true, value: { verdict: 'ok', name } })
   expect(await call(site, view, 'keys')).toEqual({ ok: true, value: [{ label: 'garden', name, cid, sequence: 1, published: expect.any(Number) }] })
   expect(await call(other.site, other.view, 'keys')).toEqual({ ok: true, value: [] })
   expect(await call(site, view, 'unprovide', [cid])).toEqual({ ok: true, value: true })

@@ -3,6 +3,7 @@
 
 import { setPublishingReader } from '../diagnostics/publishing-hook.js'
 import { NO_PUNCH } from '../diagnostics/publishing-stated.js'
+import type { PortReading, ReachReading } from '../diagnostics/publishing-stated.js'
 import { exposeAnnouncerForTests } from '../dev/dev-announcer.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { askInTab } from '../publish-scan/ask-in-tab.js'
@@ -51,6 +52,9 @@ export interface AnnouncerInputs {
   readonly log?: (line: string) => void
 }
 
+/** The way to reach this computer, as the report states it of what the browser knows. */
+const portOf = ({ portOpening, mapping, via, fellBack }: ReachReading): PortReading => ({ portOpening, mapping, via, fellBack })
+
 /** What a report says of keeping published sites reachable while nothing watches the node. */
 const NOT_KEEPING: KeepingReading = { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: NO_PUNCH }
 
@@ -79,7 +83,10 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 export function installAnnouncer ({ verifier, previews, relaySet, port, announcing, answeredByMode, retirementsOf, publishing, forgets, deletes, pinning, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
   const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none', fellBack: port.reach.fellBack?.() ?? 'none' }), keptNames.counts)
   const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(port !== undefined && { portOpens: port.opens, onYes: port.yes, reach: port.reach }), ...(announcing !== undefined && { announcing }), ...(answeredByMode !== undefined && { answeredByMode }), ...(retirementsOf !== undefined && { retirementsOf }), ...(pinning !== undefined && { pinning }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
-  setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
+  setPublishingReader(() => {
+    const { relaySet: set, reach } = stats.reading()
+    return { relaySet: set, reach: portOf(reach), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }
+  })
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
   // A site that keeps a name, or lets one go, changes what the node must stay up for.
   keptNames.onChange(() => { publishing?.refresh().catch(() => {}) })

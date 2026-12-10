@@ -92,11 +92,14 @@ describe('the scope the node keeps a principal\'s names under', () => {
     expect(scopeOf(request)).toBe(codePartition('https://app.example', 0, undefined))
   })
 
-  it('is read, for the Delete\'s own forget of the names, before the Delete ends the id', async () => {
-    let siteIdGeneration = 2
-    const { request, requests } = up({ siteIdGenerationOf: () => siteIdGeneration })
+  it('is the id\'s generation now for what main asks of a principal it forgets, and the generation it names when it names one, so a forget reaches the scope made under an id a Delete has ended', async () => {
+    const { request, requests } = up({ siteIdGenerationOf: () => 2 })
     await requests.verifierIpfsPublishIn('https://app.example', undefined, { op: 'name-forget' }, 8_000)
-    expect(scopeOf(request)).toBe(codePartition('https://app.example', siteIdGeneration, undefined))
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', 2, undefined))
+    await requests.verifierIpfsPublishIn('https://app.example', undefined, { op: 'name-forget' }, 8_000, 0)
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', 0, undefined))
+    await requests.verifierIpfsPublishIn('https://app.example', 'nym', { op: 'keys' }, 8_000, 1)
+    expect(scopeOf(request)).toBe(codePartition('https://app.example', 1, 'nym'))
   })
 })
 

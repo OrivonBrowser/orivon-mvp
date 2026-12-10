@@ -12,6 +12,7 @@ import { refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../integrations/offer-wait.js'
 import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY } from '../earlier-node.js'
 import { NODE_SETTINGS_CARRY } from '../node-settings-file.js'
+import { KEPT_NAMES_CARRY_PATH } from '../kept-names-file.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
@@ -29,6 +30,8 @@ export interface ImportDeps {
   readonly forget: (name: string) => void
   /** Keeps the text of the node's settings file as the page's own settings; false when it could not. Without it a page takes no settings. */
   readonly settings?: (text: string) => boolean
+  /** Keeps the names sites kept put again, as the browser offers them; `failed` leaves the browser holding them. Without it a page takes none. */
+  readonly keptNames?: (text: string) => Promise<'carried' | 'failed'>
   /** Told why one attempt failed, a closed code, just before it answers `failed`. */
   readonly onFailure?: (why: CarryFailure) => void
 }
@@ -92,6 +95,14 @@ async function keepSettings (deps: ImportDeps, file: OfferedFile): Promise<Offer
   return { path: file.path, size: bytes.length }
 }
 
+/** Takes the offered names into the page's book, and returns the size they were offered at; `failed` when the page could not read or keep them all, which leaves the browser holding them. */
+async function keepNames (deps: ImportDeps, file: OfferedFile): Promise<OfferedFile | 'failed'> {
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`).catch(() => undefined)
+  if (response?.ok !== true || response.body === null) return 'failed'
+  const bytes = new Uint8Array(await new Response(response.body).arrayBuffer())
+  return await deps.keptNames?.(new TextDecoder().decode(bytes)) === 'carried' ? { path: file.path, size: bytes.length } : 'failed'
+}
+
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
   try {
     const response = await deps.fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(said) })
@@ -145,7 +156,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   }
   // The node's settings are the page's own and go to its settings; the rest is the earlier node, which goes to the node's storage.
   const settings = offered.files.filter((file) => file.path === NODE_SETTINGS_CARRY)
-  const sealed: Offered = { files: offered.files.filter((file) => file.path !== NODE_SETTINGS_CARRY), values: offered.values }
+  const names = offered.files.filter((file) => file.path === KEPT_NAMES_CARRY_PATH)
+  const sealed: Offered = { files: offered.files.filter((file) => file.path !== NODE_SETTINGS_CARRY && file.path !== KEPT_NAMES_CARRY_PATH), values: offered.values }
   const owesStorage = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let wrote = false
   try {
@@ -166,6 +178,17 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     }
     // The settings take the values the person has not set here, so keeping them again after a failed word changes nothing.
     for (const file of settings) held.push(await keepSettings(deps, file))
+    // The names sites kept put again are the page's own book, apart from the node's storage and from the move of the node: they are said as held only once the page's durable list has them all, and a page that cannot
+    // keep them leaves them with the browser, which offers them again at the next start, while the node starts.
+    for (const file of names) {
+      const kept = await keepNames(deps, file).catch((): 'failed' => 'failed')
+      if (kept !== 'failed') held.push(kept)
+    }
+    // Nothing of the browser's was taken: the page says so, the browser keeps what it lent, and the node starts.
+    if (held.length === 0 && !owesStorage && names.length > 0) {
+      await say(deps, { ok: false })
+      return 'none'
+    }
     if (await say(deps, { ok: true, files: held })) return 'imported'
     if (wrote) await undo(deps, sealed)
     return failed('browser-not-told')

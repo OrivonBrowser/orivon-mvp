@@ -1,4 +1,4 @@
-// The functions the node's page provides for `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`'s read and store groups, over the reads (`read.ts`, `named-reads.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
+// The functions the node's page provides for `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`'s read and store groups (and, from `announce.ts`, the publish and address groups of the last two), over the reads (`read.ts`, `named-reads.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
 // installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), the list of pins is empty
 // (nothing is kept for no site, which is how the browser's own test of the node at install calls it), and every other keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
 // never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
@@ -8,6 +8,7 @@ import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
+import type { Announced } from './announce.js'
 import type { Keeps } from './keep.js'
 import type { NamedReads } from './named-reads.js'
 import { canonicalCid } from './read.js'
@@ -19,6 +20,8 @@ export interface ProvidedDeps {
   readonly imports: ImportBook
   /** What `IPFS_0_3` reads beside a content id: the names that change, the node's blocks and the signed records. */
   readonly named: NamedReads
+  /** The publish and address groups of `IPFS_0_2` and `IPFS_0_3` (`announce.ts`): the page answers them when it is given the way to. */
+  readonly announced?: Announced
   /** `orivonIntegration.refusal`, `orivonIntegration.limit` and `orivonIntegration.unavailable`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
@@ -162,7 +165,7 @@ export function createProvided (deps: ProvidedDeps): Provided {
     }
   }
 
-  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing }, IPFS_0_3: { ...read, ...store, ...importing, ...named } }
+  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing, ...deps.announced?.IPFS_0_2 }, IPFS_0_3: { ...read, ...store, ...importing, ...named, ...deps.announced?.IPFS_0_3 } }
 }
 
 export type { Reply }

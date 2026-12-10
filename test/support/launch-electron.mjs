@@ -290,7 +290,7 @@ export async function launchElectron ({
   // instead. A spec of the first start sets the variable to an empty string.
   if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
   // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none. The IPFS package's reader and node page are handed the wait before the node is asked again and the time its answer about being reached takes to count the same way.
-  env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsTestValue(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'], env['ORIVON_TEST_IPFS_SETTLE_MS'])
+  env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsTestValue(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'], env['ORIVON_TEST_IPFS_SETTLE_MS'], env['ORIVON_TEST_IPFS_STARTS'])
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory

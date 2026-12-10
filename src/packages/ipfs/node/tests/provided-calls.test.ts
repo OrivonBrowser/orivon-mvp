@@ -7,10 +7,13 @@ import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../../protocols/verifier-host/protocol.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
+import { createAnnounced } from '../announce.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from '../imports.js'
 import type { Keeps } from '../keep.js'
 import type { NamedReads } from '../named-reads.js'
 import { createProvided } from '../provided.js'
+import type { PublishOps } from '../publish.js'
+import type { SiteNames } from '../site-names.js'
 import type { Reads } from '../read.js'
 
 const SPACE = 'a'.repeat(43)
@@ -35,7 +38,23 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps> } = {})
   const imports = new ImportBook({ log: (line) => { lines.push(line) }, error: (code, reason) => coded(code === 'invalid' ? 'invalid' : 'limit')(reason) })
   const reads = parts.reads as Reads | undefined
   const keeps = parts.keeps as Keeps | undefined
-  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
+  // The publish and address groups, over a node that is never asked: what these specs call is a call that carries no site's names, and the checks that end a call before the node is.
+  const announced = createAnnounced({
+    node: { run: async () => { throw new Error('the node is not asked') }, addresses: async () => { throw new Error('the node is not asked') } } as unknown as PublishOps,
+    names: {} as SiteNames,
+    keeps: keeps ?? {} as Keeps,
+    announcing: () => true,
+    relaySet: () => false,
+    portOpens: () => false,
+    mapping: () => ({ state: 'off' }),
+    settled: () => true,
+    yes: async () => {},
+    changed: () => {},
+    refusal: coded('invalid'),
+    limit: coded('limit'),
+    unavailable: coded('unavailable')
+  })
+  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, announced, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
 }
 
 /** The code and the words of the error a call ended with, or `answered`. */
@@ -167,10 +186,10 @@ describe('the keeps of the node page for the code of a site', () => {
 })
 
 describe('the functions of the node page', () => {
-  it('answers every function of the module on IPFS_0_1, and an import on IPFS_0_2 alone', () => {
+  it('answers every function of the module on IPFS_0_1, and an import, the publish group and the address group on IPFS_0_2 beside them', () => {
     const { page } = pageOf()
     expect(Object.keys(page.IPFS_0_1).sort()).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
-    expect(Object.keys(page.IPFS_0_2).sort()).toEqual(['add', 'get', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'stat', 'unpin'])
+    expect(Object.keys(page.IPFS_0_2).sort()).toEqual(['add', 'get', 'importBegin', 'importChunk', 'importEnd', 'keyCreate', 'namePublish', 'pin', 'pins', 'provide', 'published', 'stat', 'unpin', 'unprovide'])
   })
 
   it('answers the functions of IPFS_0_1 as that code does', async () => {
@@ -273,9 +292,21 @@ describe('the import of a folder by the node page', () => {
       return await answer(context(null), ...args)
     })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 2, passed: 2, skipped: 24 })
+    expect(report).toMatchObject({ ran: 8, passed: 8, skipped: 18 })
     expect(importCar).not.toHaveBeenCalled()
     expect(pins).not.toHaveBeenCalled()
+  })
+
+  it('tells a call that serves no site that it has no folder, no name and no key, and never asks the node for it', async () => {
+    const { page } = pageOf()
+    expect(await page.IPFS_0_2.published!(context(null))).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [] })
+    expect(await page.IPFS_0_3.keys!(context(null))).toEqual([])
+    expect(await page.IPFS_0_3.nameKept!(context(null))).toEqual([])
+    // A call with a space but no id has no names of its own either; what it is told of a folder is its space's.
+    expect(await page.IPFS_0_3.keys!(context())).toEqual([])
+    expect(await page.IPFS_0_3.nameKept!(context())).toEqual([])
+    expect(await told(async () => await page.IPFS_0_3.keyCreate!(context(null), 'site'))).toMatchObject({ code: 'invalid' })
+    expect(await told(async () => await page.IPFS_0_3.namePut!(context(), 'k51', new Uint8Array([1])))).toMatchObject({ code: 'invalid' })
   })
 
   it('marks live every vector of an import and no other, so that none of them is left to pass by a refusal that only happens to match', () => {
@@ -303,7 +334,7 @@ describe('the import of a folder by the node page', () => {
       return await answer(context(), ...args)
     }, { includeLive: true })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 17, passed: 17, skipped: 9 })
+    expect(report).toMatchObject({ ran: 23, passed: 23, skipped: 3 })
     expect(importCar).toHaveBeenCalledTimes(2)
   })
 

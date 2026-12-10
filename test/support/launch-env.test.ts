@@ -30,6 +30,12 @@ describe('the waits the IPFS package is lent', () => {
     for (const settle of ['', ' ', 'soon', '-5', '1.5', 'Infinity']) expect(withIpfsTestValue('{}', undefined, settle), settle).toBe('{}')
   })
 
+  it('says the node is a stand-in the page starts only for a 1, beside the other values', () => {
+    expect(JSON.parse(withIpfsTestValue('{}', undefined, undefined, '1') ?? '')).toEqual({ 'orivon.ipfs': '{"starts":true}' })
+    expect(JSON.parse(withIpfsTestValue(undefined, '500', '0', '1') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":500,"settleMs":0,"starts":true}' })
+    for (const other of ['0', 'yes', '', 'true']) expect(withIpfsTestValue('{}', undefined, undefined, other), other).toBe('{}')
+  })
+
   it('adds nothing for no wait, or one that is not a positive whole number', () => {
     expect(withIpfsTestValue('{"a":"b"}', undefined)).toBe('{"a":"b"}')
     for (const wait of ['', ' ', 'soon', '0', '-5', '1.5', 'Infinity']) expect(withIpfsTestValue('{}', wait), wait).toBe('{}')

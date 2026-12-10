@@ -40,7 +40,9 @@ describe('the fixture Swarm packet', () => {
     expect(text('/reader.js')).toContain(String(SWARM_API_PORT))
     // The node's page is the package's `get` and `feedGet` over its verifying reader and nothing that starts a node: it provides every code the declaration lists, since a code it leaves out fails the install check.
     for (const code of SWARM_NODE_DECLARATION.codes) expect(text('/node.js'), code).toContain(code)
-    expect(text('/node.js')).not.toMatch(/wasi|swarm-node\.json|keystore/i)
+    // It carries an earlier node's files as the package's page does, so it may open a carried keystore to check its password, and never starts a
+    // node: no WASI component, no node configuration, no key made or sealed.
+    expect(text('/node.js')).not.toMatch(/wasi|swarm-node\.json|ensureKeystore|sealKey/i)
     // The package's own page is the package's, and the node's page answers it over the channel the two share.
     expect(text('/gui.html')).toContain('<script src="/gui.js"></script>')
     expect(text('/gui.js')).toContain('orivon-swarm-page')
