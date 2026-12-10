@@ -1,6 +1,6 @@
 // Removes an installed integration with everything its install put in the browser: its host first, then what its principal holds in the
 // broker (the ledger's grants, its handles, its registration and its code grants) and in the wallet (its connections and its Account
-// grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, what its code kept in the IPFS node, its own files folder, what the browser still had to tell it
+// grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, the partitions its code kept in (named anew), its own files folder, what the browser still had to tell it
 // of the spaces it retired and, with the last integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
@@ -21,7 +21,7 @@ export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-r
 
 export type RemoveResult =
   /**
-   * `keptFilesRemain`: what the integration's code kept in the node could not be let go of. `folderRemains`: its files folder could not be deleted. Either way it is removed,
+   * `keptFilesRemain`: the partitions the integration's code kept in could not be named anew. `folderRemains`: its files folder could not be deleted. Either way it is removed,
    * and a retry finds nothing to try again. `walletOwed`: the wallet was not running, or could not read its connections file, so the forget of the integration's connections and
    * Account grants is written down and made at the first start that can; a removal is never refused for a wallet that is not up.
    */
@@ -54,7 +54,7 @@ export interface RemoveDeps {
   readonly refuseStarts: (principal: Principal) => void
   /** The removal is over, whether the row is gone or the removal was refused: the integration, if it is still listed, may start again. */
   readonly allowStarts: (principal: Principal) => void
-  /** Lets go of what the principal's code kept in the IPFS node, and names its partitions anew so a reinstall finds none of it. Rejects when the node could not be asked or did not let go of a pin; the partitions are named anew all the same. */
+  /** Names the principal's partitions anew, so a reinstall finds none of what its code kept. Rejects when a partition could not be named anew; the others are named all the same. */
   readonly forgetKept: (principal: Principal) => Promise<void>
   /** Deletes the principal's `orivon.fs` folder, and no other: not the site that offers the integration, not another declaration of it. Rejects when the folder could not be deleted. */
   readonly forgetFiles: (principal: Principal) => Promise<void>
@@ -153,8 +153,8 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   const removed = deps.integrations.uninstall(id)
   if (!removed.ok) return removed.reason === 'list-unreadable' ? listUnreadable(deps.integrations) : refused(refusalOf(removed.reason))
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
-  // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
-  // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
+  // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the partitions are named. A partition that
+  // cannot be named anew does not stop the removal: the forget names the others anew before it rejects, and a
   // refusal would find nothing to retry. Nor does a folder that cannot be deleted, and each is tried whatever the other did. The result says
   // so, since nothing else will: a retry finds no principal that kept anything.
   let keptFilesRemain = false
@@ -163,7 +163,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     await deps.forgetKept(principal)
   } catch (error) {
     keptFilesRemain = true
-    console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
+    console.warn(`[integrations] what ${principal} kept may remain: ${String(error)}`)
   }
   try {
     await deps.forgetFiles(principal)

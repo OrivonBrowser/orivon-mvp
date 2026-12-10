@@ -24,7 +24,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFilesForDelete, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { modelsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -112,7 +112,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       integrations: () => ctx.integrations,
       pastCapOnly: (site) => ctx.integrations?.holdsPastCapOrigin(site) === true,
       principalsKeepingFor,
-      forgetCodeFiles,
+      forgetCodeFiles: forgetCodeFilesForDelete,
       connections: () => walletServices()?.connections,
       owed: connectionsOwed,
       setAsideChosen: choice.keptRecords,

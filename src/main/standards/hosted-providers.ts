@@ -267,7 +267,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
   // it hands is one the reader may hold data under, for the site it names and on the host that answers.
   retiredSpaces.listenHanded((principal, space, to) => { forgets.handed(principal as Principal, space, { keeping: true, ...(to.site === undefined ? {} : { site: to.site }), ...(to.route === undefined ? {} : { route: to.route }) }) })
-  retiredSpaces.listen((spaces) => forgets.retired(spaces))
+  retiredSpaces.listen((spaces) => forgets.retired(spaces), (spaces) => forgets.owesAsleep(spaces))
   // Clearing cached data replaces the salt every stamp is made with: every space handed before it did is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
   // The clear is marked when it begins, before the salt is replaced: a quit between that and the end still owes every host the clear at the next start.
   forgetEvents.onClearing(() => { forgets.markClear() })

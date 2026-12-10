@@ -604,8 +604,9 @@ site. Adding another when the site now serves other files is refused ('Update th
 **Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
 defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
 If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
-and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
-cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+and the standard leaves the live registry; only after that are the partitions its code kept in named anew, so what it kept
+in the IPFS node is out of reach and the node's page lets go of it when it is told (a partition that cannot be named anew is
+logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
 with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
@@ -623,8 +624,8 @@ whether they go: they go when no other row of the site is left in the browser, a
 person kept the old one of and the files it ran from. The Delete releases only the libraries the question named, so one added after it was
 shown stays. A site whose only install is a library has it named on the armed line and swept by the same Delete. A widget is the exception: it
 runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
-*extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
-integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
+*extensions* among what the delete could not do, and the others are still removed; so is a partition a removed
+integration kept in that could not be named anew, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
 reaches them and clears the whole IPFS store. The lasting IPFS addresses a site made are one more row, ticked unless the person unticks it: ticked, Delete withdraws what the site
 announced and deletes its keys, and a node that cannot be asked keeps the keys, reports the entry as not done and deletes them the next time the node runs. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never

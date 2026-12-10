@@ -4,12 +4,16 @@
 // advertises add and pin, serves blocks by content id, and a public gateway fixture beside it must never be asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-use-ipfs.test.ts
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { codePartition } from '../../../main/verifier/verifier-requests.js'
+import { partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../../../../test/support/question-support.js'
@@ -203,6 +207,11 @@ it('[app:integration-hears-the-spaces-the-browser-retired] lets go of what a sit
   const cid = await cidOf(payload)
   const kept = await runCode(site, view, CODE, [{ fn: 'add', args: [bytesOf(payload)] }, { fn: 'pin', args: [cid] }, { fn: 'pins' }])
   expect(kept.steps[2]).toEqual({ ok: true, value: [cid] })
+  // The node holds the pin under the stamp of the site's space, the one the browser handed the page: the stamp the Delete retires.
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+  const { salt } = JSON.parse(readFileSync(join(userData, 'verifier', 'ipfs-node-partition-salt.json'), 'utf8')) as { salt: string }
+  const stamp = partitionStoreKey(salt, codePartition(site.origin, 0))
+  expect(node.pinsOf(stamp)).toEqual([cid])
   const tab = await activeTabId(chrome)
   await runCommand(chrome, 'tab.new')
   await closeSiteTab(app, chrome, tab, site.origin)
@@ -215,6 +224,9 @@ it('[app:integration-hears-the-spaces-the-browser-retired] lets go of what a sit
   await remove.click()
   await remove.click()
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Forgotten site' }).count() === 0, 60_000)).toBe(true)
+
+  // The page lets go in the background, after the Delete answered: the node holds no pin under the stamp the site had.
+  expect(await waitFor(async () => node.pinsOf(stamp).length === 0, 90_000), 'the page let go of the pin the site kept under its old stamp').toBe(true)
 
   // The same origin opened again is a site with a space of its own again: nothing it pinned before is listed.
   const again = await newSite('ipfs-forgotten')

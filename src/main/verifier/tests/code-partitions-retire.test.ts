@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
@@ -24,13 +23,10 @@ afterEach(() => {
 })
 
 describe('what Delete and the removal of a profile\'s storage retire', () => {
-  const idle = async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })
-  const unpin = async (): Promise<HostReplies['ipfs-pin']> => ({ ok: true, pin: { cid: 'x' } })
-
   it('is one profile\'s partition alone when one profile\'s storage is removed', async () => {
     const { parts } = fresh()
     parts.noteKept(SITE)
-    await createProfileFilesForgetter({ partitions: () => parts, pins: idle, unpin })(SITE, 'socks5')
+    await createProfileFilesForgetter({ partitions: () => parts })(SITE, 'socks5')
     expect(parts.generationOf(SITE, 'socks5')).toBe(1)
     expect(parts.generationOf(SITE)).toBe(0)
     expect(parts.generationOf(SITE, 'nym')).toBe(0)
@@ -43,7 +39,7 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     const told: string[] = []
     parts.onRetire = (principal) => { ended.push(principal) }
     parts.onRetired = (stamp) => { told.push(stamp) }
-    const forget = createCodeFilesForgetter({ partitions: () => parts, pins: idle, unpin })
+    const forget = createCodeFilesForgetter({ partitions: () => parts })
     await forget(SITE, { keepId: true })
     for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(1)
     expect(told.length).toBe(EVERY_PARTITION.length * (1 + TUNNEL_KINDS.length))
@@ -53,36 +49,31 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     expect(ended).toEqual(EVERY_PARTITION.map(() => SITE))
   })
 
-  it('reaches an integration that only read Swarm content when the site is deleted, asking the node for no pin', async () => {
+  it('reaches an integration that only read Swarm content when the site is deleted', async () => {
     const { parts } = fresh()
     parts.noteRead(INTEGRATION)
     parts.noteRead('integration:https://other.example#feed')
     expect(parts.principalsOf(SITE)).toEqual([SITE, INTEGRATION])
     expect(parts.hasKept(INTEGRATION)).toBe(false)
-    const pins = vi.fn(idle)
-    const forget = createCodeFilesForgetter({ partitions: () => parts, pins, unpin })
+    const forget = createCodeFilesForgetter({ partitions: () => parts })
     for (const principal of parts.principalsOf(SITE)) await forget(principal)
-    expect(pins).not.toHaveBeenCalled()
     expect(parts.generationOf(INTEGRATION)).toBe(1)
     expect(parts.principalsOf(SITE)).toEqual([SITE])
   })
 
-  it('reaches a Swarm-only reader in one profile when that profile\'s storage is removed, asking the node for no pin', async () => {
+  it('reaches a Swarm-only reader in one profile when that profile\'s storage is removed', async () => {
     const { parts } = fresh()
     parts.noteRead(INTEGRATION)
-    const pins = vi.fn(idle)
-    await createOriginProfileForgetter({ partitions: () => parts, pins, unpin })(SITE, 'socks5')
-    expect(pins).not.toHaveBeenCalled()
+    await createOriginProfileForgetter({ partitions: () => parts })(SITE, 'socks5')
     expect(parts.generationOf(INTEGRATION, 'socks5')).toBe(1)
     expect(parts.generationOf(INTEGRATION)).toBe(0)
   })
 })
 
 describe('a site that only read through an integration, when its separate storage is removed', () => {
-  const idle = async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })
   const READER = 'integration:orivon.reader' as Principal
 
-  it('has its stamp retired and told to each integration handed it, though nothing was recorded of it and the node is asked for no pin', async () => {
+  it('has its stamp retired and told to each integration handed it, though nothing was recorded of it', async () => {
     const { parts } = fresh()
     const sender = createForgetSender()
     parts.onRetired = (stamp) => { sender.retired([stamp]) }
@@ -93,9 +84,7 @@ describe('a site that only read through an integration, when its separate storag
     sender.attach(READER, (spaces) => { told.push([...spaces]); return true })
     expect(parts.hasKept(SITE)).toBe(false)
     expect(parts.hasRead(SITE)).toBe(false)
-    const pins = vi.fn(idle)
-    await createOriginProfileForgetter({ partitions: () => parts, pins, unpin: async () => ({ ok: true, pin: { cid: 'x' } }) })(SITE, 'socks5')
-    expect(pins).not.toHaveBeenCalled()
+    await createOriginProfileForgetter({ partitions: () => parts })(SITE, 'socks5')
     expect(told).toEqual([[stamp]])
     expect(parts.generationOf(SITE, 'socks5')).toBe(1)
     expect(parts.generationOf(SITE)).toBe(0)

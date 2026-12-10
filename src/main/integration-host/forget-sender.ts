@@ -100,6 +100,11 @@ export interface ForgetSender {
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
   /**
+   * Whether a host that held data under one of `spaces` (a keep) was not reached when it was retired: it does not run, or its page took no handler, so it hears the space at its next start and lets go of
+   * nothing before. A space a host only read is not one, and one the host has heard since is not.
+   */
+  readonly owesAsleep: (spaces: readonly string[]) => boolean
+  /**
    * `principal` was removed with everything it held: nothing is owed to any of its hosts (its own and each instance on a route) and it is remembered as handed no space, so an integration installed
    * again under the same principal starts with nothing to be told and hears only what is retired after it. The other integrations keep what they are owed.
    */
@@ -116,6 +121,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   const handedTo = held(loaded)
   const owed = owedFrom(loaded?.owed ?? {})
   const owedAll = new Set<string>(loaded?.owedAll ?? [])
+  /** The retired spaces each host held data under and has not heard, since it was not reached when they were retired, in this run: what `owesAsleep` answers from, and a subset of what is owed. */
+  const unheard = new Map<string, Set<string>>()
   /** How many times each host has been owed the clear in this run: a clear that was sent settles only while no later one was owed, so a late answer never forgets a clear that came after it. */
   const clearsOwed = new Map<string, number>()
   const oweClear = (host: string): void => {
@@ -247,6 +254,10 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     if (owing === undefined) return
     for (const space of spaces) owing.delete(space)
     if (owing.size === 0) owed.delete(host)
+    const asleep = unheard.get(host)
+    if (asleep === undefined) return
+    for (const space of spaces) asleep.delete(space)
+    if (asleep.size === 0) unheard.delete(host)
   }
 
   /** Sends `spaces` and the ids a Delete ended that no message carries yet (`again`: every one owed, for a page that just came), or with `cleared` the clear that names none, to each of `sends` and settles what was owed when every one has handled it; the ledger is written when the answers come, if they come after the call. */
@@ -258,7 +269,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     const sentAt = clearsOwed.get(host) ?? 0
     const settled = (): void => {
       if (cleared !== true) settle(host, spaces)
-      else if ((clearsOwed.get(host) ?? 0) === sentAt) owedAll.delete(host)
+      else if ((clearsOwed.get(host) ?? 0) === sentAt) { owedAll.delete(host); unheard.delete(host) }
     }
     if (answers.every((answer) => answer === true)) { settled(); sent(true); return true }
     void Promise.all(answers).then((all) => {
@@ -272,6 +283,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
 
   function retire (spaces: readonly string[]): boolean {
     for (const [host, spacesOf] of [...handedTo]) {
+      const kept = spaces.filter((space) => spacesOf.keeps.has(space))
       const told = spaces.filter((space) => spacesOf.reads.delete(space) || dropKeep(spacesOf, space))
       if (told.length === 0) continue
       if (spacesOf.reads.size === 0 && spacesOf.keeps.size === 0) handedTo.delete(host)
@@ -280,8 +292,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       owe(host, told)
       // Everything the host is still owed, not only these: what an earlier send did not settle (the page rejected it, answered after the host left) is sent again whenever the host is told.
       const owing = owed.get(host)
-      if (owing !== undefined) tell(host, live.get(host) ?? [], [...owing])
-      if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
+      let reached = true
+      if (owing !== undefined) reached = tell(host, live.get(host) ?? [], [...owing])
+      if (owedAll.has(host) && !tell(host, live.get(host) ?? [], [], true)) reached = false
+      // A host that held data under a stamp and was not reached keeps it until it next starts: a Delete says so (`owesAsleep`).
+      if (!reached && kept.length > 0) unheard.set(host, new Set([...(unheard.get(host) ?? []), ...kept]))
     }
     return write()
   }
@@ -439,11 +454,16 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       for (const spaces of owed.values()) if (spaces.has(space)) return true
       return false
     },
+    owesAsleep (spaces) {
+      for (const asleep of unheard.values()) for (const space of spaces) if (asleep.has(space)) return true
+      return false
+    },
     released (principal) {
       // The hosts it ran, and any on a route that was handed a stamp before it ran for the first time.
       for (const host of new Set([...hostsOf(principal), ...TUNNEL_KINDS.map((route) => hostIdOf(principal, route))])) {
         owed.delete(host)
         owedAll.delete(host)
+        unheard.delete(host)
         clearsOwed.delete(host)
         handedTo.delete(host)
       }

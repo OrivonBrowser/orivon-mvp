@@ -92,6 +92,88 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     expect(pending.stored).toEqual([])
   })
 
+  it('counts a space as let go of only when it left the list: a storage that cannot be written beside a node that cannot be asked for another space ends the sweep, and the space stays pending', async () => {
+    const asked: Record<string, number> = {}
+    let up = false
+    const keeps = {
+      pins: async (space: string) => {
+        asked[space] = (asked[space] ?? 0) + 1
+        if (asked[space] > 30) throw new Error('the sweep never ended')
+        return space === SPACE || up ? { ok: true as const, pins: [] } : { ok: false as const, failure: 'unavailable' as const, reason: 'the node is down' }
+      },
+      pin: async () => ({ ok: false as const, failure: 'unavailable' as const, reason: 'x' })
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    const forget = createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending })
+    expect(await forget.record([SPACE, OTHER])).toBe(true)
+    pending.breakWrites = true
+    await forget.retry()
+    expect(asked[SPACE]).toBe(1)
+    expect(pending.stored).toEqual([SPACE, OTHER])
+    pending.breakWrites = false
+    up = true
+    await forget.retry()
+    expect(pending.stored).toEqual([])
+  })
+
+  it('lists again until the node lists none, so a list cut short at the most it holds is not the end', async () => {
+    const lists = [['a', 'b'], ['c'], []]
+    const unpinned: string[] = []
+    const keeps = {
+      pins: async () => ({ ok: true as const, pins: (lists.shift() ?? []).map((cid) => ({ cid })) }),
+      pin: async (_space: string, cid: string) => { unpinned.push(cid); return { ok: true as const, pin: { cid } } }
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
+    expect(unpinned).toEqual(['a', 'b', 'c'])
+    expect(lists).toEqual([])
+    expect(pending.stored).toEqual([])
+  })
+
+  it('stops when a round lets go of nothing, and takes the space as let go of: a list that names pins the node says it does not hold cannot be emptied by asking again', async () => {
+    let lists = 0
+    const keeps = {
+      pins: async () => { lists++; return { ok: true as const, pins: [{ cid: 'ghost' }] } },
+      pin: async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no such pin' })
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
+    expect(lists).toBe(1)
+    expect(pending.stored).toEqual([])
+  })
+
+  it('lets go of each of the spaces it is told of, the shared one and a profile\'s, and of no other space\'s pins', async () => {
+    const held = node({ [SPACE]: ['shared'], [OTHER]: ['in-nym'], [spaceNumber(7)]: ['theirs'] })
+    const pending = storage()
+    await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).hear([SPACE, OTHER])
+    expect(held.held).toEqual({ [SPACE]: [], [OTHER]: [], [spaceNumber(7)]: ['theirs'] })
+    expect(held.state.unpinned.sort()).toEqual(['in-nym', 'shared'])
+    expect(pending.stored).toEqual([])
+  })
+
+  it('lets go of a space it is told of while it is still letting go of another, which a sweep that had read its list already would leave', async () => {
+    const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid9'] })
+    let open: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { open = resolve })
+    let asking: () => void = () => {}
+    const sweeping = new Promise<void>((resolve) => { asking = resolve })
+    let first = true
+    const keeps = {
+      pins: async (space: string) => { if (first) { first = false; asking(); await gate }; return await held.keeps.pins(space) },
+      pin: held.keeps.pin
+    } as unknown as ForgetDeps['keeps']
+    const pending = storage()
+    const forget = createForget({ emptyStore: noStore, keeps, reader: held.reader, pending })
+    const firstHeard = forget.hear([SPACE])
+    // The sweep for the first space is waiting for the node when the browser tells the second space: the browser tells the spaces of one Delete one partition at a time.
+    await sweeping
+    const secondHeard = forget.hear([OTHER])
+    open()
+    await Promise.all([firstHeard, secondHeard])
+    expect(held.held).toEqual({ [SPACE]: [], [OTHER]: [] })
+    expect(pending.stored).toEqual([])
+  })
+
   it('treats a space the node refuses to keep in as let go of, and runs on when its storage cannot be written', async () => {
     const keeps = { pins: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'no such space' }), pin: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'x' }) } as unknown as ForgetDeps['keeps']
     const pending = storage()
@@ -355,10 +437,11 @@ describe('the spaces the node page writes down before the browser stops owing th
   })
 
   it('keeps a space recorded while another is let go of, which the sweep would otherwise write over', async () => {
-    const held = node({ [SPACE]: ['cid1'] })
+    // The node cannot let go of the second space's pin, so it stays pending whatever the sweep that follows the record does: what the first sweep wrote must not have lost it.
+    const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid9'] })
     const real = held.keeps.pin
     let gate: (() => void) | undefined
-    const keeps = { pins: held.keeps.pins, pin: async (space: string, cid: string, release: boolean) => { await new Promise<void>((resolve) => { gate = resolve }); return await real(space, cid, release) } } as unknown as ForgetDeps['keeps']
+    const keeps = { pins: held.keeps.pins, pin: async (space: string, cid: string, release: boolean) => { if (space === OTHER) return { ok: false as const, failure: 'unavailable' as const, reason: 'x' }; await new Promise<void>((resolve) => { gate = resolve }); return await real(space, cid, release) } } as unknown as ForgetDeps['keeps']
     const pending = storage()
     const forget = createForget({ emptyStore: noStore, keeps, reader: held.reader, pending })
     await forget.record([SPACE])

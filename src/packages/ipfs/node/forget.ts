@@ -52,6 +52,8 @@ export interface Forget {
 
 export function createForget (deps: ForgetDeps): Forget {
   let running: Promise<void> | undefined
+  /** Set when spaces were written down as pending: a sweep that read its list before them goes round again, since the browser tells the spaces of one Delete one partition at a time. */
+  let told = false
 
   /** The spaces still pending, or none when the storage cannot be read: it is then neither written over nor taken for an empty list. */
   const pending = async (): Promise<string[] | undefined> => {
@@ -102,13 +104,13 @@ export function createForget (deps: ForgetDeps): Forget {
       for (const space of (await pending()) ?? []) {
         let done = false
         try { done = await letGo(space) } catch { /* the next sweep lists again */ }
-        if (done) {
-          released++
-          await serial(async () => {
-            const held = await pending()
-            if (held !== undefined) await write(held.filter((each) => each !== space))
-          })
-        } else left++
+        // A space the node let go of is released only when it left the list: one whose write failed is still pending, and asking for it again each round would never end.
+        const listed = done && await serial(async () => {
+          const held = await pending()
+          return held !== undefined && await write(held.filter((each) => each !== space))
+        })
+        if (listed) released++
+        else left++
       }
       // A node that answered for one space after another could not be asked for is asked for that one again; one that answered for none is left until it is next held or healthy.
       again = released > 0 && left > 0
@@ -131,6 +133,7 @@ export function createForget (deps: ForgetDeps): Forget {
       for (const space of named) deps.reader.forget(space)
       const held = await pending()
       if (held === undefined || !await write([...held.filter((each) => !named.includes(each)), ...named])) return false
+      told = true
       // The list is released once the spaces are committed as pending, so a quit between the two loses none.
       await deps.kept?.release(named)
       return true
@@ -138,9 +141,14 @@ export function createForget (deps: ForgetDeps): Forget {
   }
 
   const retry = async (): Promise<void> => {
-    // A sweep under way asks every pending space itself, so a retry made while it runs (the health check it makes passing) adds nothing.
+    // A sweep under way asks every pending space it read itself, so a retry made while it runs (the health check it makes passing) adds nothing; spaces written down since it read go in the next round.
     if (running !== undefined) { await running; return }
-    running = sweep().finally(() => { running = undefined })
+    running = (async () => {
+      do {
+        told = false
+        await sweep()
+      } while (told)
+    })().finally(() => { running = undefined })
     await running
   }
 

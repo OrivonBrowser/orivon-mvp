@@ -1,6 +1,6 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
-// The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+// The steps that need a session or the store of what code kept are built here from the dependencies they take, so they run under plain vitest.
 import { ForgetOwed } from '../integrations/choices-owed.js'
 import type { Release } from '../integrations/remove-integration.js'
 import type { CopySession } from '../site-storage/site-storage-runner.js'
@@ -11,7 +11,7 @@ export interface DeleteStep {
   readonly run: (origin: string) => Promise<void> | void
   /**
    * Set on a step whose failure is told as a whole sentence instead of its name, without "Try again": what stayed and what happens about it, because
-   * a second Delete cannot make it good (the IPFS pins of a principal already retired) or Orivon asks again by itself (the release owed at the next start).
+   * a second Delete cannot make it good (the partitions of a principal that cannot be named anew) or Orivon asks again by itself (the release owed at the next start).
    * A second Delete of a site that is still listed runs every step again all the same. A step that fails with a `Told` says its own sentence instead.
    */
   readonly later?: string
@@ -24,11 +24,11 @@ export class Told extends Error {
   }
 }
 
-/** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
-const FILES_KEPT = 'files kept through IPFS'
+/** The step names that stand for what the site's own code and the integrations it added kept. */
+const FILES_KEPT = 'files its code kept'
 const FOLDERS_KEPT = 'files folders of the integrations removed'
 const FOLDERS_KEPT_LATER = 'The files folder of an integration this Delete removed could not be deleted, and deleting again does not retry it. It stays in this profile on this computer.'
-const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
+const FILES_KEPT_LATER = 'Orivon could not make the files the site or an integration it added kept unreachable, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else kept for other sites and integrations.'
 
 /** What a Delete asks of the set-aside of the records of a site this version cannot read: it went, or it did not, and why. */
 export type SetAsideDone = { readonly ok: true, readonly leftover?: string } | { readonly ok: false, readonly reason: string, readonly detail?: string }
@@ -158,7 +158,7 @@ export interface DeleteChoice {
 export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
 
 /**
- * What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept (`keptFilesRemain`), when its files folder could
+ * What the removal of one integration answers: it went, with a note when what its code kept could not be made unreachable (`keptFilesRemain`), when its files folder could
  * not be deleted (`folderRemains`), or when the wallet could not read its connections file and wrote their forget down (`walletOwed`); or it stayed, and why.
  */
 export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean, readonly folderRemains?: boolean, readonly walletOwed?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
@@ -187,7 +187,7 @@ export interface ProvidedIntegrationsDeps {
 
 /**
  * The step that takes away the integrations of the site that the person ticked: each goes through the removal an
- * install is taken back by (its host, its code grants, its record and rows, the standard it defined, what its code kept in the IPFS node,
+ * install is taken back by (its host, its code grants, its record and rows, the standard it defined, what its code kept,
  * and with the last one the files it ran from), so it leaves nothing of its own running or granted. The others stay installed and keep what they hold under their own principal.
  * Every ticked integration is tried even when one is refused, and the step fails when any was, so the person is told. Runs after the site's
  * own grants and choices and before its storage, so no integration is left running over data that is gone.
@@ -244,8 +244,8 @@ export function releasedStep (release: (origin: string) => Promise<Release>): De
 }
 
 /**
- * The step that tells the person when the IPFS node did not let go of what a removed integration kept. The removal of an integration forgets its
- * files itself and only warns when the node refuses, and a removed integration is no longer listed as keeping anything, so this is the one place the
+ * The step that tells the person when what a removed integration kept could not be made unreachable. The removal of an integration forgets its
+ * files itself and only warns when it cannot, and a removed integration is no longer listed as keeping anything, so this is the one place the
  * Delete can say so. `remain` holds the origins whose removal reported it.
  */
 export function removedFilesStep (remain: Set<string>): DeleteStep {
@@ -253,7 +253,7 @@ export function removedFilesStep (remain: Set<string>): DeleteStep {
     name: FILES_KEPT,
     later: FILES_KEPT_LATER,
     run: (origin) => {
-      if (remain.delete(origin)) throw new Error('the IPFS node did not let go of what a removed integration kept')
+      if (remain.delete(origin)) throw new Error('what a removed integration kept could not be made unreachable')
     }
   }
 }
@@ -350,14 +350,14 @@ export function browserStorageStep (deps: BrowserStorageDeps): DeleteStep {
 }
 
 export interface KeptFilesDeps {
-  /** The principals that run for the origin: the site's own, and each integration of it that asked the node to keep something. */
+  /** The principals that run for the origin: the site's own, and each integration of it that kept something. */
   readonly principalsOf: (origin: string) => readonly string[]
-  /** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
+  /** Makes what one principal's code kept and what was cached for it unreachable; throws when something may remain. */
   readonly forget: (principal: string) => Promise<void>
 }
 
 /**
- * The step that forgets what a site's code asked Orivon's IPFS node to keep, so its next visit finds nothing of the last. It
+ * The step that forgets what a site's code kept, so its next visit finds nothing of the last. It
  * runs after the site's grants are gone: no new call of the site can start; one already sent stays in the partition it named. Every principal is tried even
  * when one fails, and the first failure is the step's.
  */

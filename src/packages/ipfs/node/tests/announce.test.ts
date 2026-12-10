@@ -188,6 +188,8 @@ describe('the checks the page keeps', () => {
       announcing: () => true,
       relaySet: () => false,
       portOpens: () => true,
+      denied: () => false,
+      recheck: async () => {},
       mapping: () => ({ state: 'off' }),
       settled: () => true,
       yes: async () => {},
@@ -278,6 +280,119 @@ describe('the checks the page keeps', () => {
     const spaces = answered({ portOpens: () => false, keeps: { pins: async (space) => ({ ok: true, pins: space === SPACE_A ? [{ cid: ROOT }] : [] }) } })
     expect(await spaces.fns['published']?.(spaces.context)).toMatchObject({ sites: [{ cid: ROOT, announced: 'no' }] })
     expect(await spaces.fns['published']?.({ ...spaces.context, partition: SPACE_B } as IntegrationCallContext)).toMatchObject({ sites: [] })
+  })
+
+  /** A router the person's grant stands behind: asked again, it answers as the grant stands now, as the page's router does. */
+  function grant (held: boolean) {
+    const router = { held, denied: false, asked: 0 }
+    return { router, deps: { denied: () => router.denied, recheck: async () => { router.asked += 1; router.denied = !router.held } } satisfies Partial<AnnounceDeps> }
+  }
+  /** A node that has the caller's key `blog` and announces nothing yet, and says what it was asked. */
+  const unannounced = (asked: string[]): AnnounceDeps['node'] => ({
+    run: async (request) => {
+      asked.push(request.op.op)
+      if (request.op.op === 'keys') return { ok: true, published: { op: 'keys', keys: [{ label: 'blog', name: 'k51own', cid: null, sequence: null, published: null }] } } as never
+      if (request.op.op === 'provided') return { ok: true, published: { op: 'provided', provided: [], reachable: false, punch: null } } as never
+      return { ok: false, failure: 'unavailable', reason: 'no node here' } as never
+    },
+    addresses: async () => ({ ok: false, failure: 'unavailable', reason: 'no node here' })
+  })
+
+  it('refuse provide and namePublish `unsent` with no way to be reached once the person has taken the router\'s grant back, and send the node nothing', async () => {
+    const withdrawn = grant(false)
+    const provide = answered({ ...withdrawn.deps })
+    await expect(provide.fns['provide']?.(provide.context, ROOT)).rejects.toThrow(`unsent: ${NO_WAY_WORDS}`)
+    expect(provide.calls).toEqual([])
+    expect(withdrawn.router.asked).toBe(1)
+    const asked: string[] = []
+    const name = answered({ ...withdrawn.deps, node: unannounced(asked) })
+    await expect(name.fns['namePublish']?.(name.context, 'blog', ROOT)).rejects.toThrow(`unsent: ${NO_WAY_WORDS}`)
+    // The node was read (its keys, what it announces) and written nothing: no announce, no name.
+    expect(asked).toEqual(['keys', 'provided'])
+    expect(withdrawn.router.asked).toBe(2)
+    // A key needs no way to be reached.
+    const key = answered({ ...withdrawn.deps })
+    await expect(key.fns['keyCreate']?.(key.context, 'blog')).rejects.toThrow('unavailable')
+    expect(key.calls).toEqual(['key-create'])
+    expect(withdrawn.router.asked).toBe(2)
+  })
+
+  it('let the next call through once the grant is given back: the router is asked again at each announce, and what it answers is read', async () => {
+    const back = grant(false)
+    const first = answered({ ...back.deps })
+    await expect(first.fns['provide']?.(first.context, ROOT)).rejects.toThrow(`unsent: ${NO_WAY_WORDS}`)
+    back.router.held = true
+    const next = answered({ ...back.deps })
+    await expect(next.fns['provide']?.(next.context, ROOT)).rejects.toThrow('unavailable: ')
+    expect(next.calls).toEqual(['provide'])
+    expect(back.router.asked).toBe(2)
+    expect(back.router.denied).toBe(false)
+  })
+
+  it('let a call a deadline or a cancel ended while the router was asked again make no yes: no grace is opened and no node is started for it', async () => {
+    const ended = new AbortController()
+    const said: string[] = []
+    const asked: string[] = []
+    const cancelled = answered({ node: unannounced(asked), recheck: async () => { ended.abort() }, yes: async () => { said.push('yes') } })
+    const context = { ...cancelled.context, signal: ended.signal } as IntegrationCallContext
+    await expect(cancelled.fns['namePublish']?.(context, 'blog', ROOT)).rejects.toThrow('unavailable: ')
+    expect(said).toEqual([])
+    expect(asked).toEqual(['keys', 'provided'])
+    const provided = new AbortController()
+    const folder = answered({ recheck: async () => { provided.abort() }, yes: async () => { said.push('yes') } })
+    await expect(folder.fns['provide']?.({ ...folder.context, signal: provided.signal } as IntegrationCallContext, ROOT)).rejects.toThrow('unavailable: ')
+    expect(said).toEqual([])
+    expect(folder.calls).toEqual([])
+  })
+
+  it('ask no router when a relay is named: the relay is the way, whatever the grant says', async () => {
+    const withdrawn = grant(false)
+    const relayed = answered({ relaySet: () => true, ...withdrawn.deps })
+    await expect(relayed.fns['provide']?.(relayed.context, ROOT)).rejects.toThrow('unavailable: ')
+    expect(relayed.calls).toEqual(['provide'])
+    const asked: string[] = []
+    const name = answered({ relaySet: () => true, ...withdrawn.deps, node: unannounced(asked) })
+    await expect(name.fns['namePublish']?.(name.context, 'blog', ROOT)).rejects.toThrow('unavailable: ')
+    expect(asked).toEqual(['keys', 'provided', 'name-publish'])
+    expect(withdrawn.router.asked).toBe(0)
+  })
+
+  it('ask no router for a call refused for another reason, nor for a name of a folder already announced, nor when the person\'s choice leaves no router to ask', async () => {
+    const held = grant(true)
+    const bad = answered({ ...held.deps })
+    for (const fn of ['provide']) await expect(bad.fns[fn]?.(bad.context, 'not a content id')).rejects.toThrow('refusal')
+    await expect(bad.fns['namePublish']?.(bad.context, 'not a label!', ROOT)).rejects.toThrow('refusal')
+    await expect(bad.fns['namePublish']?.(bad.context, 'blog', 'not a content id')).rejects.toThrow('refusal')
+    const notKept = answered({ ...held.deps, keeps: { pins: async () => ({ ok: true, pins: [] }) } })
+    await expect(notKept.fns['provide']?.(notKept.context, ROOT)).rejects.toThrow('refusal')
+    const paused = answered({ ...held.deps, announcing: () => false })
+    await expect(paused.fns['provide']?.(paused.context, ROOT)).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
+    const off = answered({ ...held.deps, portOpens: () => false })
+    await expect(off.fns['provide']?.(off.context, ROOT)).rejects.toThrow(`unsent: ${NO_WAY_WORDS}`)
+    const asked: string[] = []
+    const announcedAlready: AnnounceDeps['node'] = {
+      run: async (request) => {
+        asked.push(request.op.op)
+        if (request.op.op === 'keys') return { ok: true, published: { op: 'keys', keys: [{ label: 'blog', name: 'k51own', cid: null, sequence: null, published: null }] } } as never
+        if (request.op.op === 'provided') return { ok: true, published: { op: 'provided', provided: [{ cid: ROOT, announced: 1 }], reachable: true, punch: null } } as never
+        return { ok: false, failure: 'unavailable', reason: 'no node here' } as never
+      },
+      addresses: async () => ({ ok: false, failure: 'unavailable', reason: 'no node here' })
+    }
+    const named = answered({ ...held.deps, node: announcedAlready })
+    await expect(named.fns['namePublish']?.(named.context, 'blog', ROOT)).rejects.toThrow('unavailable: ')
+    expect(asked).toEqual(['keys', 'provided', 'name-publish'])
+    expect(held.router.asked).toBe(0)
+  })
+
+  it('ask no router to say what is published: a read leaves the router and the node alone, and a grant taken back is read as no way', async () => {
+    const withdrawn = grant(false)
+    // The last ask was refused: no relay, and the router's port is no way.
+    withdrawn.router.denied = true
+    const listed = answered({ ...withdrawn.deps })
+    expect(await listed.fns['published']?.(listed.context)).toMatchObject({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: ROOT, announced: 'no' }] })
+    expect(withdrawn.router.asked).toBe(0)
+    expect(listed.calls).toEqual([])
   })
 
   /** A node that announces the folder and holds a key only for the first site's space and id: what it is asked for any other it answers empty. */

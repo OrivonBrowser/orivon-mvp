@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-files-forget.js'
@@ -219,7 +218,7 @@ describe('the step that forgets the grants a site confirmed for loading from its
   })
 })
 
-describe('the step that forgets what a site asked the IPFS node to keep', () => {
+describe('the step that forgets what a site\'s code kept', () => {
   const INTEGRATION = `integration:${ORIGIN}#feed`
 
   it('forgets the site\'s own principal and each integration of it, and no other site\'s', async () => {
@@ -234,11 +233,11 @@ describe('the step that forgets what a site asked the IPFS node to keep', () => 
   it('is named in the report when a principal could not be forgotten, after every principal was tried and with the steps after it still run', async () => {
     const { ran, step } = recorder()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const forget = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('the IPFS node is off') })
+    const forget = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('a partition could not be named anew') })
     const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf: () => [ORIGIN, INTEGRATION], forget }), step('after')] }, ORIGIN)
     error.mockRestore()
     expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
-    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.')])
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('Clearing Cached files under Privacy removes them, along with everything else kept for other sites and integrations.')])
     expect(forget).toHaveBeenCalledTimes(2)
     expect(ran).toEqual([`after:${ORIGIN}`])
   })
@@ -250,12 +249,12 @@ describe('the step that forgets what a site asked the IPFS node to keep', () => 
   })
 })
 
-describe('a site that kept files in the IPFS node, deleted and visited again', () => {
+describe('a site that kept files, deleted and visited again', () => {
   const INTEGRATION = `integration:${ORIGIN}#feed`
   const dirs: string[] = []
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
-  /** The node as the host reaches it: what is pinned and what is cached, per partition name. */
+  /** The node as the host reaches it, under the name the store gives a partition now: what is pinned and what is cached, per partition name. A Delete names the partitions anew, so what was kept under the old names is out of reach; the pins the node's page holds in a retired space are let go of by the page. */
   function world () {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-ipfs-'))
     dirs.push(dir)
@@ -275,11 +274,9 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
       read: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
       list: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)]
     }
-    const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal, profile).map((cid) => ({ cid })) }))
-    const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal, profile).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
-    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES], pins, unpin }) })
-    const forgetInProfile = createOriginProfileForgetter({ partitions: () => parts, pins, unpin })
-    return { parts, site, step, pinned, pins, unpin, forgetInProfile }
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES] }) })
+    const forgetInProfile = createOriginProfileForgetter({ partitions: () => parts })
+    return { parts, site, step, forgetInProfile }
   }
 
   it('finds none of its pins, and none of the blocks cached for it, so it cannot recognise the person', async () => {
@@ -295,15 +292,8 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     expect(site.read(INTEGRATION, 'bafy-integration')).toBe(false)
   })
 
-  it('lets go of every pin, so none is left counted against the shared budget', async () => {
-    const { site, step, pinned } = world()
-    for (const cid of ['a', 'b', 'c']) site.pin(ORIGIN, cid)
-    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
-    expect([...pinned.values()].reduce((total, set) => total + set.size, 0)).toBe(0)
-  })
-
-  it('lets go of the pins a site kept inside a tunnel profile, so none is left counted against the budget under a retired name', async () => {
-    const { site, step, pinned } = world()
+  it('makes what a site kept inside a tunnel profile unreachable there, and leaves another site\'s alone', async () => {
+    const { site, step } = world()
     site.pin(ORIGIN, 'shared')
     site.pin(ORIGIN, 'in-nym', 'nym')
     site.pin(ORIGIN, 'in-proxy', 'socks5')
@@ -311,7 +301,8 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     site.pin(INTEGRATION, 'integration-in-nym', 'nym')
     site.pin('https://other.example', 'theirs', 'nym')
     expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
-    expect([...pinned.entries()].filter(([name]) => !name.includes('other.example')).reduce((total, [, set]) => total + set.size, 0)).toBe(0)
+    for (const profile of [undefined, 'nym', 'socks5', 'direct'] as const) expect(site.list(ORIGIN, profile), String(profile)).toEqual([])
+    expect(site.list(INTEGRATION, 'nym')).toEqual([])
     expect(site.list('https://other.example', 'nym')).toEqual(['theirs'])
     expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
   })
@@ -338,14 +329,12 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     expect(site.read('https://other.example', 'bafy-other')).toBe(true)
   })
 
-  it('makes unreachable what a site only read, without starting the node for a site that kept nothing', async () => {
-    const { site, step, pins, unpin } = world()
+  it('makes unreachable what a site only read, for a site that kept nothing', async () => {
+    const { site, step } = world()
     site.fetch(ORIGIN, 'bafy-read')
     expect(site.read(ORIGIN, 'bafy-read')).toBe(true)
     await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
     expect(site.read(ORIGIN, 'bafy-read')).toBe(false)
-    expect(pins).not.toHaveBeenCalled()
-    expect(unpin).not.toHaveBeenCalled()
   })
 
   it('keeps a site that keeps again after the delete in a partition of its own', async () => {

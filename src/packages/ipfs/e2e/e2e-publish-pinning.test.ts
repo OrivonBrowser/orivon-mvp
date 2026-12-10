@@ -248,11 +248,14 @@ it('[app:ipfs-code-published-pin-at-service] lets go of nothing at the service w
   await callAnswering(deleted.site, deleted.view, 'provide', [second], 'Allow')
   service.pinByHand(second, 'my backup')
   const before = deletes()
+  const asked = service.requests.length
   const tab = await activeTabId(chrome)
   await runCommand(chrome, 'tab.new')
   await closeSiteTab(app, chrome, tab, deleted.site.origin)
   await deleteWeb3site(await openSettings(app, chrome, '/apps'), 'Behaviour pin-same-delete')
   await delay(QUIET_MS)
+  // Not a search for the folder either: a request that finds no pin of Orivon's to remove still tells the service which site's folder is asked about.
+  expect(service.requests.length).toBe(asked)
   expect(deletes()).toBe(before)
   expect(pinNames(second)).toEqual(['my backup'])
   expect(posts()).toBe(0)

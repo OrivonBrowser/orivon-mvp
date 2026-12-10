@@ -49,7 +49,7 @@ export interface PinningServiceDeps {
   readonly cacheMs?: number
 }
 
-/** What Delete says when the service may still hold a copy of a folder it asked it to let go of; undefined when it does not. */
+/** What would be said when the service may still hold a copy of a folder it was asked to let go of; undefined when it does not. Nothing in the browser asks a release now. */
 export function stillHeldWords (outcome: ReleaseOutcome): string | undefined {
   if (outcome === 'released' || outcome === 'nothing-held' || outcome === 'no-service' || outcome === 'kept-for-another') return undefined
   return `the pinning service may still hold a copy: ${outcome === 'unchecked' ? UNCHECKED_WORDS : FAILURE_WORDS[outcome]}`

@@ -14,7 +14,7 @@ export interface RouteSwitchWorld {
   readonly isPersistable: (origin: string) => boolean
   /** Clears what the website at `origin` stored in the profile session named `partition`. */
   readonly removeSiteStorage?: (partition: string, origin: string) => Promise<void>
-  /** Lets go of what the website at `origin` asked the IPFS node to keep in `profile`: its pins there, and none kept elsewhere. Throws when something may remain. */
+  /** Names anew the partition the website at `origin` kept files in under `profile`, so what its code kept and what was cached there is out of reach, and no other partition. Throws when it could not be named anew. */
   readonly forgetKeptFiles?: (origin: string, profile: Profile) => Promise<void>
   /** Unregisters the service workers of the website at `origin` in the session named `partition` (the shared session when undefined), so that a push or a sync wake cannot run it there. */
   readonly dropServiceWorkers?: (partition: string | undefined, origin: string) => Promise<void>
@@ -71,7 +71,7 @@ export interface RouteSwitch {
   noteFallback: (fallback: TunnelFallback) => void
   /** Forgets the fall back: a tunnel integration is active again. */
   clearFallback: () => void
-  /** Clears what a website stored in the profiles, keeping its setting, and lets go of the files it kept in the IPFS node under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when the node may still hold files it kept in a profile, and that profile is still listed so the removal can be repeated. */
+  /** Clears what a website stored in the profiles, keeping its setting, and names anew the partition it kept files in under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when a profile's partition could not be named anew, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
 }
 
@@ -168,7 +168,7 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
           remains ??= error
         }
         await world.removeSiteStorage(profilePartitionFor(profile, origin), origin)
-        // A profile whose files in the node may remain stays recorded, so the person can remove them again.
+        // A profile whose partition could not be named anew stays recorded, so the person can remove its storage again.
         if (forgotten && profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
       }
       if (remains !== undefined) throw remains

@@ -321,48 +321,38 @@ generation, profile)` (`verifier-requests.ts`) names it for every request of `ve
 outside it, and none of what it keeps there is found outside. Generation 0 is that name and a later one appends `#<generation>`. A
 site principal holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's
 generation (`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash of the profile and the principal so the file names no site),
-which belongs to the principal and the profile: a Delete retires the shared partition and each profile's, and what the IPFS node cached for the code under
-the old names can no longer be asked for; the node has no call that drops a partition, and an unpin leaves its blocks as cache. The same
+which belongs to the principal and the profile: a Delete retires the shared partition and each profile's, and what a store cached for the code under
+the old names can no longer be asked for (the node has no call that drops a partition, and an unpin leaves its blocks as cache). The same
 file records each principal that asked the node to keep something, before the ask is sent (an ask that times out can still land),
-because those are the only ones whose pins Delete has to let go of, and the node is not started for any other.
-The functions that let go of a site's pins and partitions are in [`code-files-forget.ts`](code-files-forget.ts), apart from the store, which refuses to write, never to
+so that a Delete and a removal of a profile's storage find the principals whose partitions are to be named anew.
+The functions that name a site's partitions anew are in [`code-files-forget.ts`](code-files-forget.ts), apart from the store, which refuses to write, never to
 answer: while the file is of another version, unreadable, too large or not usable as a whole, `CodePartitions.stopped()` is set, `hasKept` and `hasRead` answer true and
 `principalsOf` lists the origin for every principal, and so does any item of the `kept` or `read` list this build cannot read for the principal it names or for all when it names none, so a
-removal of a profile's storage and a Delete ask the node and end in an error that says code storage stopped, never in success. A Delete that could not retire writes the principal in
+removal of a profile's storage and a Delete end in an error that says code storage stopped, never in success. A Delete that could not retire writes the principal in
 `verifier/code-forgets-owed.json` (the list the registry keeps its releases owed in, `../integrations/releases-owed.ts`), and `createForgetsPayer` makes those forgets once, at the first start of the host
-that can name partitions again, for every principal of the site, before any request goes through (`afterOwed` of [`kept-in-the-node.ts`](kept-in-the-node.ts) lifts the gate afterwards, and the
-payer asks the node without the wait, `beforeSettled`, and gives up after `OWED_PAY_MS` with a log line, so the gate is not held past a request's own wait: what is left stays owed); it keeps the debt while the file is still unusable. Only a stopped store owes: a generation this build cannot read for one partition
-fails that principal's Delete (`PartitionUnnamed`) and owes nothing. Clear data deletes both files. While the file of the load choices is left as it is, `get` answers with the check across sources on, and `forget`, `forgetConfirmedGrants` and `forgetAll`
+that can name partitions again, for every principal of the site, before any request goes through (`afterOwed` of [`kept-in-the-node.ts`](kept-in-the-node.ts) lifts the gate afterwards, so no request races the first keep of a site); it keeps the debt while the file is still unusable. Only a stopped store owes: a generation this build cannot read for one partition
+fails that principal's Delete (`PartitionUnnamed`) and owes nothing. A Delete of a principal that asked something to keep data also fails, with every partition named anew, when an integration that held data under a stamp retired does not run: it hears the stamp at its next start (`forgetCodeFilesForDelete`, `RetiredSpaces.asleep`). Clear data deletes both files. While the file of the load choices is left as it is, `get` answers with the check across sources on, and `forget`, `forgetConfirmedGrants` and `forgetAll`
 refuse with an error and owe the forget (`../integrations/choices-owed.ts`, `load-choices-owed.json`), made at the first load that reads the file; a load that starts over bytes that are not JSON drops the debt, since the choice it was to take out is not there, and a load that finds no file keeps it for a file put back (`unfinishedFor` makes it again before a choice for its site is kept). A choice for a site whose forget a load made and could not take off the list is refused (`refusalOf`) until the forget is made once more and taken off, and every choice is refused while the list cannot be read.
-`createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
-principal of it. It does not follow the site's profile, because a site may have kept in a profile it has left: it lists and
-unpins the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), by
-`verifierIpfsPinsIn` and `verifierIpfsUnpinIn`, at the generation the principal holds. A partition the host refuses holds nothing;
-a node that answers it is unavailable ends the walk, since it is the same for all, and any other failure is kept while the walk goes on. Every partition is then retired,
-the shared one last, so a pin kept inside a profile is let go of with the rest and none is left counting against the pin budget
-under a retired name unless the node could not be asked. `createOriginProfileForgetter` is the function the route subsystem wires in
+`createCodeFilesForgetter` is the per-principal forget, called by the Delete of a site for each
+principal of it: it retires the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), the shared one last, and asks no node, no host and no
+pinning service. It does not follow the site's profile, because a site may have kept in a profile it has left. A partition whose generation this build cannot read is not named anew and the forget says so,
+after the others were. `createOriginProfileForgetter` is the function the route subsystem wires in
 (`forgetKeptFiles`, called by the removal of a website's separate storage in `route/route-switch.ts`): it runs
-`createProfileFilesForgetter` for the site and for each integration of it that kept something. That unpins in one profile's
-partition and retires that partition alone, so the blocks the node cached for the principal there can no longer be read while its
-other partitions keep their pins; the principal stays recorded, and a removal that could not let go of a pin leaves the profile
+`createProfileFilesForgetter` for the site and for each integration of it that kept something. That retires that partition alone, so the blocks cached for the principal there can no longer be read while its
+other partitions are as they were; the principal stays recorded, and a removal that could not name the partition anew leaves the profile
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
 
-**A Delete lets go of the pins a principal kept, not of what the node's page announces or names.** `createCodeFilesForgetter` lists the pins in each partition of a principal that asked the node
-to keep something and lets go of them, then names the partitions anew. What the IPFS node's page announces under a retired partition, and the names and lasting addresses (IPNS keys) it
-keeps under a site's id, are the page's to let go of: the browser tells it of the retired partitions and of the ids a Delete ended (`onForget`), and it withdraws the announces, deletes the pins,
-names and keys, and keeps what it could not reach written down until the node can be asked (`packages/ipfs/node/forget.ts`).
-**A copy at the pinning service is let go of only when no other site relies on it.** One content id is one copy at the person's service, however many sites published the
-folder, so the Delete of a site asks [`copy-holders.ts`](copy-holders.ts) which of the folders it is about to release some other caller still keeps, and the service is asked to let go of
-the rest. The walk lists the pins of each partition of each principal that asked the node to keep something (`CodePartitions.keepers`); a root a site announces is a folder it keeps, so the
-pins hold it. The asking principal's own partitions are not another caller when they are going together (a site deleted whole), and are when only one profile's storage goes. It stops as
-soon as every folder is found held, asks nothing when no other principal ever kept anything, and answers that it cannot tell, which leaves every copy where it is, when a partition would
-not answer or a minute ran out. [`forget-events.ts`](forget-events.ts) tells that cached data was cleared, so the answers kept for a caller are forgotten.
+**A Delete retires the partitions a principal kept in, and what the node's page holds in them is the page's to let go of.** `createCodeFilesForgetter` names the partitions anew and the browser tells every
+integration handed one of the stamps retired. The IPFS node's page lets go of every pin the node holds in a retired space, and withdraws what it announces under it, and the names and lasting addresses (IPNS keys) it
+keeps under a site's id are let go of when a Delete ends the id: the browser tells it of the retired partitions and of the ids a Delete ended (`onForget`), and the page deletes the pins,
+names and keys in the background, and keeps what it could not reach written down until the node can be asked (`packages/ipfs/node/forget.ts`). A Delete does not wait for the node, and asks no pinning service to let go of a copy.
+[`forget-events.ts`](forget-events.ts) tells that cached data was cleared, so the answers kept for a caller are forgotten.
 
 The id of a site that integrations are handed (`IntegrationCallContext.siteId`) is named in [`site-ids.ts`](site-ids.ts); why: DESIGN.md.
 
-**The principals whose code read Swarm content are retired with the rest.** `CodePartitions.noteRead` records one before it reads, in the `read` list of `verifier/code-partitions.json`, beside the generations and the lists of who kept pins and who announced, which nothing adds to. Such a principal counts with those that kept pins: Delete walks its partitions, and removing a profile's separate storage retires its partition there even when it never asked the node to keep anything. The lists hold salted hashes and principals, are emptied with the salt, and a record of the file that this build cannot read, one past a limit, and a member of the file it does not know stay in it as written through every save and count for nothing, until the clear. A generation or a file this build cannot read stops code storage rather than name a partition from 0 again, until the clear (`rotatePartitionSalt`); DESIGN.md section A stopped store says how.
+**The principals whose code read Swarm content are retired with the rest.** `CodePartitions.noteRead` records one before it reads, in the `read` list of `verifier/code-partitions.json`, beside the generations and the lists of who kept pins and who announced, which nothing adds to. Such a principal counts with those that kept pins: Delete retires its partitions, and removing a profile's separate storage retires its partition there even when it never asked the node to keep anything. The lists hold salted hashes and principals, are emptied with the salt, and a record of the file that this build cannot read, one past a limit, and a member of the file it does not know stay in it as written through every save and count for nothing, until the clear. A generation or a file this build cannot read stops code storage rather than name a partition from 0 again, until the clear (`rotatePartitionSalt`); DESIGN.md section A stopped store says how.
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.nodeLightClient` changes, so its next start builds the config afresh; the person's

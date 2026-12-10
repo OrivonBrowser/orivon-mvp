@@ -216,21 +216,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ party: 'fetch for a-page' }), 8_000, undefined)
   })
 
-  it('lists and lets go of pins in the partition of the profile it is told, whatever profile the site runs in now, and on no route', async () => {
-    const generationOf = (principal: string): number => principal === 'https://retired.example' ? 2 : 0
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => 'nym', throughTunnel: () => false, generationOf, noteKept: () => {} })
-    await requests.verifierIpfsPinsIn('https://app.example', undefined, 6_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:https://app.example' }, 6_000)
-    await requests.verifierIpfsPinsIn('https://app.example', 'socks5', 6_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:socks5:https://app.example' }, 6_000)
-    await requests.verifierIpfsUnpinIn('https://retired.example', 'direct', 'bafy', 5_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:direct:https://retired.example#2', unpin: true, deadlineMs: 5_000 }, 5_000)
-  })
-
   it('lists in the same partition', async () => {
     const { request, requests } = up()
     await requests.verifierIpfsPins('app.example', 6_000)
@@ -425,9 +410,8 @@ describe('a read the browser put the host to sleep under', () => {
     expect(messageOf(mounts.request, 2)).toMatchObject({ kind: 'mount', loadFrom: 'swarm-node', crossCheck: true })
   })
 
-  it('is never asked again when it writes: an unpin and a forget of a name fail with the sleep', async () => {
+  it('is never asked again when it writes: a forget of a name fails with the sleep', async () => {
     const writes: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>]> = [
-      ['unpin', async (r) => await r.verifierIpfsUnpinIn('app.example', undefined, 'bafy', 5_000)],
       ['name-forget', async (r) => await r.verifierNameForget('a.eth', 5_000)]
     ]
     for (const [what, ask] of writes) {

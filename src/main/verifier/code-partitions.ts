@@ -1,8 +1,6 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
-// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones whose code read Swarm content, and the
-// `announced` list an earlier version wrote, which this build reads, retires its principals from with the rest and adds nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's
-// database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
+// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the principals that asked the node to keep something (the ones whose Delete says so when an integration that held data under their stamps did not run), the ones whose code read Swarm content, and the `announced` list an earlier version wrote, which this build reads, retires its principals from with the rest and adds nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's database.
+// A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
 // file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
 // owes its forget in a file of its own (`code-forgets-owed.json`), paid at the host's next start; `DESIGN.md` section A stopped store says what answers from doubt.
@@ -306,9 +304,9 @@ export class CodePartitions {
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
    * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) puts `RETIRED_SHARE` in place of the site's digest in every record that carries it: each stays, counted in its list's total and in no site's share.
    * With `keepId` the site's id is not ended: the partition is named anew and the stamps are told, but `onRetire` is not called, so no host is owed an id and the site added again is handed the one it had (a Delete on which the person unticked the id box).
-   * Throws when that cannot be written.
+   * Returns the stamps it told (the old space's, on the direct route and on each tunnel's), which a caller asks the sender about. Throws when that cannot be written.
    */
-  retire (principal: string, profile?: Profile, options: { readonly keepId?: boolean } = {}): void {
+  retire (principal: string, profile?: Profile, options: { readonly keepId?: boolean } = {}): readonly string[] {
     const key = this.keyOf(principal, profile)
     const { generations, kept, announced, read } = this.loaded()
     this.assertNamed(key)
@@ -318,7 +316,8 @@ export class CodePartitions {
     generations.set(key, next)
     if (options.keepId !== true) this.onRetire?.(principal, profile)
     // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
-    for (const route of ['direct', ...TUNNEL_KINDS] as const) this.onRetired?.(partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
+    const stamps = (['direct', ...TUNNEL_KINDS] as const).map((route) => partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
+    for (const stamp of stamps) this.onRetired?.(stamp)
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)
@@ -333,6 +332,7 @@ export class CodePartitions {
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
     this.save()
+    return stamps
   }
 
   /**

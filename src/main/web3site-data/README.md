@@ -43,8 +43,8 @@ step in order. The runner builds the plan again for each Delete, from what the p
 and named in the reply, and the steps after it still run: a site half-deleted must not stay half-served. The runner
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
-floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when the node kept what a removed integration had asked it to keep, give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
+floor, remembered refusal and the site's own code grants), forget what its code kept (`keptFilesStep`), forget what other stores keep per site (the kinds of link
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when what a removed integration kept could not be made unreachable, give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **The site's id is one box of the question.** What integrations keep for a site beyond a Clear is under the id its calls are handed. Once one was handed it
@@ -154,17 +154,16 @@ those of a parent domain and of a sibling host that share a name are left alone 
 cookie the site set for its parent domain (`Domain=example.com`) is therefore not the site's to delete: other sites of that domain
 read it.
 
-**Delete lets go of what the site's code kept in the IPFS node.** A site with the store group of `IPFS_0_1` pins files in a
+**Delete retires what the site's code kept; the node's page lets go of the files.** A site with the store group of `IPFS_0_1` pins files in a
 partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
 `../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
-the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something and is not
-installed (an installed one is spared: its own removal lets go of what it kept, when it is ticked, and `removedFilesStep` and `removedFoldersStep` name
-what the node or the disk would not let go of): it
-lets go of every pin the node lists for the principal in the shared partition and in each profile's, whatever profile the site
-runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
-unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
-having asked it to keep something, because asking starts the verifier host and the node: a plain page's delete never does. The
-step is named *files kept through IPFS* when it fails, and the partition is retired even then. The Swarm chunks and the feed floors the Swarm pages kept
+the site's grants are gone, for the site's own principal and each integration of it that kept something and is not
+installed (an installed one is spared: its own removal retires what it kept, when it is ticked, and `removedFilesStep` and `removedFoldersStep` name
+what could not be): it retires the principal's partition in the shared partition and in each profile's, whatever profile the site
+runs in now, so blocks a store holds as cache (what the site read, what an unpinned file leaves) are no longer under a name the site can ask for.
+It asks no node, host or pinning service: the browser tells each integration handed a stamp retired, and the IPFS node's page lets go of every pin
+it holds there, in the background (`packages/ipfs/node/forget.ts`). The step is named *files its code kept* when a partition could not be named anew,
+or when an integration that kept data for the site was not running to hear the stamps, and the others are named even then. The Swarm chunks and the feed floors the Swarm pages kept
 for the site (its page's partition, and each partition the step retires) are told to the pages through the browser's retirement of the site's spaces, and a page that
 sleeps hears it when it next runs; that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
@@ -187,12 +186,12 @@ the record of what the person accepted, the code grants it holds as `integration
 it asked the IPFS node to keep, and its wallet connection, switch-offs and address choices. The steps that forget something per site
 spare every integration still installed when they run, ticked or not (`installedFrom` reads them from the registry of the window the
 Delete is made in, so a private window spares what the private window carries, which is only the integrations allowed there, though
-its listing of what the site added shows none): `keptFilesStep` leaves the pins to the removal,
+its listing of what the site added shows none): `keptFilesStep` leaves the partitions to the removal,
 and `Connections.forget(origin, keeping)` leaves the connection and choices, because forgetting a choice while the grant stays would
 hand the integration the main address. A ticked integration whose removal is refused is still installed and keeps both, and the Delete
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
-that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
-since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
+that could not name its partitions anew still removes it and the Delete's report carries the sentence about the files it kept, with no Try again,
+since the record of which partition each principal kept files in (`partitions.retire`) is retired even when a partition could not be named, and a
 second Delete finds no principal that kept anything. While the wallet could not read its file of connections, the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete
 reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which says to set the file aside under Wallet > Connections first and has no Try again: no second press can change
 what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`OwedPrincipals`), and an entry goes once
@@ -200,9 +199,9 @@ what only the set-aside changes. The principals of the removed integrations whos
 file is set aside, so forgetting a principal added again since never erases what the person made. A forget the wallet could neither make nor write down, any other
 failure, and a wallet not started leave the entry to the site's next Delete in the run, which skips an integration installed again since. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
 this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
-they forget them all the same. The steps that forget the files an integration's code kept in the IPFS node and the wallet connections of the site's integrations read the same named set
+they forget them all the same. The steps that forget the files an integration's code kept and the wallet connections of the site's integrations read the same named set
 (`namedUnreadPrincipalsOf`): a record or a row that names no site spares no integration of the site in them either. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
-sites' and integrations' files included, and the Delete says so. A kept integration keeps what it asked the node to keep, under its own id: the forget steps read the principals of the site and of the integrations that go, never of one that stays installed (`installedPrincipalsOf`). The version of the site the person kept the old one of is forgotten only when no
+sites' and integrations' files included, and the Delete says so. A kept integration keeps what it kept, under its own id: the forget steps read the principals of the site and of the integrations that go, never of one that stays installed (`installedPrincipalsOf`). The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 
 When the wallet cannot read its connections file the wallet step is not named as failed: `Connections.forget` and `forgetPrincipals` write the forget down, forget the
@@ -222,7 +221,7 @@ the version the person kept the old one of. `releasedStep` (*libraries and files
 after the removals, so it also sweeps a site whose only install is a library; the files go first, so whichever step could not be made leaves the site
 where it is found again, by a library row or by its pin. A step carries `later` when the report tells a sentence in place of the step's
 name and the page offers no Try again: the report then holds the sentence in `later` and not the step in `failed`. That is how the page words the
-files the IPFS node kept, which a second Delete cannot reach once the record of which partition each principal kept files in is retired, and a
+files the site's code kept, which a second Delete cannot reach once the record of which partition each principal kept files in is retired, and a
 release that could not finish, which a second Delete of a site still listed does run again and which Orivon asks again at its next start for every
 site written down as owed one (`releaseLeftovers`, from `releases-owed.json`), never for a site that merely looks empty. When the rows were not read whole, `releaseIfLast` removes nothing and answers `stuck` for a site that seems to hold libraries or files, so the Delete does not claim they went and the first start that reads the rows whole makes the release. When the site is not on that list, because it holds a library the question did not name or because the entry could not be saved, a release that is cut short answers `unfinished`, as does one made with no list of releases owed, and the report holds a sentence of its own (`Told`): Orivon does not try again at its start, and deleting the site again tries once more while the site is still listed in Settings, since the Delete asks only once no integration of the site stays and a library row is shown nowhere. The question names the libraries of the site (`libraries` in the status, each with its id): under the rows it says whether they go, which they do once no integration of the site stays, and the request carries the ids it named. `deleteData` releases only those, bounded when the request arrives to the libraries the site holds (`namedLibraries`), so a page cannot name one of another site or one the browser did not show for it (`installBackedDeps`, `sparedCopies`): a library an install adds while the Delete waits its turn, or after the question was shown, is the person's and stays, with its shared copy, and the site is kept off the list of releases owed so a start does not release it. The exception to all of this is a widget: it runs as the
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next

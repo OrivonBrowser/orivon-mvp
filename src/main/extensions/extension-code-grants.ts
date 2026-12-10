@@ -1,5 +1,5 @@
 // The standard codes an extension asks for in its manifest (`orivon.codes`), as main handles them: the rows the install question
-// shows, the grant recorded when the person agrees to that question, and the grants and the files kept in the IPFS node forgotten when the extension is removed. The
+// shows, the grant recorded when the person agrees to that question, and the grants and what its code kept forgotten when the extension is removed. The
 // extension's principal is `chrome-extension://<id>` (`../../broker/policy/principal.ts`); its grants live in the broker's code-grant
 // ledger beside every site's and integration's, marked as asked at install. Nothing asks the person later, on the extension's page.
 
@@ -20,7 +20,7 @@ export interface ExtensionCodeGrants {
   record (id: string, codes: readonly string[], options?: { readonly asked: boolean }): void
   /** Everything the extension `id` holds, stored and in memory. Never throws. */
   forget (id: string): void
-  /** Lets go of what the extension `id` kept in the IPFS node and names its partitions anew, so a reinstall under the same id finds none of it. Never rejects: a node that cannot be asked is logged. */
+  /** Names the partitions of the extension `id` anew, so a reinstall under the same id finds none of what it kept. Never rejects: a partition that cannot be named anew is logged. */
   forgetKept (id: string): Promise<void>
 }
 
@@ -81,7 +81,7 @@ export function createExtensionCodeGrants (
       try {
         await forgetFiles(principal)
       } catch (error) {
-        log(`[extensions] what ${id} kept in the IPFS node may remain: ${String(error)}`)
+        log(`[extensions] what ${id} kept may remain: ${String(error)}`)
       }
     }
   }

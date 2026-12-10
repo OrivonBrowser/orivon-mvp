@@ -45,8 +45,15 @@ export interface RetiredSpaces {
    * listener was given is read from it now and is given to the first listener ahead of what this run tells. A file that cannot be read or written leaves the tells in memory, as they are without one.
    */
   readonly writeAhead: (file: string | undefined) => void
-  /** Sets who is told; the last listener replaces the earlier one, and the first one is given at once what was told before any listened. */
-  readonly listen: (listener: Listener | undefined) => void
+  /**
+   * Sets who is told; the last listener replaces the earlier one, and the first one is given at once what was told before any listened. `asleep` is the listener's answer to `asleep` below.
+   */
+  readonly listen: (listener: Listener | undefined, asleep?: (spaces: readonly string[]) => boolean) => void
+  /**
+   * Whether a host that held data under one of `spaces`, just retired, was not reached and hears it at its next start: what the browser told is out of reach by name, and what a host holds under it
+   * is let go of then. False when nobody listens, since nothing is then known.
+   */
+  readonly asleep: (spaces: readonly string[]) => boolean
   /**
    * The integration `principal` is to be handed `space` in a protocol call's partition, for the top-level `site` of the page when it names one and to its instance on `route` when the call is answered by one: it is
    * told when the space is retired, as for a space a code call handed it. Returns once the listener has recorded it, or, when none listens yet, a promise that settles when the first listener has. Throws, or the
@@ -79,6 +86,7 @@ function stampsIn (file: string): string[] {
 
 export function createRetiredSpaces (): RetiredSpaces {
   let listener: Listener | undefined
+  let asking: ((spaces: readonly string[]) => boolean) | undefined
   let handed: ((principal: string, space: string, to: HandedTo) => void) | undefined
   let ahead: string | undefined
   const early: string[] = []
@@ -126,10 +134,12 @@ export function createRetiredSpaces (): RetiredSpaces {
       if (listener === undefined) writeDown(early.filter(writable), true)
       else give()
     },
-    listen: (next) => {
+    listen: (next, asleep) => {
       listener = next
+      asking = next === undefined ? undefined : asleep
       give()
     },
+    asleep: (spaces) => asking?.(spaces) === true,
     hand: (principal, space, to = {}) => {
       if (handed !== undefined) { handed(principal, space, to); return }
       if (waiting.length >= MAX_BUFFERED) throw refusal('no more spaces can be held for the integrations until the browser can record them')

@@ -4,24 +4,45 @@ import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import { YES_GRACE_MS, createPublishPort } from '../publish-port.js'
 import type { PublishPortDeps } from '../publish-port.js'
 
-/** A mapper that records what it was asked and answers the state it is told to. */
-function fakeMapper (): { mapper: PortMapper, opened: number[], closed: { count: number }, set: (state: MappingState) => void } {
+/** A mapper that records what it was asked and answers the state it is told to. `grant.held` is the person's `tcp.router` grant: a mapper asked while it is not held refuses, as the page's router does. */
+function fakeMapper (withCheck = true): { mapper: PortMapper, opened: number[], checked: number[], moves: string[], closed: { count: number }, set: (state: MappingState) => void, grant: { held: boolean } } {
   let current: MappingState = { state: 'off' }
+  let denied = false
   const opened: number[] = []
+  const checked: number[] = []
+  const moves: string[] = []
   const closed = { count: 0 }
+  const grant = { held: true }
+  const move = (state: MappingState): void => { if (state.state !== current.state) moves.push(state.state); current = state }
   const mapper: PortMapper = {
-    open: async (port) => { opened.push(port); current = { state: 'searching' }; return current },
+    open: async (port) => {
+      opened.push(port)
+      if (!grant.held) { denied = true; move({ state: 'off' }); return current }
+      denied = false
+      move({ state: 'searching' })
+      return current
+    },
+    ...(withCheck
+      ? {
+          check: async (port: number) => {
+            checked.push(port)
+            if (!grant.held) { denied = true; move({ state: 'off' }) } else denied = false
+            return current
+          },
+          denied: () => denied
+        }
+      : {}),
     close: async () => { closed.count += 1; current = { state: 'off' } },
     state: () => current,
     onChange: () => () => {}
   }
-  return { mapper, opened, closed, set: (state) => { current = state } }
+  return { mapper, opened, checked, moves, closed, set: (state) => { current = state }, grant }
 }
 
 interface World { readonly deps: PublishPortDeps, readonly mapper: ReturnType<typeof fakeMapper>, readonly node: { restarts: number, ensures: number, recycles: number, state: string }, readonly stored: { port: number | undefined, writes: number }, readonly clock: { now: number, fire: () => void, timers: Array<{ at: number, run: () => void }> }, readonly settings: { open: boolean, announcing: boolean, held: boolean } }
 
-function world (over: Partial<PublishPortDeps> = {}): World {
-  const mapper = fakeMapper()
+function world (over: Partial<PublishPortDeps> = {}, withCheck = true): World {
+  const mapper = fakeMapper(withCheck)
   const node = { restarts: 0, ensures: 0, recycles: 0, state: 'off' }
   const stored = { port: undefined as number | undefined, writes: 0 }
   const clock = { now: 1_000_000, timers: [] as Array<{ at: number, run: () => void }>, fire: () => { const due = clock.timers.filter((timer) => timer.at <= clock.now); clock.timers = clock.timers.filter((timer) => timer.at > clock.now); for (const timer of due) timer.run() } }
@@ -255,5 +276,105 @@ describe('the port a publishing node listens on', () => {
     await expect(port.yes()).resolves.toBeUndefined()
     await expect(port.stop()).resolves.toBeUndefined()
     expect(() => { port.changed() }).not.toThrow()
+  })
+})
+
+describe('the router read again before an announce', () => {
+  it('asks a mapped port again and makes no searching change: a held grant answers as it stands', async () => {
+    const w = world()
+    const port = createPublishPort(w.deps)
+    await port.yes()
+    w.mapper.set({ state: 'mapped', port: PORT })
+    w.mapper.moves.length = 0
+    await port.recheck()
+    expect(w.mapper.opened).toEqual([PORT])
+    expect(w.mapper.checked).toEqual([PORT])
+    expect(w.mapper.moves).toEqual([])
+    expect(port.mapping()).toEqual({ state: 'mapped', port: PORT })
+    expect(port.denied()).toBe(false)
+  })
+
+  it('reads a grant the person took back as no port until an ask is answered, and the grant given back as a way again', async () => {
+    const w = world()
+    const port = createPublishPort(w.deps)
+    await port.yes()
+    w.mapper.set({ state: 'mapped', port: PORT })
+    w.mapper.grant.held = false
+    await port.recheck()
+    expect(port.denied()).toBe(true)
+    expect(port.mapping()).toEqual({ state: 'off' })
+    w.mapper.grant.held = true
+    await port.recheck()
+    expect(port.denied()).toBe(false)
+    expect(w.mapper.checked).toEqual([PORT, PORT])
+  })
+
+  it('makes in a run that asked nothing yet the first ask a yes would make, and the yes that follows asks nothing more', async () => {
+    const w = world()
+    const port = createPublishPort(w.deps)
+    await port.recheck()
+    expect(w.mapper.opened).toEqual([PORT])
+    expect(w.mapper.checked).toEqual([])
+    expect(w.node.restarts).toBe(0)
+    await port.yes()
+    expect(w.mapper.opened).toEqual([PORT])
+    expect(w.node.restarts).toBe(1)
+  })
+
+  it('reads a grant that was never given at the first ask, with no node started for it', async () => {
+    const w = world()
+    w.mapper.grant.held = false
+    const port = createPublishPort(w.deps)
+    await port.recheck()
+    expect(port.denied()).toBe(true)
+    await port.yes()
+    expect(w.node.restarts).toBe(0)
+    expect(w.node.ensures).toBe(0)
+    expect(port.options()).toEqual({})
+  })
+
+  it('starts no node for a yes the router refused, and one for the yes that follows the grant given back', async () => {
+    const w = world()
+    const port = createPublishPort(w.deps)
+    w.mapper.grant.held = false
+    await port.yes()
+    expect(port.denied()).toBe(true)
+    expect(w.node.restarts).toBe(0)
+    expect(w.node.ensures).toBe(0)
+    w.mapper.grant.held = true
+    await port.recheck()
+    await port.yes()
+    expect(port.denied()).toBe(false)
+    expect(w.node.restarts).toBe(1)
+  })
+
+  it('asks nothing while Open a port is off or announcing is off', async () => {
+    const off = world()
+    off.settings.open = false
+    await createPublishPort(off.deps).recheck()
+    const paused = world()
+    paused.settings.announcing = false
+    await createPublishPort(paused.deps).recheck()
+    expect(off.mapper.opened).toEqual([])
+    expect(off.mapper.checked).toEqual([])
+    expect(paused.mapper.opened).toEqual([])
+    expect(paused.mapper.checked).toEqual([])
+  })
+
+  it('asks nothing of a router that cannot be asked again, and reads no grant taken back from it', async () => {
+    const w = world({}, false)
+    const port = createPublishPort(w.deps)
+    await port.yes()
+    w.mapper.grant.held = false
+    await expect(port.recheck()).resolves.toBeUndefined()
+    expect(w.mapper.opened).toEqual([PORT])
+    expect(port.denied()).toBe(false)
+  })
+
+  it('does not reject when the router fails', async () => {
+    const w = world()
+    const port = createPublishPort({ ...w.deps, mapper: { ...w.deps.mapper, check: async () => { throw new Error('no router') } } })
+    await port.yes()
+    await expect(port.recheck()).resolves.toBeUndefined()
   })
 })

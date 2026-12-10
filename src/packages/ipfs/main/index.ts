@@ -1,12 +1,10 @@
-// The one door core uses to reach the IPFS package's main side: it starts the package's pinning service when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
+// The one door core uses to reach the IPFS package's main side: it starts the package's pinning client when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
 // outside it but that listing, which the build's list of packets reads in plain Node. Tied to Electron through the service it starts.
-import { setServiceRelease } from '../../../main/announce/release-hook.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { SubsystemContext } from '../../../main/registry.js'
 import { IPFS_PACKET } from '../listing.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
-import { stillHeldWords } from '../pinning/pinning-service.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
@@ -41,10 +39,9 @@ export interface IpfsPackageInputs extends PinningInputs {
   readonly earlierOwners?: Pick<LendKeyedCarry, 'siteIdsOf'>
 }
 
-/** Starts the browser's side of the person's pinning service in `ctx`, and lets Delete ask it to let go of a site's folders. */
+/** Starts the browser's side of the person's pinning service in `ctx`. */
 export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageInputs): InstalledPinning {
   const pinning = installPinning(inputs)
-  setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
   // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. The row that reads for a
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.

@@ -52,6 +52,8 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps>, announ
     announcing: () => true,
     relaySet: () => false,
     portOpens: () => false,
+    denied: () => false,
+    recheck: async () => {},
     mapping: () => ({ state: 'off' }),
     settled: () => true,
     yes: async () => {},

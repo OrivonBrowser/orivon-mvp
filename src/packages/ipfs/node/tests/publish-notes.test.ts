@@ -20,7 +20,7 @@ function rig (over: Partial<AnnounceDeps> = {}) {
   const node = { run: async () => ({ ok: false as const, failure: 'unavailable' as const, reason: '' }), addresses: async () => { throw new Error('no') } } as unknown as PublishOps
   const deps: AnnounceDeps = {
     node, names: {} as SiteNames, keeps: { pins: async () => ({ ok: true as const, pins: [{ cid: ROOT }] }) }, notes,
-    announcing: () => true, relaySet: () => false, portOpens: () => false, mapping: () => ({ state: 'off' }), settled: () => true, yes: async () => {}, changed: () => {},
+    announcing: () => true, relaySet: () => false, portOpens: () => false, denied: () => false, recheck: async () => {}, mapping: () => ({ state: 'off' }), settled: () => true, yes: async () => {}, changed: () => {},
     refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable'), unsent: coded('unavailable'), ...over
   }
   return { notes, fns: createAnnounced(deps).IPFS_0_3 }
