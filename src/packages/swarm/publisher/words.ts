@@ -10,6 +10,8 @@ import { NODE_WORDS } from './own-node/words.js'
 import type { NodeKind } from './ports.js'
 
 export const REFUSED = 'the request was refused'
+/** What `upload` of SWARM_0_2 and SWARM_0_3 answers (`unavailable`): they take no content id, and the folder is sent as files with SWARM_0_4. */
+export const OLD_UPLOAD_WORDS = 'Send the files themselves: use SWARM_0_4 uploadBegin, uploadChunk, upload.'
 export const TO_PACKAGE = 'Open the Swarm package in Integrations'
 
 /**
@@ -21,13 +23,11 @@ export interface ErrorMakers {
   readonly refusal: (reason: string) => Error
   /** A reason the person can mend, in words that say what to do. */
   readonly unavailable: (words: string) => Error
-  /** The person's own no to a question the call put. Absent where the errors cannot say it: it is then a refusal in the same words. */
-  readonly denied?: (words: string) => Error
 }
 
 /** Before any are handed in: a plain error that carries the code, which `asOrivonError` keeps as it is. */
 const coded = (code: string) => (message: string): Error => Object.assign(new Error(message), { code })
-let makers: ErrorMakers = { refusal: coded('invalid'), unavailable: coded('unavailable'), denied: coded('denied') }
+let makers: ErrorMakers = { refusal: coded('invalid'), unavailable: coded('unavailable') }
 
 /** Hands in what makes the errors of every call after it. */
 export function useErrorMakers (next: ErrorMakers): void {
@@ -54,11 +54,6 @@ export function refused (): never {
 
 export function unavailable (words: string): never {
   throw own('unavailable', makers.unavailable(words))
-}
-
-/** The person said no to a question the call put to them. It is `denied` and not `unavailable`, which a caller reads as "try again later". */
-export function declined (words: string): never {
-  throw makers.denied === undefined ? own('invalid', makers.refusal(words)) : own('denied', makers.denied(words))
 }
 
 const UNKNOWN_FAILURE = 'Orivon could not do that just now. Try again in a moment.'
@@ -109,4 +104,3 @@ export const writesOverWords = (most: number): string => `This site has already 
 
 export const COUNT_UNREADABLE = 'Orivon cannot read what it kept of how often this site has written to its Swarm feeds, so nothing was sent.'
 export const COUNT_NOT_KEPT = 'Orivon could not keep the count of this site\'s writes to its Swarm feeds on this computer, so nothing was sent.'
-export const TARGET_DECLINED = 'The person chose not to point this feed at a reference that was not uploaded from this computer, so nothing was sent.'

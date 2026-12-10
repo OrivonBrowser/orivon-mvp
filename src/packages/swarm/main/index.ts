@@ -20,6 +20,8 @@ import type { NodeRowRegistry } from './node-follows-row.js'
 import { sweepEarlierSwarmFiles } from './move/swarm-chunk-sweep.js'
 import { sharedOwnNodeRelay } from './own-node-relay.js'
 import { createSwarmSection } from './report-section.js'
+import type { FeedOwners } from './feed-carry.js'
+import { lendFeedCarry } from './lend-feed-carry.js'
 
 export { SWARM_PACKET }
 // What core builds and reads of the publisher that still answers the older codes' feeds, until the Swarm package's node page does: its installation, the registry that holds it, and its types.
@@ -44,10 +46,12 @@ export interface SwarmPackageDeps {
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
   /** The registry of integrations: the node's rows follow the person's Swarm row in it, so no node runs for a person who switched Swarm off. */
   readonly integrations: NodeRowRegistry
+  /** Who may hold a feed an earlier version made, and the id each now has: the feeds are carried into the node's page once under those ids. Without it nothing is carried. */
+  readonly feedOwners?: FeedOwners
 }
 
 /** Wires what the browser does for the Swarm node's page: the report it takes back and the section it adds to the bug report, the earlier node it lends and the earlier files it deletes, and the rows it follows. */
-export function registerSwarmPackage ({ isPrivate, folder, broker, integrations }: SwarmPackageDeps): void {
+export function registerSwarmPackage ({ isPrivate, folder, broker, integrations, feedOwners }: SwarmPackageDeps): void {
   reportSection.install(SWARM_PACKET.name)
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
   // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report, which tells the gate that keeps pages away from that node where it is.
@@ -66,6 +70,8 @@ export function registerSwarmPackage ({ isPrivate, folder, broker, integrations 
   }
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
+  // The feeds an earlier version made are lent beside it, each under the id of the site it was made for.
+  if (node !== null && folder !== undefined && !isPrivate && feedOwners !== undefined) lendFeedCarry({ folder, principal: node, broker, ...feedOwners })
   // The chunks and the followed feeds an earlier build kept in the profile are deleted, in a private session too: nothing reads them, and a person who deletes a site must not keep them.
   if (folder !== undefined) sweepEarlierSwarmFiles(folder)
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.

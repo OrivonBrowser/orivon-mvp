@@ -4,6 +4,7 @@ import { generateKeyPair } from '@libp2p/crypto/keys'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { describe, expect, it } from 'vitest'
+import { MAX_SITE_KEPT } from '../../../../protocols/verifier-host/keep-protocol.js'
 import { KEPT_NAMES_CARRY_VERSION } from '../../kept-names-file.js'
 import { toBase64, createSiteNames } from '../site-names.js'
 import { memoryList } from './memory-list.test-helpers.js'
@@ -68,5 +69,17 @@ describe('the names an earlier version kept put again, taken into the page\'s bo
     expect(await names.take(file([{ site: SITE_A, name: live.name, record: live.record, every: 7200 }, { site: SITE_A, name: ended.name, record: ended.record, every: 3600 }]))).toBe('carried')
     expect(written(store)).toEqual([[SITE_A, live.name, 3600]])
     expect(names.count()).toBe(1)
+  })
+
+  it('answers failed, and keeps none of the file, when the book has no room for one of the names: the browser keeps them all', async () => {
+    const { names, store } = rig()
+    const entries = await Promise.all(Array.from({ length: MAX_SITE_KEPT + 1 }, async (_, index) => ({ site: SITE_A, ...(await signed(index + 1)), every: 3600 })))
+    // One name over what a site may keep: the whole file waits, none of its names is taken, and none is lost with the file.
+    expect(await names.take(file(entries))).toBe('failed')
+    expect(names.count()).toBe(0)
+    expect(store.writes).toBe(0)
+    // The names that fit are taken once the file holds only those: the book is not left half-filled by the refusal.
+    expect(await names.take(file(entries.slice(0, MAX_SITE_KEPT)))).toBe('carried')
+    expect(names.count()).toBe(MAX_SITE_KEPT)
   })
 })

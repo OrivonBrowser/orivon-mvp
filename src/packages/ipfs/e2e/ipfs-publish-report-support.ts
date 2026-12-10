@@ -4,7 +4,10 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import type { PublishGroup, PublishOutcome } from '../publish-report.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
+import { openIntegrations, openPlace } from '../../../../test/support/integrations-page-support.js'
 import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { activeTabId, closeSiteTab } from '../../../../test/support/web3site-data-support.js'
+import { NODE_ID } from '../integration/tests/ipfs-rows.test-helpers.js'
 
 /** The package's section as the report states it: the reading of being reached, how many names sites keep put again, and the counts of each group by how its calls ended. */
 export interface PublishSectionReading {
@@ -19,8 +22,8 @@ export interface PublishSectionReading {
   readonly puts: Readonly<Partial<Record<PublishOutcome, number>>>
 }
 
-/** The `diagnostics` of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
-async function readDiagnostics (app: ElectronApplication, chrome: Page): Promise<{ publishing: { relaySet: boolean, reach: { portOpening: boolean, mapping: string, via: string, fellBack: string } }, packages?: { ipfs?: PublishSectionReading } }> {
+/** The whole text of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
+export async function readReportText (app: ElectronApplication, chrome: Page): Promise<string> {
   const open = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://report') && !window.isClosed())
   await runCommand(chrome, 'report.open')
   expect(await waitFor(() => open().length > 0)).toBe(true)
@@ -31,33 +34,21 @@ async function readDiagnostics (app: ElectronApplication, chrome: Page): Promise
   expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"packages"') }), text.slice(0, 300)).toBe(true)
   await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
   expect(await waitFor(() => open().length === 0)).toBe(true)
-  return (JSON.parse(text) as { diagnostics: Awaited<ReturnType<typeof readDiagnostics>> }).diagnostics
+  return text
 }
 
-/** The section of the report as the page shows it before anything is sent. */
+/** The section of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
 export async function readPublishSection (app: ElectronApplication, chrome: Page): Promise<PublishSectionReading> {
-  const section = (await readDiagnostics(app, chrome)).packages?.ipfs
+  const text = await readReportText(app, chrome)
+  const section = (JSON.parse(text) as { diagnostics: { packages?: { ipfs?: PublishSectionReading } } }).diagnostics.packages?.ipfs
   expect(section, 'the package states its section of the report').toBeDefined()
   return section as PublishSectionReading
 }
 
-/** What the report says of publishing as a whole: the package's section, with the browser's own block (whether a relay is set, the way to reach this computer and how the node was started) joined to its reading of being reached. */
-export interface PublishingReading extends Omit<PublishSectionReading, 'reach' | 'reason'> {
-  readonly relaySet: boolean
-  readonly reach: { readonly portOpening: boolean, readonly mapping: string, readonly via: string, readonly fellBack: string, readonly reach: string, readonly reason: string }
-}
-
-export async function readPublishing (app: ElectronApplication, chrome: Page): Promise<PublishingReading> {
-  const { publishing, packages } = await readDiagnostics(app, chrome)
-  expect(packages?.ipfs, 'the package states its section of the report').toBeDefined()
-  const { reach, reason, ...counts } = packages?.ipfs as PublishSectionReading
-  return { ...counts, relaySet: publishing.relaySet, reach: { ...publishing.reach, reach, reason } }
-}
-
 /** The section once `ok` holds of it, for counts the page tells a moment after the call that made them. */
-export async function publishSectionWhere (app: ElectronApplication, chrome: Page, ok: (section: PublishSectionReading) => boolean): Promise<PublishSectionReading> {
+export async function publishSectionWhere (app: ElectronApplication, chrome: Page, ok: (section: PublishSectionReading) => boolean, attempts = 12): Promise<PublishSectionReading> {
   let last = await readPublishSection(app, chrome)
-  for (let attempt = 0; attempt < 12 && !ok(last); attempt++) {
+  for (let attempt = 0; attempt < attempts && !ok(last); attempt++) {
     await new Promise<void>((resolve) => { setTimeout(resolve, 1_000) })
     last = await readPublishSection(app, chrome)
   }
@@ -69,4 +60,33 @@ export function gained (before: PublishSectionReading, after: PublishSectionRead
   const out: Record<string, number> = {}
   for (const [outcome, count] of Object.entries(after[group])) if (count !== (before[group][outcome as PublishOutcome] ?? 0)) out[outcome] = count - (before[group][outcome as PublishOutcome] ?? 0)
   return out
+}
+
+/**
+ * What the node's integration states as its standing condition, read where the person reads it: the node's card in the Health view of Integrations (the card's words, which
+ * begin with the integration's own). Undefined while the node has no card there. The tab the page opened in is closed again.
+ */
+export async function readReachCondition (app: ElectronApplication, chrome: Page): Promise<string | undefined> {
+  const page = await openIntegrations(app, chrome, '/')
+  const tab = await activeTabId(chrome)
+  try {
+    await openPlace(page, 'Health')
+    await page.waitForSelector('h2.type-title:has-text("Health")')
+    const card = page.locator(`.health-card[data-id="${NODE_ID}"]`)
+    if (!await waitFor(async () => await card.count() > 0, 4_000)) return undefined
+    return (await card.locator('.card-words').first().textContent()) ?? undefined
+  } finally {
+    await closeSiteTab(app, chrome, tab, 'orivon://settings')
+  }
+}
+
+/** Reads the node's standing condition until it satisfies `ok`, as often as `withinMs` allows: the page looks at who can reach the node every fifteen seconds. */
+export async function reachConditionWhere (app: ElectronApplication, chrome: Page, ok: (words: string | undefined) => boolean, withinMs = 75_000): Promise<string | undefined> {
+  let last = await readReachCondition(app, chrome)
+  const until = Date.now() + withinMs
+  while (!ok(last) && Date.now() < until) {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 3_000) })
+    last = await readReachCondition(app, chrome)
+  }
+  return last
 }

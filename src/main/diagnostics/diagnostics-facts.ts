@@ -153,7 +153,7 @@ export interface PublishScanReading {
   readonly answers: Readonly<Record<string, number>>
 }
 
-/** What the browser knows of publishing to IPFS in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. What the node's page counted of the calls it answered is the IPFS package's section (`packages.ipfs`). */
+/** What the browser knows of publishing in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. What a node's page counted of the calls it answered is that package's own section of the report. */
 export interface PublishingReading {
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: boolean

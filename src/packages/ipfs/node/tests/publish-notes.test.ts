@@ -93,6 +93,24 @@ describe('the package\'s section of the report', () => {
     expect(heard).toBe(2)
   })
 
+  it('keeps two loads of the page that report in turn apart: each counts its own, and a report adds only what its own load changed', () => {
+    const section = createPublishSection()
+    let heard = 0
+    section.onAnnounced(() => { heard += 1 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
+    expect(heard).toBe(2)
+    // The first load reports again, as a window's registration that shares the page does: the sum is what each load counted, and nothing is told for a report that changed no count.
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
+    expect(heard).toBe(2)
+    expect(section.read()).toMatchObject({ announces: { ok: 3 } })
+    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 2 })
+    expect(heard).toBe(3)
+    expect(section.read()).toMatchObject({ announces: { ok: 4 } })
+  })
+
   it('leaves a report of a group, an outcome or a reach that is not a closed word unread, and one that is not about publishing to the settings', () => {
     const section = createPublishSection()
     expect(section.take({ 'pub.group': 'a content id', 'pub.page': 5, 'pub.ok': 1 })).toBe(true)

@@ -1,6 +1,7 @@
 // A computer whose router maps no port starts its IPFS node to punch a hole. When the node says punching cannot work here, the node's page starts it again to
-// listen on its port, so a port the person forwards by hand still serves, and the report says the node fell back and why and how it is reached. The stand-in for the node reads the options of a start as the real node's start does
-// (`ORIVON_TEST_IPFS_STARTS`), so the whole decision runs in the real shell, and the fixture says what a node that punches would say.
+// listen on its port, so a port the person forwards by hand still serves; the node's integration states why visitors cannot open what is announced (its
+// standing condition, read on its card in Health) once the node says so, and the package's section of the report says the node is not reached and why. The stand-in
+// for the node says what a node that punches would say, and the whole decision runs in the real shell.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-punch-fallback.test.ts
 import { afterAll, beforeEach, afterEach, expect, it } from 'vitest'
@@ -9,13 +10,14 @@ import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
-import { runCommand } from '../../../../test/support/auth-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { TITLE } from '../../../main/standards/confirm-each-call/confirm-sheet.js'
+import { reachWords } from '../node/reach-watch.js'
+import { publishSectionWhere, readPublishSection, reachConditionWhere } from './ipfs-publish-report-support.js'
 
 const CODE = 'IPFS_0_2'
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
@@ -30,8 +32,6 @@ let peer: FixtureNode
 let publicGateway: FixtureNode
 const servers: AppServer[] = []
 
-interface ReachReport { readonly mapping: string, readonly via: string, readonly fellBack: string, readonly reach: string, readonly reason: string }
-
 beforeEach(async () => {
   const network = createFixtureNetwork()
   node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys', network })
@@ -44,10 +44,9 @@ beforeEach(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      // A router that opens no port, a node whose answer about being reached counts at once, and a node whose start reads the options like the real one's.
+      // A router that opens no port, and a node whose answer about being reached counts at once.
       ORIVON_TEST_ROUTER_MAPPING: 'none',
-      ORIVON_TEST_IPFS_SETTLE_MS: '0',
-      ORIVON_TEST_IPFS_STARTS: '1'
+      ORIVON_TEST_IPFS_SETTLE_MS: '0'
     }
   })
   app = launched.app
@@ -66,26 +65,6 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** What the report says of who can open the sites, read from the page the person would send. */
-async function reachInReport (): Promise<ReachReport> {
-  const open = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://report') && !window.isClosed())
-  await runCommand(chrome, 'report.open')
-  expect(await waitFor(() => open().length > 0)).toBe(true)
-  const page = open()[0] as Page
-  const tab = (await activeTabInfo(chrome)).activeId as string
-  await page.waitForSelector('#report-preview', { state: 'attached' })
-  let text = ''
-  expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"reach"') }), text.slice(0, 300)).toBe(true)
-  await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
-  expect(await waitFor(() => open().length === 0)).toBe(true)
-  // What the browser knows of the way to reach this computer is the publishing block's; whether it is reached, and why not, is the IPFS package's section.
-  const { diagnostics } = JSON.parse(text) as { diagnostics: { publishing: { reach: Omit<ReachReport, 'reach' | 'reason'> }, packages: { ipfs?: { reach: string, reason: string } } } }
-  return { ...diagnostics.publishing.reach, reach: diagnostics.packages.ipfs?.reach ?? 'unknown', reason: diagnostics.packages.ipfs?.reason ?? 'none' }
-}
-
-/** Waits until the report says the node was started `via` that way: the fixture must change what it says before the page looks again. */
-const startedVia = async (via: string): Promise<boolean> => await waitFor(async () => (await reachInReport()).via === via, 60_000)
-
 async function keptFolder (site: AppServer, view: Page): Promise<string> {
   const dag = await buildDag({ 'index.html': '<!doctype html><title>fallback</title>' })
   const car = carOfDag(dag)
@@ -101,16 +80,21 @@ async function keptFolder (site: AppServer, view: Page): Promise<string> {
   return dag.root.toString()
 }
 
-/** Announces `cid` and answers the sheet the gate puts before the call with Allow. */
+/** One call of the page's handle, with nothing in front of the person. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
+  return (await runCode(site, view, CODE, [{ fn, args }])).steps[0] as StepOutcome
+}
+
+/** Announces `cid` and answers the gate's sheet with Allow. */
 async function published (site: AppServer, view: Page, cid: string): Promise<StepOutcome> {
   const pending = runCode(site, view, CODE, [{ fn: 'provide', args: [cid] }])
   const panel = await waitQuestion(app)
-  expect((await readQuestion(panel)).title).toBe('Allow this?')
+  expect((await readQuestion(panel)).title).toBe(TITLE)
   await answerQuestion(app, 'Allow')
   return (await pending).steps[0] as StepOutcome
 }
 
-it('[app:publish-punches-when-no-port-is-mapped] starts the node to listen on its port when it says no hole can be punched, and the report says it fell back and why and that the node listening is not reached, for the router\'s reason', async () => {
+it('[app:publish-punches-when-no-port-is-mapped] says nothing while the node punches, then states the router\'s reason once the node says no hole can be punched and it listens on its port, and the report says the node is not reached', async () => {
   const opened = await openSite(app, chrome, 'punch-fallback', [{ code: CODE, groups: GROUPS }])
   servers.push(opened.site)
   const { site, view } = opened
@@ -120,22 +104,24 @@ it('[app:publish-punches-when-no-port-is-mapped] starts the node to listen on it
 
   const announced = await published(site, view, cid)
   expect(announced).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-  // The router said it maps none, so the node was started to punch: the report says so, and nothing has fallen back.
-  expect(await reachInReport()).toMatchObject({ mapping: 'none', via: 'punch', fellBack: 'none' })
+  // The node is still deciding whether a hole can be punched: the page reads checking, and nothing is stated yet.
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: false, reach: 'checking' } })
+  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'checking')).toMatchObject({ reach: 'checking' })
+  expect((await reachConditionWhere(app, chrome, () => true)) ?? '').not.toContain('Visitors cannot open')
 
-  // The node says no hole can be punched in this router: the browser starts it to listen, and the report says so and says why.
+  // The node says no hole can be punched in this router: the page starts it to listen, and the node's card says why nobody can open the site, in the hole's own reason.
   node.setPunch('symmetric-nat', { relaysKnown: 3, failed: 5 })
-  expect(await startedVia('port')).toBe(true)
-  // The node, listening, no longer says anything of punching, and is not reached.
-  node.setPunch('off')
-  expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'symmetric-nat' })
+  const said = await reachConditionWhere(app, chrome, (words) => words?.includes(reachWords('symmetric-nat')) === true)
+  expect(said, 'the node\'s card says why visitors cannot open the site').toContain(reachWords('symmetric-nat'))
+  expect(await questionGone(app)).toBe(true)
 
-  // The listening node is read as any: unreachable, for the router's reason.
-  expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'symmetric-nat', reach: 'unreachable', reason: 'no-port-mapping' })
+  // The node, listening, no longer says anything of punching, and is not reached: the report reads it as any, unreachable for the router's reason.
+  node.setPunch('off')
+  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'unreachable', 25)).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:publish-punches-when-no-port-is-mapped] reads direct when, the node listening again, a port forwarded by hand serves, and the page reads it direct', async () => {
+it('[app:publish-punches-when-no-port-is-mapped] states nothing when, the node listening again, a port forwarded by hand serves, and the page reads direct', async () => {
   const opened = await openSite(app, chrome, 'punch-fallback-served', [{ code: CODE, groups: GROUPS }])
   servers.push(opened.site)
   const { site, view } = opened
@@ -145,14 +131,15 @@ it('[app:publish-punches-when-no-port-is-mapped] reads direct when, the node lis
 
   const announced = await published(site, view, cid)
   expect(announced).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-  expect(await startedVia('port')).toBe(true)
   // The person had forwarded the port by hand: the node, listening, is reached.
   node.setPunch('off')
   node.setReachable(true)
-  expect(await reachInReport()).toMatchObject({ via: 'port', fellBack: 'no-public-relay' })
 
-  expect(await waitFor(async () => (await reachInReport()).reach === 'direct', 60_000)).toBe(true)
+  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'direct', 25)).toMatchObject({ reach: 'direct' })
+  expect(await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)).not.toContain('Visitors cannot open')
+  expect(await questionGone(app)).toBe(true)
   const read = (await runCode(site, view, CODE, [{ fn: 'published' }])).steps[0]
   expect(read).toMatchObject({ ok: true, value: { reachable: true, reach: 'direct' } })
+  expect((await readPublishSection(app, chrome)).reach).toBe('direct')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

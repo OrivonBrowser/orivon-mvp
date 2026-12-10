@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
+import { KEPT_NAMES_CARRY_PATH } from '../../kept-names-file.js'
 import { NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
@@ -257,5 +258,54 @@ describe('importing the earlier node\'s settings file', () => {
     const words: Imported[] = []
     expect(await importOffered(deps({ ...lent, offered: only, words }))).toBe('failed')
     expect(words).toEqual([{ ok: false }])
+  })
+})
+
+describe('importing the names sites kept put again', () => {
+  const namesText = JSON.stringify({ v: 1, held: [] })
+  const lent = { files: { ...files, [KEPT_NAMES_CARRY_PATH]: text(namesText) } }
+  const only: Offered = { files: [{ path: KEPT_NAMES_CARRY_PATH, size: namesText.length }], values: {} }
+  const both: Offered = { files: [...offered.files, ...only.files], values: offered.values }
+
+  it('gives the file to the page\'s book, not to the node\'s storage, and says what it holds', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const taken: string[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), keptNames: async (value) => { taken.push(value); return 'carried' } })).toBe('imported')
+    expect(taken).toEqual([namesText])
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: true, files: [{ path: KEPT_NAMES_CARRY_PATH, size: namesText.length }] }])
+  })
+
+  it('lets the node start, and leaves the names with the browser, when the page cannot keep them: nothing is said held and the node stays up', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const failures: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), keptNames: async () => 'failed', onFailure: (why) => { failures.push(why) } })).toBe('none')
+    expect(words).toEqual([{ ok: false }])
+    expect(failures).toEqual([])
+    expect(backend.files.size).toBe(0)
+  })
+
+  it('does the same when the page throws while keeping them, when it has no way to keep them, and when the file does not arrive', async () => {
+    for (const keptNames of [async (): Promise<'carried'> => { throw new Error('one record cannot be read') }, undefined]) {
+      const { deps } = page()
+      const words: Imported[] = []
+      expect(await importOffered({ ...deps({ ...lent, offered: only, words }), ...(keptNames !== undefined && { keptNames }) })).toBe('none')
+      expect(words).toEqual([{ ok: false }])
+    }
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ files: {}, offered: only, words }), keptNames: async () => 'carried' })).toBe('none')
+    expect(words).toEqual([{ ok: false }])
+  })
+
+  it('carries the earlier node as before when the names fail, and says it holds the node\'s files alone', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: both, words }), keptNames: async () => 'failed' })).toBe('imported')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }] }])
   })
 })

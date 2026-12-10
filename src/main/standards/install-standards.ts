@@ -28,9 +28,9 @@ import { createNetworkNodes, registerNodeConditions } from '../network-nodes/bui
 import { installPublishing, installPublishingHold } from '../announce/install-publishing.js'
 import type { ForgetNotices, PortWay, PublishingInputs } from '../announce/install-publishing.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
-import { installIpfsPackage, keepsRootThrough, publishedAddressesThrough, publishedRootsThrough } from '../../packages/ipfs/main/index.js'
+import { installIpfsPackage, keepsRootThrough, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
+import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
-import { installSwarmPublisher } from '../../packages/swarm/main/index.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
@@ -39,7 +39,6 @@ import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
-import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProviders } from './fixture-names.js'
 import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
@@ -129,9 +128,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const keeps = keepsRootThrough(standards.router.forBroker)
   installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  // The sites the browser knows: what the package's copy at the pinning service and its move of the names sites kept are made over.
-  const knownSites = (): readonly string[] => [...new Set(ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [])]
-  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, sites: { callers: knownSites, announced: publishedRootsThrough(standards.router.forBroker) }, ...(verifier.verifierSiteIdNow !== undefined && { keptNamesOwners: { principals: knownSites, siteIdOf: verifier.verifierSiteIdNow } }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
+  // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
+  const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
+  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // The book of the yes answers the gate asks, and what the report and a Delete reach of publishing.
@@ -171,8 +170,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
-  // Publishing to Swarm is the browser's alone for the same reason, and the keys of the feeds it signs never leave this process.
-  if (swarmPublishing !== undefined) standards.providers.add(createSwarmPublishProvider(swarmPublishing.publisher, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)

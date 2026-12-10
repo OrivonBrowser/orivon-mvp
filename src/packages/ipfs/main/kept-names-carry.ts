@@ -17,13 +17,16 @@ export const KEPT_NAMES_NOT_MOVED_WORDS = 'The names sites kept put again were l
 const MAX_BYTES = 8 * 1024 * 1024
 const BOM = [0xef, 0xbb, 0xbf]
 
-/** What the browser lends the move: the principals it knows, and the id each carries now (none for one it cannot name). */
+/** What the browser lends the move: the principals it knows, and the id a call for each is handed (none for one it cannot name now). */
 export interface KeptNamesOwners {
   readonly principals: () => Promise<readonly string[]> | readonly string[]
-  readonly siteIdOf: (principal: string) => string | undefined
+  /** The id a call for `principal` is handed by the host `host`, recorded for it so a Delete of the site tells it. */
+  readonly siteIdOf: (principal: string, host: string) => string | undefined
 }
 
-export interface KeptNamesCarryDeps extends KeptNamesOwners {
+export interface KeptNamesCarryDeps extends Pick<KeptNamesOwners, 'principals'> {
+  /** The id a call for `principal` is handed by the page the move is for. */
+  readonly siteIdOf: (principal: string) => string | undefined
   /** The profile's folder. */
   readonly folder: string
   readonly say: (line: string) => void

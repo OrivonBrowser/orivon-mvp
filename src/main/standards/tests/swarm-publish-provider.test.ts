@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runConformance } from '../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import type { StandardModule } from '../../../standards/module-format.js'
-import { kit } from '../../../packages/swarm/main/publishing/tests/kit.js'
+import { kit } from '../../../packages/swarm/publisher/tests/kit.js'
 import type { SwarmPublisher } from '../../../packages/swarm/publisher/ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
 import { OLD_UPLOAD_WORDS } from '../../../packages/swarm/main/index.js'
@@ -71,15 +70,11 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
     for (const fn of Object.values(publisher)) expect(fn).not.toHaveBeenCalled()
   })
 
-  it('passes the module\'s vectors for its publish group, run through the real publisher with the check passing and the person saying yes', async () => {
+  it('passes the module\'s vectors for its publish group, run through the real publisher', async () => {
     const module = OFFICIAL_MODULES.find((found) => found.code === 'SWARM_0_2')
     if (module === undefined) throw new Error('SWARM_0_2 is not an official module')
-    expect(module.groups['publish']?.coreAnswered).toBe(true)
-    // The browser answers this group itself, so conformance skips it; here it is run against the provider that does.
-    const { coreAnswered: _core, ...publish } = module.groups['publish'] ?? {}
-    const open = { ...module, groups: { ...module.groups, publish } } as unknown as StandardModule
     const provider = createSwarmPublishProvider(kit().publisher, env)
-    const report = await runConformance(open, async (fn, args) => await provider.call('SWARM_0_2', fn, [...args], ctx), { groups: ['publish'] })
+    const report = await runConformance(module, async (fn, args) => await provider.call('SWARM_0_2', fn, [...args], ctx), { groups: ['publish'] })
     expect(report.failed).toEqual([])
     expect(report).toMatchObject({ ran: 5, passed: 5, skipped: 0 })
   })

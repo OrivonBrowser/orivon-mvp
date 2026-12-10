@@ -83,7 +83,7 @@ export interface OwnNodeReading {
   readonly readBacks: Readonly<Record<string, number>>
 }
 
-/** What the browser knows of the way to reach this computer, as a report states it: fixed words only. Who can open the sites, and why not, is the IPFS package's own section (`packages.ipfs`). */
+/** What the browser knows of the way to reach this computer, as a report states it: fixed words only. Who can open the sites, and why not, is a package's own section of the report. */
 export interface PortReading {
   readonly portOpening: boolean
   readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'

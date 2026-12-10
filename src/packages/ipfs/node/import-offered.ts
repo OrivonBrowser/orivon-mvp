@@ -95,13 +95,12 @@ async function keepSettings (deps: ImportDeps, file: OfferedFile): Promise<Offer
   return { path: file.path, size: bytes.length }
 }
 
-/** Takes the offered names into the page's book, and returns the size they were offered at. Names that cannot be read or kept fail the carry. */
-async function keepNames (deps: ImportDeps, file: OfferedFile): Promise<OfferedFile> {
-  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`)
-  if (!response.ok || response.body === null) throw new Error(`the earlier names' ${String(response.status)}`)
+/** Takes the offered names into the page's book, and returns the size they were offered at; `failed` when the page could not read or keep them all, which leaves the browser holding them. */
+async function keepNames (deps: ImportDeps, file: OfferedFile): Promise<OfferedFile | 'failed'> {
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`).catch(() => undefined)
+  if (response?.ok !== true || response.body === null) return 'failed'
   const bytes = new Uint8Array(await new Response(response.body).arrayBuffer())
-  if (await deps.keptNames?.(new TextDecoder().decode(bytes)) !== 'carried') throw new Error('the page could not keep the earlier names')
-  return { path: file.path, size: bytes.length }
+  return await deps.keptNames?.(new TextDecoder().decode(bytes)) === 'carried' ? { path: file.path, size: bytes.length } : 'failed'
 }
 
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
@@ -179,8 +178,17 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     }
     // The settings take the values the person has not set here, so keeping them again after a failed word changes nothing.
     for (const file of settings) held.push(await keepSettings(deps, file))
-    // The names sites kept put again are the page's own book, apart from the node's storage: they are said as held only once the page's durable list has them.
-    for (const file of names) held.push(await keepNames(deps, file))
+    // The names sites kept put again are the page's own book, apart from the node's storage and from the move of the node: they are said as held only once the page's durable list has them all, and a page that cannot
+    // keep them leaves them with the browser, which offers them again at the next start, while the node starts.
+    for (const file of names) {
+      const kept = await keepNames(deps, file).catch((): 'failed' => 'failed')
+      if (kept !== 'failed') held.push(kept)
+    }
+    // Nothing of the browser's was taken: the page says so, the browser keeps what it lent, and the node starts.
+    if (held.length === 0 && !owesStorage && names.length > 0) {
+      await say(deps, { ok: false })
+      return 'none'
+    }
     if (await say(deps, { ok: true, files: held })) return 'imported'
     if (wrote) await undo(deps, sealed)
     return failed('browser-not-told')

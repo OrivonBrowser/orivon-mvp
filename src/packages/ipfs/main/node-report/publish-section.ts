@@ -39,17 +39,14 @@ export interface PublishSection {
 }
 
 export function createPublishSection (): PublishSection {
-  /** What the loads of the page before the one that last reported counted, and what that one counted. */
-  let before = none()
-  let now = none()
-  /** The load of the page that `now` is from; none until a report names one. */
-  let load: number | undefined
+  /** What each load of the page counted, by the stamp it reports under (none for a report with no stamp): two loads that are live at once keep apart, so a report of one never adds the whole count of the other again. */
+  const loads = new Map<number | undefined, Counted>()
   let state: PublishState = { reach: 'unknown', reason: 'none', kept: 0 }
   const listeners = new Set<() => void>()
-  const announced = (): number => plus(before.announces.ok ?? 0, now.announces.ok ?? 0)
+  const announced = (): number => [...loads.values()].reduce((sum, counted) => plus(sum, counted.announces.ok ?? 0), 0)
 
   const read = (): ReportSection => {
-    const counts = together(before, now)
+    const counts = [...loads.values()].reduce(together, none())
     return { reach: state.reach, reason: state.reason, kept: state.kept, ...counts }
   }
 
@@ -63,13 +60,8 @@ export function createPublishSection (): PublishSection {
         state = part.state
         return true
       }
-      if (part.page !== load) {
-        before = together(before, now)
-        now = none()
-        load = part.page
-      }
       const was = announced()
-      now[part.group] = { ...part.outcomes }
+      loads.set(part.page, { ...loads.get(part.page) ?? none(), [part.group]: { ...part.outcomes } })
       if (announced() > was) for (const listener of [...listeners]) listener()
       return true
     },

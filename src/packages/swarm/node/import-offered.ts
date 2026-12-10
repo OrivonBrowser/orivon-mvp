@@ -12,7 +12,8 @@ import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_REA
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
 import { askUntilAnswered, carryFailedWords, nodeMayStart, refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'
-import { OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../integration/declaration.js'
+import { FEED_CARRY_PATH, OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../integration/declaration.js'
+import type { FeedCarry } from './feed-carry.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
 import { fromBase64, toHex } from './secret.js'
@@ -33,6 +34,8 @@ export interface OwnNodeCarry {
 }
 
 export interface ImportDeps {
+  /** Keeps the feeds an earlier version made, which the browser offers as one file beside any earlier node: never needed for the node to start. */
+  readonly feeds?: FeedCarry
   /** Keeps the node the person named; without it an offer that holds one is not taken. */
   readonly own?: OwnNodeCarry
   readonly fetch: (input: string, init?: { readonly method?: string, readonly body?: string }) => Promise<Pick<Response, 'ok' | 'status' | 'json' | 'arrayBuffer'>>
@@ -79,11 +82,12 @@ function offeredOf (body: unknown): Offered | undefined {
 }
 
 /** The node the person named in an offer, apart from the earlier node's files and texts: its setting file and its sealed token. */
-function splitOwn (offered: Offered): { readonly earlier: Offered, readonly file: OfferedFile | undefined, readonly sealed: string | undefined } {
+function splitOwn (offered: Offered): { readonly earlier: Offered, readonly file: OfferedFile | undefined, readonly sealed: string | undefined, readonly feeds: OfferedFile | undefined } {
   const file = offered.files.find((each) => each.path === OWN_NODE_FILE)
+  const feeds = offered.files.find((each) => each.path === FEED_CARRY_PATH)
   const sealed = offered.values[OWN_NODE_TOKEN_SECRET]
   const values = Object.fromEntries(Object.entries(offered.values).filter(([name]) => name !== OWN_NODE_TOKEN_SECRET))
-  return { earlier: { files: offered.files.filter((each) => each.path !== OWN_NODE_FILE), values }, file, sealed }
+  return { earlier: { files: offered.files.filter((each) => each.path !== OWN_NODE_FILE && each.path !== FEED_CARRY_PATH), values }, file, sealed, feeds }
 }
 
 /**
@@ -102,6 +106,15 @@ async function keepOwn (deps: ImportDeps, own: ReturnType<typeof splitOwn>): Pro
     token = new TextDecoder().decode(await deps.secrets.decrypt(fromBase64(own.sealed)))
   }
   return await deps.own.keep(text, token)
+}
+
+/** Keeps the feeds of an earlier version from what was offered; `none` when no file of them was. A page that cannot keep them takes nothing of them, and the browser offers them again at the next start. */
+async function keepFeeds (deps: ImportDeps, file: OfferedFile | undefined): Promise<'carried' | 'failed' | 'none'> {
+  if (file === undefined) return 'none'
+  if (deps.feeds === undefined) return 'failed'
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`).catch(() => undefined)
+  if (response?.ok !== true) return 'failed'
+  return await deps.feeds.keep(new TextDecoder().decode(new Uint8Array(await response.arrayBuffer())))
 }
 
 /** Copies one offered file into the store. */
@@ -171,6 +184,7 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   let why: CarryFailure = 'copy-failed'
   let wrote = false
   let ownWrote = false
+  let feedsWrote = false
   try {
     if (hasEarlier) {
       const held = await deps.store.keys()
@@ -194,11 +208,14 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     const ownHeld = kept === 'failed'
     if (ownHeld) deps.onOwnHeld?.()
     ownWrote = kept === 'carried'
+    const fed = await keepFeeds(deps, own.feeds).catch((): 'failed' => 'failed')
+    feedsWrote = fed === 'carried'
     const here: OfferedFile[] = []
     for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
     if (own.file !== undefined && !ownHeld) here.push({ path: own.file.path, size: own.file.size })
+    if (own.feeds !== undefined && feedsWrote) here.push({ path: own.feeds.path, size: own.feeds.size })
     if (hasEarlier) await deps.store.delete(IMPORTING_MARK)
-    if (ownHeld && !hasEarlier) {
+    if ((ownHeld || (own.feeds !== undefined && !feedsWrote)) && !hasEarlier && !ownWrote && !feedsWrote) {
       // Nothing of the browser's node is owed: the page took nothing and says so, the browser keeps what it lent, and the node starts.
       await say(deps, { ok: false })
       return 'none'
@@ -206,11 +223,13 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     if (await say(deps, { ok: true, files: here })) return 'imported'
     await undo(deps, sealed)
     if (ownWrote) await deps.own?.undo()
+    if (feedsWrote) await deps.feeds?.undo()
     return failed('browser-not-told')
   } catch {
     // Only what this attempt wrote is taken away: before the store was found empty (or wiped of an interrupted copy) nothing here is this attempt's.
     if (wrote) await undo(deps, sealed)
     if (ownWrote) await deps.own?.undo()
+    if (feedsWrote) await deps.feeds?.undo()
     await say(deps, { ok: false })
     return failed(why)
   }
