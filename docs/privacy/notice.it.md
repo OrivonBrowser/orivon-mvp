@@ -62,7 +62,10 @@ Web3 Score ha valutato. Un sito che ha solo un identificativo di contenuto grezz
 o un indirizzo di rete locale o privata, senza un nome valutato, viene sommato al totale della sua
 classe ed elencato come `(unlisted)`. Se un nome è pubblico si giudica dalla sua forma, senza
 cercarlo: un sito Web2.5 con un nome interno sotto un dominio pubblico, come
-`intranet.example.com`, verrebbe nominato. I normali siti Web2 non vengono mai annotati, nemmeno sul
+`intranet.example.com`, verrebbe nominato. Una pagina conta come un sito qualunque sia lo schema del suo
+indirizzo: un normale indirizzo web, o l'indirizzo di uno schema servito da un'integrazione (per esempio
+un indirizzo `ipfs://`); una pagina di uno schema che nessuna integrazione serve conta come una pagina del
+browser stesso. I normali siti Web2 non vengono mai annotati, nemmeno sul
 tuo computer: esistono solo dentro il totale `classes.web2`.
 
 Come è scritto `packages`. Ogni chiave è il nome di un pacchetto, per esempio `org.example.tool`, e il suo valore dice `installed` (vero o falso) e
