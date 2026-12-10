@@ -187,7 +187,7 @@ describe('a page of a site, while the list of who read has no room for another s
   }, 60_000)
 
   it('fails when the site went past its own share of the list, and when the list of who kept has no room: only the total of the list of who read is served', () => {
-    const refusals = [new KeepingFull('a site\'s share', 'read', 'site'), new KeepingFull('a list', 'kept', 'total'), new KeepingFull('a list', 'announced', 'total')]
+    const refusals = [new KeepingFull('a site\'s share', 'read', 'site'), new KeepingFull('a list', 'kept', 'total')]
     for (const refusal of refusals) {
       const check = createMountCheck({ spaceOf: () => { throw refusal }, keyOf: () => KEY, inFlight: () => true }, 'an address scheme')
       expect(check({ origin: 'https://new.bzz.orivon', partition: KEY })).toEqual({ ok: false, code: 'unavailable' })

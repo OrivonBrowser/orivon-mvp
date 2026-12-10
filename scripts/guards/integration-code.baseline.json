@@ -147,7 +147,7 @@
     "src/main/launch/start-launch.ts": 3,
     "src/main/loading-screen/loading-screen-overlay.ts": 1,
     "src/main/loading-screen/loading-screen-watch.ts": 1,
-    "src/main/network/port-mapper.ts": 2,
+    "src/main/network/port-mapper.ts": 1,
     "src/main/networks/networks-problems.ts": 7,
     "src/main/networks/networks-runner.ts": 7,
     "src/main/networks/networks-source.ts": 45,
