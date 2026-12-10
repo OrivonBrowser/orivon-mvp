@@ -41,7 +41,6 @@ import { packageSections } from './package-sections.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import { refreshPinningReading } from './pinning-hook.js'
 import { publishingReading } from './publishing-hook.js'
-import { swarmPublishingReading } from './swarm-publish-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -169,7 +168,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webFetch: webFetchReading(),
     hostedRoads: hostedRoadsReading(),
     publishing: publishingReading(),
-    swarmPublishing: swarmPublishingReading(),
     packages: packageSections(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],

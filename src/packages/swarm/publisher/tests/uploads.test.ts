@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expectedSeconds, MAX_UPLOAD_SECONDS } from '../../../../protocols/swarm-node/upload-clock.js'
+import { expectedSeconds, MAX_UPLOAD_SECONDS } from '../../node-protocol/upload-clock.js'
 import type { PostedReference } from '../node-api.js'
 import { UploadJobs } from '../uploads.js'
 

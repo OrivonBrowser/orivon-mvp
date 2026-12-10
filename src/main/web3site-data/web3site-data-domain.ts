@@ -39,10 +39,6 @@ export interface SiteDataStatus {
   readonly keptRows: number
   /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
   readonly alsoFor: readonly string[]
-  /** How many Swarm feeds the site publishes under, its integrations' included: the site's own keys stay unless the Delete question is ticked for them, and an integration's go only with that integration. */
-  readonly swarmFeeds: number
-  /** How many of those feeds belong to integrations installed from the site; absent when none does. */
-  readonly integrationFeeds?: number
   /** True when some integration was handed the site's id and no Delete has ended it: the question then holds the box that keeps the id, ticked unless the person unticks it. Absent when none was, and in a private window. */
   readonly knownToIntegrations?: true
 }
@@ -73,8 +69,8 @@ const idsOf = (value: unknown): string[] =>
  */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries, keptRecords, feedKeys, keepId } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown, feedKeys?: unknown, keepId?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true, ...(feedKeys === true ? { feedKeys: true } : {}), ...(keepId === true ? { keepId: true } : {}) }
+  const { integrations, extensions, libraries, keptRecords, keepId } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown, keepId?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true, ...(keepId === true ? { keepId: true } : {}) }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

@@ -84,10 +84,6 @@ export interface SiteDataStatus {
   readonly keptRows?: number
   /** The other sites a record kept for this one names too: setting it aside ends what their integrations were given as well. Absent from an older answer. */
   readonly alsoFor?: readonly string[]
-  /** How many Swarm feeds the site publishes under, its integrations' included: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
-  readonly swarmFeeds?: number
-  /** How many of those feeds belong to integrations installed from the site, whose keys go only with the integration the person ticks. Absent when none does, and from an older answer. */
-  readonly integrationFeeds?: number
   /** True when some integration was handed the site's id and no Delete has ended it: the question holds one more box, ticked unless the person unticks it, that ends the id with the Delete. Absent when none was, in a private window and from an older answer. */
   readonly knownToIntegrations?: true
 }
@@ -100,21 +96,7 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension' | 'kept' | 'feeds'
-}
-
-/** The row of the Delete question for the keys of a site's Swarm feeds. */
-export const FEED_KEYS_ID = 'swarm-feed-keys'
-
-function feedKeysItem (feeds: number, integrationFeeds: number): DeleteItem {
-  const own = feeds - integrationFeeds
-  const ownWords = own === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(own)} Swarm feeds`
-  return {
-    id: FEED_KEYS_ID,
-    kind: 'feeds',
-    name: integrationFeeds === 0 ? ownWords : own === 0 ? 'The keys of the Swarm feeds of the integrations ticked above' : `${ownWords}, and those of the integrations ticked above`,
-    typeWords: feeds === 1 && own === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
-  }
+  readonly kind: 'integration' | 'extension' | 'kept'
 }
 
 /** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
@@ -291,16 +273,13 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
 
 export const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
 
-/** The integrations and extensions the site added to the browser, the records of the site this version cannot read, and the keys of its Swarm feeds, in the order the Delete question lists them. */
+/** The integrations and extensions the site added to the browser, and the records of the site this version cannot read, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
   const records = keptCount(status)
-  const feeds = status?.swarmFeeds ?? 0
-  const integrationFeeds = Math.min(status?.integrationFeeds ?? 0, feeds)
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
     ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
-    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }]),
-    ...(feeds > 0 ? [feedKeysItem(feeds, integrationFeeds)] : [])
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
   ]
 }
 
@@ -317,31 +296,25 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
   return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || asksAboutId(status)
 }
 
-/** The line over the rows of an armed Delete of a site that added something to the browser or that integrations know, or undefined when neither. */
-export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
+/** The line over the rows of an armed Delete: what the second press does, then what the site added to the browser when it added something, then the box that keeps the site's id when integrations know it. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string {
+  const first = 'Press again to delete.'
   const items = deleteItems(status)
   const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
-  const feeds = items.some((item) => item.kind === 'feeds')
   const records = keptCount(status) > 0
-  // What the site added, said once: the Swarm feeds' keys share the sentence of the rows they stay in.
-  const lead = added && feeds
-    ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again`
-    : added
-      ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
-      : records && feeds
-        ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it, and publishes under Swarm feeds whose keys stay unless you tick them. Without a key nobody can update that address again`
-        : records
-          ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
-          : feeds
-            ? `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again`
-            : undefined
-  // The box that ends the site's id is one more row of the same question: said once after what the site added.
+  // What the site added, said once.
+  const lead = added
+    ? `${first} The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
+    : records
+      ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
+      : undefined
+  // The box that keeps the site's id is one more row of the same question: said once after what the site added.
   const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} forget it with the Delete unless you untick the last box` : undefined
   if (lead !== undefined) return id === undefined ? `${lead}:` : `${lead}. ${id}:`
   const libraries = status?.libraries ?? []
   const libraryLine = libraries.length === 0 ? undefined : `The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
-  if (libraryLine === undefined) return id === undefined ? undefined : `Press again to delete. ${id}:`
-  return id === undefined ? `Press again to delete. ${libraryLine}` : `Press again to delete. ${libraryLine} ${id}:`
+  if (libraryLine === undefined) return id === undefined ? first : `${first} ${id}:`
+  return id === undefined ? `${first} ${libraryLine}` : `${first} ${libraryLine} ${id}:`
 }
 
 /** The text of the box that ends the site's id with the Delete: what the integrations that know the site do when it is ticked. */
@@ -375,23 +348,21 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site. The id of the site ends unless the person unticked its box (`keepId`).
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepId = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly feedKeys: boolean, readonly keepId: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepId = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly keepId: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
   const kept = chosen.filter((item) => item.kind === 'kept')
-  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
     keptRecords: kept.length > 0,
-    feedKeys,
     // The id is kept only when the box was shown and the person unticked it: a site no integration was handed an id for has nothing to keep.
     keepId: asksAboutId(status) && keepId,
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(feedKeys ? ['the keys of its Swarm feeds'] : [])]
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`)]
   }
 }
 

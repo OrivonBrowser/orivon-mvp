@@ -192,9 +192,9 @@ function idChoice (site: SiteRow, part: Web3sitesPart): HTMLElement {
 
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
-  const armed = part.armedDelete === site.origin ? armedDeleteWords(site, part.dataStatus.get(site.origin)) : undefined
-  if (armed !== undefined) {
+  if (part.armedDelete === site.origin) {
     const status = part.dataStatus.get(site.origin)
+    const armed = armedDeleteWords(site, status)
     const libraries = libraryWords(site, status, part.ticked.get(site.origin))
     const kept = keptRecordsWords(site, status, part.ticked.get(site.origin))
     return h('div', { className: 'w3s-status-block' },

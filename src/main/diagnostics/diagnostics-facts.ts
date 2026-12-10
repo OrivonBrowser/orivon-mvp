@@ -33,8 +33,8 @@ import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
-import { publishingStated, swarmPublishingStated } from './publishing-stated.js'
-import type { PinningReading, PortReading, SwarmPublishingReading } from './publishing-stated.js'
+import { publishingStated } from './publishing-stated.js'
+import type { PinningReading, PortReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import type { StallCounts } from './main-stalls.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
@@ -291,8 +291,6 @@ export interface DiagnosticsFacts {
   readonly webFetch: WebFetchReading
   readonly hostedRoads: HostedRoadsReading
   readonly publishing: PublishingReading
-  /** What publishing to Swarm did, as counts. */
-  readonly swarmPublishing: SwarmPublishingReading
   /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
   readonly packages: Readonly<Record<string, ReportSection>>
   readonly loads: readonly LoadReading[]
@@ -333,9 +331,6 @@ export interface Diagnostics {
   readonly hostedRoads: HostedRoadsReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
-  /** What publishing to Swarm did, as counts. */
-  readonly swarmPublishing: SwarmPublishingReading
-  /** The Swarm node's chain and key when the report was made. */
   /** What each package that adds a section says of itself, by package name in order: counts, switches and fixed words, never an address, a name or a site's data. Absent for a package that has none or whose section could not be read. */
   readonly packages: Readonly<Record<string, ReportSection>>
   /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
@@ -419,7 +414,6 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
     publishing: publishingStated(facts.publishing),
-    swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     packages: statedSections(facts.packages),
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     startup: facts.startup,

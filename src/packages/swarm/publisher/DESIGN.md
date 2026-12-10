@@ -21,7 +21,7 @@ A call that ends while a step waits is `unavailable`, and a step that ended afte
 
 A person who runs a Swarm node (Bee) names its API address on the Swarm package page (`own-node/`), and chooses which node publishes: the browser's own, or theirs. The choice is read once when an upload begins
 (`staged-upload.ts`) or a feed call begins (`target.ts`), so a change moves the next call and not the one under way. With theirs chosen, an upload takes the same steps in the same order against their node: the batches are the ones its
-`/stamps` lists. A call that chose theirs never falls back to the browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. The feeds run on the browser's node, so with theirs chosen they are `unavailable` in the same words. Buying storage for their node is theirs to do on it; the browser does not pay for it.
+`/stamps` lists. A call that chose theirs never falls back to the browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. A feed call goes to the node the person chose, as an upload does: with theirs chosen its manifest is posted to their node under their batch, and an update to its `/soc`. Buying storage for their node is theirs to do on it; the browser does not pay for it.
 
 A node the person named by a name is judged by where it connected, as well as by what the name led to (`own-node/README.md`, Design notes): an answer
 that came from this computer or a local network, or from no address the browser can report, is cancelled before any of it is read, and the call is told
@@ -59,19 +59,18 @@ The person's yes to pointing a feed at a reference is the browser's confirm-each
 
 ## The report
 
-`orivon://report` states feed makings and updates by how they ended (including those past a bound, `bounded`), the verdicts, the sheet's answers and where the keys stand:
-counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
+The page counts feed makings and updates by how they ended (including those past a bound, `bounded`), the verdicts of its check, the sheet's answers and where the keys stand
+(`stats.ts`): counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
 its uploads, feed makings, updates and read-backs by outcome, and the requests by its name that were cancelled for where the name connected (by kind
-alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in it, nor in the log
-line each outcome writes (`[swarm-publish] upload: <outcome>`). [`../../../main/diagnostics/swarm-publish-hook.ts`](../../../main/diagnostics/swarm-publish-hook.ts) is
-how the report reads it.
+alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in the counts, nor in the log
+line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's section of the report (`../main/report-section.ts`) states them as closed words and whole counts: the feed makings and updates by outcome, which node publishes, how the last check ended, and the checks, uploads, uploads through the node named, read-backs and verdicts by outcome. A section holds at most 64 keys and 2 KiB, so when it is over either the chain's rarest calls go first and then whole groups in a fixed order (verdicts, read-backs, checks, uploads through the node named, uploads, feeds): the key's state, `plainLeft` and the broadcast counts always reach the report.
 
 ## Design notes
 
 - **An upload outlives its call.** A call has a minute and the network may take longer, so `upload` answers `uploading` with `sending` or `paused`
   and `uploadStatus` with the same id joins the job; a good end is remembered for ten minutes so a rejoin answers the reference, and a failure is told to each call that asks after it. The node's HTTP answer comes only when every chunk is taken, so there is no count of chunks: `paused` is the clock of
-  `../../../protocols/swarm-node/upload-clock.ts`, never a failure while chunks may still move.
-- **No chequebook is built.** The node runs without one (`../../../protocols/swarm-node/README.md`, What an upload costs before a chequebook); an
+  `../node-protocol/upload-clock.ts`, never a failure while chunks may still move.
+- **No chequebook is built.** The node runs without one (`../node-protocol/README.md`, What an upload costs before a chequebook); an
   upload fails only at the ceiling or when the node says so.
 - **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the announcer's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
 - **Feed keys in the vault, not the node.** The node's key and a feed's key have different owners: a node that was compromised or replaced must not

@@ -17,12 +17,11 @@ none of its integrations'; `sparedNoter` notes it once for the report; for recor
 `keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise; with the row ticked it names the
 libraries the site added, since setting the rows aside frees the site, and the release it owes is written down before the rows go),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
-out or moved without a test failing) with the step that forgets where the site was chosen to take links. `feed-principals.ts` says whose Swarm feed keys a Delete
-drops.
+out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `feed-principals.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -55,10 +54,8 @@ unticks it, with a line under it for each state and none that names an integrati
 partitions are named anew and the stamps told as always but the id is not ended (`CodePartitions.retire`'s `keepId`): no integration is told to let go of anything, and the site added again is handed the id it had.
 A request the page did not word ends the id. A Clear keeps the id either way. A forget the verifier owes while the file that names the partitions cannot be used is paid at a later start and ends the id.
 
-**Feed keys follow the integrations ticked.** A feed key is the only way to update a Swarm feed, so a Delete that ticked the keys drops those of the site's own principals (the
-site, and the ones that kept files) and of the integrations the person ticked, never those of an integration that stays installed (`feedKeyPrincipals`). The step runs after the
-removals: which integrations are still installed is read then, so one whose removal was refused keeps its keys too. The question counts every feed (`swarmFeeds`) and says how
-many belong to integrations installed from the site (`integrationFeeds`), so its row reads "and those of the integrations ticked above" when there are any.
+**The Swarm feeds go with the site's id.** The browser has no Swarm step of its own: a Delete ends the site's id, and the Swarm node's page is told it ended (`onForget`), which drops the feeds it kept
+under that id. A Clear of the site's data leaves them. The question lists no feeds and counts none: the page holds them, and a count per site would need a call main makes to the page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
 

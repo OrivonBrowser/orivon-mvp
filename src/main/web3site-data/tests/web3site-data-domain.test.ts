@@ -48,19 +48,13 @@ describe('the web3siteData domain', () => {
     }
   })
 
-  it('keeps the keys of the Swarm feeds unless the request ticks them with a true, and nothing else counts', () => {
-    expect(choiceOf({ feedKeys: true }).feedKeys).toBe(true)
-    for (const feedKeys of [false, 'true', 1, null, [], {}]) expect(choiceOf({ feedKeys }).feedKeys).toBeUndefined()
-    expect(choiceOf({}).feedKeys).toBeUndefined()
-  })
-
   it('ends the site\'s id unless the request says to keep it with a true, and nothing else keeps it: an unreadable request ends it', () => {
     expect(choiceOf({ keepId: true }).keepId).toBe(true)
     for (const keepId of [false, 'true', 1, null, [], {}]) expect(choiceOf({ keepId }).keepId).toBeUndefined()
     expect(choiceOf({}).keepId).toBeUndefined()
     expect(choiceOf('keep').keepId).toBeUndefined()
     expect(choiceOf(undefined).keepId).toBeUndefined()
-    expect(choiceOf({ integrations: [`${ORIGIN}#score`], feedKeys: true }).keepId).toBeUndefined()
+    expect(choiceOf({ integrations: [`${ORIGIN}#score`], keptRecords: true }).keepId).toBeUndefined()
   })
 
   it('bounds the ids a Delete request names', () => {

@@ -14,7 +14,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { SwarmPublishingReading } from '../../../main/diagnostics/publishing-stated.js'
+import { swarmCounts } from './swarm-report-support.js'
+import type { SwarmCountsReading } from './swarm-report-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
@@ -58,8 +59,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function reading (target: ElectronApplication = app): Promise<SwarmPublishingReading> {
-  return await target.evaluate(() => globalThis.__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
+async function reading (expected?: Parameters<typeof swarmCounts>[2]): Promise<SwarmCountsReading> {
+  return await swarmCounts(app, chrome, expected)
 }
 
 /** What the Swarm node's page keeps in its own storage: the setting of the node named, and everything else it holds there as one text, to read a token's absence from. */
@@ -193,9 +194,9 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   expect(existsSync(join(profile, 'swarm-own-node-token.json'))).toBe(false)
 
   // The report counts the checks by how they ended (a silent address, and the one the person said No to, twice, are unreachable) and says which node publishes, and holds no address or token.
-  const counts = await reading()
+  const counts = await reading({ ownNode: { chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 3, address: 2, token: 2 } } })
   expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 3, address: 2, token: 2 } })
-  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
+  expect(counts.sectionText).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -234,7 +235,7 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(reference).toBe(buildSite(GOOD, new Map()))
   expect(bee.gets('/chunks/').length).toBeGreaterThan(0)
   expect(world.node.posts('/bzz')).toHaveLength(0)
-  const uploaded = await reading()
+  const uploaded = await reading({ ownNode: { uploads: { done: 1 }, readBacks: { verified: 1 } } })
   expect(uploaded.ownNode.uploads).toMatchObject({ done: 1 })
   expect(uploaded.ownNode.readBacks).toMatchObject({ verified: 1 })
 
@@ -246,10 +247,10 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(row).not.toContain(staged.id)
   expect(row).not.toContain(reference)
 
-  // A feed is the older code's call, which still runs on the browser's own node: with the person's node chosen it is refused and sends nothing to either node, never made on a node they did not choose.
+  // A feed is made on the node the person chose: with their node chosen its manifest goes to their node, under their batch, and the browser's own node is sent nothing.
   const feeding = await visit(app, chrome, `${site.origin}/`)
-  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toEqual({ ok: false, code: 'unavailable' })
-  expect(bee.posts('/feeds')).toHaveLength(0)
+  expect(await callOnce(site, feeding, 'feedCreate', ['my-site'], FEEDS)).toMatchObject({ ok: true })
+  expect(bee.posts('/feeds')).toHaveLength(1)
   expect(world.node.posts('/feeds')).toHaveLength(0)
 
   // With the browser's own node chosen the same site's folder goes there and not to the person's node, which is sent nothing.
@@ -259,13 +260,14 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(await uploadAllowed(site, again, second.id)).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   expect(world.node.posts('/bzz')).toHaveLength(1)
   expect(bee.posts('/bzz')).toHaveLength(ownBzz + 1)
-  expect(await callOnce(site, again, 'feedCreate', ['my-site'], FEEDS)).toMatchObject({ ok: true })
+  // A feed the person's node already holds is the same feed from either node, so a new label is made, and it goes to the browser's own node alone.
+  expect(await callOnce(site, again, 'feedCreate', ['my-other-site'], FEEDS)).toMatchObject({ ok: true })
   expect(world.node.posts('/feeds')).toHaveLength(1)
-  expect(bee.posts('/feeds')).toHaveLength(0)
+  expect(bee.posts('/feeds')).toHaveLength(1)
 
-  const counts = await reading()
+  const counts = await reading({ ownNode: { uploads: { done: 1 } } })
   expect(counts.ownNode).toMatchObject({ uploads: { done: 1 } })
-  expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|${bee.port}|bafy|bafk|${reference}`))
+  expect(counts.sectionText).not.toMatch(new RegExp(`${OWN_TOKEN}|${bee.port}|bafy|bafk|${reference}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -285,7 +287,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   } finally {
     bee.lie = undefined
   }
-  const after = await reading()
+  const after = await reading({ ownNode: { uploads: { failed: (start.ownNode.uploads['failed'] ?? 0) + 1 }, readBacks: { mismatch: (start.ownNode.readBacks['mismatch'] ?? 0) + 1 } } })
   expect(after.ownNode.uploads['failed']).toBe((start.ownNode.uploads['failed'] ?? 0) + 1)
   expect(after.ownNode.readBacks['mismatch']).toBe((start.ownNode.readBacks['mismatch'] ?? 0) + 1)
 

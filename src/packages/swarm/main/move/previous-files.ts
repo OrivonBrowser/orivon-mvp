@@ -8,7 +8,7 @@ import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MAX_OFFERED_FILES } from '../../../../integrations/host-offer-wire.js'
 import type { OfferedFile } from '../../../../integrations/host-offer-wire.js'
-import { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES } from '../../../../protocols/swarm-node/key-files.js'
+import { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES } from '../../node-protocol/key-files.js'
 
 /** The most the move carries: the page holds every file in memory while the node runs, so a folder past this is not one the node's own state makes. */
 export const MAX_CARRIED_BYTES = 64 * 1024 * 1024

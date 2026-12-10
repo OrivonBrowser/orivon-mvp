@@ -71,7 +71,6 @@ export const FACTS: DiagnosticsFacts = {
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
   hostedRoads: { models: { 'connected-inside': 1 }, 'sign-in': {}, pinning: { inside: 2, proxy: 1 } },
   publishing: { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'port' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: { released: 1 }, checks: { pinned: 1, pinning: 1 } } },
-  swarmPublishing: { uploads: { done: 1, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 2 }, verdicts: { ok: 1 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 2 }, ownNode: { chosen: 'own', lastCheck: 'ok', checks: { ok: 1, 'not-a-node': 1 }, uploads: { done: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 2 }, readBacks: { verified: 2 } } },
   packages: { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } },
   loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],

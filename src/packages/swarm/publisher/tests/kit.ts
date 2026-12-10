@@ -4,7 +4,7 @@
 import { vi } from 'vitest'
 import { feedUpdateAddress } from '../../../../protocols/swarm/chunk.js'
 import type { SignedUpdate } from '../../../../protocols/swarm/feed-update.js'
-import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
+import type { Stamp } from '../../node-protocol/storage-plan.js'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
 import { createFeedKeys } from '../feed-keys.js'
 import type { FeedKeys, FeedVault } from '../feed-keys.js'

@@ -119,8 +119,8 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`and no question for Swarm followed it: the call fails with nothing asked, and the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`,
         published.sheets.length === 4 && published.sheets.every((sheet) => describeTitle(sheet) !== 'Publish this site to Swarm?'))
       const doneCalls = published.card?.steps.map((step) => step.calls[0] ?? '') ?? []
-      check(`the task is done in five steps with the plan allowed, the announce done, the upload by a content id failed (nothing answers it) and the change of the name failed (${JSON.stringify(doneCalls)})`,
-        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === 'plan: done the person allowed it|IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: nothing could answer' && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
+      check(`the task is done in five steps with the plan allowed, the announce done, the upload by a content id failed (the page refused it before sending anything, which the router reads as took too long) and the change of the name failed (${JSON.stringify(doneCalls)})`,
+        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === 'plan: done the person allowed it|IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: took too long' && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
 
       // ---- 4. one content id: what the peer, the Swarm node and the chain were given is what was previewed ----
       check('the peer behind the relay holds the folder, announced once', await peerHas(journey, kept.cid) && provides() === 1)

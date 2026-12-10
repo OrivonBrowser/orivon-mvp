@@ -36,12 +36,11 @@ describe('the box that ends the site\'s id with a Delete', () => {
     expect(asksAboutId(unknown)).toBe(false)
     expect(hasDeleteQuestion(unknown)).toBe(false)
     expect(asksAboutId(undefined)).toBe(false)
-    expect(armedDeleteWords(site, unknown)).toBeUndefined()
+    expect(armedDeleteWords(site, unknown)).toBe('Press again to delete.')
   })
 
   it('says over the rows that the integrations that know the site forget it with the Delete unless the person unticks the box, with and without the other things a site adds', () => {
     expect(armedDeleteWords(site, known)).toBe('Press again to delete. Integrations that know scoresite.eth forget it with the Delete unless you untick the last box:')
-    expect(armedDeleteWords(site, { ...known, swarmFeeds: 1 })).toBe('Press again to delete. The keys of the Swarm feeds scoresite.eth publishes under stay on this computer unless you tick them. Without a key nobody can update that address again. Integrations that know scoresite.eth forget it with the Delete unless you untick the last box:')
     expect(armedDeleteWords(site, { ...known, libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder. Integrations that know scoresite.eth forget it with the Delete unless you untick the last box:')
   })
 

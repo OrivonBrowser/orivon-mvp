@@ -147,11 +147,9 @@ export interface DeleteChoice {
   readonly libraries: readonly string[]
   /** Whether the records of the site this version of Orivon cannot read are set aside with it, which the question ticks unless the person unticks it. */
   readonly keptRecords: boolean
-  /** Whether the keys of the Swarm feeds the site publishes under go with it. Absent is no: without the key the address cannot be updated again. */
-  readonly feedKeys?: boolean
   /**
-   * Whether the Delete keeps the site's id (`IntegrationCallContext.siteId`): the person unticked the box that ends it. Absent is no, and the Delete ends the id as it always did, so what every integration kept for
-   * the site under it is let go of; kept, no integration is told to, and the site added again is handed the id it had.
+   * Whether the Delete keeps the site's id (`IntegrationCallContext.siteId`): the person unticked the box that ends it. Absent is no: the Delete ends the id, so every integration is told to let go of what it
+   * kept for the site under it; kept, no integration is told to, and the site added again is handed the id it had.
    */
   readonly keepId?: boolean
 }
@@ -372,38 +370,6 @@ export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {
       for (const principal of deps.principalsOf(origin)) {
         try {
           await deps.forget(principal)
-        } catch (error) {
-          failures.push(error)
-        }
-      }
-      if (failures.length > 0) throw failures[0]
-    }
-  }
-}
-
-export interface FeedKeysDeps {
-  /** The principals of the origin that may hold a feed key: the site's own, and each integration of it. */
-  readonly principalsOf: (origin: string) => readonly string[]
-  /** Removes every feed key of one principal; throws when one could not be removed. */
-  readonly drop: (principal: string) => Promise<unknown>
-  /** Whether the person ticked the keys on the Delete question, which says that the addresses stop being updated. */
-  readonly chosen: boolean
-}
-
-/**
- * The step that removes the keys of the Swarm feeds a site publishes under, only when the question that said the addresses stop being updated was ticked.
- * A key is the only way to update a feed: once it is gone nobody can, the site or anyone else, so a Delete that was not told to keeps every one. Every principal is
- * tried even when one fails, and the first failure is the step's.
- */
-export function feedKeysStep (deps: FeedKeysDeps): DeleteStep {
-  return {
-    name: 'Swarm feed keys',
-    run: async (origin) => {
-      if (!deps.chosen) return
-      const failures: unknown[] = []
-      for (const principal of deps.principalsOf(origin)) {
-        try {
-          await deps.drop(principal)
         } catch (error) {
           failures.push(error)
         }

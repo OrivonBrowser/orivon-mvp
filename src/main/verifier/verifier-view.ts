@@ -6,7 +6,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ipfsNodeRowUsed } from './host-config.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
-import { swarmEndpoints } from './node-endpoints.js'
+import { lentEndpointRows } from './local-nodes.js'
 import { lightClientView } from './status-view.js'
 import type { LightClientView } from './status-view.js'
 import { ethTestSeam } from './test-seam.js'
@@ -28,7 +28,7 @@ export function createVerifierView (inputs: VerifierViewInputs): () => LightClie
   return () => {
     const nodeUsed = ipfsNodeRowUsed(inputs.loadOrder(), inputs.rowSources())
     return lightClientView({
-      endpoints: { gateways: DEFAULT_ENDPOINTS.gateways, ipnsNameServices: DEFAULT_ENDPOINTS.ipnsNameServices, dnsOverHttps: DEFAULT_ENDPOINTS.dnsOverHttps, swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+      endpoints: { gateways: DEFAULT_ENDPOINTS.gateways, ipnsNameServices: DEFAULT_ENDPOINTS.ipnsNameServices, dnsOverHttps: DEFAULT_ENDPOINTS.dnsOverHttps, lent: lentEndpointRows(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
     })
   }
 }

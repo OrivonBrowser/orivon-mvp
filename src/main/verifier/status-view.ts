@@ -8,7 +8,8 @@ export interface LightClientView {
 export interface VerifierFacts {
   readonly endpoints: {
     readonly gateways: readonly string[]
-    readonly swarmEndpoints: readonly string[]
+    /** The rows the nodes that show their endpoint give (`local-nodes.ts`), each with where the node listens. */
+    readonly lent: LightClientView['endpoints']
     /** The IPFS node's endpoint, while the person reads IPFS from it. */
     readonly ipfsNodeEndpoints?: readonly string[]
     readonly ipnsNameServices: readonly string[]
@@ -30,7 +31,7 @@ export function lightClientView (facts: VerifierFacts): LightClientView {
       ...(facts.endpoints.ipfsNodeEndpoints === undefined
         ? [{ label: 'IPFS gateways', urls: facts.endpoints.gateways }]
         : [{ label: 'IPFS node, on this computer', urls: facts.endpoints.ipfsNodeEndpoints ?? [] }, { label: 'IPFS gateways, only for a site you load through them', urls: facts.endpoints.gateways }]),
-      { label: 'Swarm node, on this computer', urls: facts.endpoints.swarmEndpoints },
+      ...facts.endpoints.lent,
       { label: 'IPNS name services', urls: facts.endpoints.ipnsNameServices },
       { label: 'DNS-over-HTTPS, for DNSLink', urls: facts.endpoints.dnsOverHttps }
     ]
