@@ -1,8 +1,6 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
-// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
-// the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
-// database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
+// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the principals that asked the node to keep something (the ones whose Delete says so when an integration that held data under their stamps did not run), the ones that asked it to announce a root, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's database.
+// A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
 // file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
 // owes its forget in a file of its own (`code-forgets-owed.json`), paid at the host's next start; `DESIGN.md` section A stopped store says what answers from doubt.
