@@ -242,24 +242,6 @@ export class CodePartitions {
     this.save()
   }
 
-  /**
-   * Every principal that asked the node to keep something, or that an earlier version recorded as having asked it to announce a root: the only ones that can hold a folder a Delete lets go of. Undefined when that
-   * cannot be told: the file is not usable, or holds an item this build cannot read that names no principal.
-   */
-  keepers (): string[] | undefined {
-    const { kept, announced } = this.loaded()
-    if (this.blocked) return undefined
-    const unread: string[] = []
-    for (const container of ['kept', 'announced'] as const) {
-      for (const each of this.unread.layouts[container].kept) {
-        if (each.record !== undefined) continue
-        if (each.name === undefined) return undefined
-        unread.push(each.name)
-      }
-    }
-    return [...new Set([...kept, ...announced, ...unread])]
-  }
-
   /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired; true when that cannot be told: the file is not usable, or holds an item this build cannot read that names the principal or none. */
   hasKept (principal: string): boolean {
     return this.loaded().kept.has(principal) || this.inDoubt('kept', principal)

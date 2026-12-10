@@ -165,16 +165,6 @@ describe('an item of the kept list that this build cannot read', () => {
     expect(parts.generationOf(OTHER)).toBe(1)
     expect(textOf(dir)).toContain('7')
   })
-
-  it('that names a principal lists it among the keepers, and one that names nobody leaves the keepers unknown, as does a stopped store', () => {
-    const dir = fresh()
-    seed(dir, `{"version":1,"kept":["${OTHER}",{"principal":"${SITE}","n":1.0}],"announced":["${INTEGRATION}"]}`)
-    expect(opened(dir).keepers()?.sort()).toEqual([INTEGRATION, OTHER, SITE].sort())
-    seed(dir, '{"version":1,"kept":[7]}')
-    expect(opened(dir).keepers()).toBeUndefined()
-    seed(dir, NEWER)
-    expect(opened(dir).keepers()).toBeUndefined()
-  })
 })
 
 describe('the room a list has', () => {

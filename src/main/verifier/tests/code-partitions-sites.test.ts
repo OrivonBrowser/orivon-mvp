@@ -153,11 +153,11 @@ describe('the list of principals that announced, which an earlier version wrote'
     const dir = fresh()
     seed(dir, { announced: [VICTIM, VICTIM_READER] })
     const parts = opened(dir)
-    expect(parts.keepers()).toEqual([VICTIM, VICTIM_READER])
+    expect([parts.hasKept(VICTIM), parts.hasRead(VICTIM_READER)]).toEqual([false, false])
     parts.noteKept('https://new.example')
     parts.noteRead('https://read.example')
     expect(storedOf(dir)['announced']).toEqual([VICTIM, VICTIM_READER])
-    expect(parts.keepers()).toEqual(['https://new.example', VICTIM, VICTIM_READER])
+    expect(storedOf(dir)['kept']).toEqual(['https://new.example'])
   })
 
   it('gives a principal up when a Delete retires it, and holds the rest', () => {
@@ -165,7 +165,6 @@ describe('the list of principals that announced, which an earlier version wrote'
     seed(dir, { announced: [VICTIM, VICTIM_READER] })
     const parts = opened(dir)
     parts.retire(VICTIM)
-    expect(parts.keepers()).toEqual([VICTIM_READER])
     expect(storedOf(dir)['announced']).toEqual([VICTIM_READER])
   })
 
@@ -181,13 +180,13 @@ describe('the list of principals that announced, which an earlier version wrote'
     expect(digest).toMatch(/^[A-Za-z0-9_-]{16}$/)
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ version: 1, announced: [made] }))
     const parts = opened(dir)
-    expect(parts.keepers()).toEqual([FRAME])
     parts.retire(PAGE)
     const file = readFileSync(join(dir, 'code-partitions.json'), 'utf8')
     expect(JSON.parse(file)).toMatchObject({ announced: [{ principal: FRAME, site: RETIRED_SHARE }] })
     expect(RETIRED_SHARE).toBe('*')
     expect(file).not.toContain(digest)
-    expect(opened(dir).keepers()).toEqual([FRAME])
+    opened(dir).noteKept('https://later.example')
+    expect(JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8'))).toMatchObject({ announced: [{ principal: FRAME, site: RETIRED_SHARE }] })
   })
 })
 

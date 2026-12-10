@@ -190,15 +190,16 @@ describe('the list of who asked the node to announce a root, which an earlier ve
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify(file))
   }
   const opened = (dir: string): CodePartitions => new CodePartitions(dir, () => 'a'.repeat(64))
+  const storedOf = (dir: string): { kept?: unknown[], announced?: unknown[] } => JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { kept?: unknown[], announced?: unknown[] }
 
-  it('is read from the file, and is not what asking to keep records', () => {
+  it('is read from the file and written back with what a save adds, and is not what asking to keep records', () => {
     const { dir } = fresh()
     seed(dir, { announced: [SITE] })
     const parts = opened(dir)
-    expect(parts.keepers()).toEqual([SITE])
     expect(parts.hasKept(SITE)).toBe(false)
     parts.noteKept(INTEGRATION)
-    expect(opened(dir).keepers()).toEqual([INTEGRATION, SITE])
+    expect(storedOf(dir)).toMatchObject({ kept: [INTEGRATION], announced: [SITE] })
+    expect(opened(dir).hasKept(SITE)).toBe(false)
   })
 
   it('ends with the principal\'s retirement in the shared partition, and not with one inside a profile', () => {
@@ -206,10 +207,11 @@ describe('the list of who asked the node to announce a root, which an earlier ve
     seed(dir, { announced: [SITE] })
     const parts = opened(dir)
     parts.retire(SITE, 'nym')
-    expect(parts.keepers()).toEqual([SITE])
+    expect(storedOf(dir).announced).toEqual([SITE])
     parts.retire(SITE)
-    expect(parts.keepers()).toEqual([])
-    expect(opened(dir).keepers()).toEqual([])
+    expect(storedOf(dir).announced).toEqual([])
+    opened(dir).noteKept(INTEGRATION)
+    expect(storedOf(dir).announced).toEqual([])
   })
 
   it('is emptied with the rest when cached data is cleared', () => {
@@ -217,16 +219,22 @@ describe('the list of who asked the node to announce a root, which an earlier ve
     seed(dir, { announced: [SITE] })
     const parts = opened(dir)
     parts.clear()
-    expect(parts.keepers()).toEqual([])
+    expect(existsSync(join(dir, 'code-partitions.json'))).toBe(false)
+    parts.noteKept(INTEGRATION)
+    expect(storedOf(dir).announced).toEqual([])
   })
 
-  it('reads a file written before the set existed as having none, and a damaged member as a doubt about every principal', () => {
+  it('reads a file written before the set existed as having none, and a damaged member as one that stays as written and counts for nothing', () => {
     const { dir } = fresh()
     seed(dir, { generations: {} })
-    expect(opened(dir).keepers()).toEqual([])
-    seed(dir, { announced: [SITE, 7, 'internal:browser', { a: 1 }] })
-    // A member this build cannot read is kept as written and may name anyone, so a Delete still asks the node about every principal.
-    expect(opened(dir).keepers()).toBeUndefined()
+    opened(dir).noteKept(INTEGRATION)
+    expect(storedOf(dir).announced).toEqual([])
+    const damaged = [SITE, 7, 'internal:browser', { a: 1 }]
+    seed(dir, { announced: damaged })
+    const parts = opened(dir)
+    expect(parts.hasKept(SITE)).toBe(false)
+    parts.noteKept(INTEGRATION)
+    expect(storedOf(dir).announced).toEqual(damaged)
   })
 
   it('holds a list past the room a site has as the file has it, and writes none of it away', () => {
@@ -236,8 +244,7 @@ describe('the list of who asked the node to announce a root, which an earlier ve
     const parts = opened(dir)
     parts.noteKept('https://newest.example')
     expect(parts.hasKept('https://newest.example')).toBe(true)
-    const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { announced: string[] }
-    expect(stored.announced).toEqual(announced)
+    expect(storedOf(dir).announced).toEqual(announced)
   })
 })
 
