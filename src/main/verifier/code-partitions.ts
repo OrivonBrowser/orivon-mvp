@@ -319,7 +319,7 @@ export class CodePartitions {
   /**
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
    * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) puts `RETIRED_SHARE` in place of the site's digest in every record that carries it: each stays, counted in its list's total and in no site's share.
-   * With `keepId` the site's id is not ended: the partition is named anew and the stamps are told as always, but `onRetire` is not called, so no host is owed an id and the site added again is handed the one it had (a Delete the person left the id box unticked on).
+   * With `keepId` the site's id is not ended: the partition is named anew and the stamps are told, but `onRetire` is not called, so no host is owed an id and the site added again is handed the one it had (a Delete on which the person unticked the id box).
    * Throws when that cannot be written.
    */
   retire (principal: string, profile?: Profile, options: { readonly keepId?: boolean } = {}): void {

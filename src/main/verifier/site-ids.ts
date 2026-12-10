@@ -4,7 +4,7 @@
 //   no Delete of a site ends and the removal of the integration does (`endOwn`, in every profile): a reinstall is handed the next. A pair (the site at the root of a chain, the integration that made a call inside it)
 //   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never another integration's.
 // - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the store of
-//   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile, which a Delete the person left the id box unticked on does not call) and `endOwn` (the removal of an integration) name an id anew, and each owes every host that was handed one of the ids it ended.
+//   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile, which a Delete on which the person unticked the id box does not call) and `endOwn` (the removal of an integration) name an id anew, and each owes every host that was handed one of the ids it ended.
 // - What is kept holds no origin: a record names a site by a digest made with that salt. The file survives a Clear and a Delete, so whoever holds the profile's files can test an origin against it.
 // - What is recorded is bounded: past a host's room, the hosts', or all the ids' together, the oldest records are let go of and the site is handed its id as before; a host is then not told of the ids let go of when
 //   a Delete ends them. Records are written in batches, shortly after the call that made them, so an id handed in the moments before the browser quits may not be recorded.
@@ -329,15 +329,14 @@ export class SiteIds {
 
   /** Whether some host was handed an id of the site `owner` in any profile that no Delete has ended: what the Delete question asks before it offers to keep the id. False when the file cannot be used. */
   handedFor (owner: string): boolean {
-    let state: State
     try {
-      state = this.loaded()
+      const state = this.loaded()
+      const tags = new Set([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
+      for (const ids of state.handed.values()) for (const tag of ids.values()) if (tags.has(tag)) return true
+      return false
     } catch {
       return false
     }
-    const tags = new Set([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
-    for (const ids of state.handed.values()) for (const tag of ids.values()) if (tags.has(tag)) return true
-    return false
   }
 
   /** The ids `host` has still to be told a Delete ended, oldest first. Nothing when the file cannot be used. */

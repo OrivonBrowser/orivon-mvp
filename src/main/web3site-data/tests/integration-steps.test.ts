@@ -69,7 +69,7 @@ interface Options {
   /** What the steps call when they spare what a row this build cannot read may own (default a spy). */
   readonly spared?: (origin: string) => void
   /** What the verifier says of deleting the keys of a principal (default gone). */
-  /** The Delete question left the box that ends the site's id unticked. */
+  /** The person unticked the Delete question's box that ends the site's id. */
   readonly keepId?: boolean
 }
 

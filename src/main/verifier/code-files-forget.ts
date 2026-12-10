@@ -34,7 +34,7 @@ export interface CodeFilesForgetDeps extends CodeFilesDeps {
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
-/** What a forget of a principal's files may be told: `keepId` keeps the id of the site (`CodePartitions.retire`), which a Delete the person left that box unticked on asks for; every other forget ends it as it always did. */
+/** What a forget of a principal's files may be told: `keepId` keeps the id of the site (`CodePartitions.retire`), which a Delete on which the person unticked that box asks for; every other forget ends it. */
 export interface ForgetOptions {
   readonly keepId?: boolean
 }

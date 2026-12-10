@@ -35,7 +35,7 @@ export interface KeptInTheNodeDeps {
 export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   /** The principals of the site at `origin` whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
   readonly principalsKeepingFor: (origin: string) => string[]
-  /** Every partition of a principal; with `keepId` the id of the site is not ended (a Delete the person left the id box unticked on). */
+  /** Every partition of a principal; with `keepId` the id of the site is not ended (a Delete on which the person unticked the id box). */
   readonly forgetCodeFiles: (principal: string, options?: ForgetOptions) => Promise<void>
   /** One profile of a site. */
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>

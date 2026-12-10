@@ -504,9 +504,19 @@ describe('whether an integration was handed the site\'s id', () => {
     writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
     expect(idsOf().handedFor(SITE)).toBe(false)
   })
+
+  it('is no, and throws nothing, when the salt the ids are made with cannot be read, so the Delete question still answers', () => {
+    let broken = false
+    const ids = new SiteIds(dir, () => { if (broken) throw new Error('the salt cannot be read'); return SALT }, () => {})
+    ids.hand(HOST, { owner: SITE })
+    expect(ids.handedFor(SITE)).toBe(true)
+    broken = true
+    expect(() => ids.handedFor(SITE)).not.toThrow()
+    expect(ids.handedFor(SITE)).toBe(false)
+  })
 })
 
-describe('a Delete the person left the id box unticked on', () => {
+describe('a Delete on which the person unticked the id box', () => {
   const retiredKeeping = (store: VerifierStore): void => { store.codePartitions.retire(SITE, undefined, { keepId: true }) }
 
   it('names the partition anew and tells the stamps, and ends no id: the host is owed nothing and the site is handed the id it had', () => {

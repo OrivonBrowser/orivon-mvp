@@ -117,7 +117,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       owed: connectionsOwed,
       setAsideChosen: choice.keptRecords,
       setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: false }),
-      keepId: choice.keepId === true,
+      keepId: choice.keepId === true && !services.isPrivate && siteIdHandedFor(origin),
       choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
