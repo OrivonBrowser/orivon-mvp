@@ -22,7 +22,8 @@ export interface OrivonTrust {
    * `address` is what a page would open: `ipfs://<cid>[/...]`,
    * `bzz://<reference>[/...]`, `https://<name>[/...]`, or a bare `<name>`,
    * where `<name>` is a name under a top-level domain a name resolver the
-   * person has on serves now (`.eth` is one). A name is resolved to its
+   * person has on serves now (`.eth` is one; a resolver placed for every
+   * other name serves each domain no other resolver is listed for). A name is resolved to its
    * content first, through the person's name resolvers as a tab's load
    * resolves a name, which a cold light client can take seconds to tens of
    * seconds to do; the record an installed site pinned does not steer that
