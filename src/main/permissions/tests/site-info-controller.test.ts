@@ -665,16 +665,10 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     expect('nym' in proxied).toBe(false)
   })
 
-  it('marks an address of a scheme whose integration reaches a node, which cannot go through a tunnel, with that integration\'s name, and no other name or address', async () => {
-    // As the shell claims the schemes once the protocols that read them are installed: one reaches a node, one reaches none, one is no claim at all.
-    BUILTIN_ADDRESSES.claimSchemes([
-      { scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } },
-      { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }
-    ])
-    const tunnels = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-    expect(tunnels.map((tunnel) => tunnel?.nodeOnly)).toEqual([true, false, false, false])
-    expect(tunnels[0]?.nodeOnlyBy).toBe('Reader from relay.example')
-    for (const other of tunnels.slice(1)) expect(other).not.toHaveProperty('nodeOnlyBy')
+  it('marks an address of a scheme whose integration reaches a node, with its name, and no other name or address', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } }, { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }]) // as the shell claims them once their protocols are installed
+    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+    expect(marks.map((tunnel) => [tunnel?.nodeOnly, tunnel?.nodeOnlyBy])).toEqual([[true, 'Reader from relay.example'], [false, undefined], [false, undefined], [false, undefined]])
   })
 
   it('has no switch for this computer, a local file or when routes are not running', async () => {
