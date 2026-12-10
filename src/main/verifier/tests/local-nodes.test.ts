@@ -56,6 +56,15 @@ describe('the list of local nodes', () => {
     expect(lentEndpointNames()).toEqual({ 'http://127.0.0.1:24242': "Orivon's A node" })
   })
 
+  it('tells the followers of a node once, however often the same node is added', () => {
+    const node = nodeOf()
+    const heard = vi.fn()
+    followLocalNodes(heard)
+    addLocalNode({ name: 'a', node })
+    addLocalNode({ name: 'a', node })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it('replaces a node added again under the same name', () => {
     const one = nodeOf()
     const two = nodeOf()

@@ -44,11 +44,12 @@ export function configureLocalNodes (next: Partial<LocalNodeInputs>): void {
   refreshLocalNodes()
 }
 
-/** Adds a node, tells whoever follows the nodes, and reads it once. A name added again replaces its node. */
+/** Adds a node, tells whoever follows the nodes, and reads it once. A name added again replaces its node, and its followers hear of it only when the node is another one. */
 export function addLocalNode (entry: LocalNodeEntry): void {
+  const known = nodes.get(entry.name) === entry.node
   entries.set(entry.name, entry)
   nodes.set(entry.name, entry.node)
-  for (const follow of [...followers]) follow(entry.name, entry.node)
+  if (!known) for (const follow of [...followers]) follow(entry.name, entry.node)
   entry.node.refresh()
 }
 
