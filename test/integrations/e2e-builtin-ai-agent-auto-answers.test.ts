@@ -110,7 +110,7 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check('nobody was asked: the folder is announced to the peer, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0)
       const writes = callsOf(published.card)
       check(`the announce is done, the upload by a content id failed and the change of the name failed, with no sheet (${JSON.stringify(writes)})`,
-        published.sheets.length === 0 && writes.slice(0, 2).join('|') === 'IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: took too long' && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
+        published.sheets.length === 0 && writes.slice(0, 2).join('|') === 'IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: nothing could answer' && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
       check('Swarm takes no content id: the upload sent the Swarm node nothing and asked nobody', swarm.posts('/bzz').length === 0 && await nobodyAsked() && chain.mined.length === 0)
 
       // ---- 5. Auto points a Swarm feed at a reference it did not upload, with no question ----
