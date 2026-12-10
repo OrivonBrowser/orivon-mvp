@@ -15,6 +15,7 @@ import { installNodeReport } from './node-report/take-node-report.js'
 import { createPublishSection } from './node-report/publish-section.js'
 import { createPinAfterPublish } from './pin-after-publish.js'
 import { lendKeptNamesCarry } from './lend-kept-names-carry.js'
+import { lendPublishingCarry } from './lend-publishing-carry.js'
 import type { KeptNamesOwners } from './kept-names-carry.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
@@ -77,5 +78,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort)
   // The names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under the id each site carries now.
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.keptNamesOwners !== undefined) lendKeptNamesCarry({ folder: inputs.folder, principal: node, ...inputs.keptNamesOwners })
+  // Whether the node held something published when an earlier version last asked it is moved into the node's page the same way: the page starts the node at launch while it says "held".
+  if (node !== null && inputs.folder !== undefined && !inputs.isPrivate) lendPublishingCarry({ folder: inputs.folder, principal: node })
   return pinning
 }

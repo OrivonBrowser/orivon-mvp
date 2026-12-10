@@ -36,6 +36,7 @@ import { heldNetOf } from './net-guard.js'
 import type { Host } from './net-guard.js'
 import { NODE_PINS } from './pins.js'
 import { KEY_SECRET_NAME } from './import-offered.js'
+import { heldBefore, keepHolds, takeEarlierHolds } from './holds.js'
 import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
@@ -52,9 +53,6 @@ import { portStoreIn } from './publish-port-store.js'
 import { routerMapper } from './router-port.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
-
-/** The name of the page's own storage item that says the node held something it announces or names when it was last asked. */
-const HOLDS_KEY = 'node-holds'
 
 /** Without a connection for this long the component is stopped and the memory it holds given back. */
 const IDLE_MS = 10 * 60 * 1000
@@ -114,7 +112,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // the component at the next connection.
   const told = createToldOfPublishing()
   // What the node held when it was last asked: a launch starts the node with its port while it did.
-  told.hold(window.localStorage.getItem(HOLDS_KEY) === 'held')
+  told.hold(heldBefore(window.localStorage))
   const publishing = createPublishPort({
     openPort: openChoice.on,
     announcing: () => settings.view().keepAnnounced,
@@ -177,6 +175,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     keep: (name, value) => { window.localStorage.setItem(name, value) },
     forget: (name) => { window.localStorage.removeItem(name) },
     settings: settings.take,
+    publishing: (text) => takeEarlierHolds(text, window.localStorage, (now) => { told.hold(now) }),
     keptNames: async (text) => await names.take(text),
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
@@ -213,7 +212,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     const reply = await publishOps.run({ op: { op: 'publishing' }, deadlineMs: 10_000 }).catch(() => undefined)
     if (reply === undefined || !reply.ok || reply.published.op !== 'publishing') return
     const holds = reply.published.roots + reply.published.names > 0 || names.count() > 0
-    try { window.localStorage.setItem(HOLDS_KEY, holds ? 'held' : '') } catch { /* the next look says it again */ }
+    keepHolds(window.localStorage, holds)
     if (told.hold(holds)) { publishing.changed(); lifecycle.rearm(); void reporter.tick(); void reachWatch.tick() }
   }
   const announced = createAnnounced({
@@ -248,6 +247,6 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     await forget.retry()
     await sites.retry()
     // A launch that finds the node held starts it with its port: it announces what it held, and the names sites keep are put again. With Keep published sites announced off it starts nothing for them and asks the node nothing.
-    if (settings.view().keepAnnounced && window.localStorage.getItem(HOLDS_KEY) === 'held') await refreshHeld(true)
+    if (settings.view().keepAnnounced && heldBefore(window.localStorage)) await refreshHeld(true)
   })
 }

@@ -4,6 +4,7 @@ import type { Imported, Offered } from '../../../../integrations/host-offer-wire
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { KEPT_NAMES_CARRY_PATH } from '../../kept-names-file.js'
 import { NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
+import { PUBLISHING_CARRY_PATH } from '../../publishing-file.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { createPageFs } from '../storage/page-fs.js'
@@ -307,5 +308,54 @@ describe('importing the names sites kept put again', () => {
     expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
     expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
     expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }] }])
+  })
+})
+
+describe('importing the word of whether the node held something published', () => {
+  const wordText = JSON.stringify({ v: 1, held: true })
+  const lent = { files: { ...files, [PUBLISHING_CARRY_PATH]: text(wordText) } }
+  const only: Offered = { files: [{ path: PUBLISHING_CARRY_PATH, size: wordText.length }], values: {} }
+  const both: Offered = { files: [...offered.files, ...only.files], values: offered.values }
+
+  it('gives the word to the page, not to the node\'s storage, and says what it holds', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const taken: string[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), publishing: (value) => { taken.push(value); return true } })).toBe('imported')
+    expect(taken).toEqual([wordText])
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: true, files: [{ path: PUBLISHING_CARRY_PATH, size: wordText.length }] }])
+  })
+
+  it('lets the node start, and leaves the word with the browser, when the page cannot keep it or has no way to or the file does not arrive', async () => {
+    for (const publishing of [(): boolean => false, (): never => { throw new Error('the storage is blocked') }, undefined]) {
+      const { backend, deps } = page()
+      const words: Imported[] = []
+      const failures: CarryFailure[] = []
+      expect(await importOffered({ ...deps({ ...lent, offered: only, words }), ...(publishing !== undefined && { publishing }), onFailure: (why) => { failures.push(why) } })).toBe('none')
+      expect(words).toEqual([{ ok: false }])
+      expect(failures).toEqual([])
+      expect(backend.files.size).toBe(0)
+    }
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ files: {}, offered: only, words }), publishing: () => true })).toBe('none')
+    expect(words).toEqual([{ ok: false }])
+  })
+
+  it('carries the earlier node as before when the word fails, and says it holds the node\'s files alone', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: both, words }), publishing: () => false })).toBe('imported')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }] }])
+  })
+
+  it('says the word held beside the earlier node\'s files when both are taken', async () => {
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: both, words }), publishing: () => true })).toBe('imported')
+    expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }, { path: PUBLISHING_CARRY_PATH, size: wordText.length }] }])
   })
 })

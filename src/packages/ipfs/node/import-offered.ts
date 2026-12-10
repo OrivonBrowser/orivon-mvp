@@ -13,6 +13,7 @@ import type { CarryFailure } from '../../../integrations/offer-wait.js'
 import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY } from '../earlier-node.js'
 import { NODE_SETTINGS_CARRY } from '../node-settings-file.js'
 import { KEPT_NAMES_CARRY_PATH } from '../kept-names-file.js'
+import { PUBLISHING_CARRY_PATH } from '../publishing-file.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
@@ -32,6 +33,8 @@ export interface ImportDeps {
   readonly settings?: (text: string) => boolean
   /** Keeps the names sites kept put again, as the browser offers them; `failed` leaves the browser holding them. Without it a page takes none. */
   readonly keptNames?: (text: string) => Promise<'carried' | 'failed'>
+  /** Keeps the word of whether the node held something it announces or names, as the browser offers it; false leaves the browser holding it. Without it a page takes none. */
+  readonly publishing?: (text: string) => boolean
   /** Told why one attempt failed, a closed code, just before it answers `failed`. */
   readonly onFailure?: (why: CarryFailure) => void
 }
@@ -103,6 +106,14 @@ async function keepNames (deps: ImportDeps, file: OfferedFile): Promise<OfferedF
   return await deps.keptNames?.(new TextDecoder().decode(bytes)) === 'carried' ? { path: file.path, size: bytes.length } : 'failed'
 }
 
+/** Takes the offered word of whether the node held something into the page's storage, and returns the size it was offered at; `failed` when the page could not read or keep it, which leaves the browser holding it. */
+async function keepPublishing (deps: ImportDeps, file: OfferedFile): Promise<OfferedFile | 'failed'> {
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`).catch(() => undefined)
+  if (response?.ok !== true || response.body === null) return 'failed'
+  const bytes = new Uint8Array(await new Response(response.body).arrayBuffer())
+  return deps.publishing?.(new TextDecoder().decode(bytes)) === true ? { path: file.path, size: bytes.length } : 'failed'
+}
+
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
   try {
     const response = await deps.fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(said) })
@@ -157,7 +168,9 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   // The node's settings are the page's own and go to its settings; the rest is the earlier node, which goes to the node's storage.
   const settings = offered.files.filter((file) => file.path === NODE_SETTINGS_CARRY)
   const names = offered.files.filter((file) => file.path === KEPT_NAMES_CARRY_PATH)
-  const sealed: Offered = { files: offered.files.filter((file) => file.path !== NODE_SETTINGS_CARRY && file.path !== KEPT_NAMES_CARRY_PATH), values: offered.values }
+  const publishing = offered.files.filter((file) => file.path === PUBLISHING_CARRY_PATH)
+  const apart = new Set([NODE_SETTINGS_CARRY, KEPT_NAMES_CARRY_PATH, PUBLISHING_CARRY_PATH])
+  const sealed: Offered = { files: offered.files.filter((file) => !apart.has(file.path)), values: offered.values }
   const owesStorage = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let wrote = false
   try {
@@ -184,8 +197,13 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
       const kept = await keepNames(deps, file).catch((): 'failed' => 'failed')
       if (kept !== 'failed') held.push(kept)
     }
+    // The word of whether the node held something is the page's own too, and is said held only once its storage has it, in the same way.
+    for (const file of publishing) {
+      const kept = await keepPublishing(deps, file).catch((): 'failed' => 'failed')
+      if (kept !== 'failed') held.push(kept)
+    }
     // Nothing of the browser's was taken: the page says so, the browser keeps what it lent, and the node starts.
-    if (held.length === 0 && !owesStorage && names.length > 0) {
+    if (held.length === 0 && !owesStorage && names.length + publishing.length > 0) {
       await say(deps, { ok: false })
       return 'none'
     }
