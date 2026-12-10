@@ -12,13 +12,18 @@ import { tellCounts } from '../../src/packages/swarm/integration/own-node-wire.j
 import { createIdbStore } from '../../src/packages/swarm/integration/page-store.js'
 import { createPageVault } from '../../src/packages/swarm/publisher/page-vault.js'
 import { createPin } from '../../src/packages/swarm/integration/pin.js'
+import { forgetFeeds } from '../../src/packages/swarm/integration/forget-feeds.js'
+import { createOldCodes } from '../../src/packages/swarm/integration/old-codes.js'
 import { createPublishing } from '../../src/packages/swarm/integration/publishing.js'
 import { createFeedGet, createGet } from '../../src/packages/swarm/integration/read.js'
 import { createTcpFetch } from '../../src/packages/swarm/integration/tcp-fetch.js'
 import { keepReporting, sendUploadReport } from '../../src/packages/swarm/integration/upload-report.js'
 import { checkStaged } from '../../src/packages/swarm/publisher/check-staged.js'
+import { createFeedFlow } from '../../src/packages/swarm/publisher/feed-flow.js'
+import { createFeedKeys } from '../../src/packages/swarm/publisher/feed-keys.js'
 import { createNodeApi } from '../../src/packages/swarm/publisher/node-api.js'
 import { Staging } from '../../src/packages/swarm/publisher/staged.js'
+import { SwarmPublishStats } from '../../src/packages/swarm/publisher/stats.js'
 import type { StagedUploadDeps } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { createStagedUpload } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { UploadJobs } from '../../src/packages/swarm/publisher/uploads.js'
@@ -37,9 +42,7 @@ const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
 const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage), limits: { perEndpointConcurrency: 6 } })
 const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
-surface.provide('SWARM_0_2', { get })
 const feedGet = createFeedGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
-surface.provide('SWARM_0_3', { get, feedGet })
 // The fourth code: the package's own publishing, over a node that is always ready and the stand-in node a spec starts at the port the package's declaration lists. A spec moves this page's clock on
 // by setting `__orivonFixtureSkewMs` on it (`swarm-fixture.ts`), as an upload that stalls is a matter of minutes.
 useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
@@ -81,10 +84,16 @@ const flow = createStagedUpload({
   counted: counts.uploaded,
   verdicted: counts.verdicted
 })
-const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed })
+// The feeds, kept as the package's page keeps them: in the page's vault under the id of the site each call serves.
+const feeds = createFeedKeys(vault)
+const feedFlow = createFeedFlow({ node, nodeReady: async () => undefined, chosen: () => keeper.chosen(), own: () => keeper.handle(), feeds, stats: new SwarmPublishStats(() => {}, () => keeper.chosen(), () => counts.reading()), now: skewed }, () => {})
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed, feeds: feedFlow, settled: async () => { await vault.ready() } })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
-surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
+const publishOld = createOldCodes(publishing)
+surface.provide('SWARM_0_2', { get, ...publishOld })
+surface.provide('SWARM_0_3', { get, feedGet, ...publishOld })
+surface.onForget(async (partitions, cleared, siteIds) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared); await vault.ready(); await forgetFeeds(feeds, siteIds) })
 // The package's own page asks this page over the channel of the origin, and is answered by the package's own answerer: the node is always ready, and the batches listed are those of the node the person chose.
 gui = answerGui({
   channel: new BroadcastChannel(GUI_CHANNEL),

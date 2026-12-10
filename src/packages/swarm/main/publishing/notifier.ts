@@ -4,7 +4,10 @@
 import { noticeSheet } from './yes-sheet.js'
 import type { Notify } from '../../publisher/batch-pick.js'
 import type { PublisherDeps } from '../../publisher/ports.js'
-import type { Ask } from './confirm.js'
+import type { QuestionResult, QuestionSpec } from '../../../../main/shell/question/question-spec.js'
+
+/** Puts a sheet to the person in the tab `sender` names. An abort answers as a way out. */
+export type Ask = (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
 
 const NOTICE_EVERY_MS = 10 * 60_000
 

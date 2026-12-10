@@ -29,7 +29,9 @@ import { createPageVault } from '../publisher/page-vault.js'
 import { createFeedKeys } from '../publisher/feed-keys.js'
 import { createFeedFlow } from '../publisher/feed-flow.js'
 import { SwarmPublishStats } from '../publisher/stats.js'
+import { createOldCodes } from './old-codes.js'
 import { createPublishing } from './publishing.js'
+import { forgetFeeds } from './forget-feeds.js'
 import { createTcpFetch } from './tcp-fetch.js'
 import { keepReporting, sendUploadReport } from './upload-report.js'
 import { GUI_CHANNEL } from '../gui-channel.js'
@@ -41,8 +43,6 @@ import { NODE_DOWN } from '../publisher/page-words.js'
 import { Staging } from '../publisher/staged.js'
 import type { StagedUploadDeps } from '../publisher/staged-upload.js'
 import { createStagedUpload } from '../publisher/staged-upload.js'
-import { OLD_UPLOAD_WORDS, refused as refuse, unavailable as unavail } from '../publisher/words.js'
-import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import { UploadJobs } from '../publisher/uploads.js'
 import { useErrorMakers } from '../publisher/words.js'
 
@@ -198,12 +198,7 @@ const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifec
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 // The two codes before it keep their feeds and batches, answered by the same functions; their `upload` takes no content id, so it says where the files go.
-const publishOld = {
-  feedCreate: publishing.feedCreate,
-  feedUpdate: publishing.feedUpdate,
-  batches: publishing.batches,
-  upload: async (_context: unknown, cid: unknown): Promise<never> => typeof cid !== 'string' || canonicalCid(cid) === undefined ? refuse() : unavail(OLD_UPLOAD_WORDS)
-}
+const publishOld = createOldCodes(publishing)
 surface.provide('SWARM_0_2', { get, ...publishOld })
 surface.provide('SWARM_0_3', { get, feedGet, ...publishOld })
 setInterval(() => { staging.sweep() }, 30_000)
@@ -212,9 +207,7 @@ surface.onForget(async (partitions, cleared, siteIds) => {
   staging.forget(cleared ? undefined : partitions)
   await reader.forget(partitions, cleared)
   await ownVault.ready()
-  let failed: unknown
-  for (const id of siteIds) await feeds.dropCaller(id).catch((error: unknown) => { failed ??= error })
-  if (failed !== undefined) throw failed instanceof Error ? failed : new Error('a feed could not be removed')
+  await forgetFeeds(feeds, siteIds)
 })
 
 // The package's own page asks this page over the channel of the origin: what the node's state is, which batches the node that publishes lists, which uploads are under way and the node the person named, and the

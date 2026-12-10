@@ -48,9 +48,7 @@ async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> 
   }
 }
 
-const spaceOf = (context: IntegrationCallContext): string => context.partition ?? ''
-
-export function createPublishing (deps: PublishingDeps): {
+export interface Publishing {
   readonly uploadBegin: Call<[unknown, unknown], { accepted: boolean }>
   readonly uploadChunk: Call<[unknown, unknown], { received: number }>
   readonly upload: Call<[unknown], unknown>
@@ -58,7 +56,11 @@ export function createPublishing (deps: PublishingDeps): {
   readonly batches: Call<[], unknown[]>
   readonly feedCreate: Call<[unknown], Awaited<ReturnType<FeedFlow['create']>>>
   readonly feedUpdate: Call<[unknown, unknown], Awaited<ReturnType<FeedFlow['update']>>>
-} {
+}
+
+const spaceOf = (context: IntegrationCallContext): string => context.partition ?? ''
+
+export function createPublishing (deps: PublishingDeps): Publishing {
   const msOf = (context: IntegrationCallContext): number => Number.isFinite(context.deadlineAt) ? Math.max(0, context.deadlineAt - deps.now()) : DEFAULT_CALL_MS + REPLY_MARGIN_MS
   /** The call a feed is made, updated or listed in: the caller is the id of the site it serves, which no other site is handed, so no site reaches another's feed. */
   const siteCall = (context: IntegrationCallContext): PublishCall => {
@@ -100,15 +102,18 @@ export function createPublishing (deps: PublishingDeps): {
       })().catch((): unknown[] => [])
       return await within(listing, msOf(context) - REPLY_MARGIN_MS) ?? []
     },
+    // A label or a reference that is no text is refused before anything is read or made: the flow checks its shape, not its type.
     feedCreate: async (context, label) => {
+      if (typeof label !== 'string') return refused()
       const call = siteCall(context)
       await deps.settled()
-      return await deps.feeds.create(call, label as string)
+      return await deps.feeds.create(call, label)
     },
     feedUpdate: async (context, label, reference) => {
+      if (typeof label !== 'string' || typeof reference !== 'string') return refused()
       const call = siteCall(context)
       await deps.settled()
-      return await deps.feeds.update(call, label as string, reference as string)
+      return await deps.feeds.update(call, label, reference)
     }
   }
 }
