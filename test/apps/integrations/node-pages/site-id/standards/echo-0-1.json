@@ -1,0 +1,173 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ECHO_0_1@siteids.eth",
+  "kind": "network-node",
+  "title": "Label echo",
+  "waitWords": "Noting a label",
+  "description": "Answers the label it is given, notes what the browser handed it for the call, and on request puts the id of the site into its answer, its failure or its stream, or notes the label with the recorder, so the ids of sites can be watched reaching an integration and never leaving it. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "watch": {
+      "words": "Note a label",
+      "risk": 1,
+      "section": "read",
+      "learns": "the label you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "visit": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "answerWithId": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "said": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "failWithId": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "streamWithId": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "object",
+          "fields": {
+            "text": {
+              "kind": "string",
+              "maxLength": 200
+            }
+          }
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "count": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "relay": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "none"
+    },
+    "own": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "visit answers the label it was given. answerWithId, failWithId and streamWithId note the label and put the id of the site the call serves into their answer, the words of their failure and the text of their second item; relay notes the label with RECORDER_0_1@siteids.eth inside the call it answers, and own does so on its own behalf.",
+    "vectors": []
+  }
+}

@@ -16,6 +16,7 @@ import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { KeyedPrincipals } from './keyed-principals.js'
+import { SiteIds } from './site-ids.js'
 
 export { DECIMAL } from './floor-file.js'
 
@@ -73,6 +74,8 @@ export class VerifierStore {
   readonly codePartitions: CodePartitions
   /** Who made an IPNS key in the node: a site's lasting address is not cache, so neither is this, and clearing cached data leaves it. */
   readonly keyedPrincipals: KeyedPrincipals
+  /** The ids of the sites the integrations are handed: kept across a clear of cached data, ended by the Delete that retires a site's partition. */
+  readonly siteIds: SiteIds
 
   /** The directory in the profile everything this keeps is in. */
   get directory (): string {
@@ -88,6 +91,8 @@ export class VerifierStore {
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.keyedPrincipals = new KeyedPrincipals(dir)
+    this.siteIds = new SiteIds(dir, () => this.keyScopeSalt())
+    this.codePartitions.onRetire = (principal, profile) => { this.siteIds.end(principal, profile) }
   }
 
   /** The IPNS floors, from memory once loaded (see `FloorFile.all`). */

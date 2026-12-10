@@ -517,4 +517,23 @@ describe('the site id in the context of a call, and the site ids onForget is han
     registeredTwo?.(['a'], false, ['id-a'])
     expect(heardTwo).toEqual([[['a'], false]])
   })
+
+  it('does not call a handler of two arguments for ids alone, which it reads none of, and calls one of three for them', () => {
+    const bridge = fakeBridge()
+    let registered: ((partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown) | undefined
+    bridge.onForget = (handler) => { registered = handler }
+    const two: unknown[][] = []
+    ;(stand(bridge).api as unknown as { onForget: (handler: unknown) => void }).onForget((partitions: unknown, cleared: unknown) => { two.push([partitions, cleared]) })
+    registered?.([], false, ['id-a'])
+    registered?.([], true, [])
+    expect(two).toEqual([[[], true]])
+
+    const other = fakeBridge()
+    let registeredThree: ((partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown) | undefined
+    other.onForget = (handler) => { registeredThree = handler }
+    const three: unknown[][] = []
+    ;(stand(other).api as unknown as { onForget: (handler: unknown) => void }).onForget((partitions: unknown, cleared: unknown, siteIds: unknown) => { three.push([partitions, cleared, siteIds]) })
+    registeredThree?.([], false, ['id-a'])
+    expect(three).toEqual([[[], false, ['id-a']]])
+  })
 })

@@ -39,6 +39,8 @@ export interface FixtureNodeOptions {
   readonly standIn?: number
   /** False: the page declares `port` and never takes it, so nothing listens there and the node is starting. */
   readonly hold?: boolean
+  /** True: the declaration also lists `*:*` in `tcp.connect` and says `askConnect`, so the page dials any public server and is asked at its dial about one address on this computer or a home network. */
+  readonly askConnect?: boolean
   /** A second integration the packet offers beside the node (its files, and its declaration), so the two are of one origin as a package's node and reader are. Absent: the node alone. */
   readonly companion?: { readonly files: Readonly<Record<string, string>>, readonly integration: object }
   /** The code the node declares and the script its page provides it with, in place of the neutral code and a node that holds nothing; `name` is the node's name. For a spec of one package's own node. */

@@ -94,7 +94,7 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
 export type ToIntegration =
   /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. */
   | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string }
-  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. `siteIds` only on a Delete: the site ids of the retired sites that this integration was handed, at most `MAX_FORGET_PARTITIONS`; a clear names none. */
+  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. `siteIds` only on a Delete: the site ids of the retired sites that this integration was handed, at most `MAX_FORGET_PARTITIONS`, beside the stamps the Delete retired or, when the host holds none of them, alone; a clear names none. */
   | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true, readonly siteIds?: readonly string[] }
   | { readonly type: 'cancel', readonly id: number }
   /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
@@ -395,8 +395,10 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (all !== undefined && all !== true) return refuse(id, 'all is true or absent')
       // A clear names no stamp: it retires every one. It names no site id either: an id outlasts a clear.
       if (all === true) return Array.isArray(partitions) && partitions.length === 0 && siteIds === undefined ? { ok: true, message: { type, id, partitions: [], all: true } } : refuse(id, 'a forget of all names no partition and no site id')
-      if (!Array.isArray(partitions) || partitions.length === 0 || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions')
       if (siteIds !== undefined && (!Array.isArray(siteIds) || siteIds.length > MAX_FORGET_PARTITIONS || !siteIds.every(isSiteId))) return refuse(id, 'forget names at most 64 site ids')
+      // The ids a Delete ended may come alone: a host handed an id after a clear holds no stamp the Delete retires.
+      const idsAlone = Array.isArray(siteIds) && siteIds.length > 0 && Array.isArray(partitions) && partitions.length === 0
+      if (!Array.isArray(partitions) || (partitions.length === 0 && !idsAlone) || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions, or site ids alone')
       return { ok: true, message: { type, id, partitions: [...partitions], ...(siteIds === undefined ? {} : { siteIds: [...siteIds] }) } }
     }
     case 'cancel':

@@ -5,7 +5,8 @@
 // ledger is given, what was handed and what is owed is kept between runs, so a space handed in an earlier run is told of when it is retired later and Clearing cached data reaches every
 // space ever handed. A space a host may hold data under (a keep) is counted for the top-level site it was handed for and is never let go of to make room: past a site's share, the
 // host's (a byte budget over what a kept stamp holds), or the browser's (a larger one over every host's), a new keep is refused before the integration sees the space, and each refusal
-// is noted once for the host and the cap, with counts only. No Electron.
+// is noted once for the host and the cap, with counts only. The ids of the sites a Delete ended (`IntegrationCallContext.siteId`) ride in the same messages, at most 64 beside the stamps, owed to each host until its page's handler
+// received them, and told alone, in the turn after the Delete, to a host that holds no stamp of it (`forget-ids.ts`). No Electron.
 import { createHash, randomBytes } from 'node:crypto'
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -14,7 +15,12 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { addKeep, dropKeep, dropOldest, held, newHeld, NO_SITE, owedFrom } from './forget-held.js'
+import { idsRider, messagesFor } from './forget-ids.js'
+import type { EndedIds } from './forget-ids.js'
+import type { ForgetLedger, ForgetSend, HandedFor, LedgerState } from './forget-ledger-types.js'
 import { hostIdOf } from './host-pool.js'
+
+export type { ForgetLedger, ForgetSend, HandedFor, LedgerNote, LedgerState } from './forget-ledger-types.js'
 
 /**
  * The most spaces remembered as handed to one host for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
@@ -57,69 +63,6 @@ export const MAX_INSTANCES = 16
 /** Stamps handed since the ledger was last written whole, past which the next hand writes it whole again and so folds its lines in. */
 export const COMPACT_AFTER = 4096
 
-/**
- * Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host, or with `cleared` the one message that says every stamp is retired and names none. It returns true, or a promise
- * that settles true, only once the host's page has handled them; false, or a promise that settles false, when it could not be sent, the host exited first, or no handler was there to receive them.
- */
-export type ForgetSend = (spaces: readonly string[], cleared?: true) => boolean | Promise<boolean>
-
-/**
- * What a ledger holds: for each host, the stamps it was handed and which of them it may hold data under (an integration's own host by its principal, and an instance on a tunnel's route, which has
- * its own page and storage and so its own stamps, by `hostIdOf`); the hosts of each integration that may run; and for each host the stamps it still has to be told are retired.
- */
-export interface LedgerState {
-  /** The stamps each host was handed, by `hostIdOf`. */
-  readonly handed: Readonly<Record<string, readonly string[]>>
-  /** The stamps of `handed` the host may hold data under, by `hostIdOf`; none when the ledger has no such stamp. */
-  readonly kept?: Readonly<Record<string, readonly string[]>>
-  /** For a stamp of `kept`, the tag of the top-level site it was handed for; a stamp with none was handed for no site this ledger knows. Tags are made with `salt`, so the file names a site only by a keyed hash. */
-  readonly sites?: Readonly<Record<string, Readonly<Record<string, string>>>>
-  /** What the tags of `sites` are made with; held for as long as the ledger holds a tag. */
-  readonly salt?: string
-  /** The stamps each host still has to be told, by `hostIdOf`: an integration's own host by its principal. */
-  readonly owed: Readonly<Record<string, readonly string[]>>
-  /** The hosts that still have to be told every stamp is retired (the person cleared cached data), by `hostIdOf`; none when the ledger has no such record. */
-  readonly owedAll?: readonly string[]
-  /** The instances on a tunnel's route each integration has had, by `hostIdOf`, besides its own host; none when the ledger has no such record. */
-  readonly instances?: Readonly<Record<string, readonly string[]>>
-  /**
-   * The hosts a mark names (`ForgetLedger.markClear`), none or more, when a clear was marked and the state has not been written since the hosts were owed it: every host the state holds is then owed it, and
-   * these as well, as the state read may be the one from before the clear. A state to save that names them is written while the clear is not over, and the ledger keeps the mark with them.
-   */
-  readonly clearMarked?: readonly string[]
-}
-
-/** A stamp handed to a host, as one line a ledger can append. */
-export interface LedgerNote {
-  /** The host, by `hostIdOf`: the integration's principal for its own host. */
-  readonly principal: string
-  readonly space: string
-  readonly keeping: boolean
-  /** The tag of the site a keep was handed for. */
-  readonly site?: string
-}
-
-/** Where a sender writes down what it would otherwise lose when the browser quits. `load` never throws; `save` and `note` may, and a failure of either is never the caller's. */
-export interface ForgetLedger {
-  readonly load: () => LedgerState
-  /** Writes the whole state. */
-  readonly save: (state: LedgerState) => void
-  /** Writes down one stamp handed, in time proportional to that one stamp; without it every stamp handed writes the whole state. */
-  readonly note?: (note: LedgerNote) => void
-  /**
-   * Writes down, apart from the whole state, that a clear is owed to `hosts` (every host the sender knows, running ones included) and to every host the state holds: a `load` then says `clearMarked` until a
-   * `save` that does not name `clearMarked` has succeeded; one that does keeps the mark, with the hosts it names. A clear whose whole write failed, or that a quit cut short (the state is large, the disk refused it, or
-   * the browser left before it ended), leaves the state from before it, whose hosts are held as told; the mark is small enough to be written when the state is not, and the next start owes the clear to every host.
-   */
-  readonly markClear?: (hosts: readonly string[]) => void
-}
-
-/** What a space was handed for: `keeping` when the host may hold data under it, the top-level `site` whose space it is (the sender keeps a tag of it, never the text), and the `route` of the instance it was handed to, none for the integration's own host. */
-export interface HandedFor {
-  readonly keeping?: boolean
-  readonly site?: string
-  readonly route?: TunnelKind
-}
 
 export interface ForgetSender {
   /**
@@ -167,7 +110,8 @@ export interface ForgetSender {
  * `replaceSalt` replaces what every stamp is made with. A start that finds the mark of a clear that did not end calls it before anything is told or served, since a quit between the clear's beginning and
  * the salt's replacement leaves every stamp still the one a site is handed: with a new one the stamps the state holds are dead and the clear owed to each host covers them, so none is owed one by one.
  */
-export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) => void, replaceSalt?: () => void): ForgetSender {
+export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) => void, replaceSalt?: () => void, endedIds?: EndedIds): ForgetSender {
+  const rider = idsRider(endedIds)
   const loaded = ledger?.load()
   const handedTo = held(loaded)
   const owed = owedFrom(loaded?.owed ?? {})
@@ -265,7 +209,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     }
   }
 
-  function deliver (send: ForgetSend, spaces: readonly string[], cleared?: true): boolean | Promise<boolean> {
+  /** Sends `spaces` and `ids`, at most 64 of each in a message, so what a Delete ended arrives beside the stamps it retired; with `cleared` the one message that names neither. */
+  function deliver (send: ForgetSend, spaces: readonly string[], ids: readonly string[], cleared?: true): boolean | Promise<boolean> {
     if (cleared === true) {
       try {
         return send([], true)
@@ -274,10 +219,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       }
     }
     const results: Array<boolean | Promise<boolean>> = []
-    for (let at = 0; at < spaces.length; at += MAX_FORGET_PARTITIONS) {
+    for (let at = 0; at < messagesFor(spaces.length, ids.length) * MAX_FORGET_PARTITIONS; at += MAX_FORGET_PARTITIONS) {
+      const named = ids.slice(at, at + MAX_FORGET_PARTITIONS)
       let result: boolean | Promise<boolean>
       try {
-        result = send(spaces.slice(at, at + MAX_FORGET_PARTITIONS))
+        result = named.length === 0 ? send(spaces.slice(at, at + MAX_FORGET_PARTITIONS)) : send(spaces.slice(at, at + MAX_FORGET_PARTITIONS), undefined, named)
       } catch {
         return false
       }
@@ -303,21 +249,24 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     if (owing.size === 0) owed.delete(host)
   }
 
-  /** Sends `spaces`, or with `cleared` the clear that names none, to each of `sends` and settles what was owed when every one has handled it; the ledger is written when the answers come, if they come after the call. */
-  function tell (host: string, sends: Iterable<ForgetSend>, spaces: readonly string[], cleared?: true): boolean {
-    const answers = [...sends].map((send) => deliver(send, spaces, cleared))
-    if (answers.length === 0 || answers.some((answer) => answer === false)) return false
+  /** Sends `spaces` and the ids a Delete ended that no message carries yet (`again`: every one owed, for a page that just came), or with `cleared` the clear that names none, to each of `sends` and settles what was owed when every one has handled it; the ledger is written when the answers come, if they come after the call. */
+  function tell (host: string, sends: Iterable<ForgetSend>, spaces: readonly string[], cleared?: true, again?: true): boolean {
+    const ids = cleared === true ? [] : again === true ? rider.owedTo(host) : rider.unsent(host)
+    const sent = rider.sending(host, ids)
+    const answers = [...sends].map((send) => deliver(send, spaces, ids, cleared))
+    if (answers.length === 0 || answers.some((answer) => answer === false)) { sent(false); return false }
     const sentAt = clearsOwed.get(host) ?? 0
     const settled = (): void => {
       if (cleared !== true) settle(host, spaces)
       else if ((clearsOwed.get(host) ?? 0) === sentAt) owedAll.delete(host)
     }
-    if (answers.every((answer) => answer === true)) { settled(); return true }
+    if (answers.every((answer) => answer === true)) { settled(); sent(true); return true }
     void Promise.all(answers).then((all) => {
+      sent(all.every(Boolean))
       if (!all.every(Boolean)) return
       settled()
       write()
-    }, () => {})
+    }, () => { sent(false) })
     return true
   }
 
@@ -395,6 +344,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     }
   }
 
+  // A Delete ended site ids that no stamp it retired carried to their host (a host handed an id after a clear holds no stamp): they are told alone, in the turn after, to a host that runs.
+  rider.onEnded((hosts) => {
+    for (const host of hosts) if (rider.unsent(host).length > 0 && live.has(host)) tell(host, live.get(host) ?? [], [...(owed.get(host) ?? [])])
+  })
+
   return {
     handed (principal, space, { keeping = false, site, route } = {}) {
       const host = hostIdOf(principal, route)
@@ -449,7 +403,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       senders.add(send)
       live.set(host, senders)
       const missed = owed.get(host)
-      if (missed !== undefined && missed.size > 0 && tell(host, [send], [...missed])) told = true
+      if (((missed?.size ?? 0) > 0 || rider.owedTo(host).length > 0) && tell(host, [send], [...(missed ?? [])], undefined, true)) told = true
       // The clear after the stamps it follows: what a host dropped for each stamp it held is dropped again for every other, before any call it answers.
       if (owedAll.has(host) && tell(host, [send], [], true)) told = true
       if (told) write()

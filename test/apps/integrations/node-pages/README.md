@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Nine sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Ten sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -77,6 +77,15 @@ none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
 
+## `site-id/`: two integrations that record the ids they are handed for sites
+
+`site-id/` is the bundle of a site, `siteids.eth`, that defines two standards of its own (`RECORDER_0_1@siteids.eth` and `ECHO_0_1@siteids.eth`, in `standards/`) and offers a page for each. Both pages (`record.js` is the part they share)
+note every call they answer: the function, the label the asker named and the `siteId` of its context (null when it held none), and every message the browser sent to `onForget` (how many stamps, whether it was a clear, and the site ids a
+Delete ended); `window.nodeState()` tells it all and `window.resetNodeState()` empties it. The recorder's one function, `visit`, answers the label it was given. The echo answers `visit` the same and has five functions more:
+`answerWithId`, `failWithId` and `streamWithId` put the id of its context into an answer, the words of a failure and the second item of a stream, which the browser must refuse and the site never read; `relay` calls the recorder inside the
+call it answers, so the recorder is handed the id of the pair of the site and the echo, and `own` calls it on the page's own behalf, which serves no site. `site-id-site.mjs` returns the files as a map, the declarations (the hashes
+they state are worked out from the bytes) and the site as a bundle (`siteIdBundle`), with the codes and the site's name.
+
 ## `local-node/`: a node that runs on this computer, and a reader that reads through it
 
 `local-node/` is the bundle of a site whose page, `node.js`, provides `BTC_NET_0_1_READONLY` as a node that holds nothing and listens on no port, and whose declaration says `local: true` and
@@ -106,7 +115,7 @@ network node.
 `orivonIntegration.net.listen` (`nodePortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`), as a node page does, so the browser calls the node ready. Given a `standIn` port,
 the declaration also lists that one loopback port in `tcp.connect` and the page relays each connection it accepts there: a spec starts a stand-in server on another port, so the gate that keeps
 pages from a node's port and the verifier host's read of it are tried against a node that is installed and ready, and anything that got through its port reaches
-the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The node's identity is neutral: it is named `PORT_NODE_NAME`, and
+the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. `askConnect: true` also lists `*:*` in `tcp.connect` (which covers no loopback or private address) and says `askConnect`, so the page may dial any public server and is asked at its dial about one address on this computer or a home network, as a node the person points at a server of their own is: a spec dials through `window.probeNet` a name its run's resolver maps to this computer and the listener's own address. The node's identity is neutral: it is named `PORT_NODE_NAME`, and
 `provides.js` makes its page answer `PORT_NODE_CODE` as a node that holds nothing (the file of `local-node/node.js`), so the install's tests of the code pass.
 `window.probeHeld()` says whether the page holds the port and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/node-port-listing.ts` lists it as the build's only packet
 (`listFixtureNode`: the node alone, no reader) and reads nothing of what the node stands for: a spec that holds the browser's rule for any node's port (the gate on a page's request, the broker's refusal of a

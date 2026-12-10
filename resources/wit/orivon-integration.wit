@@ -55,8 +55,8 @@ interface types {
   /// integration acting for itself) and the integration that made a nested call, or an integration's own.
   /// Never the site itself, whom the chain serves or the code as asked.
   ///
-  /// `site-id` is the opaque id of the site the call serves (`IntegrationCallContext.siteId`), the same on every call made for that site and kept across a Clear of its data: none on a call that
-  /// serves no site. A component never answers with it. The component host of this build does not hand one yet, so it reads none, and the ids a Delete ended are not told to a component.
+  /// `site-id` is the opaque id of the site the call serves (`IntegrationCallContext.siteId`), the same on every call made for that site and kept across a Clear of its data; for an integration's own call, the
+  /// integration's own id; none on a call the browser made for itself. A component never answers with it. The component host of this build does not hand one yet, so it reads none, and the ids a Delete ended are not told to a component.
   record call-context {
     id: u64,
     depth: u32,

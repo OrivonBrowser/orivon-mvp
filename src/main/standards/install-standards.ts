@@ -194,7 +194,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = hostedProvidersOf(ctx, standards, hostedWiringOf({ stamp: verifier.verifierCodePartition, profileFolder, privateSession: ctx.privateSession, replaceSalt }))
+    const hosted = hostedProvidersOf(ctx, standards, hostedWiringOf({ stamp: verifier.verifierCodePartition, ...(verifier.verifierSiteId === undefined ? {} : { siteId: verifier.verifierSiteId }), ...(verifier.siteIds === undefined ? {} : { siteIds: verifier.siteIds }), profileFolder, privateSession: ctx.privateSession, replaceSalt }))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id); packageAnswered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
