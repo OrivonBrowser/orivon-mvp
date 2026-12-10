@@ -46,7 +46,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
   if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
-  // What core reads of the node's settings (the lookup service, the relay) is read through the hook this fills, from the file the package keeps in the profile.
+  // This side's copy of the node's settings (the lookup service, the relay) is read from the file the package keeps in the profile; the page's reports keep it current.
   // The node's page keeps the settings and takes the file an earlier version kept, and the settings it kept in the browser's own file, once (`../listing.ts` carries them); it then tells this side.
   const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
   // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports.
