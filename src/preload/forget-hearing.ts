@@ -14,12 +14,12 @@ export interface ForgetHearing {
   /** Whether a function is registered already. */
   readonly registered: () => boolean
   /** Registers the function and hands it what was held. With `bounded` false the browser waits for the promise it returns as long as it takes, which `forget-settle.ts` says who may ask. */
-  readonly register: (handler: (partitions: readonly string[], cleared: boolean) => unknown, bounded: boolean) => void
+  readonly register: (handler: (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown, bounded: boolean) => void
 }
 
 /** `acknowledge` tells the browser the function received the retirement `id`. */
 export function createForgetHearing (acknowledge: (id: number) => void): ForgetHearing {
-  let handler: ((partitions: readonly string[], cleared: boolean) => unknown) | undefined
+  let handler: ((partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown) | undefined
   let bounded = true
   const held: Retirement[] = []
   const hear = (message: Retirement): void => {
@@ -28,7 +28,7 @@ export function createForgetHearing (acknowledge: (id: number) => void): ForgetH
       while (held.reduce((sum, each) => sum + Math.max(1, each.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) held.shift()
       return
     }
-    acknowledgeWhenSettled(() => handler?.(Object.freeze([...message.partitions]), message.all === true), () => { acknowledge(message.id) }, bounded)
+    acknowledgeWhenSettled(() => handler?.(Object.freeze([...message.partitions]), message.all === true, Object.freeze([...(message.siteIds ?? [])])), () => { acknowledge(message.id) }, bounded)
   }
   return {
     hear,

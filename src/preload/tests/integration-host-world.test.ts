@@ -476,3 +476,45 @@ describe('limit in the main world', () => {
     await expect(pull(7)).resolves.toEqual({ ok: false, code: 'limit' })
   })
 })
+
+describe('the site id in the context of a call, and the site ids onForget is handed', () => {
+  it('stands in the context beside the partition when the browser sent one, and the context has no member for a call that was sent none', async () => {
+    const bridge = fakeBridge()
+    const seen: unknown[] = []
+    stand(bridge).api.provide(CODE, { getBalance: (context: Record<string, unknown>) => { seen.push([context.partition, context.siteId, Object.keys(context).includes('siteId')]); return null } })
+    const entry = bridge.provided[0] as Provided
+    await entry.dispatch(7, 'getBalance', 2, 5000, [], undefined, undefined, 'space-a', 'id-a')
+    await entry.dispatch(8, 'getBalance', 2, 5000, [], undefined, undefined, 'space-a')
+    await entry.dispatch(9, 'getBalance', 2, 5000, [])
+    expect(seen).toEqual([['space-a', 'id-a', true], ['space-a', undefined, false], [undefined, undefined, false]])
+  })
+
+  it('leaves out a site id that is not text, whatever the bridge passes', async () => {
+    const bridge = fakeBridge()
+    const seen: unknown[] = []
+    stand(bridge).api.provide(CODE, { getBalance: (context: Record<string, unknown>) => { seen.push(Object.keys(context).includes('siteId')); return null } })
+    const entry = bridge.provided[0] as Provided
+    await entry.dispatch(7, 'getBalance', 2, 5000, [], undefined, undefined, 'space-a', 7 as unknown as string)
+    expect(seen).toEqual([false])
+  })
+
+  it('hands a page that registers onForget the site ids as a third argument, and a handler of two arguments hears the same as before', () => {
+    const bridge = fakeBridge()
+    let registered: ((partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown) | undefined
+    bridge.onForget = (handler) => { registered = handler }
+    const api = stand(bridge).api as unknown as { onForget: (handler: unknown) => void }
+    const three: unknown[][] = []
+    api.onForget((...heard: unknown[]) => { three.push(heard) })
+    registered?.(['a'], false, ['id-a'])
+    registered?.([], true, [])
+    expect(three).toEqual([[['a'], false, ['id-a']], [[], true, []]])
+
+    const two = fakeBridge()
+    let registeredTwo: ((partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => unknown) | undefined
+    two.onForget = (handler) => { registeredTwo = handler }
+    const heardTwo: unknown[][] = []
+    ;(stand(two).api as unknown as { onForget: (handler: unknown) => void }).onForget((partitions: unknown, cleared: unknown) => { heardTwo.push([partitions, cleared]) })
+    registeredTwo?.(['a'], false, ['id-a'])
+    expect(heardTwo).toEqual([[['a'], false]])
+  })
+})

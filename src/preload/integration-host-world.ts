@@ -208,11 +208,11 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return single ? handles[0] : Object.freeze(handles)
   }
 
-  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired, or none and `cleared` when it retired every one. */
+  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired, or none and `cleared` when it retired every one, and the site ids of a Delete's sites it was handed (none for a clear). */
   const onForget = (handler: unknown): void => {
     if (typeof handler !== 'function') throw invalid('onForget takes a function')
     try {
-      bridge.onForget((partitions, cleared) => (handler as (partitions: readonly string[], cleared: boolean) => void | Promise<void>)(partitions, cleared))
+      bridge.onForget((partitions, cleared, siteIds) => (handler as (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>)(partitions, cleared, siteIds))
     } catch (error) {
       throw revive(error, 'invalid')
     }
@@ -276,13 +276,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       }
       return Object.freeze({ ...rest, endpoint: Object.freeze({ name: endpoint.name, origin: endpoint.origin, fetch }) })
     }
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }, partition?: string): Promise<unknown> => {
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }, partition?: string, siteId?: string): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
       const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }), ...(typeof partition === 'string' ? { partition } : {}) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }), ...(typeof partition === 'string' ? { partition } : {}), ...(typeof siteId === 'string' ? { siteId } : {}) })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()

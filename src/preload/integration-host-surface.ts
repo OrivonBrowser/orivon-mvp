@@ -36,7 +36,7 @@ export const STREAM_READ_TIMEOUT_MS = USE_LIMITS.streamIdleMs + 5_000
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
-export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk, partition?: string) => Promise<unknown>
+export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk, partition?: string, siteId?: string) => Promise<unknown>
 /** The next read of the async iterable call `id` returned, in the main world: `{ ok: true, done, value }` or the code it threw. */
 export type HostPull = (id: number) => Promise<unknown>
 
@@ -77,11 +77,11 @@ export interface HostBridge {
    */
   readonly rowFetch?: (serving: number, path: unknown, init: unknown) => Promise<unknown>
   /**
-   * Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped.
+   * Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`) and, on a Delete, the site ids it was handed for those sites (`IntegrationCallContext.siteId`). Once: a second registration is refused `invalid`. What the function throws is dropped.
    * The browser waits `FORGET_SETTLE_MS` for the promise the function returns; with `unbounded` it waits for as long as the promise takes, which only a document whose function ends itself in time (a component's host, whose
    * erasures the component host bounds) may ask for. A page reaches this through `orivonIntegration.onForget`, which never passes it.
    */
-  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>, options?: { readonly unbounded?: true }) => void
+  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>, options?: { readonly unbounded?: true }) => void
 }
 
 export interface HostRuntime {
@@ -240,7 +240,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition, message.siteId) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }

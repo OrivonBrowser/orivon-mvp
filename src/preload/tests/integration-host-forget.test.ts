@@ -177,3 +177,52 @@ describe('a handler that returns a promise: the delete of what the page kept com
     expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 3 }])
   })
 })
+
+describe('the site ids a Delete hands a host', () => {
+  const deleted = (id: number, partitions: string[], siteIds: string[]): unknown => ({ type: 'forget', id, partitions, siteIds })
+
+  it('reach the handler as its third argument, frozen, beside the stamps of the Delete', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    const heard: Array<readonly [readonly string[], boolean, readonly string[]]> = []
+    runtime.bridge.onForget((partitions, all, siteIds) => { heard.push([partitions, all, siteIds]) })
+    port.arrive(deleted(1, ['a'], ['id-a', 'id-b']))
+    expect(heard).toEqual([[['a'], false, ['id-a', 'id-b']]])
+    expect(Object.isFrozen(heard[0]?.[2])).toBe(true)
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 1 }])
+  })
+
+  it('are an empty list for a Delete that names none and for a clear, which ids outlast', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    const heard: Array<readonly string[]> = []
+    runtime.bridge.onForget((_partitions, _all, siteIds) => { heard.push(siteIds) })
+    port.arrive(forget(1, 'a'))
+    port.arrive(cleared(2))
+    expect(heard).toEqual([[], []])
+  })
+
+  it('are held with the retirement that carries them, and handed over when the handler registers', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    port.arrive(deleted(4, ['a'], ['id-a']))
+    expect(acknowledged(port)).toEqual([])
+    const heard: Array<readonly string[]> = []
+    runtime.bridge.onForget((_partitions, _all, siteIds) => { heard.push(siteIds) })
+    expect(heard).toEqual([['id-a']])
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 4 }])
+  })
+
+  it('are not heard from a message the parser refuses: a clear that names one never reaches the handler', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let told = 0
+    runtime.bridge.onForget(() => { told++ })
+    port.arrive({ type: 'forget', id: 6, partitions: [], all: true, siteIds: ['id-a'] })
+    expect(told).toBe(0)
+  })
+})

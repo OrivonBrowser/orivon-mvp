@@ -501,6 +501,7 @@ export interface IntegrationCallContext {
   readonly proof?: 'with' | 'only'
   readonly row?: CallRow
   readonly partition?: string
+  readonly siteId?: string
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -547,7 +548,7 @@ export interface OrivonIntegrationHost {
   refusal(reason: string, words?: string): Error
   limit(reason: string, words?: string): Error
   unavailable(words: string): Error
-  onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
+  onForget(handler: (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly router?: OrivonRouterPort
   readonly secrets: OrivonSecrets

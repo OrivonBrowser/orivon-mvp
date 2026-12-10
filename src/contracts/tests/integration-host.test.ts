@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { IntegrationFunction, OrivonIntegrationHost } from '../integration-host.js'
+import type { IntegrationCallContext, IntegrationFunction, OrivonIntegrationHost } from '../integration-host.js'
 import type { UseOptions } from '../standards.js'
 
 // What an integration says beside the answer it gives. These fail to compile when a member stops allowing the call a function makes with it.
@@ -25,6 +25,22 @@ const ONLY: UseOptions = { groups: ['read'], proof: 'only' }
 const NEITHER: UseOptions = { proof: 'always' }
 
 const WIT = readFileSync(join(import.meta.dirname, '../../../resources/wit/orivon-integration.wit'), 'utf8')
+
+/** What a function may read of the id of the site it serves: text, or no member at all. */
+const readsSiteId: IntegrationFunction = (context) => {
+  const id: string | undefined = context.siteId
+  return id === undefined ? 'a call that was handed no site id' : id.length
+}
+
+// These fail to compile when the site id stops being a member a context may leave out, or stops being text.
+const LEFT_OUT: Pick<IntegrationCallContext, 'siteId'> = {}
+const NAMED: Pick<IntegrationCallContext, 'siteId'> = { siteId: 'id-a' }
+// @ts-expect-error a site id is text, never a number
+const NUMBERED: Pick<IntegrationCallContext, 'siteId'> = { siteId: 7 }
+
+/** A handler that registered with two arguments keeps compiling, and one that takes the site ids of a Delete is accepted. */
+const forgetsTwo = (host: OrivonIntegrationHost): void => { host.onForget((partitions, cleared) => { void [partitions.length, cleared] }) }
+const forgetsWithIds = (host: OrivonIntegrationHost): void => { host.onForget(async (_partitions, _cleared, siteIds: readonly string[]) => { await Promise.resolve(siteIds.length) }) }
 
 describe('what an integration says beside its answer', () => {
   it('is a call the context and the host accept, and an option a use accepts', () => {
@@ -53,6 +69,18 @@ describe('what an integration says beside its answer', () => {
     expect(/record call-context \{[^}]*partition: option<string>,/.test(types)).toBe(true)
     expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
     expect(/world integration-with-forgetting \{\s*include integration;\s*export forgetting;\s*\}/.test(WIT)).toBe(true)
+  })
+
+  it('hands a function the id of the site it serves as optional text, and a Delete the ids it ended as a third argument', () => {
+    expect(typeof readsSiteId).toBe('function')
+    expect([LEFT_OUT.siteId, NAMED.siteId, typeof NUMBERED.siteId]).toEqual([undefined, 'id-a', 'number'])
+    expect([typeof forgetsTwo, typeof forgetsWithIds]).toEqual(['function', 'function'])
+  })
+
+  it('tells a component the site id of a call as an optional text beside the partition, and adds no export that would break a built component', () => {
+    const types = /interface types \{([\s\S]*?)\n\}/.exec(WIT)?.[1] ?? ''
+    expect(/record call-context \{[^}]*partition: option<string>,\s*site-id: option<string>,/.test(types)).toBe(true)
+    expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
   })
 
   it('lets a component hear a clear through an export of its own, and leaves `forgetting` as built components have it', () => {

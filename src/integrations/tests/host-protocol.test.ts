@@ -394,3 +394,28 @@ describe('a forget the browser sends, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: true, scope: 'x' })).toMatchObject({ ok: false })
   })
 })
+
+describe('the site id the browser hands a call, and the site ids of a Delete, as the host document reads them', () => {
+  const CALL = { type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000 }
+
+  it('reads a call with a site id, beside its partition, and a call with none', () => {
+    expect(parseToIntegration({ ...CALL, partition: 'space-a', siteId: 'id-a' })).toEqual({ ok: true, message: { ...CALL, partition: 'space-a', siteId: 'id-a' } })
+    expect(parseToIntegration(CALL)).toEqual({ ok: true, message: CALL })
+  })
+
+  it('refuses a site id that is not opaque text of a bound: empty, not text, or longer than a stamp', () => {
+    for (const siteId of ['', 7, null, ['id-a'], 'k'.repeat(257)]) expect(parseToIntegration({ ...CALL, siteId }), String(siteId)).toMatchObject({ ok: false })
+  })
+
+  it('reads a Delete with the site ids of its sites, and a Delete with none', () => {
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'], siteIds: ['id-a', 'id-b'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: ['a'], siteIds: ['id-a', 'id-b'] } })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: ['a'] } })
+  })
+
+  it('refuses site ids that are not a list of at most 64 opaque texts, and any with a clear, which ids outlast', () => {
+    for (const siteIds of ['id-a', [''], [7], Array.from({ length: 65 }, (_, at) => `k${String(at)}`)]) expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'], siteIds }), JSON.stringify(siteIds)).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'], siteIds: Array.from({ length: 64 }, (_, at) => `k${String(at)}`) })).toMatchObject({ ok: true })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: true, siteIds: ['id-a'] })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: true, siteIds: [] })).toMatchObject({ ok: false })
+  })
+})

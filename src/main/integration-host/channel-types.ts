@@ -117,6 +117,8 @@ export interface InboundCall {
   readonly row?: CallRow
   /** The stamp of the site space the call serves, when it serves a site's own request: sent to the integration as `IntegrationCallContext.partition`, and with it only. */
   readonly partition?: string
+  /** The id of the site the call serves (`IntegrationCallContext.siteId`), when it serves one: sent to the integration with the call, and with it only. */
+  readonly siteId?: string
   /**
    * Called with the block the integration named, or undefined, when its reply says the answer is proven, just before the call resolves with the value. Never called for a call that has
    * ended or for a function that streams its result, and nothing of it is sent: the integration's own `prove` travels on its reply.
@@ -131,8 +133,8 @@ export interface IntegrationChannel {
   receive (data: unknown): void
   /** The host is gone: every call in flight, in either direction, ends. */
   close (): void
-  /** Tells the document the spaces the browser retired (at most 64), or with `cleared` that it retired every one, which names none. False when the host cannot be sent to. */
-  forget (spaces: readonly string[], cleared?: true): boolean | Promise<boolean>
+  /** Tells the document the spaces the browser retired (at most 64), or with `cleared` that it retired every one, which names none. `siteIds` (at most 64) are the site ids of a Delete's sites that the integration was handed, never sent with `cleared`. False when the host cannot be sent to. */
+  forget (spaces: readonly string[], cleared?: true, siteIds?: readonly string[]): boolean | Promise<boolean>
   /** The declared codes the document has provided. */
   provided (): readonly string[]
   /** The functions of the module `code` the document left out with whole groups, read once it has provided the code or the wait for it ends: none for a code it provided whole or never provided. */

@@ -101,6 +101,18 @@ export interface IntegrationCallContext {
    *   for as long as the browser still holds the integration's retirement count (it holds the newest 4,096 retirements of every principal together; past that, a pair may be named as it was before the removal).
    */
   readonly partition?: string
+  /**
+   * The opaque id of the site a call serves, for an integration that keeps something for each site beyond what a Clear of the site's data removes: what it keeps under the id is that site's alone. The rules bind every
+   * browser that hands out a context, and an integration may rely on each:
+   * - Present on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` in a site's chain, where it is the id of the pair of the site at the root of the chain and the
+   *   integration that made the nested call, never the site's own and never another integration's. Left out on a call that serves no site: one the browser made for itself and an integration's own.
+   * - It is the same on every call made for the site (or for the pair) in this profile, and it is kept across a Clear of the site's data (`OrivonIntegrationHost.onForget`'s `cleared`), where `partition` is replaced. Only
+   *   a Delete of the site ends it, with the id of every pair made with the site at the root of a chain: the next call made for the site afterwards is handed a new id, and `onForget` tells the integration the ids a
+   *   Delete ended as `siteIds`.
+   * - It is opaque: text that cannot be turned back into an origin or a name, never the same for two sites, and never handed to the site itself. An integration does not put it in an answer; the asker would learn it.
+   * - An integration may therefore recognise a site it has met before, after the person cleared that site's data. The id tells it nothing else about the site.
+   */
+  readonly siteId?: string
 }
 
 /**
@@ -374,10 +386,14 @@ export interface OrivonIntegrationHost {
    * when it next starts, before any call. The stamps the browser holds a record of reach the handler in the calls before the clear, but a host that slept through more of them than the browser keeps for
    * one host is told the clear alone, which names none: a handler that ignores `cleared` can miss stamps.
    *
+   * `siteIds` lists the ids (`IntegrationCallContext.siteId`) of the sites a Delete ended that this integration was handed, each one it was given before and none it was not, at most 64 at a time: drop what is kept
+   * under each. It is told on a Delete only, never on a Clear: a Clear of a site's data leaves the id where it is, so `siteIds` is empty then, as it is for a Delete of a site the integration was handed no id for. A
+   * handler that takes two arguments hears no difference.
+   *
    * The handler may return a promise. The browser counts the stamps handled, and stops owing them to this host, only once that promise fulfils (within a minute): a delete that commits later, or that
    * fails, keeps them owed and they are told again when the host next starts, whatever ends the page first. A handler that returns nothing, or throws, is counted at once, as before.
    */
-  onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
+  onForget(handler: (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>): void
 
   /**
    * Opens connections of its own, and listens and binds datagram ports. Present

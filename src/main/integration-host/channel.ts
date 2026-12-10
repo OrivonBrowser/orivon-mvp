@@ -176,7 +176,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           }
           id = nextId++
           pending.set(id, held)
-          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }), ...(request.siteId === undefined ? {} : { siteId: request.siteId }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }, (error) => { finish({ ok: false, error }) })
       })
     })()
@@ -465,10 +465,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   return {
     call,
     receive,
-    forget: (spaces, cleared) => {
+    forget: (spaces, cleared, siteIds) => {
       retired.retire(spaces, cleared === true)
       const id = nextId++
-      if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}) })) return false
+      if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}), ...(cleared === true || siteIds === undefined || siteIds.length === 0 ? {} : { siteIds: [...siteIds] }) })) return false
       return new Promise<boolean>((resolve) => { forgetting.set(id, resolve) })
     },
     provided: () => provides,

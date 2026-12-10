@@ -65,6 +65,8 @@ const MAX_PARTITION = 256
 export const MAX_FORGET_PARTITIONS = 64
 /** Whether `value` is a partition stamp: opaque text the browser made, never empty and bounded. */
 export const isPartition = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_PARTITION
+/** Whether `value` is a site id: opaque text the browser made (`IntegrationCallContext.siteId`), never empty and bounded as a partition stamp is. */
+export const isSiteId = (value: unknown): value is string => isPartition(value)
 
 /** What a call may say of a name's other records (`UseOptions.otherRecords`). */
 export const isOtherRecordsWord = (value: unknown): value is OtherRecordsWord => value === 'inherited' || value === 'set' || value === 'unknown'
@@ -90,10 +92,10 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
  * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
  */
 export type ToIntegration =
-  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. */
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string }
-  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. */
-  | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true }
+  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. */
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string }
+  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. `siteIds` only on a Delete: the site ids of the retired sites that this integration was handed, at most `MAX_FORGET_PARTITIONS`; a clear names none. */
+  | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true, readonly siteIds?: readonly string[] }
   | { readonly type: 'cancel', readonly id: number }
   /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
   | { readonly type: 'pull', readonly id: number }
@@ -375,25 +377,27 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition', 'siteId'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt, proof, row, partition } = data
+      const { code, fn, args, depth, deadlineAt, proof, row, partition, siteId } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
       if (row !== undefined && !isRowAsk(row)) return refuse(id, 'row names a row of the load order')
       if (partition !== undefined && !isPartition(partition)) return refuse(id, 'partition is the text the browser stamped a site with')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }) } }
+      if (siteId !== undefined && !isSiteId(siteId)) return refuse(id, 'siteId is the text the browser made for a site')
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }) } }
     }
     case 'forget': {
-      const extra = keysOnly(data, ['type', 'id', 'partitions', 'all'])
+      const extra = keysOnly(data, ['type', 'id', 'partitions', 'all', 'siteIds'])
       if (extra !== undefined) return refuse(id, extra)
-      const { partitions, all } = data
+      const { partitions, all, siteIds } = data
       if (all !== undefined && all !== true) return refuse(id, 'all is true or absent')
-      // A clear names no stamp: it retires every one.
-      if (all === true) return Array.isArray(partitions) && partitions.length === 0 ? { ok: true, message: { type, id, partitions: [], all: true } } : refuse(id, 'a forget of all names no partition')
+      // A clear names no stamp: it retires every one. It names no site id either: an id outlasts a clear.
+      if (all === true) return Array.isArray(partitions) && partitions.length === 0 && siteIds === undefined ? { ok: true, message: { type, id, partitions: [], all: true } } : refuse(id, 'a forget of all names no partition and no site id')
       if (!Array.isArray(partitions) || partitions.length === 0 || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions')
-      return { ok: true, message: { type, id, partitions: [...partitions] } }
+      if (siteIds !== undefined && (!Array.isArray(siteIds) || siteIds.length > MAX_FORGET_PARTITIONS || !siteIds.every(isSiteId))) return refuse(id, 'forget names at most 64 site ids')
+      return { ok: true, message: { type, id, partitions: [...partitions], ...(siteIds === undefined ? {} : { siteIds: [...siteIds] }) } }
     }
     case 'cancel':
     case 'pull': {
