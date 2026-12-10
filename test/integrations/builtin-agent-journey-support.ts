@@ -42,7 +42,7 @@ export const BEFORE_ADDRESS = BEFORE.address
 export const BEFORE_HEX = bytesToHex(BEFORE.bytes)
 
 export const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Garden notes</title><link rel="stylesheet" href="style.css"></head><body><h1>Garden notes</h1><p>Tomatoes in May, beans in June.</p></body></html>\n'
-/** The file a site keeps a token in, written by the model into a folder that must then be checked. */
+/** A third file the visual spec has the model write into the site, holding a made-up token, so the folder it keeps has the three files its recorded states show. */
 export const CONFIG_PATH = 'app-config.js'
 export const CONFIG = `export const token = "${FAKE_SECRETS['github'] ?? ''}"\n`
 const STATIC = TEMPLATES.find((template) => template.id === 'static')
