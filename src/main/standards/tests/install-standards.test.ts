@@ -120,8 +120,8 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
-    // The preview, publish and address groups of IPFS_0_2 are the browser's alone: their providers are core ones. Its read and store groups, and all of IPFS_0_1, are answered by the IPFS package's node page, installed as any integration is: the browser ships no provider for them.
-    expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview', 'builtin-ipfs-announce'])
+    // The preview group of IPFS_0_2 is the browser's alone: its provider is a core one. Its read, store, publish and address groups, and all of IPFS_0_1, are answered by the IPFS package's node page, installed as any integration is: the browser ships no provider for them.
+    expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview'])
     expect(standards.providers.providersFor('IPFS_0_2')).toEqual([])
     expect(standards.providers.providersFor('IPFS_0_1')).toEqual([])
     expect(standards.providers.coreFor('IPFS_0_1')).toEqual([])

@@ -72,7 +72,9 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
     return reply.ok ? reply.published : fails(reply.failure, reply.reason)
   }
-  const needId = (context: IntegrationCallContext): void => { if (context.partition === undefined || context.siteId === undefined) throw deps.refusal('a name is kept only for the site that asks') }
+  /** A call that serves no site, or one the browser gave no id: it has no name or key of its own. */
+  const noId = (context: IntegrationCallContext): boolean => context.partition === undefined || context.siteId === undefined
+  const needId = (context: IntegrationCallContext): void => { if (noId(context)) throw deps.refusal('a name is kept only for the site that asks') }
   /** A call that serves no site (the browser's own test of the node at install) has no folder to announce and no name to keep: it is refused before the checks of the person's settings. */
   const needSpace = (context: IntegrationCallContext): void => { if (context.partition === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks') }
 
@@ -134,12 +136,12 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     },
     published: async (context: IntegrationCallContext) => {
       const space = context.partition
-      if (space === undefined) throw refused()
-      const pins = await deps.keeps.pins(space, context.signal)
+      // A call that serves no site (the browser's own test of the node at install) has no folder kept: it is told none, as `pins` tells it, and the node is not asked.
+      const pins = space === undefined ? { ok: true as const, pins: [] } : await deps.keeps.pins(space, context.signal)
       if (!pins.ok) return fails(pins.failure, pins.reason)
       const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
       // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all. So it is for a node not started to publish yet.
-      const asked = hasWay() && deps.announcing()
+      const asked = space !== undefined && hasWay() && deps.announcing()
       const found = asked ? await providedOrIdle(context) : undefined
       const idle = found === 'idle'
       const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = found === undefined || idle ? { provided: [], reachable: false } : found
@@ -221,7 +223,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       return { verdict: 'ok', ...(answer.sequence !== undefined && { sequence: answer.sequence }), validUntil: answer.validUntil, checked: answer.checked, put: answer.put, ...(answer.peers !== undefined && { peers: answer.peers }) }
     },
     nameKept: async (context: IntegrationCallContext) => {
-      needId(context)
+      if (noId(context)) return []
       needSwitch()
       const reply = await deps.names.kept(context.siteId as string, context.signal)
       return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept : reply.ok ? fails('unavailable', '') : fails(reply.failure, reply.reason)
@@ -236,7 +238,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       return reply.published.kept
     },
     keys: async (context: IntegrationCallContext) => {
-      needId(context)
+      if (noId(context)) return []
       needSwitch()
       return (await keysOf(context)).slice(0, MAX_KEYS).map((key) => ({
         label: key.label,
