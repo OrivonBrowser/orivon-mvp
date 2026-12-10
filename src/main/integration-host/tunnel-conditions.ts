@@ -70,6 +70,8 @@ export interface TunnelConditionsDeps {
   readonly now?: () => number
   /** Where the lines about refused connections go. Left out, none is written. */
   readonly log?: (message: string) => void
+  /** The conditions are those of a private session: a folder's tunnel is told as an installed one, its code's own text neither on the pages nor in the log. */
+  readonly privateSession?: boolean
 }
 
 /** What a cause is said as: on the pages of a tunnel and in the log of a folder loaded for testing, and in the log of any other tunnel. */
@@ -131,8 +133,8 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     const note = notes.get(principal)
     notes.delete(principal)
     const refusedKind = note !== undefined && note.at >= began ? note.kind : undefined
-    // The code's own text is the integration's: a relay that refuses a name may quote it, so only a folder the developer loaded for testing has it in the log, and its thrown errors on the pages.
-    const ownText = isLoadedForTesting(principal)
+    // The code's own text is the integration's: a relay that refuses a name may quote it, so only a folder the developer loaded for testing, outside a private session, has it in the log, and its thrown errors on the pages.
+    const ownText = deps.privateSession !== true && isLoadedForTesting(principal)
     const cause = causeOf(refusedKind, said, ownText)
     const wasFailing = strikes.failing(principal) !== undefined
     const before = causes.get(principal)

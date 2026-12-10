@@ -77,6 +77,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly log?: HostLogSink
   /** The host is the one an install tests the integration with before anything of it is kept: what its functions refuse the install's vectors for is no failure, and is written as the install's check. */
   readonly installCheck?: true
+  /** The channel serves a private session: a line about its calls holds none of the integration's own text, a folder's included, as an installed integration's never does. */
+  readonly privateSession?: true
   /**
    * What the document says of how the integration stands (`orivonIntegration.condition`): a report under `id` with `words`, or with none the clearing of `id`. The words are cleaned and `id` is only
    * a text of at most 64 characters: the receiver keeps the rules of an id and of the matters one integration may hold, and drops what breaks them. `standing` is set when the report states what is wrong now.

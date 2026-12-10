@@ -151,7 +151,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
-      const tunnelConditions = createTunnelConditions({ log: warn })
+      const tunnelConditions = createTunnelConditions({ log: warn, privateSession: ctx.privateSession })
       /** Whether each live host but one an install is testing was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. A test host is left out: no row speaks for it, and it ends with its test. */
       const netAtFork = new Map<string, { readonly principal: Principal, readonly egress: boolean }>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
