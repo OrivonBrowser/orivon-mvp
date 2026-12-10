@@ -1018,6 +1018,7 @@ export interface PackageInfo {
   readonly description?: string
   readonly picture?: string
   readonly gui?: string
+  readonly guiHost?: string
   readonly homepage?: string
 }
 export interface Capabilities {
