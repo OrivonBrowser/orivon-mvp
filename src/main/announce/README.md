@@ -11,7 +11,7 @@ states the way to be reached from.
 | `install-publishing.ts` | Builds the book and the reader the report states the way to be reached from, and forgets the yes answers when cached data is cleared |
 | `node-settings-hook.ts` | The settings the person made on the package's page, as core reads them: the package fills it |
 | `node-reach-hook.ts` | What the node's page said of its reach: the package fills it |
-| `pin-port.ts`, `release-hook.ts` | The pinning service as core asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
+| `pin-port.ts` | The pinning service as core asks of it (types); the IPFS package fills it |
 
 ## The yes book
 

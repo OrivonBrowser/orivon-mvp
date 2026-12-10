@@ -12,8 +12,7 @@ and keeps no vault: the declaration's page does, in its own session, with its ow
 | `pinning-stats.ts` | What the report and the log say: counts of how a release ended, by fixed words. Whether a service is set follows every answer that tells it, and a report that is built starts one ask and does not wait for it, so a service the person set on the package's page shows in the next build |
 
 The wire, the connection record, the acts and the setup are in [`../../pinning/`](../../pinning/), on the integration's side; core asks of a service only what
-[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) states, and Delete asks it to let go through
-[`../../../../main/announce/release-hook.ts`](../../../../main/announce/release-hook.ts), which `../index.ts` fills.
+[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) states. A Delete asks the service nothing.
 
 ## When there is no service
 
@@ -26,9 +25,9 @@ fails a `release` ends in a failure kind, never in a throw.
 The service releases by content id, so two sites that published the same folder share one copy. `release` and `releaseMany` therefore take a question, `others`, which says
 which of the folders some other caller still keeps (pinned in its partition; a folder a site announces is one it keeps); the folders it names are not asked of the integration and are counted as
 `kept-for-another` in the report, by number and never by content id. When it cannot be answered no folder is let go of, the outcome is `unchecked`, and Delete says the
-service may still hold a copy. The question comes from the verifier ([`../../../../main/verifier/copy-holders.ts`](../../../../main/verifier/copy-holders.ts)) for a Delete.
+service may still hold a copy. Nothing in the browser asks a release now: a Delete asks the service nothing.
 
 **Tied to Electron?** No: it takes a function that asks a standard code, a log and a clock. The door it is handed in `../index.ts` is the standards router's.
 
 **What it depends on.** [`../../pinning/`](../../pinning/) (the words and types of the wire), [`../../../../main/diagnostics/`](../../../../main/diagnostics/) (`pinning-hook.ts`),
-[`../../../../protocols/ipfs/names.ts`](../../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../../main/announce/`](../../../../main/announce/) only `pin-port.ts` and `release-hook.ts`.
+[`../../../../protocols/ipfs/names.ts`](../../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../../main/announce/`](../../../../main/announce/) only `pin-port.ts`.
