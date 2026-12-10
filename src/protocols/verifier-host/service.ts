@@ -319,8 +319,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
-  // A host that has just started keeps none, whatever the one before it said.
-  deps.post({ type: 'names-kept', count: 0 })
 
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()

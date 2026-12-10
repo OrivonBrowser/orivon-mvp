@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IMPORT_CHUNK_BYTES, IMPORT_IDLE_MS, ImportBook, MAX_OPEN_IMPORTS, MAX_OPEN_IMPORT_BYTES, MAX_OPEN_PER_CALLER } from '../imports.js'
-import { MAX_IMPORT_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
+import { MAX_IMPORT_BYTES } from '../../integration/keep-protocol.js'
 
 const SITE = 'https://site.example'
 const OTHER = 'https://other.example'

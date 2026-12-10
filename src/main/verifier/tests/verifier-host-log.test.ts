@@ -73,7 +73,7 @@ describe('the verifier host\'s log, as the verifier subsystem forwards it', () =
   beforeEach(() => {
     vi.useFakeTimers()
     electron.forks.length = 0
-    electron.userData = mkdtempSync(join(tmpdir(), 'orivon-eth-servers-test-'))
+    electron.userData = mkdtempSync(join(tmpdir(), 'orivon-verifier-log-test-'))
     delete process.env['ORIVON_ETH_LIGHT_CLIENT']
     delete process.env['ORIVON_TEST_ETH_FIXTURES']
   })

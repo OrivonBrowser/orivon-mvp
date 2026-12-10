@@ -70,7 +70,7 @@ export const FACTS: DiagnosticsFacts = {
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
   hostedRoads: { models: { 'connected-inside': 1 }, 'sign-in': {}, pinning: { inside: 2, proxy: 1 } },
-  publishing: { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'port' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: { released: 1 }, checks: { pinned: 1, pinning: 1 } } },
+  publishing: { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'port' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, releases: { released: 1 } } },
   packages: { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } },
   loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],

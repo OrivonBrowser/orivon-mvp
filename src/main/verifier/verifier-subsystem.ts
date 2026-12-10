@@ -37,7 +37,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { hostKeeps, keptNamesCount } from './host-keeps.js'
+import { hostKeeps } from './host-keeps.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
@@ -109,7 +109,7 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
-addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode })
+addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node" })
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
@@ -416,7 +416,7 @@ export const verifierSubsystem: Subsystem = {
           console.error(`[verifier] ${reason}`)
           changed()
         },
-        ...hostKeeps({ store: verifierStore, changed }),
+        ...hostKeeps({ store: verifierStore }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),

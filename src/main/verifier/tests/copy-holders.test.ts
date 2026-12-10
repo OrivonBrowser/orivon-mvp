@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import type { PinningService } from '../../announce/pin-port.js'
 import { rigOver } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
+import type { RigService } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
 import { stillHeldWords } from '../../../packages/ipfs/pinning/pinning-service.js'
 import { PinningStats } from '../../../packages/ipfs/main/pinning/pinning-stats.js'
 import { PROFILES } from '../../route/site-partition.js'
@@ -149,7 +149,7 @@ describe('which folders another caller still keeps', () => {
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
 
 /** A pinning service on a loopback port, the browser's service for it, and the stats it counts in. */
-async function pinningService (): Promise<{ service: Service, pinning: PinningService, stats: PinningStats }> {
+async function pinningService (): Promise<{ service: Service, pinning: RigService, stats: PinningStats }> {
   const service = await startFixturePinningService({ network: { blocks: new Map() }, polls: 0 })
   const stats = new PinningStats(() => {}, () => true)
   const rig = rigOver({ stats, cacheMs: 0 })

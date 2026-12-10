@@ -1,12 +1,13 @@
 // The browser's side of the pinning service wired to the page's functions with nothing between them but the call: the client over `createPinningProvided`, the connection sealed by a
-// secrets stand-in that keeps ciphertext in memory. A test that wants the whole of what core asks, from the service's wire to the report's counts, builds this.
+// secrets stand-in that keeps ciphertext in memory. A test that wants the whole of what core asks, from the service's wire to the report's counts, builds this. The service also carries
+// the page's own `keep` and `states`, which the browser never asks and a test uses to put a folder at the service and read it.
 import type { IntegrationCallContext } from '../../../../../contracts/index.js'
 import type { PinningService } from '../../../../../main/announce/pin-port.js'
 import { createPinningConnection } from '../../../pinning/pinning-connection.js'
 import type { CipherStore, PinningConnection, SecretsApi } from '../../../pinning/pinning-connection.js'
 import { createPinningService } from '../../../pinning/pinning-service.js'
+import type { PinningActs } from '../../../pinning/pinning-service.js'
 import { createPinningSetup } from '../../../pinning/pinning-setup.js'
-import type { PinningSetup } from '../../../pinning/pinning-setup.js'
 import { createPinningProvided } from '../../../pinning/provided.js'
 import { createPinningClient } from '../pinning-client.js'
 import type { AskPinning } from '../pinning-client.js'
@@ -23,11 +24,13 @@ export function memoryStore (): CipherStore & { value: () => string | null } {
   return { get: () => kept, set: (next) => { kept = next }, clear: () => { kept = null }, value: () => kept }
 }
 
+/** The browser's service for the pinning service, with the page's acts a test drives it by. */
+export type RigService = PinningService & Pick<PinningActs, 'keep' | 'states'>
+
 export interface Rig {
   readonly connection: PinningConnection
   readonly store: ReturnType<typeof memoryStore>
-  readonly service: PinningService
-  readonly setup: PinningSetup
+  readonly service: RigService
   readonly asked: Array<{ readonly fn: string, readonly args: readonly unknown[] }>
 }
 
@@ -45,6 +48,6 @@ export function rigOver (options: { readonly stats: PinningStats, readonly cache
     if (call === undefined) throw new Error(`no function ${fn}`)
     return await call({ signal: signal ?? new AbortController().signal } as IntegrationCallContext, ...args)
   }
-  const { service, setup } = createPinningClient({ ask, stats: options.stats, standing: () => undefined })
-  return { connection, store, service, setup, asked }
+  const { service } = createPinningClient({ ask, stats: options.stats, standing: () => undefined })
+  return { connection, store, service: { ...service, keep: acts.keep, states: acts.states }, asked }
 }
