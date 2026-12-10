@@ -21,6 +21,6 @@ describe('the publishing reading of a report', () => {
   it('is still a report when the reader throws', () => {
     setPublishingReader(() => { throw new Error('the announcer is gone') })
     expect(publishingReading().relaySet).toBe(false)
-    expect(publishingReading().announces).toEqual({})
+    expect(publishingReading().reach).toEqual({ portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' })
   })
 })
