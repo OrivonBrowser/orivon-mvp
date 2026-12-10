@@ -57,14 +57,35 @@ describe('whether a name resolver the person has on is asked for a host', () => 
     expect(rig(group('.orv', engine('off'), integration('a'))).router.hasResolverFor('id.orv')).toBe(true)
   })
 
-  it('is never so through the group of *: a resolver placed for every other name serves no name in particular', () => {
+  it('is so through the group of * for a name whose domain has no group of its own: the router routes it there', () => {
     const { router } = rig(group('*', integration('a'), engine()), group('.orv', integration('b')))
     expect(router.otherPath()).toBe('integration')
-    expect(router.pathOf('paypal.com')).toBe('integration')
-    expect(router.hasResolverFor('paypal.com')).toBe(false)
-    expect(router.hasResolverFor('slug.unpacked.invalid')).toBe(false)
-    expect(router.hasResolverFor('x.localhost')).toBe(false)
+    expect(router.hasResolverFor('example.com')).toBe(true)
+    expect(router.hasResolverFor('deep.shop.example.com')).toBe(true)
+    expect(router.hasResolverFor('ID.EXAMPLE.COM.')).toBe(true)
     expect(router.hasResolverFor('id.orv')).toBe(true)
+  })
+
+  it('is not so through the group of * while its resolver is off, stopped or revoked, below the engine row, or the group holds the engine row alone', () => {
+    for (const state of ['off', 'stopped', 'revoked'] as const) expect(rig(group('*', integration('a', state), engine())).router.hasResolverFor('example.com'), state).toBe(false)
+    expect(rig(group('*', engine(), integration('a'))).router.hasResolverFor('example.com')).toBe(false)
+    expect(rig(group('*', engine())).router.hasResolverFor('example.com')).toBe(false)
+    expect(rig(group('*', integration('a', 'off'), integration('b'), engine())).router.hasResolverFor('example.com')).toBe(true)
+  })
+
+  it('never serves a name the router hands no resolver, whichever group would: a special-use name and the address suffix', () => {
+    const { router } = rig(group('*', integration('a'), engine()))
+    expect(router.pathOf('x.localhost')).toBe('integration')
+    for (const host of ['x.localhost', 'node.test', 'slug.unpacked.invalid', 'a.b.invalid', 'x.example', 'printer.local', 'nas.home.arpa', 'x.ipfs.orivon', 'x.alt']) expect(router.hasResolverFor(host), host).toBe(false)
+    expect(router.hasResolverFor('example.com')).toBe(true)
+  })
+
+  it('leaves a name to its own group: the off row of a group that holds the domain is not overridden by a resolver of *', () => {
+    const { router } = rig(group('*', integration('a'), engine()), group('.orv', integration('b', 'off'), engine()), group('.fixt', engine('off')), group('.xyz', engine()))
+    expect(router.hasResolverFor('example.com')).toBe(true)
+    for (const host of ['id.orv', 'id.fixt', 'id.xyz']) expect(router.hasResolverFor(host), host).toBe(false)
+    expect(rig(group('*', integration('a'), engine()), group('.com', engine())).router.hasResolverFor('shop.com')).toBe(false)
+    expect(rig(group('*', integration('a'), engine()), group('.com', integration('b'), engine())).router.hasResolverFor('shop.com')).toBe(true)
   })
 
   it('is not so after failClosed, where every name is on the integration path with nothing above the engine row', () => {
