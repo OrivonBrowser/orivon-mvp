@@ -22,6 +22,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { say } from './builtin-agent-support.js'
 import { profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { nodePageRuns, setNodeSetting } from '../web3/ipfs-node-page-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { LaunchOptions, ModelRun } from './model-support.js'
 import { ROOMY, startSwarmPage } from './swarm-publish-support.js'
@@ -41,7 +42,7 @@ export const BEFORE_ADDRESS = BEFORE.address
 export const BEFORE_HEX = bytesToHex(BEFORE.bytes)
 
 export const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Garden notes</title><link rel="stylesheet" href="style.css"></head><body><h1>Garden notes</h1><p>Tomatoes in May, beans in June.</p></body></html>\n'
-/** The file a site keeps a token in, written by the model into a folder that must then be checked. */
+/** A third file the visual spec has the model write into the site, holding a made-up token, so the folder it keeps has the three files its recorded states show. */
 export const CONFIG_PATH = 'app-config.js'
 export const CONFIG = `export const token = "${FAKE_SECRETS['github'] ?? ''}"\n`
 const STATIC = TEMPLATES.find((template) => template.id === 'static')
@@ -100,9 +101,9 @@ export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'ar
         ...swarmPage.env
       }
     })
-    await run.app.evaluate((_electron, relay) => {
-      (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (setting: string, value: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting('relay', relay)
-    }, RELAY)
+    // The relay is set where the person sets it: on the node's page, which keeps it and answers the publish group from it.
+    if (!await nodePageRuns(run.app)) throw new Error('the IPFS node\'s page did not start')
+    if (!await setNodeSetting(run.app, 'relay', RELAY)) throw new Error('the IPFS node\'s page did not take the relay')
   } catch (error) {
     await run?.close().catch(() => {})
     await closeAll()

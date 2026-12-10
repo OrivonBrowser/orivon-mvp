@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,7 +6,7 @@ import type { Imported } from '../../../../integrations/host-offer-wire.js'
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { SiteIds, siteIdOf } from '../../../../main/verifier/site-ids.js'
 import { KEPT_NAMES_CARRY_PATH, KEPT_NAMES_CARRY_STATE, KEPT_NAMES_FILE } from '../../kept-names-file.js'
-import { keptNamesCarryOffer } from '../kept-names-carry.js'
+import { KEPT_NAMES_CARRY_FAILED, keptNamesCarryOffer } from '../kept-names-carry.js'
 
 const SALT = 'ab'.repeat(32)
 const GARDEN = 'https://garden.example'
@@ -31,14 +31,18 @@ const entry = (principal: string, name: string, every = 3600): { site: string, n
 const writeEarlier = (held: unknown[], rest: Record<string, unknown> = {}): void => { writeFileSync(join(folder, KEPT_NAMES_FILE), JSON.stringify({ ...rest, version: 1, held })) }
 const earlierNames = (): string[] => (JSON.parse(readFileSync(join(folder, KEPT_NAMES_FILE), 'utf8')) as { held: Array<{ name: string }> }).held.map((one) => one.name)
 const stateOf = (): unknown => JSON.parse(readFileSync(join(folder, KEPT_NAMES_CARRY_STATE), 'utf8'))
-// The id a call for the principal is handed now, named as the browser names it, without recording it for any host.
-const owners = (known: readonly string[]) => ({ principals: async () => known, siteIdOf: (principal: string) => known.includes(principal) ? siteIdOf(SALT, principal, ids.generationOf(principal)) : undefined })
+// The id a call for the principal is handed now, named as the browser names it: `idOf` records it for no host, `siteIdOf` for the page's host, and `recorded` lists the principals it was asked for.
+const owners = (known: readonly string[], recorded: string[] = []) => {
+  const idOf = (principal: string): string | undefined => known.includes(principal) ? siteIdOf(SALT, principal, ids.generationOf(principal)) : undefined
+  return { principals: async () => known, idOf, siteIdOf: (principal: string) => { recorded.push(principal); return idOf(principal) } }
+}
 
 function offerOf (known: readonly string[] = [GARDEN, SHOP]) {
   const said: string[] = []
   const refused: string[] = []
-  const make = keptNamesCarryOffer({ folder, ...owners(known), say: (line) => { said.push(line) }, refuse: (why) => { refused.push(why) } })
-  return { make, said, refused }
+  const recorded: string[] = []
+  const make = keptNamesCarryOffer({ folder, ...owners(known, recorded), say: (line) => { said.push(line) }, refuse: (why) => { refused.push(why) } })
+  return { make, said, refused, recorded }
 }
 async function text (offer: HostOffer): Promise<string> {
   const stream = await offer.read(KEPT_NAMES_CARRY_PATH)
@@ -130,5 +134,71 @@ describe('the browser moving the names sites kept put again into the node\'s pag
     writeFileSync(join(folder, KEPT_NAMES_CARRY_STATE), JSON.stringify({ state: 'done' }))
     expect(await offerOf().make()).toBeUndefined()
     expect(earlierNames()).toEqual(['k51one'])
+  })
+})
+
+describe('the move of names, kept apart from what changes while it runs', () => {
+  it('removes at the end only the names the page was offered, whoever became known or lost an id since', async () => {
+    writeEarlier([entry(GARDEN, 'k51one'), entry(SHOP, 'k51two')])
+    const { make } = offerOf()
+    const offer = await make() as HostOffer
+    expect((JSON.parse(await text(offer)) as { held: unknown[] }).held).toHaveLength(2)
+    // The page holds them and the browser quits before the file is cleaned; the person then deletes the garden's site, whose id moves on.
+    writeFileSync(join(folder, KEPT_NAMES_CARRY_STATE), JSON.stringify({ state: 'imported', carried: [`${earlierSite(GARDEN)}\0k51one`] }))
+    ids.end(SHOP)
+    expect(await offerOf().make()).toBeUndefined()
+    expect(earlierNames()).toEqual(['k51two'])
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it('writes the names it offered beside the word that the page has them', async () => {
+    writeEarlier([entry(GARDEN, 'k51one'), entry(STRANGER, 'k51three')])
+    const offer = await offerOf().make() as HostOffer
+    await offer.imported(confirm(offer))
+    expect(earlierNames()).toEqual(['k51three'])
+  })
+
+  it('records an id for the page only for a site that has a name to carry', async () => {
+    writeEarlier([entry(GARDEN, 'k51one')])
+    const { make, recorded } = offerOf([GARDEN, SHOP, STRANGER])
+    expect(await make()).toBeDefined()
+    expect(recorded).toEqual([GARDEN])
+    rmSync(join(folder, KEPT_NAMES_FILE))
+    const none = offerOf([GARDEN, SHOP])
+    expect(await none.make()).toBeUndefined()
+    writeEarlier([entry(STRANGER, 'k51three')])
+    expect(await none.make()).toBeUndefined()
+    expect(none.recorded).toEqual([])
+  })
+
+  it('answers no offer, notes it, and leaves the file, when the browser cannot name its principals; the next start tries again', async () => {
+    writeEarlier([entry(GARDEN, 'k51one')])
+    const said: string[] = []
+    const refused: string[] = []
+    const broken = keptNamesCarryOffer({ folder, ...owners([GARDEN]), principals: async () => { throw new Error('the list could not be read') }, say: (line) => { said.push(line) }, refuse: (why) => { refused.push(why) } })
+    expect(await broken()).toBeUndefined()
+    expect(refused).toEqual([KEPT_NAMES_CARRY_FAILED])
+    expect(said).toHaveLength(1)
+    expect(earlierNames()).toEqual(['k51one'])
+    expect(await offerOf().make()).toBeDefined()
+  })
+
+  it('never rejects with the page\'s word, and notes it, when the state cannot be written once the page holds the names; the earlier file stays', async () => {
+    writeEarlier([entry(GARDEN, 'k51one')])
+    const { make, refused } = offerOf()
+    const offer = await make() as HostOffer
+    mkdirSync(join(folder, KEPT_NAMES_CARRY_STATE))
+    await expect(offer.imported(confirm(offer))).resolves.toBeUndefined()
+    expect(refused).toEqual([KEPT_NAMES_CARRY_FAILED])
+    expect(earlierNames()).toEqual(['k51one'])
+  })
+
+  it('offers nothing, notes nothing and touches nothing when the earlier file is no file', async () => {
+    writeEarlier([entry(GARDEN, 'k51one')])
+    rmSync(join(folder, KEPT_NAMES_FILE))
+    mkdirSync(join(folder, KEPT_NAMES_FILE))
+    const { make, refused } = offerOf()
+    expect(await make()).toBeUndefined()
+    expect(refused).toEqual([])
   })
 })

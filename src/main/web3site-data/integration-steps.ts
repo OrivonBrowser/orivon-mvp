@@ -13,8 +13,6 @@ import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import { ConnectionsNotRead, ConnectionsOwed } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
-import { addressesStep } from './address-steps.js'
-import type { AddressesDeps } from './address-steps.js'
 import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, removedFoldersStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval, SetAsideDone } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
@@ -50,7 +48,10 @@ export interface IntegrationStepsDeps {
   readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'namedUnreadPrincipalsOf' | 'holdsUnreadable'> | undefined
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
-  readonly forgetCodeFiles: (principal: string) => Promise<void>
+  /** Lets go of what a principal's code kept and names its partitions anew; with `keepId` the id of the site is not ended. */
+  readonly forgetCodeFiles: (principal: string, options?: { readonly keepId?: boolean }) => Promise<void>
+  /** Whether the person unticked the box that ends the site's id: the Delete then names the partitions anew and tells every integration the stamps, and ends no id. */
+  readonly keepId?: boolean
   readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals' | 'list'> | undefined
   /**
    * What this run still owes the wallet, kept by the caller beyond one Delete and in memory only. An entry goes once the wallet forgot the principals or wrote the
@@ -76,8 +77,6 @@ export interface IntegrationStepsDeps {
   readonly releaseIfLast: (origin: string) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there, which `releaseIfLast` lets go of with the last integration. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
-  /** The lasting IPFS addresses the site and its integrations made: whether the person ticked them, and the verifier's side of deleting them. `principalsOf` is told the principals of installed integrations to spare. */
-  readonly lastingAddresses: Omit<AddressesDeps, 'principalsOf'> & { readonly principalsOf: (origin: string, spare: readonly string[]) => readonly string[] }
 }
 
 /**
@@ -202,8 +201,6 @@ export interface IntegrationSteps {
   readonly removedFiles: DeleteStep
   /** Says so when the files folder of a removed integration could not be deleted. */
   readonly removedFolders: DeleteStep
-  /** Deletes, when ticked, the lasting IPFS addresses of the site and of the integrations that went; an integration that stays keeps its own. */
-  readonly addresses: DeleteStep
   /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
   readonly keptDashboard: DeleteStep
 }
@@ -254,7 +251,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
         const readable = readablePrincipals(origin)
         return keeping.filter((principal) => !readable.includes(principal) && !sparedByUnread(origin, principal))
       },
-      forget: deps.forgetCodeFiles
+      forget: async (principal) => { await deps.forgetCodeFiles(principal, deps.keepId === true ? { keepId: true } : {}) }
     }),
     // Forgetting a choice while its grant stays would hand the integration the main address.
     walletConnections: walletConnectionsStep((origin) => {
@@ -301,7 +298,6 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     }),
     removedFiles: removedFilesStep(filesRemain),
     removedFolders: removedFoldersStep(foldersRemain),
-    addresses: addressesStep({ ...deps.lastingAddresses, principalsOf: (origin) => deps.lastingAddresses.principalsOf(origin, installedPrincipals(origin)) }),
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
       const broker = deps.broker()

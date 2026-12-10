@@ -168,6 +168,8 @@ export const integrationInstallSubsystem: Subsystem = {
       forgetWallet: (principal: Principal, oweIfDown: boolean) => forgetWalletOf(principal, undefined, oweIfDown && !ctx.privateSession ? walletOwing(ctx.app.getPath('userData')) : undefined),
       // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
+      // Once the row is unlisted: the id its own calls were handed ends, and the pages that kept something under it are told to let go of it.
+      forgetIds: (principal: Principal) => { hostedSiteIds.endOwn(principal) },
       // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
       forgetOwed: (principal: Principal) => {
         hostedForgetsOf(standards)?.released(principal)

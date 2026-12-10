@@ -1,5 +1,5 @@
 // What the browser writes to its debugging log of the calls of one integration that failed. The asker of a call is told `unavailable` and nothing more, so these lines are where
-// the developer of the integration reads why: the grant that was not held, the deadline the browser enforced and, for a folder the developer loaded for testing, the words the function gave.
+// the developer of the integration reads why: the grant that was not held, the deadline the browser enforced and, for a folder the developer loaded for testing, outside a private window, the words the function gave.
 import { fail } from '../../broker/errors.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -23,7 +23,7 @@ const DEADLINE_SLACK_MS = 50
 
 /**
  * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer): its developer is the one who reads the log, and the one place the integration's own text is
- * wanted in it. The host must be exactly the one such a folder is served at, over https, which no site can be at.
+ * wanted in it (a private session's lines hold none: callers add that). The host must be exactly the one such a folder is served at, over https, which no site can be at.
  */
 export function isLoadedForTesting (principal: Principal): boolean {
   const parsed = parsePrincipal(principal)
@@ -42,7 +42,7 @@ export type ProvideState = 'starting' | 'silent' | 'holds-the-code'
 export interface FailureLog {
   /** One line about a call that failed: who, which call, the code it ended with and, when there are any, the browser's own words for it. */
   readonly note: (what: string, code: OrivonErrorCode, words: string | undefined) => void
-  /** The same line for a call the integration's document answered with a failure, whose `detail` is the integration's own text: the line carries it for a folder loaded for testing and for no other integration. */
+  /** The same line for a call the integration's document answered with a failure, whose `detail` is the integration's own text: the line carries it for a folder loaded for testing, outside a private session, and for no other integration. */
   readonly replied: (what: string, code: OrivonErrorCode, detail: string | undefined) => void
   /** Writes the line for a call the browser refused by throwing `error`, with its words cut to one line, and returns the failure the asker is answered with. A `closed` one, whose asker left, writes nothing. */
   readonly refused: (what: string, error: unknown) => ReturnType<typeof failureOf>
@@ -61,16 +61,16 @@ export interface FailureLog {
 }
 
 /**
- * A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written.
+ * A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only, and not in a private session, where a folder's lines are as an installed integration's: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written.
  * `installCheck` is a host an install tests the integration with: the vectors that expect a refusal are the check working, so what its functions refuse is written as ordinary news, in a budget of its own, and says it is the install's check.
  */
-export function createFailureLog (principal: Principal, write: HostLogSink | undefined, now: () => number, installCheck = false): FailureLog {
+export function createFailureLog (principal: Principal, write: HostLogSink | undefined, now: () => number, installCheck = false, privateSession = false): FailureLog {
   const limit = { messageLimit: MAX_FAILURE_DETAIL + 512 }
   const say = createHostConsoleLimit((text) => { write?.(text) }, now, { ...limit, leftOut: `more lines about the calls of ${principal} are left out until the minute ends` })
   const sayCheck = createHostConsoleLimit((text) => { write?.(text, 'log') }, now, { ...limit, leftOut: `more lines about the install's check of ${principal} are left out until the minute ends` })
   const words = (what: string, verb: string, code: OrivonErrorCode, said: string | undefined): string => `${what} ${verb} (${code})${said === undefined ? '' : `: ${said}`}`
   const note: FailureLog['note'] = (what, code, said) => { say(`[integration-host] ${principal} ${words(what, 'failed', code, said)}`) }
-  const ownText = isLoadedForTesting(principal)
+  const ownText = !privateSession && isLoadedForTesting(principal)
   const ended: FailureLog['ended'] = (what, code, said, message) => {
     note(what, code, said)
     return fail(code, message)

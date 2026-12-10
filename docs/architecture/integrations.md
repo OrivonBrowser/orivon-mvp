@@ -610,9 +610,8 @@ with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
-**Deleting a site that added integrations.** The armed Delete of every site in Settings > Web3sites says first that what integrations keep for the site goes with it
-too, lasting addresses included, which can then never be updated again, in one fixed sentence that names no service. For a site that added integrations it lists each integration the site added
-to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. <that sentence> The integrations and extensions <site> added to
+**Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
+to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. The integrations and extensions <site> added to
 your browser stay there unless you tick them:'. The second press deletes the site's data, permissions and offline copy, and removes only
 the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
 nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked
@@ -650,7 +649,7 @@ Four places lead to the one install above, and none adds anything itself.
   no resolver routes: the slug is the folder's name and the first digits of the hash of its real path, so two folders never share an origin. The install
   runs its own plan, checks, question and writes over those files, and the question says the source is a folder on this computer that no site publishes. Only
   the lookup of a public address is not run, since the folder has none. The origin is refused on every other route, so no page, message or address names it, and
-  an integration loaded from a folder never runs in a private window. What runs is the copy pinned at that moment, never the live folder.
+  an integration loaded from a folder runs in a private window only while its own 'Allow in private windows' switch is on, as an installed one does (off until the person turns it on). What runs is the copy pinned at that moment, never the live folder: a private window is given a copy of the pinned files, holds no folder and adds, reloads or removes none.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 

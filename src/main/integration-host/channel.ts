@@ -51,7 +51,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const waiters = new Set<() => void>()
   const turns = createPostingWindow()
   const retired = createRetiredSpaces()
-  const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true)
+  const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true, deps.privateSession === true)
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []

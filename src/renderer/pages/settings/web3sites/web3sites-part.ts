@@ -48,8 +48,8 @@ export class Web3sitesPart implements SettingsPart {
   armedDelete: string | null = null
   /** The items of an armed Delete the person ticked to remove with the site, by site: ids of integrations and of extensions. Empty until a box is ticked; nothing is removed unticked. */
   readonly ticked = new Map<string, Set<string>>()
-  /** The sites whose armed Delete has its lasting IPFS addresses unticked. They are ticked unless a site is here, since they belong to the person and the question only lists them for a site that made some. */
-  readonly addressesKept = new Set<string>()
+  /** The sites whose armed Delete has the box that ends the site's id unticked. The box is ticked unless a site is here: ending the id is what a Delete does, and the question only shows the box for a site some integration was handed an id for. */
+  readonly idKept = new Set<string>()
   /** Sites whose delete is under way. */
   readonly deleting = new Set<string>()
   /** What a site's last data action could not do, in words, until the next action. */
@@ -252,7 +252,7 @@ export class Web3sitesPart implements SettingsPart {
 
   private arm (origin: string): void {
     clearTimeout(this.armTimer)
-    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.addressesKept.delete(origin); this.notify() }, this.armWait(origin))
+    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.idKept.delete(origin); this.notify() }, this.armWait(origin))
   }
 
   /** Ticks or unticks an item of the armed Delete; each change keeps the Delete armed a while longer. */
@@ -266,11 +266,11 @@ export class Web3sitesPart implements SettingsPart {
     this.notify()
   }
 
-  /** Ticks or unticks the lasting IPFS addresses of the armed Delete: they go unless left. */
-  tickAddresses (origin: string, on: boolean): void {
+  /** Ticks or unticks the box that ends the id of the armed Delete's site: ticked unless the person leaves it. */
+  tickId (origin: string, on: boolean): void {
     if (this.armedDelete !== origin) return
-    if (on) this.addressesKept.delete(origin)
-    else this.addressesKept.add(origin)
+    if (on) this.idKept.delete(origin)
+    else this.idKept.add(origin)
     this.arm(origin)
     this.notify()
   }
@@ -281,7 +281,7 @@ export class Web3sitesPart implements SettingsPart {
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
       this.ticked.set(origin, new Set(firstTicked(this.dataStatus.get(origin))))
-      this.addressesKept.delete(origin)
+      this.idKept.delete(origin)
       this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
@@ -293,13 +293,13 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, keptRecords, addresses, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
+    const { integrations, extensions, libraries, keptRecords, keepId, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.idKept.has(origin))
     this.ticked.delete(origin)
-    this.addressesKept.delete(origin)
+    this.idKept.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords && !addresses ? {} : { remove: { integrations, extensions, libraries, keptRecords, ...(addresses && { addresses }) } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords && !keepId ? {} : { remove: { integrations, extensions, libraries, keptRecords, ...(keepId ? { keepId } : {}) } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {

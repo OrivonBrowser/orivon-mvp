@@ -34,6 +34,8 @@ export interface ChannelHubDeps {
   readonly principalOfPort: HostPool['principalOfPort']
   readonly routeOfPort: HostPool['routeOfPort']
   readonly log?: HostLogSink
+  /** The hub serves a private session: its channels write no integration text to the log (`ChannelDeps.privateSession`). */
+  readonly privateSession?: boolean
   readonly broker: () => Pick<BrokerUseMethods, 'handleForPrincipal' | 'authorizePrincipal' | 'checkResult' | 'standardOff' | 'requireStandardOn'> | undefined
   readonly router: () => UseRouter | undefined
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
@@ -154,6 +156,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       },
       takeToken: bucketOf(principal),
       ...(deps.log === undefined ? {} : { log: deps.log }),
+      ...(deps.privateSession === true ? { privateSession: true as const } : {}),
       ...(agent === undefined ? {} : { agent }),
       ...(deps.agent === undefined ? {} : { agentOf: deps.agent })
     }

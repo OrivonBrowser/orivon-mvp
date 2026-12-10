@@ -38,7 +38,7 @@ export interface AgentAsksReading {
   readonly byMode?: Readonly<Partial<Record<AgentMode, AgentModeOutcomes>>>
   /** How many times the person changed an agent's mode, by where the change came from (`frame`: the picker in the panel's frame; `plan-card`: the press on the card that ends Plan mode). */
   readonly modeChanges?: Readonly<Partial<Record<ModeOrigin, number>>>
-  /** How many times Auto answered each of the browser's other questions about an agent's call with no question: `website-read`, `ipfs-publish`, `scan-to-agent`, `confirmed-call`. */
+  /** How many times Auto answered each of the browser's other questions about an agent's call with no question: `website-read`, `confirmed-call`. */
   readonly autoAnswers?: Readonly<Partial<Record<AutoAnswer, number>>>
 }
 

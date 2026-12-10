@@ -65,8 +65,7 @@ An agent is in `manual` until the person puts it in another mode; only main code
 | Call of a `gate` floor, effect `network` | plan, then a sheet each call | plan, then a sheet each call | refused, no question | goes |
 | Call of an `own-sheet` floor | plan, then the Account's or the payment's sheet | the same | refused, no question | that sheet only |
 | Read of an address the model composed | asks | asks | asks | goes |
-| Read of a website, a publish sheet, a Swarm feed's target | asks | asks | asks | goes, kept nowhere |
-| Check before publishing that found something | asks | asks | asks | to the agent, nothing published |
+| Read of a website, the sheet of a function that confirms each call | asks | asks | asks | goes, kept nowhere |
 
 Go ahead on the Plan card accepts the plan and moves the agent to Manual or Edit automatically in one press; Keep planning is the way out
 and the mode stays Plan. A refusal in Plan is `denied` like every no.
@@ -75,8 +74,7 @@ and the mode stays Plan. A refusal in Plan is `denied` like every no.
 
 **A mode skips the agent's questions, never the Account's or the payment's.** The Account's signing sheet (`../wallet/sign-flow.ts`, through
 `../wallet/code-providers.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller
-is, so Auto lets the call past the floor and those still ask. The page reader, the IPFS and Swarm publishers and the check before publishing ask `answeredByMode` where they would question the person about an agent's call, and Auto answers: a website read, Publish, a feed's new target, and for the check Ask the agent, never Publish anyway
-(what it found cannot be taken back). The answer is kept nowhere, so Manual asks about the same website or folder; a stored refusal still refuses. A plan the person never saw is not kept as accepted, so a later switch to Manual asks for it again; a mode is read at a call's turn, so a switch applies to calls waiting in the line.
+is, so Auto lets the call past the floor and those still ask. The page reader and the sheet of a function its standard marks confirm each call ask `answeredByMode` where they would question the person about an agent's call, and Auto answers both. The answer is kept nowhere, so Manual asks about the same website or folder; a stored refusal still refuses. A plan the person never saw is not kept as accepted, so a later switch to Manual asks for it again; a mode is read at a call's turn, so a switch applies to calls waiting in the line.
 
 **The reason the agent gives is a label, not a fact.** The plan carries a short reason for each step; the sheet shows it apart
 from the facts strip, under a caption that says the agent wrote it, as plain text of one line. The facts are the browser's:

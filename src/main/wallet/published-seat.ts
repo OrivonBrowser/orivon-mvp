@@ -12,7 +12,7 @@ export interface PublishedFor {
   readonly signal: AbortSignal
 }
 
-/** The addresses published for the caller, each spelled as a contenthash spells it. */
+/** The addresses published for the caller, each spelled as a contenthash spells it (how a call's new value is read). */
 export type PublishedAddresses = (call: PublishedFor) => Promise<readonly string[]>
 
 let seated: PublishedAddresses | undefined

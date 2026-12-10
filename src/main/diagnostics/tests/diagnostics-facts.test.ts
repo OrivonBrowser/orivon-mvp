@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -186,14 +186,14 @@ describe('buildDiagnostics', () => {
     expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
 
-  it('states the questions Auto answered by the four fixed words, as counts above zero, and no other word', () => {
+  it('states the questions Auto answered by the two fixed words, as counts above zero, and no other word', () => {
     const none = { accepted: {}, declined: {}, closed: {} }
-    const autoAnswers = { 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'scan-to-agent': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
+    const autoAnswers = { 'website-read': 4, 'confirmed-call': 1, 'swarm-publish': 2, 'ipfs-publish': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
     const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, autoAnswers } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
-    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'ipfs-publish': 1, 'scan-to-agent': 3 })
+    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'confirmed-call': 1 })
     expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|ask-the-person/)
-    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'ipfs-publish': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'confirmed-call': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.autoAnswers).toEqual({})
     expect('autoAnswers' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
@@ -417,25 +417,12 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
   })
 
-  it('states what the scans before publishing did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { scans: 3, files: 40, bytes: 12_000, clean: 1, blocked: 2, incomplete: 1, notScanned: { 'not-kept': 1 }, findings: { secret: 2, location: 1 }, answers: { publish: 1, exclude: 1, remembered: 1 } }
-    const wider = { ...reading, lastPath: 'private/notes.txt', lastCid: 'bafy', findings: { ...reading.findings, 'broken': Number.NaN } }
-    const stated = buildDiagnostics({ ...FACTS, publishScan: wider }).publishScan
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['scans', 'files', 'bytes', 'clean', 'blocked', 'incomplete', 'notScanned', 'findings', 'answers'])
-    expect(JSON.stringify(stated)).not.toMatch(/private|bafy/)
-  })
-
-  it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
-    const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const, punch: { state: 'ready' as const, relaysKnown: 7, relaysHeld: 2, punched: 3, failed: 1 } }
-    const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' }, punch: { ...keeping.punch, relay: '/ip4/93.184.216.35/tcp/443/p2p/12D3KooX', address: '/ip4/10.0.0.2/udp/4821' } }, delete: { ...deleted, 'my-private-blog': 4 } }
+  it('states the way to reach this computer as fixed words, and copies only the fields of a reading', () => {
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
+    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'keeping', 'delete', 'pinning'])
-    expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record', 'punch'])
-    expect(Object.keys(stated.keeping.punch)).toEqual(['state', 'relaysKnown', 'relaysHeld', 'punched', 'failed'])
+    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'pinning'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|10\.0\.0|12D3Koo|k51/)
   })
 
@@ -444,21 +431,6 @@ describe('buildDiagnostics', () => {
     expect(fellBack('symmetric-nat')).toBe('symmetric-nat')
     expect(fellBack('no-public-relay')).toBe('no-public-relay')
     for (const odd of ['/ip4/93.184.216.34/tcp/4821', 'ready', 'bafy', 7, undefined]) expect(fellBack(odd), String(odd)).toBe('none')
-  })
-
-  it('states what a Delete did by the fixed words only, each a whole count, whatever else the record holds', () => {
-    const odd = { unprovided: 2.5, dropped: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', failed: Number.NaN, keyed: -1, owed: 3, 'k51qzi5uqu5secretname': 9, 'https://garden.example': 1, label: 'my-private-blog' } as never
-    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: odd } }).publishing.delete
-    expect(stated).toEqual({ unprovided: 0, 'unprovide-failed': 0, dropped: 0, 'kept-by-choice': 0, 'not-reachable': 0, failed: 0, keyed: 0, owed: 3, 'record-blocked': 0 })
-    expect(JSON.stringify(stated)).not.toMatch(/bafy|k51|garden|private/)
-    const none = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: undefined as never } }).publishing.delete
-    expect(Object.values(none).every((count) => count === 0)).toBe(true)
-  })
-
-  it('states the node\'s keeping of published sites by fixed words and whole counts, and a word or count it does not know as the unknown it is', () => {
-    const odd = { announcing: 'maybe', keyStorage: 'bafy', nodeKeys: 'k51q', plainLeft: 'yes', held: 1, roots: -1, names: Number.NaN, republishes: { ok: 'bafy', 'no-peer': 2.5, failed: Number.POSITIVE_INFINITY, skipped: 3 }, record: 'peeked' } as never
-    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, keeping: odd } }).publishing.keeping
-    expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
   })
 
   it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {

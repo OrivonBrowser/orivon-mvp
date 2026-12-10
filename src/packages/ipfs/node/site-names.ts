@@ -6,7 +6,7 @@ import { unmarshalIPNSRecord } from 'ipns'
 import { checkSignedRecord } from '../../../protocols/ipfs/ipns-record-check.js'
 import { putNameOf } from '../../../protocols/ipfs/put-name.js'
 import { MAX_KEEP_EVERY_SECONDS, MAX_KEPT_LISTED, MAX_SITE_KEPT, MIN_KEEP_EVERY_SECONDS } from '../../../protocols/verifier-host/keep-protocol.js'
-import type { HeldName, IpfsKept, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKept, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../protocols/verifier-host/protocol.js'
 import type { DurableList } from './durable-list.js'
@@ -17,6 +17,13 @@ import { SPACE, codeFailure } from './read.js'
 
 /** The records the node holds in all: the book never holds more names than it. */
 export const NODE_KEPT_RECORDS = 256
+/** One name a site keeps, as the page's durable list holds it and the earlier file lists it: the id of the site, the name, the record its key signed (base64) and the seconds between puts. */
+export interface HeldName {
+  readonly site: string
+  readonly name: string
+  readonly record: string
+  readonly every: number
+}
 /** How long the node is given to say what a kept name has done, which a list shows beside what the book holds and never waits long for. */
 const STATE_MS = 5_000
 /** How long the node is given to take or let go of one record, and how long after a node that could not be asked none is asked again. */

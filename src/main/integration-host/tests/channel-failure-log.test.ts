@@ -38,6 +38,15 @@ describe('what the log says of a call to an integration that failed', () => {
     expect(r.logged).toEqual([`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (denied): alice.eth: the registry read was refused`])
   })
 
+  it('gives the words of a folder loaded for testing to nobody in a private session, as for an installed integration, and still names the call and the code', async () => {
+    const r = rig({ principal: FOLDER, privateSession: true })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'denied', detail: 'cannot reach secret.example' })
+    await expect(settled).rejects.toMatchObject({ code: 'denied' })
+    expect(r.logged).toEqual([`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (denied)`])
+    expect(r.logged.join('\n')).not.toContain('secret.example')
+  })
+
   it('names the call and the code of the same refusal by any other integration, and none of its words', async () => {
     const lookalikes = [
       integrationPrincipal('https://node.example', 'node'),
@@ -129,6 +138,15 @@ describe('what the log says of the install\'s own check of an integration', () =
     r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'not a .og name' })
     await expect(settled).rejects.toMatchObject({ code: 'invalid' })
     expect(r.logged).toEqual([`[integration-host] ${FOLDER} (install check) ${NET}.getBlockHeight refused (invalid): not a .og name`])
+    expect(r.levels).toEqual(['log'])
+  })
+
+  it('gives the words of a folder\'s refusal to nobody in a private session, as for an installed integration, though the check names it', async () => {
+    const r = rig({ principal: FOLDER, installCheck: true, privateSession: true })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'secret.example is not a .og name' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${FOLDER} (install check) ${NET}.getBlockHeight refused (invalid)`])
     expect(r.levels).toEqual(['log'])
   })
 

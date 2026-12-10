@@ -5,14 +5,13 @@ import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
 function changes () {
   const calls: string[] = []
   const sent: ToHost[] = []
-  const on = { lookupService: true, keepAnnounced: true }
+  const on = { lookupService: true }
   const subject = createIpfsSettingChanges({
     ipfsNode: { reconsider: () => { calls.push('ipfs.reconsider') }, recycle: () => { calls.push('ipfs.recycle') } },
     idleHost: () => { calls.push('idle') },
     send: (message) => { sent.push(message) },
     changed: () => { calls.push('changed') },
-    lookupService: () => on.lookupService,
-    keepAnnounced: () => on.keepAnnounced
+    lookupService: () => on.lookupService
   })
   return { subject, calls, sent, set: (next: Partial<typeof on>) => { Object.assign(on, next) } }
 }
@@ -34,11 +33,10 @@ describe('createIpfsSettingChanges', () => {
     expect(sent).toEqual([{ type: 'ipfs-lookup', allowed: false }])
   })
 
-  it('tells the host whether the names sites keep are put again before the node starts again when announcing changes', () => {
-    const { subject, calls, sent, set } = changes()
-    set({ keepAnnounced: false })
+  it('recycles only the node, and tells the host nothing, when announcing changes', () => {
+    const { subject, calls, sent } = changes()
     subject('announce')
-    expect(sent).toEqual([{ type: 'ipfs-site-names', on: false }])
+    expect(sent).toEqual([])
     expect(calls).toEqual(['ipfs.recycle', 'changed'])
   })
 })

@@ -164,18 +164,5 @@ export type IpfsPublished =
   | { readonly op: 'key-delete', readonly label: string }
   | IpfsPublishing
 
-/** What the host keeps for a site, so that the profile holds it: one name, whose signed record (base64), and how often it is put again; `site` is the principal's key scope, which a clear of cached data does not change. */
-export interface HeldName {
-  readonly site: string
-  readonly name: string
-  readonly record: string
-  readonly every: number
-}
-
-/** The person switched putting the names sites keep on or off: from the next put, and a node that starts puts each again only while it is on. */
-export interface SiteNamesMessage { readonly type: 'ipfs-site-names', readonly on: boolean }
-/** Every name sites keep, sent whenever it changes: what main saves, so that a start finds them. */
-export interface NamesHeldMessage { readonly type: 'names-held', readonly held: readonly HeldName[] }
-
 /** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
 export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }

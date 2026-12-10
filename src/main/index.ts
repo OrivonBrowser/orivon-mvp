@@ -60,7 +60,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged, ipfsSettingsChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsRouterWay, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged, ipfsSettingsChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, ipfsRouterWay, ipfsPublishRelaySet, codeRetirementsOf, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
@@ -68,8 +68,6 @@ import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
-import { forgetStats } from './verifier/forgotten-stats.js'
-import { payKeyDebtsWhenReady } from './verifier/key-forget.js'
 import { installStandards } from './standards/install-standards.js'
 import { lendEarlierSettings } from '../packages/preinstalled.js'
 import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
@@ -291,7 +289,7 @@ export function boot (runtime: Runtime): void {
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveNameContent: verifierNameContentCid })
     const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet added after the start's wait has its rows only then)
-    const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: ipfsRouterWay, earlierOpenPort: () => shell.settings.get('web3.ipfsOpenPort'), announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading(), replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
+    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: ipfsRouterWay, earlierOpenPort: () => shell.settings.get('web3.ipfsOpenPort'), retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
@@ -309,7 +307,7 @@ export function boot (runtime: Runtime): void {
     markStartup('storesLoaded')
     carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
     // The node's settings belong to the package that holds them: what an earlier version kept moves once the file is read (before this line every setting reads as its default), and a change applies at once.
-    watchNodeSettings(shell.settings, { publishingChanged: () => publishing?.settingsChanged(), nodeChanged: ipfsSettingsChanged })
+    watchNodeSettings(shell.settings, { nodeChanged: ipfsSettingsChanged })
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
     const seeded = seedClosedStack(shell.closedTabs, shell.session.previous())
@@ -361,15 +359,10 @@ export function boot (runtime: Runtime): void {
       portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
       ipfsLookupService: () => nodeSettings().lookupService(),
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
-      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
       routerHeld: (principal) => ctx.broker?.app.heldSync(principal, 'tcp.router') ?? true,
       settings: shell.settings,
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
     })
-    // The IPFS node is started at launch, without a page asking, when it held something published the last time: the settings it starts by are read now.
-    publishing?.resume().catch(() => {})
-    // The lasting addresses a Delete could not reach the node to remove are removed the next time the node runs, which is started for them once when it must.
-    if (!ctx.privateSession) payKeyDebtsWhenReady(ipfsPublishingNode, lastingAddresses)
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     installHeldSources(ctx, shell)
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.

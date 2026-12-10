@@ -94,16 +94,127 @@ describe('the id of an integration\'s own call', () => {
     expect(ids.hand(HOST, { owner: MIDDLE })).toBe(own)
   })
 
-  it('is recorded for no host, since nothing ends it, and owes no host a word at any Delete', () => {
+  it('is recorded for the host it was handed to, as a site\'s is, and a Delete of a site owes no host it', async () => {
     const ids = idsOf()
-    ids.hand(HOST, { owner: MIDDLE })
+    ids.onEnded = () => { throw new Error('nobody was owed') }
+    const own = ids.hand(HOST, { owner: MIDDLE })
     ids.flush()
-    expect(JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8') || '{}')).toMatchObject({ handed: {} })
+    expect(Object.values((JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')) as { handed: Record<string, Record<string, string>> }).handed[HOST] ?? {})).toHaveLength(1)
+    ids.end(SITE, undefined)
+    ids.end(MIDDLE, undefined)
+    await Promise.resolve()
+    expect(ids.owedTo(HOST)).toEqual([])
+    expect(ids.hand(HOST, { owner: MIDDLE })).toBe(own)
   })
 
   it('is never the id of the pair a site and the same integration make', () => {
     const ids = idsOf()
     expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).not.toBe(ids.hand(HOST, { owner: MIDDLE }))
+  })
+})
+
+describe('the removal of an integration', () => {
+  it('ends its own id in every profile, owes each host that was handed one, and tells in the turn after', async () => {
+    const ids = idsOf()
+    const ended: string[][] = []
+    ids.onEnded = (hosts) => { ended.push([...hosts]) }
+    const shared = ids.hand(HOST, { owner: MIDDLE })
+    const nym = ids.hand(HOST, { owner: MIDDLE, profile: 'nym' })
+    const elsewhere = ids.hand(OTHER_HOST, { owner: MIDDLE })
+    const other = ids.hand(HOST, { owner: OTHER_MIDDLE })
+    const site = ids.hand(HOST, { owner: SITE })
+    ids.endOwn(MIDDLE)
+    expect(ids.owedTo(HOST).slice().sort()).toEqual([shared, nym].sort())
+    expect(ids.owedTo(OTHER_HOST)).toEqual([elsewhere])
+    expect(ended).toEqual([])
+    await Promise.resolve()
+    expect(ended.map((hosts) => hosts.slice().sort())).toEqual([[HOST, OTHER_HOST].sort()])
+    expect(ids.hand(HOST, { owner: OTHER_MIDDLE })).toBe(other)
+    expect(ids.hand(HOST, { owner: SITE })).toBe(site)
+  })
+
+  it('hands a reinstall the id of the next generation, in every profile, never the one that ended', () => {
+    const ids = idsOf()
+    const before = ids.hand(HOST, { owner: MIDDLE })
+    const beforeNym = ids.hand(HOST, { owner: MIDDLE, profile: 'nym' })
+    ids.endOwn(MIDDLE)
+    expect(ids.hand(HOST, { owner: MIDDLE })).toBe(keyScopeOf(SALT, codePartition(MIDDLE, 1, undefined)))
+    expect(ids.hand(HOST, { owner: MIDDLE, profile: 'nym' })).toBe(keyScopeOf(SALT, codePartition(MIDDLE, 1, 'nym')))
+    expect(ids.hand(HOST, { owner: MIDDLE })).not.toBe(before)
+    expect(ids.hand(HOST, { owner: MIDDLE, profile: 'nym' })).not.toBe(beforeNym)
+    expect(ids.generationOf(MIDDLE)).toBe(1)
+  })
+
+  it('keeps what a host is owed across a restart, and the new id, until its page has received it', () => {
+    const ids = idsOf()
+    const own = ids.hand(HOST, { owner: MIDDLE })
+    ids.endOwn(MIDDLE)
+    const restarted = idsOf()
+    expect(restarted.owedTo(HOST)).toEqual([own])
+    expect(restarted.hand(HOST, { owner: MIDDLE })).not.toBe(own)
+    restarted.settled(HOST, [own])
+    restarted.flush()
+    expect(idsOf().owedTo(HOST)).toEqual([])
+  })
+
+  it('finds an id that was handed before a quit and written by `flush`, and owes nothing for an integration that was handed none', async () => {
+    const ids = idsOf()
+    const own = ids.hand(HOST, { owner: MIDDLE })
+    ids.flush()
+    ids.onEnded = () => { throw new Error('nobody was owed') }
+    const restarted = idsOf()
+    restarted.endOwn(OTHER_MIDDLE)
+    await Promise.resolve()
+    expect(restarted.owedTo(HOST)).toEqual([])
+    restarted.onEnded = undefined
+    restarted.endOwn(MIDDLE)
+    expect(restarted.owedTo(HOST)).toEqual([own])
+  })
+
+  it('is no end of a site: a site\'s id and its pairs\' stay, and `endOwn` of a site names nothing anew', () => {
+    const ids = idsOf()
+    const site = ids.hand(HOST, { owner: SITE })
+    const pair = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    ids.endOwn(MIDDLE)
+    ids.endOwn(SITE)
+    expect(ids.hand(HOST, { owner: SITE })).toBe(site)
+    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
+    expect(ids.owedTo(HOST)).toEqual([])
+  })
+
+  it('names no id anew from a file that cannot be read, and leaves it as it is', () => {
+    writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
+    idsOf().endOwn(MIDDLE)
+    expect(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')).toBe('not json')
+  })
+})
+
+describe('the ids handed to a host for a move of what an earlier build kept', () => {
+  it('lists, for each principal, every id it has had in every profile from generation 0 to the one it is at, recorded for the host', () => {
+    const ids = idsOf()
+    ids.end(SITE, undefined)
+    const [site, middle] = ids.handEvery(HOST, [SITE, MIDDLE])
+    expect(site).toHaveLength(5 + 1)
+    expect(site).toContain(keyScopeOf(SALT, codePartition(SITE, 0, undefined)))
+    expect(site).toContain(keyScopeOf(SALT, codePartition(SITE, 1, undefined)))
+    expect(site).toContain(keyScopeOf(SALT, codePartition(SITE, 0, 'nym')))
+    expect(middle).toHaveLength(5)
+    expect(middle).toContain(keyScopeOf(SALT, codePartition(MIDDLE, 0, 'direct')))
+    // A Delete of the site in the shared profile afterwards owes the host both ids it was handed there, the one before the first Delete too, and none of the other profiles'.
+    ids.end(SITE, undefined)
+    expect(ids.owedTo(HOST).slice().sort()).toEqual([keyScopeOf(SALT, codePartition(SITE, 0, undefined)), keyScopeOf(SALT, codePartition(SITE, 1, undefined))].sort())
+  })
+
+  it('writes the file before it answers, so a quit loses none, and gives the same ids for the same principals', () => {
+    const ids = idsOf()
+    const first = ids.handEvery(HOST, [SITE])
+    expect(Object.keys((JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')) as { handed: Record<string, Record<string, string>> }).handed[HOST] ?? {}).sort()).toEqual([...(first[0] ?? [])].sort())
+    expect(idsOf().handEvery(HOST, [SITE])).toEqual(first)
+  })
+
+  it('refuses `unavailable` when the file cannot be read', () => {
+    writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
+    expect(() => idsOf().handEvery(HOST, [SITE])).toThrow(expect.objectContaining({ code: 'unavailable' }))
   })
 })
 
@@ -363,5 +474,94 @@ describe('a file of ids that cannot be read', () => {
     const text = readFileSync(join(dir, SITE_IDS_FILE), 'utf8')
     expect(text).not.toContain('app.example')
     expect(text).not.toContain('other.example')
+  })
+})
+
+describe('whether an integration was handed the site\'s id', () => {
+  it('is no until a host was handed an id of the site, in any profile, its pairs\' included, and never for another site', () => {
+    const ids = idsOf()
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: OTHER_SITE })
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: SITE, profile: 'nym' })
+    expect(ids.handedFor(SITE)).toBe(true)
+    expect(ids.handedFor(OTHER_SITE)).toBe(true)
+    const pairOnly = idsOf()
+    pairOnly.hand(HOST, { owner: OTHER_SITE, through: MIDDLE })
+    expect(pairOnly.handedFor(OTHER_SITE)).toBe(true)
+  })
+
+  it('is no again once a Delete ended the ids handed, and yes when the site is handed the next', () => {
+    const ids = idsOf()
+    ids.hand(HOST, { owner: SITE })
+    ids.end(SITE, undefined)
+    expect(ids.handedFor(SITE)).toBe(false)
+    ids.hand(HOST, { owner: SITE })
+    expect(ids.handedFor(SITE)).toBe(true)
+  })
+
+  it('is no when the file cannot be read, since no id is named then', () => {
+    writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
+    expect(idsOf().handedFor(SITE)).toBe(false)
+  })
+
+  it('is no, and throws nothing, when the salt the ids are made with cannot be read, so the Delete question still answers', () => {
+    let broken = false
+    const ids = new SiteIds(dir, () => { if (broken) throw new Error('the salt cannot be read'); return SALT }, () => {})
+    ids.hand(HOST, { owner: SITE })
+    expect(ids.handedFor(SITE)).toBe(true)
+    broken = true
+    expect(() => ids.handedFor(SITE)).not.toThrow()
+    expect(ids.handedFor(SITE)).toBe(false)
+  })
+})
+
+describe('a Delete on which the person unticked the id box', () => {
+  const retiredKeeping = (store: VerifierStore): void => { store.codePartitions.retire(SITE, undefined, { keepId: true }) }
+
+  it('names the partition anew and tells the stamps, and ends no id: the host is owed nothing and the site is handed the id it had', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    const pair = store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })
+    const told: string[] = []
+    store.codePartitions.onRetired = (stamp) => { told.push(stamp) }
+    retiredKeeping(store)
+    expect(store.codePartitions.generationOf(SITE)).toBe(1)
+    expect(told.length).toBeGreaterThan(0)
+    expect(store.siteIds.generationOf(SITE)).toBe(0)
+    expect(store.siteIds.owedTo(HOST)).toEqual([])
+    expect(store.siteIds.hand(HOST, { owner: SITE })).toBe(own)
+    expect(store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
+    expect(store.siteIds.handedFor(SITE)).toBe(true)
+  })
+
+  it('tells no host to let go of an id: the call to the sender of what the browser retired carries none', async () => {
+    const store = new VerifierStore(dir)
+    store.siteIds.hand(HOST, { owner: SITE })
+    const ended: string[][] = []
+    store.siteIds.onEnded = (hosts) => { ended.push([...hosts]) }
+    retiredKeeping(store)
+    await Promise.resolve()
+    expect(ended).toEqual([])
+  })
+
+  it('keeps the id across a restart, and the person\'s next Delete, left ticked, ends it and owes the host as every Delete does', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    store.siteIds.flush()
+    retiredKeeping(store)
+    const restarted = new VerifierStore(dir)
+    expect(restarted.siteIds.hand(HOST, { owner: SITE })).toBe(own)
+    restarted.codePartitions.retire(SITE)
+    expect(restarted.siteIds.owedTo(HOST)).toEqual([own])
+    expect(restarted.siteIds.hand(HOST, { owner: SITE })).not.toBe(own)
+  })
+
+  it('ends the id when the Delete was not told to keep it, as before', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    store.codePartitions.retire(SITE, undefined, {})
+    expect(store.siteIds.owedTo(HOST)).toEqual([own])
+    expect(store.siteIds.generationOf(SITE)).toBe(1)
   })
 })

@@ -9,7 +9,7 @@ import type { StandardsService } from '../standards-service.js'
 import { createConfirmGate } from './confirm-gate.js'
 
 export interface ConfirmEachCallInputs {
-  /** The book of yes answers the announcer keeps, so that a Delete of a site and a clear of cached data empty these answers with the others. */
+  /** The book of yes answers the browser keeps, so that a Delete of a site and a clear of cached data empty these answers with the others. */
   readonly yes: Pick<YesBook, 'has' | 'remember'>
   /** Whether the person's mode answers the sheet for an AI agent (Auto does). */
   readonly answeredByMode?: AnsweredByMode | undefined

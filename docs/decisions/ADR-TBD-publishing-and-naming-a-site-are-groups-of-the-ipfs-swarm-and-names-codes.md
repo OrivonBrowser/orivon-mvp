@@ -19,7 +19,7 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
 | Code | Group (words, risk) | Functions | Effect |
 |---|---|---|---|
 | `IPFS_0_2` | `store`, as in `_0_1`, widened | `importBegin`, `importChunk`, `importEnd`: a folder as a CAR, in chunks within the call payload limit, kept locally and unannounced; returns the CID | local |
-| `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer, a pinning service; whether a relay is set; and who can open the sites now, `reach`, with a `reason` when no one can) | network |
+| `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer; whether a relay is set; and who can open the sites now, `reach`, with a `reason` when no one can) | network |
 | `IPFS_0_2` | `address`: "Keep a lasting IPFS address for your site", risk 6 | `keyCreate(label)`, `namePublish(label, cid)`; keys stay in the node, in the caller's space, and are named by the label the caller gave them | network |
 | `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `upload(cid)`: a folder the caller keeps in its own space (`IPFS_0_2` `store`), uploaded as a collection, returns a reference; `feedCreate(label)`, `feedUpdate(label, reference)`: a feed under a key the browser holds for that caller and label; `batches()`: room and time left, never which batch. The decoder shows the folder, the batch's room and the days left | network |
 | `NAMES_0_2` | `manage`: "Change where your names point", risk 8 | `setRecord(name, recordType, value)`. The namespace's resolver answers by building the transaction through `ETH_0_1`, and the person confirms it as an Account call. The decoder shows the name, the record, the old and new values, and the fee | account |
@@ -52,7 +52,7 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   reachable for as long as the browser runs and no longer. `published()` says the folder is held on this computer and
   who can open the sites now (`reach`, below); with announcing switched off it answers `reach: off` and a relay of `none`, and the
   settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
-  reachable while this computer is off names a pinning service (below), and `published()` says, for each folder, what that service holds.
+  reachable while this computer is off connects a pinning service on the IPFS package's page and pins the folder there by hand (below): a publish sends the service nothing, and `published()` says nothing of a service.
 - **A hole-punch dial leaves from one port the browser chose, and the node's net honours that port alone.** A computer behind a router that maps no port is
   reached by a visitor who dials it at the same moment it dials the visitor, and the router keeps the port the dial leaves from. The node's network is Orivon's
   host, so the port is the host's to give. For each publishing session the browser chooses one TCP port (random from 49152 to 65535, free by a trial bind, held until
@@ -116,7 +116,7 @@ resolve.
   - the upload path proven under WebAssembly.
 
   A sustained upload past about 80 MB stalls without a chequebook, so site-sized uploads are what is offered.
-- A site can be kept reachable while this computer is off by a pinning service the person chooses and pays, over the Pinning Service API (below).
+- A site can be kept reachable while this computer is off by a pinning service the person chooses and pays, over the Pinning Service API, pinned by hand on the Pinning page (below): a publish sends the service nothing.
 - A Delete of a site withdraws each root its code announced, in every profile it ran in, before it lets go of the pins under them. The keys stay unless the
   person ticks them on the Delete question, and a node that cannot be asked keeps them until it can.
 
@@ -273,7 +273,7 @@ agrees to by saying yes to publishing, never before.
   or the router then answers (a router that maps the port still wins, as it always did). A relay that turns up later therefore changes nothing until Orivon
   is started again. The reach that follows is read as any listening node's is: `checking` for the settle, then what visitors find.
 - **What the person is told.** Once the node has run long enough and visitors still cannot open the site, a sheet says so in words and lists what can be done, in
-  the order that costs least: switch on UPnP or NAT-PMP in the router, forward the port by hand, use IPv6, name a relay, keep a copy at a pinning service. It
+  the order that costs least: switch on UPnP or NAT-PMP in the router, forward the port by hand, use IPv6, name a relay, pin the folder at a pinning service by hand. It
   appears once per reason in a run. For the two reasons of a hole that could not be punched the sheet says what each means in fixed words and is shown only
   once the node listens again and is still not reached (a person who had forwarded the port by hand is told nothing): it offers the router, a relay the person
   names, the port by hand (naming it), IPv6 and a pinning service. The sheet that asks for the yes says that, when the router opens no port, a hole is punched in
@@ -283,31 +283,29 @@ agrees to by saying yes to publishing, never before.
 
 ## Keeping a copy at a pinning service
 
-A folder announced from this computer is reachable while Orivon runs. A person who needs it reachable while this computer is off names a pinning
-service in Settings, under Pinning service, by its API address and a token made at the service, and the browser asks that service to keep a copy.
+A folder announced from this computer is reachable while Orivon runs. A person who needs it reachable while this computer is off connects a pinning
+service on the IPFS package's page, by its API address and a token made at the service, and pins the folder there by hand. A publish sends the service nothing.
 
 - **One protocol and one opaque token.** The Pinning Service API is a published OpenAPI document that more than one service serves, and a bearer token fits the
   credential vault as it is. A CAR upload is a different protocol at each service (a multipart form, a signed S3 request, a UCAN invocation), so building one would
   mean choosing a service for the person. Orivon names no service and has no default; the setting's help names two as examples.
-- **After the announce, and only then.** Once `provide` has succeeded, the browser asks the service once to keep the folder: the content identifier, and the
-  addresses to fetch it from when the node gives them. A folder the person said Not now to, an announce that failed, and a person with no service are asked of
-  nothing. The person's yes covers it: the publish sheet names the service, says it keeps everything in the folder and that the person pays it. A yes given on a
-  sheet that named no service does not cover one, so the person is asked again, on the sheet that names it.
+- **A publish sends the service nothing.** The announce asks the service for no copy, and the publish sheet names no service: pinning a folder is the person's own act on
+  the Pinning page, which is the only place the browser asks the service to keep one.
 - **The service fetches from this computer.** It finds the folder through the provider record the announce made, and reaches this computer through the router's port or the relay
-  the person named; a relay must send no limit while it does. So this computer stays on until the site shows `pinned`. Whether a given service's own nodes can dial a circuit address is
+  the person named; a relay must send no limit while it does. So this computer stays on until the service holds the folder. Whether a given service's own nodes can dial a circuit address is
   only learned with a real service, which is a practice test and never the gate.
 - **The token** is sealed in the credential vault in one record with the service's address and gateway address, so it cannot be sent to an address it was not saved
   with. It goes in the `Authorization` header of the requests to the API address, to no other address (the gateway never receives it), through a fetch that follows no
   redirect. The settings page is told the host and whether the connection outlives this run, never the token, and the page that typed it is not handed it back. A leaked
   token lets its holder list, add and remove pins in that account and use its quota, so the help tells the person to make one for this use.
-- **The states are the browser's reading.** `published()` and the site's row say, for each folder, `none` (not asked), `queued`, `pinning`, `pinned`, `failed` or
-  `unknown`, with a reason in words from a fixed set. `pinned` is said only when the service lists a pin of exactly that folder's content identifier as pinned and,
+- **The states are the browser's reading.** What the browser says of a folder at the service, `none` (not asked), `queued`, `pinning`, `pinned`, `failed` or
+  `unknown`, with a reason in words from a fixed set, is never told to a site: `published()` carries no word of a service. `pinned` is said only when the service lists a pin of exactly that folder's content identifier as pinned and,
   when the person gave the service's gateway, the first block the gateway serves for the folder hashes to that identifier. A service that answers about another
   content identifier reads `unknown` and says so; a gateway that answers other bytes reads `failed`; a service that refused the request reads `failed` with its
   reason as a plain code. Nothing else of the service's text is shown, and the page is never told which service it is.
-- **Letting go.** Stopping an announce (`unprovide`) and deleting a site ask the service to remove its requests for those folders, by content identifier, and only
-  for folders the node confirmed this site announced; a pin of another folder, made by hand, stays. A service that cannot be reached then keeps its copy, and the
-  Delete says so. A folder two sites announce under one identifier is let go when either stops.
+- **Letting go.** Deleting a site asks the service to remove the pins this browser itself marked for the folders the site kept, by content identifier; a pin of
+  another folder, or one the person made by hand, stays. A service that cannot be reached then keeps its copy, and the Delete says so. A folder two sites keep
+  under one identifier is let go when the last of them is deleted.
 - **What a report says.** Whether a service is set, and the requests to it by outcome (asked, already held, refused, no funds, token refused, unreachable), the
   readings by state, the checks of a gateway by outcome and the releases by outcome: counts only, never an identifier, the service's address or the token.
 

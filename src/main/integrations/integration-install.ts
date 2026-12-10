@@ -87,7 +87,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }

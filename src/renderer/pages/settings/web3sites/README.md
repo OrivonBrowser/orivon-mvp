@@ -3,7 +3,7 @@
 **What lives here.** `web3sites-model.ts` holds the decisions (which list a site is in, the order, the words a row, its
 tunnel and its stored files are told in), `kept-records-words.ts` the words of an armed Delete about the records of a site this version cannot read, `data-transfer-words.ts` the words of an export and an import, `web3sites-part.ts` the state (what main listed, which rows are open, which
 switch waits for main's answer), `web3sites-view.ts` the lists and their rows, and `web3sites-panel.ts` the panel a row
-opens onto, with `web3sites-published.ts` drawing the folders a site published and what its pinning service holds of each, in the words of `web3sites-published-words.ts`. `web3sites.css` is the look. The section's rows are in [`../sections/apps.ts`](../sections/apps.ts); the
+opens onto. `web3sites.css` is the look. The section's rows are in [`../sections/apps.ts`](../sections/apps.ts); the
 section keeps the id `apps`, so its address does not change.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
@@ -45,8 +45,7 @@ own row of the same group. The page never learns the integration's id: main name
 line, not in the row.
 
 **Delete asks twice, and not while the site is open.** The first press arms it for four seconds (`ARM_MS`; the page does
-not redraw while a button waits for its second press); the second sends the request. The armed line says first, for every site, in one fixed sentence that
-names no service, that what integrations keep for the site goes with it too, lasting addresses included, which can then never be updated again (`armedDeleteWords`). A site that added integrations to the
+not redraw while a button waits for its second press); the second sends the request. A site that added integrations to the
 browser, or carries an extension, shows one row for each under the armed button, each with a box that starts unticked: what
 is not ticked stays in the browser, and the request names the ticked ones. Records of the site that this version of Orivon cannot read are one more row (`KEPT_RECORDS_ID`),
 ticked at first (`firstTicked`) because a kept record counts as an integration of its site: a Delete that leaves it ticked sets them aside with a copy of the file (`keptRecordsWords` says so under the rows, and when a record names another site too, that setting it aside ends what that site's integrations were given as well: `SiteDataStatus.alsoFor`), and one that unticks it leaves them as written. The ticks are held in the part, not the DOM, so a

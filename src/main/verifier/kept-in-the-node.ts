@@ -1,20 +1,14 @@
-// What Delete and the removal of a profile's storage forget of what a site's code kept: the announces and pins in the IPFS node, and the lasting
-// addresses (IPNS keys) the node keeps. Each forget throws when something may remain. No Electron: what the host can do comes in.
+// What Delete and the removal of a profile's storage forget of what a site's code kept in the IPFS node: the pins, and the copy the person's pinning service holds of them.
+// What the node's own page announces and names, and the lasting addresses it made, are under the site's id and the retired spaces, which the page lets go of when the
+// browser tells it of them (`onForget`). Each forget throws when something may remain. No Electron: what the host can do comes in.
 
-import type { IpfsForgetOp } from '../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from './code-files-forget.js'
-import type { CodeFilesDeps, ForgetsPayer } from './code-files-forget.js'
+import type { CodeFilesDeps, ForgetOptions, ForgetsPayer } from './code-files-forget.js'
 import { EVERY_PARTITION } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
 import { createCopyHolders } from './copy-holders.js'
-import type { HeldByOthers } from './copy-holders.js'
-import type { ForgetStats } from './forgotten-stats.js'
-import { createKeyForget } from './key-forget.js'
-import type { KeyForget } from './key-forget.js'
-import type { KeyedPrincipals } from './keyed-principals.js'
-import { createWithdrawal } from './withdraw-announces.js'
 
 /** How long the forgets owed hold the requests back: no longer than a request waits for the host to listen (`LISTEN_WAIT_MS` of `verifier-subsystem.ts`). What is not made by then stays owed. */
 export const OWED_PAY_MS = 10_000
@@ -36,29 +30,13 @@ export interface KeptInTheNodeDeps {
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Asks the person's pinning service to let go of the folders a site published; see `CodeFilesDeps.release`. */
   readonly release?: CodeFilesDeps['release']
-  /** The profile the site at `origin` runs in for the page in the web contents `webContentsId`, as a request for its code would name it. */
-  readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
-  /** Whether the tab's tunnel choice covers the page at `origin` but cannot carry it: a request for its code is refused then, and so is a question about what else keeps its folders. */
-  readonly barredOf: (origin: string, webContentsId?: number) => boolean
-  /** What main asks the node of a principal's announces and keys. `generation` names the scope of the principal's id at that generation (`KeyForgetDeps.publish`). */
-  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number, generation?: number) => Promise<HostReplies['ipfs-publish']>
-  /** The generation of the id a principal is handed in `profile` (`KeyForgetDeps.generationOf`). */
-  readonly siteIdGenerationOf?: (principal: string, profile: Profile | undefined) => number
-  /** Whether the node announces now: the person keeps sites announced and has set a relay. */
-  readonly announcing: () => boolean
-  /** Whether the IPFS node runs now; a question about it is never allowed to start it. */
-  readonly nodeReady: () => boolean
-  readonly keyed: () => KeyedPrincipals
-  readonly stats: ForgetStats
-  /** Told after announces or keys were removed. */
-  readonly changed: () => void
 }
 
 export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   /** The principals of the site at `origin` whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
   readonly principalsKeepingFor: (origin: string) => string[]
-  /** Every partition of a principal. */
-  readonly forgetCodeFiles: (principal: string) => Promise<void>
+  /** Every partition of a principal; with `keepId` the id of the site is not ended (a Delete on which the person unticked the id box). */
+  readonly forgetCodeFiles: (principal: string, options?: ForgetOptions) => Promise<void>
   /** One profile of a site. */
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>
   /**
@@ -69,18 +47,9 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly afterOwed: (then: () => void) => void
   /** How many times any partition of `principal` has been retired. What the person said yes to belongs to the folder as it was before a Delete, so it is kept with this number. */
   readonly retirementsOf: (principal: string) => number
-  /**
-   * For a caller that stopped announcing a folder, in the partition its call ran in: which of the folders it is asked about another caller still keeps or announces.
-   * Fixed when the call is made, so the partition is the one the call had. A caller whose partition cannot be named cannot tell, which spares every folder.
-   */
-  readonly keptByOthersOf: (who: { readonly caller: string, readonly origin: string | undefined, readonly sender: number | undefined }) => HeldByOthers
-  /** The lasting addresses a site and its integrations made. They are not partitions: no retirement renames them, so they have a forget of their own. */
-  readonly keys: KeyForget
 } {
-  deps.stats.watchKeyed(() => deps.keyed().reading())
-  const withdraw = createWithdrawal({ partitions: deps.partitions, announcing: deps.announcing, publish: deps.publish, stats: deps.stats, changed: deps.changed })
-  const othersHolding = createCopyHolders({ partitions: deps.partitions, profiles: EVERY_PARTITION, pins: deps.pins, publish: deps.publish, announcing: deps.announcing })
-  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, withdraw, othersHolding, ...(deps.release !== undefined && { release: deps.release }) }
+  const othersHolding = createCopyHolders({ partitions: deps.partitions, profiles: EVERY_PARTITION, pins: deps.pins })
+  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, othersHolding, ...(deps.release !== undefined && { release: deps.release }) }
   const payer = createForgetsPayer({ ...forgetting, log: (line) => { console.error(`[verifier] ${line}`) } })
   let paying: Promise<void> | undefined
   return {
@@ -95,18 +64,6 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
       paying ??= payWithin(payer)
       paying.then(then).catch((error: unknown) => { console.error('[verifier] after the forgets owed:', error) }) // orivon:floating-ok -- caught above
     },
-    retirementsOf: (principal) => deps.partitions().retirementsOf(principal),
-    keptByOthersOf: ({ caller, origin, sender }) => {
-      const cannotTell: HeldByOthers = async () => undefined
-      if (origin === undefined) return async (cids) => await othersHolding({ principal: caller, partitions: [undefined] }, cids)
-      try {
-        if (deps.barredOf(origin, sender)) return cannotTell
-        const profile = deps.profileOf(origin, sender)
-        return async (cids) => await othersHolding({ principal: caller, partitions: [profile] }, cids)
-      } catch {
-        return cannotTell
-      }
-    },
-    keys: createKeyForget({ keyed: deps.keyed, publish: deps.publish, ...(deps.siteIdGenerationOf !== undefined && { generationOf: deps.siteIdGenerationOf }), stats: deps.stats, ready: deps.nodeReady, changed: deps.changed })
+    retirementsOf: (principal) => deps.partitions().retirementsOf(principal)
   }
 }

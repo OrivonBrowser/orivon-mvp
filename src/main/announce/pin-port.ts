@@ -1,4 +1,4 @@
-// What the announcer and the Delete of a site ask of a pinning service, as types: the acts, their words and what a service holds of a folder. A service is
+// What the IPFS package's copy at a pinning service and the Delete of a site ask of it, as types: the acts, their words and what a service holds of a folder. A service is
 // the IPFS package's to build (`src/packages/ipfs/`), so these are the shape core asks for and the package fills in, and core imports nothing of how one is reached.
 // Durable: types only.
 

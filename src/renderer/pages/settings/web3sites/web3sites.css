@@ -54,15 +54,6 @@ img.w3s-icon { border-radius: 6px; }
 .w3s-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .w3s-actions-start { display: flex; flex-wrap: wrap; gap: 8px; }
 /* The folders a site published: the short content id, whether it is announced, and what the pinning service holds. */
-.w3s-published { margin-top: 12px; }
-.w3s-published-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.w3s-published-folder { display: grid; gap: 2px; padding: 8px 12px; border-radius: 8px; background: var(--wsurface); font-size: 12.5px; }
-.w3s-published-cid { color: var(--wink-strong); }
-.w3s-pin { font-weight: 500; color: var(--wink); }
-.w3s-pin.is-ok { color: var(--wok-text); }
-.w3s-pin.is-waiting { color: var(--waccent-text); }
-.w3s-pin.is-bad { color: var(--wdanger-text); }
-.w3s-published-note { margin: 6px 0 0; font-size: 12.5px; }
 p.w3s-status { margin: 8px 0 0; font-size: 12.5px; }
 .w3s-status-block { display: flex; flex-direction: column; align-items: flex-start; }
 .w3s-status-block p.w3s-status { margin-top: 4px; }

@@ -18,11 +18,10 @@ none of its integrations'; `sparedNoter` notes it once for the report; for recor
 libraries the site added, since setting the rows aside frees the site, and the release it owes is written down before the rows go),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
-`published-status.ts` reads the folders a site published from this computer and what the person's pinning service holds of each, for the panel,
-over injected sources. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
+`web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `published-status.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -45,18 +44,12 @@ and named in the reply, and the steps after it still run: a site half-deleted mu
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when the node kept what a removed integration had asked it to keep, delete the lasting IPFS addresses the site and its integrations made when the person ticked that row (`addressesStep` in `address-steps.ts`, run right after the files the integrations left), give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when the node kept what a removed integration had asked it to keep, give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
-**Lasting IPFS addresses are one more row of the question.** A site, or an integration it added, that made an IPNS key in the node is asked about as one row,
-"Its lasting IPFS addresses (N): the sites you published under them stop being updatable", ticked unless the person unticks it, with the count and never a name or a
-label (`addressesQuestion` in [`address-steps.ts`](address-steps.ts); a node that cannot be counted shows the row without a number, and a site with none, or a private
-window, shows no row). The request carries `remove.addresses` only when the row was shown and ticked, so a request without it keeps the keys. Ticked, `addressesStep` deletes
-every key of every principal of the site in every scope through the verifier's `key-delete`, which only main can send, and the principal leaves the record of who made a
-key once none remains; unticked, it keeps them and says so in a line under the row. A node that cannot be asked (off, announcing off, keys locked) or a record that cannot be
-written keeps the keys, reports the entry as not done in a sentence of its own with no Try again, and writes the debt down so the next start pays it
-([`../verifier/key-forget.ts`](../verifier/key-forget.ts)). The step counts its outcomes into `orivon://report` (`../verifier/forgotten-stats.ts`) without a key, an address
-or a label.
+**The site's id is one box of the question.** What integrations keep for a site beyond a Clear is under the id its calls are handed. Once one was handed it
+(never in a private window) the armed Delete holds a box, ticked: ticked, the id ends and each integration hears it (`onForget`); unticked (`keepId`), the id
+stays and the site added again is handed it. Why and how: `../verifier/DESIGN.md`, The id of a site.
 
 **The Swarm feeds go with the site's id.** The browser has no Swarm step of its own: a Delete ends the site's id, and the Swarm node's page is told it ended (`onForget`), which drops the feeds it kept
 under that id. A Clear of the site's data leaves them. The question lists no feeds and counts none: the page holds them, and a count per site would need a call main makes to the page.
@@ -209,8 +202,7 @@ failure, and a wallet not started leave the entry to the site's next Delete in t
 this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
 they forget them all the same. The steps that forget the files an integration's code kept in the IPFS node and the wallet connections of the site's integrations read the same named set
 (`namedUnreadPrincipalsOf`): a record or a row that names no site spares no integration of the site in them either. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
-sites' and integrations' files included, and the Delete says so. A kept integration keeps its own lasting addresses too: `addressesStep` asks about the
-principals of the site and of the integrations that go, never of one that stays installed (`installedPrincipalsOf`). The version of the site the person kept the old one of is forgotten only when no
+sites' and integrations' files included, and the Delete says so. A kept integration keeps what it asked the node to keep, under its own id: the forget steps read the principals of the site and of the integrations that go, never of one that stays installed (`installedPrincipalsOf`). The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 
 When the wallet cannot read its connections file the wallet step is not named as failed: `Connections.forget` and `forgetPrincipals` write the forget down, forget the
