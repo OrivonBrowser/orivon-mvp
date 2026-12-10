@@ -110,7 +110,7 @@ export interface IntegrationCallContext {
    * - It is the same on every call made for the site (or for the pair) in this profile, and it is kept across a Clear of the site's data (`OrivonIntegrationHost.onForget`'s `cleared`), where `partition` is replaced. Only
    *   a Delete of the site ends it (in one profile too: the removal of the site's separate storage there), with the id of every pair made with the site at the root of a chain: the next call made for the site
    *   afterwards is handed a new id, and `onForget` tells the integration the ids a Delete ended as `siteIds`. The Delete asks the person whether the site's id ends with it, the box ticked unless the person unticks it:
-   *   a Delete the person left the box unticked on ends no id, so the site added again is handed the id it had, `siteIds` names nothing for it, and every integration the site used can recognise it again. The browser remembers
+   *   a Delete on which the person unticked the box ends no id, so the site added again is handed the id it had, `siteIds` names nothing for it, and every integration the site used can recognise it again. The browser remembers
    *   the generation of at most 65,536 deleted sites in a profile's folder; a site deleted before the newest of them may be handed an id it was handed before.
    * - It is opaque: text that cannot be turned back into an origin or a name, never the same for two sites, and never handed to the site itself. An integration does not put it in an answer; the asker would learn it.
    * - An integration may therefore recognise a site it has met before, after the person cleared that site's data. The id tells it nothing else about the site.
