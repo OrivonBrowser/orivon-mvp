@@ -782,8 +782,8 @@ What follows bounds this build of Orivon, not the standard.
   `ipfs://` or `bzz://` address; for an evaluation that lists no names, the content's manifest names the host
   asked about, or the content has no manifest (a website). A name that points at judged content without
   being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be
-  read, answer `level: null`. Any address that names no content (a web address,
-  a name no resolver serves, a name that does not resolve, content the provider has not evaluated), a provider that does not answer,
+  read, answer `level: null`. Any address that names no content (a web address or a name no
+  resolver the person has on serves, a name that does not resolve, content the provider has not evaluated), a provider that does not answer,
   and a provider description that cannot be read all answer `level: null`, naming the provider by its
   address in the last case; with no provider chosen it answers `provider: null` and asks nothing.
 - **A page's lookups are its own.** Each calling origin has its own answers kept, and a name is

@@ -4,6 +4,7 @@
 // registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 
 import { ADDRESS_SUFFIX } from './protocol.js'
+import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import type { TunnelRoute } from './verifier-host/protocol.js'
 
@@ -336,10 +337,10 @@ export class NameRouter {
     return this.#sets.other
   }
 
-  /** Whether a name resolver the person has on is asked for `host`: the group of its own top-level domain holds an integration row that is on, above the engine row and above any row stopped or revoked (`askedRows`), never the group of `*`, which serves no name in particular. `pathOf` is not this: a group of resolvers that are off, stopped or revoked, a closed group and the table of `failClosed` stay on the integration path so that no name reaches DNS. False for a table that arrived as sets (`setPaths`), which holds no rows. */
+  /** Whether a name resolver the person has on is asked for `host`: the group the router routes it through (its own top-level domain's when that has one, else the group of `*`) holds an integration row that is on, above the engine row and above any row stopped or revoked (`askedRows`). Never one the router hands no resolver: a special-use name, an address, a single label. `pathOf` is not this: a group of resolvers that are off, stopped or revoked, a closed group and the table of `failClosed` stay on the integration path so that no name reaches DNS. False for a table that arrived as sets (`setPaths`), which holds no rows. */
   hasResolverFor (host: string): boolean {
     const domain = topLevelDomainOf(host)
-    return domain !== undefined && askedRows(this.#rows.get(domain) ?? []).length > 0
+    return domain !== undefined && !RESERVED_TOP_LEVEL_DOMAINS.has(domain) && askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? []).length > 0
   }
 
   /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */

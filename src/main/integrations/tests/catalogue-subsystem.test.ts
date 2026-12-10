@@ -61,10 +61,30 @@ describe('whether a name resolver the person has on serves a name', () => {
     expect(servesName('anything.example')).toBe(false)
   })
 
-  it('is never so through a resolver placed for every other name: a web address, a special-use name and a developer folder are not offered', () => {
-    NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(), engineRow()] }, { key: '.fixturens', rows: [resolver()] }])
+  it('is so through a resolver placed for every other name: an ordinary web address is offered, and its score is asked as its site', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(), engineRow()] }])
     expect(NAME_ROUTER.otherPath()).toBe('integration')
-    for (const name of ['paypal.com', 'node.test', 'x.localhost', 'slug.unpacked.invalid']) {
+    for (const name of ['example.com', 'shop.example.net', 'node.fixturens']) {
+      expect(servesName(name), name).toBe(true)
+      expect(callerOf(name), name).toBe(`https://${name}`)
+    }
+  })
+
+  it('is not so through a resolver of every other name while it is off, stopped or revoked, or below the engine row', () => {
+    for (const state of ['off', 'stopped', 'revoked'] as const) {
+      NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(state), engineRow()] }])
+      expect(servesName('example.com'), state).toBe(false)
+      expect(callerOf('example.com'), state).toBe('example.com')
+    }
+    NAME_ROUTER.setGroups([{ key: '*', rows: [engineRow(), resolver()] }])
+    expect(servesName('example.com')).toBe(false)
+    NAME_ROUTER.failClosed()
+    expect(servesName('example.com')).toBe(false)
+  })
+
+  it('is never so for a special-use name, a developer folder, an address or a content address, whichever resolver is on', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(), engineRow()] }, { key: '.fixturens', rows: [resolver()] }])
+    for (const name of ['x.localhost', 'node.test', 'slug.unpacked.invalid', 'printer.local', 'x.ipfs.orivon', 'localhost', '127.0.0.1', CID_ADDRESS]) {
       expect(servesName(name), name).toBe(false)
       expect(callerOf(name), name).toBe(name)
     }
@@ -72,7 +92,14 @@ describe('whether a name resolver the person has on serves a name', () => {
     expect(callerOf('node.fixturens')).toBe('https://node.fixturens')
   })
 
-  it('counts a group the person made for an Internet top-level domain like any other (provisional)', () => {
+  it('leaves a name to the group that holds its domain: a resolver of every other name does not serve what an own group has off', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(), engineRow()] }, { key: '.fixturens', rows: [resolver('off'), engineRow()] }, { key: '.nobody', rows: [engineRow()] }])
+    expect(servesName('node.fixturens')).toBe(false)
+    expect(servesName('node.nobody')).toBe(false)
+    expect(servesName('node.other')).toBe(true)
+  })
+
+  it('counts a group the person made for an Internet top-level domain like any other', () => {
     NAME_ROUTER.setGroups([{ key: '.com', rows: [resolver(), engineRow()] }])
     expect(servesName('shop.com')).toBe(true)
     expect(servesName('shop.net')).toBe(false)
