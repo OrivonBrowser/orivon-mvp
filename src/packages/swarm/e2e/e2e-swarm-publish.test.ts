@@ -164,14 +164,14 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page sta
   expect(await uploadAllowed(site, await visit(app, chrome, `${site.origin}/`), 'never-begun')).toMatchObject({ ok: false, code: 'invalid' })
   await stageArchive(site, view, 'junk', new Uint8Array(1024).fill(120))
   const junk = await uploadAllowed(site, view, 'junk')
-  // A call of the page that writes and fails reads `timeout` to the site, as the router tells any write that may have left, with the page's own words.
-  expect(junk).toMatchObject({ ok: false, code: 'timeout' })
+  // The page refuses it before anything is sent and says so (`unsent`), so the site reads `unavailable`, as it does for a read, with the page's own words.
+  expect(junk).toMatchObject({ ok: false, code: 'unavailable' })
   expect(refusedWords(junk)).toMatch(/archive/)
   expect(node.posts('/bzz')).toHaveLength(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-publish-needs-storage] answers an upload with the page\'s words that say what to do and sends nothing when the node holds no storage, answers a feed\'s maker `limit` with words of one line, and lists the batches without their ids', async () => {
+it('[app:swarm-code-publish-needs-storage] answers an upload with the page\'s words that say what to do and sends nothing when the node holds no storage, answers a feed\'s maker `unavailable` with words of one line, and lists the batches without their ids', async () => {
   const { site, view } = await newSite('swarm-no-batch')
   const staged = await stageFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
   const before = node.posts('/bzz').length
@@ -185,13 +185,13 @@ it('[app:swarm-code-publish-needs-storage] answers an upload with the page\'s wo
   try {
     expect(await callOnce(site, view, 'batches', [], UPLOADS)).toEqual({ ok: true, value: [] })
     const none = await uploadAllowed(site, view, staged.id)
-    expect(none).toMatchObject({ ok: false, code: 'timeout' })
+    expect(none).toMatchObject({ ok: false, code: 'unavailable' })
     expect(refusedWords(none)).toMatch(/No storage to publish on: open the Swarm package, use a node of your own/)
     expect(await questionGone(app)).toBe(true)
-    // A feed's maker is told too, in the words of the node's storage, and nothing is made or sent: the browser draws no notice of its own for it. The page knows it sent nothing, so the answer is the definite
-    // `limit`, never `timeout`, and its words are one line of at most 80 characters that begin with what the person has to do.
+    // A feed's maker is told too, in the words of the node's storage, and nothing is made or sent: the browser draws no notice of its own for it. The page knows it sent nothing, so the answer is
+    // `unavailable`, never `timeout`, and its words are one line of at most 80 characters that begin with what the person has to do.
     const made = await callOnce(site, view, 'feedCreate', ['no-storage'], FEEDS, true)
-    expect(made).toMatchObject({ ok: false, code: 'limit' })
+    expect(made).toMatchObject({ ok: false, code: 'unavailable' })
     expect(refusedWords(made)).toMatch(/Choose a node of your own in the Swarm package: this one has no storage\.$/)
     expect(await questionGone(app)).toBe(true)
     expect(node.posts('/bzz')).toHaveLength(before)

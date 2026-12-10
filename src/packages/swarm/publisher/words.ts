@@ -25,6 +25,8 @@ export interface ErrorMakers {
   readonly unavailable: (words: string) => Error
   /** A bound reached, or a refusal made before anything was sent, in words of one line: the asker is answered `limit` with them, and is never told that the write may have left. Absent, a plain error that carries the code. */
   readonly limit?: (words: string) => Error
+  /** A write refused before anything was sent or kept (`orivonIntegration.unsent`): the asker is answered `unavailable` with the words, as for a read, and the next provider is handed the call. Absent, as `unavailable`. */
+  readonly unsent?: (words: string) => Error
 }
 
 /** Before any are handed in: a plain error that carries the code, which `asOrivonError` keeps as it is. */
@@ -66,12 +68,20 @@ export function unsent (words: string): never {
   throw own('limit', (makers.limit ?? coded('limit'))(words))
 }
 
-/** Runs a step that refuses before anything is sent: what it ends with as `unavailable` is told as `unsent` says. */
+/**
+ * A refusal of a write the page knows sent nothing and kept nothing, for a reason the person can mend, in words that say what to do. The asker is answered `unavailable` with the words, as it is for a read,
+ * and the router goes on to the next provider, which is handed the same call: nothing of it was sent. Anything that may have left is `unavailable` (told `timeout` for a write), and a bound reached is `unsent` above.
+ */
+export function sentNothing (words: string): never {
+  throw own('unavailable', (makers.unsent ?? makers.unavailable)(words))
+}
+
+/** Runs a step that refuses before anything is sent: what it ends with as `unavailable` is told as `sentNothing` says. */
 export async function beforeSending<T> (step: () => Promise<T>): Promise<T> {
   try {
     return await step()
   } catch (error) {
-    if (codeOf(error) === 'unavailable') return unsent((error as Error).message)
+    if (codeOf(error) === 'unavailable') return sentNothing((error as Error).message)
     throw error
   }
 }

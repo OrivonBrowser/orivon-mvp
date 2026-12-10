@@ -9,6 +9,8 @@ export const PIN_UNAVAILABLE = 'This node keeps no files: it runs with no disk t
 export interface PinDeps {
   readonly refusal: (reason: string) => Error
   readonly unavailable: (words: string) => Error
+  /** `orivonIntegration.unsent`: a pin is refused before anything is sent or kept. */
+  readonly unsent: (words: string) => Error
 }
 
 export interface Pin {
@@ -28,7 +30,7 @@ export function createPin (deps: PinDeps): Pin {
   return {
     pin: async (_context, reference) => {
       checked(reference)
-      throw deps.unavailable(PIN_UNAVAILABLE)
+      throw deps.unsent(PIN_UNAVAILABLE)
     },
     unpin: async (_context, reference) => {
       checked(reference)

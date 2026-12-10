@@ -9,6 +9,7 @@ import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.j
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
 import type { Announced } from './announce.js'
+import { unsentOf } from './keep.js'
 import type { Keeps } from './keep.js'
 import type { NamedReads } from './named-reads.js'
 import { canonicalCid } from './read.js'
@@ -22,10 +23,11 @@ export interface ProvidedDeps {
   readonly named: NamedReads
   /** The publish and address groups of `IPFS_0_2` and `IPFS_0_3` (`announce.ts`): the page answers them when it is given the way to. */
   readonly announced?: Announced
-  /** `orivonIntegration.refusal`, `orivonIntegration.limit` and `orivonIntegration.unavailable`. */
+  /** `orivonIntegration.refusal`, `orivonIntegration.limit`, `orivonIntegration.unavailable` and `orivonIntegration.unsent`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
+  readonly unsent: (words: string) => Error
 }
 
 /** What a lookup of providers is asked for when the page names neither: the time and the number of peers the standard's description says. */
@@ -44,12 +46,16 @@ export interface Provided {
 /** The time left of the call, for a pin that must end with it; none when the function has no deadline. */
 const msLeft = (context: IntegrationCallContext): number | undefined => Number.isFinite(context.deadlineAt) ? Math.max(1, context.deadlineAt - Date.now()) : undefined
 
-/** What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
-function failureOf (deps: Pick<ProvidedDeps, 'refusal' | 'limit' | 'unavailable'>, reply: Failed, keep: boolean): never {
+/**
+ * What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some.
+ * A keep refused before anything was sent to the node (`unsentOf`: the node is down or lacks the feature, the space cannot be listed) is `unsent`, so a write ends `unavailable` and the next provider is handed it,
+ * and any other failure of a write that may have left stays `unavailable` here and is told `timeout` by the browser.
+ */
+function failureOf (deps: Pick<ProvidedDeps, 'refusal' | 'limit' | 'unavailable'> & Partial<Pick<ProvidedDeps, 'unsent'>>, reply: Failed, keep: boolean): never {
   if (reply.failure === 'refused') throw deps.refusal(reply.reason)
   if (reply.failure === 'limit') throw deps.limit(reply.reason)
   const words = keep ? keepWordsOf(reply.reason) : undefined
-  throw deps.unavailable(words ?? '')
+  throw keep && deps.unsent !== undefined && unsentOf(reply) ? deps.unsent(words ?? '') : deps.unavailable(words ?? '')
 }
 
 const space = (context: IntegrationCallContext): string | undefined => context.partition

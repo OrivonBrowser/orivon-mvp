@@ -12,6 +12,7 @@ import { NO_WAY_WORDS, PAUSED_WORDS, keepWordsOf, lacksWords } from '../../../pr
 import { MAX_PEER_ADDRESS } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
+import { unsentOf } from './keep.js'
 import type { Keeps } from './keep.js'
 import type { PublishOps } from './publish.js'
 import type { SiteNames } from './site-names.js'
@@ -44,10 +45,11 @@ export interface AnnounceDeps {
   readonly changed: () => void
   /** What the calls ended with are counted here, for the report; none counts nothing. */
   readonly notes?: PublishNotes
-  /** `orivonIntegration.refusal`, `.limit` and `.unavailable`. */
+  /** `orivonIntegration.refusal`, `.limit`, `.unavailable` and `.unsent`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
+  readonly unsent: (words: string) => Error
 }
 
 export interface Announced {
@@ -65,23 +67,25 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   const refusal = (reason: string): Error => marked(deps.refusal(reason), 'invalid')
   const limit = (reason: string): Error => marked(deps.limit(reason), 'limit')
   const unavailable = (words: string): Error => marked(deps.unavailable(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
+  /** The error of a call refused before anything was sent to the node: a write ends `unavailable` with it and the next provider is handed the call, and a read ends `unavailable` as with any other. */
+  const unsent = (words: string): Error => marked(deps.unsent(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens()
-  const needSwitch = (): void => { if (!deps.announcing()) throw unavailable(PAUSED_WORDS) }
-  const needWay = (): void => { if (!hasWay()) throw unavailable(NO_WAY_WORDS); needSwitch() }
+  const needSwitch = (): void => { if (!deps.announcing()) throw unsent(PAUSED_WORDS) }
+  const needWay = (): void => { if (!hasWay()) throw unsent(NO_WAY_WORDS); needSwitch() }
   const refused = (): Error => refusal('the request was refused')
   const stopped = (context: IntegrationCallContext): void => { if (context.signal.aborted) throw marked(deps.unavailable(''), 'stopped') }
 
   /** What a failed reply says to the caller: a folder or key the page does not hold is as unknown as one never made, and an `unavailable` says the page's reason only when it is one of the closed words a site can act on. */
-  function fails (failure: CodeFailure, reason: string): never {
+  function fails (failure: CodeFailure, reason: string, sentNothing = false): never {
     if (failure === 'refused' || failure === 'not-found') throw refused()
     if (failure === 'limit') throw limit('the answer is over the limit')
-    throw unavailable(keepWordsOf(reason) ?? '')
+    throw sentNothing ? unsent(keepWordsOf(reason) ?? '') : unavailable(keepWordsOf(reason) ?? '')
   }
   const published = async (context: IntegrationCallContext, op: Parameters<PublishOps['run']>[0]['op'], siteId = context.siteId): Promise<IpfsPublished> => {
     const space = context.partition
     if (space === undefined) throw refusal('a node keeps content only in the space of a site that asks')
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
-    return reply.ok ? reply.published : fails(reply.failure, reply.reason)
+    return reply.ok ? reply.published : fails(reply.failure, reply.reason, unsentOf(reply))
   }
   /** A call that serves no site, or one the browser gave no id: it has no name or key of its own. */
   const noId = (context: IntegrationCallContext): boolean => context.partition === undefined || context.siteId === undefined
@@ -93,7 +97,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   async function keeps (context: IntegrationCallContext, cid: string): Promise<boolean> {
     if (context.partition === undefined) throw refused()
     const reply = await deps.keeps.pins(context.partition, context.signal)
-    return reply.ok ? reply.pins.some((pin) => pin.cid === cid) : fails(reply.failure, reply.reason)
+    return reply.ok ? reply.pins.some((pin) => pin.cid === cid) : fails(reply.failure, reply.reason, unsentOf(reply))
   }
 
   /** What the node announces for the caller, or `idle` for a node that runs without having been started to publish (the person's first yes does that): an answer, no failure. */
@@ -102,7 +106,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     if (space === undefined) throw refused()
     const reply = await deps.node.run({ space, op: { op: 'provided' }, deadlineMs: msOf(context), cancelled: context.signal })
     if (reply.ok) return reply.published.op === 'provided' ? reply.published : fails('unavailable', '')
-    return reply.failure === 'unavailable' && reply.reason === lacksWords('provide') ? 'idle' : fails(reply.failure, reply.reason)
+    return reply.failure === 'unavailable' && reply.reason === lacksWords('provide') ? 'idle' : fails(reply.failure, reply.reason, unsentOf(reply))
   }
   const announcedRoots = async (context: IntegrationCallContext): Promise<readonly IpfsProvided[]> => {
     const found = await providedOrIdle(context)
@@ -143,13 +147,13 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       const reply = await deps.node.run({ space, op: { op: 'unprovide', cid }, deadlineMs: msOf(context), cancelled: context.signal })
       if (reply.ok) { deps.changed(); return true }
       if (reply.failure === 'not-found') return false
-      return fails(reply.failure, reply.reason)
+      return fails(reply.failure, reply.reason, unsentOf(reply))
     },
     published: async (context: IntegrationCallContext) => {
       const space = context.partition
       // A call that serves no site (the browser's own test of the node at install) has no folder kept: it is told none, as `pins` tells it, and the node is not asked.
       const pins = space === undefined ? { ok: true as const, pins: [] } : await deps.keeps.pins(space, context.signal)
-      if (!pins.ok) return fails(pins.failure, pins.reason)
+      if (!pins.ok) return fails(pins.failure, pins.reason, unsentOf(pins))
       const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
       // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all. So it is for a node not started to publish yet.
       const asked = space !== undefined && hasWay() && deps.announcing()
@@ -191,7 +195,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     if (!await keeps(context, cid)) throw refused()
     // A name for a folder not announced yet is the first word of it on the network: it needs a way to be reached, and the person's yes (the gate's) opens the port.
     if (!(await announcedRoots(context)).some((item) => item.cid === cid)) {
-      if (!hasWay()) throw unavailable(NO_WAY_WORDS)
+      if (!hasWay()) throw unsent(NO_WAY_WORDS)
       await opened()
     }
     stopped(context)
@@ -222,14 +226,14 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       const found = await providedOrIdle(context)
       if (found === 'idle' || found.provided.length === 0 || !found.reachable) return { peer: '', addresses: [] }
       const reply = await deps.node.addresses(context.signal, msOf(context))
-      return reply.ok ? { peer: reply.peer, addresses: reply.addresses.filter((address) => address.length <= MAX_PEER_ADDRESS) } : fails(reply.failure, reply.reason)
+      return reply.ok ? { peer: reply.peer, addresses: reply.addresses.filter((address) => address.length <= MAX_PEER_ADDRESS) } : fails(reply.failure, reply.reason, unsentOf(reply))
     },
     namePut: async (context: IntegrationCallContext, name: unknown, record: unknown, options?: unknown) => {
       needId(context)
       needSwitch()
       const every = (options as { readonly every?: number } | undefined)?.every
       const reply = await deps.names.put(context.siteId as string, text(name), record as Uint8Array, every, context.signal, msOf(context))
-      if (!reply.ok) return fails(reply.failure, reply.reason)
+      if (!reply.ok) return fails(reply.failure, reply.reason, unsentOf(reply))
       const answer = reply.published
       if (answer.op !== 'name-put') return fails('unavailable', '')
       if (answer.verdict === 'stale') return { verdict: 'stale', ...(answer.highest !== undefined && { highest: answer.highest }) }
@@ -240,13 +244,13 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       if (noId(context)) return []
       needSwitch()
       const reply = await deps.names.kept(context.siteId as string, context.signal)
-      return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept : reply.ok ? fails('unavailable', '') : fails(reply.failure, reply.reason)
+      return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept : reply.ok ? fails('unavailable', '') : fails(reply.failure, reply.reason, unsentOf(reply))
     },
     nameUnkeep: async (context: IntegrationCallContext, name: unknown) => {
       needId(context)
       needSwitch()
       const reply = await deps.names.unkeep(context.siteId as string, text(name))
-      if (!reply.ok) return fails(reply.failure, reply.reason)
+      if (!reply.ok) return fails(reply.failure, reply.reason, unsentOf(reply))
       if (reply.published.op !== 'name-unkeep') return fails('unavailable', '')
       if (reply.published.kept) deps.changed()
       return reply.published.kept

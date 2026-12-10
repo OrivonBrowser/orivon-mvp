@@ -163,8 +163,8 @@ async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[
   return stepOf(await runCode(site, view, code, [{ fn, args }], words ? { words } : undefined))
 }
 
-/** What a page is told when the node's page fails a call of the publish or address group in words of its own: these groups hold writes, so it is `timeout`, with the words under the node's name and cut at 80 characters. */
-const saidByNode = (words: string): { ok: false, code: 'timeout', message: string } => ({ ok: false, code: 'timeout', message: `Orivon's IPFS node: ${words.length > 80 ? `${words.slice(0, 79)}…` : words}` })
+/** What a page is told when the node's page refuses a call of the publish or address group in words of its own before anything is sent (announcing is off, or visitors have no way in): the page ends the write `unsent`, so it is `unavailable`, with the words under the node's name and cut at 80 characters. */
+const saidByNode = (words: string): { ok: false, code: 'unavailable', message: string } => ({ ok: false, code: 'unavailable', message: `Orivon's IPFS node: ${words.length > 80 ? `${words.slice(0, 79)}…` : words}` })
 
 type Said = Awaited<ReturnType<typeof readQuestion>>
 

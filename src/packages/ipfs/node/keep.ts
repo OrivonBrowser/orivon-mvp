@@ -58,11 +58,17 @@ export interface KeepDeps {
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
 
+/** `fail` for a refusal made before anything was sent to the node, so that nothing was kept for the call: the page ends a write with such a reply `unsent` (`unsentOf`), and the next provider is handed it. */
+export const failUnsent = (failure: CodeFailure, reason: string): CodeReply<never> => Object.assign(fail(failure, reason), { unsent: true as const })
+
+/** Whether `reply` is a refusal made before anything was sent to the node (`failUnsent`). */
+export const unsentOf = (reply: object): boolean => (reply as { readonly unsent?: unknown }).unsent === true
+
 /** What a call is told when its space cannot be listed, so a clear could not let go of what the node would keep there. */
 export const LIST_FULL_WORDS = 'the node page cannot keep another site\'s space in its list: the list is full or cannot be written, so nothing is kept for this site now'
 
 /** The refusal of a keep whose space could not be listed, or undefined once it is. Asked before the node is. */
-const unlisted = async (deps: KeepDeps, space: string): Promise<CodeReply<never> | undefined> => await deps.kept?.(space) === false ? fail('unavailable', LIST_FULL_WORDS) : undefined
+const unlisted = async (deps: KeepDeps, space: string): Promise<CodeReply<never> | undefined> => await deps.kept?.(space) === false ? failUnsent('unavailable', LIST_FULL_WORDS) : undefined
 
 function sameBytes (a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
@@ -89,7 +95,7 @@ const deadlineOf = (asked: number | undefined): number => asked !== undefined &&
 /** The node, up and able to do every one of `features`, or the reply that says it is not. Every request made through the result ends when the time the caller was given passes or `cancelled` fires. */
 export async function prepare (deps: KeepDeps, space: string | undefined, features: NodeFeature | readonly NodeFeature[], cancelled: AbortSignal | undefined, deadlineMs?: number, options: PrepareOptions = {}): Promise<Prepared | CodeReply<never>> {
   const anonymous = options.anonymous === true
-  if (!(anonymous && space === undefined) && (space === undefined || !SPACE.test(space))) return fail('refused', 'a node keeps content only in the space of the site that asks')
+  if (!(anonymous && space === undefined) && (space === undefined || !SPACE.test(space))) return failUnsent('refused', 'a node keeps content only in the space of the site that asks')
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
   let advertised: readonly string[]
@@ -98,15 +104,15 @@ export async function prepare (deps: KeepDeps, space: string | undefined, featur
     const health = await deps.send(`${deps.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature.
-    if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
+    if (!health.ok) return failUnsent('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
     advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
-    if (missing !== undefined) return fail('unavailable', lacksWords(missing))
+    if (missing !== undefined) return failUnsent('unavailable', lacksWords(missing))
     deps.readied?.()
   } catch (error) {
     const failed = codeFailure(error)
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
-    return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
+    return failUnsent(failed.failure, failed.failure === 'unavailable' && !signal.aborted ? `${NODE_DOWN_WORDS}: ${failed.reason}` : failed.reason)
   }
   return { endpoint: deps.endpoint, headers: anonymous || space === undefined ? {} : { [PARTITION_HEADER]: space }, signal, advertised }
 }

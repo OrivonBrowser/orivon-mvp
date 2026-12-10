@@ -1,4 +1,4 @@
-// The two older Swarm codes take no IPFS content id: a site that calls `upload(cid)` on SWARM_0_2 or SWARM_0_3 is told in words to hand the files over through SWARM_0_4 (the failure of a function that writes, `timeout`),
+// The two older Swarm codes take no IPFS content id: a site that calls `upload(cid)` on SWARM_0_2 or SWARM_0_3 is told in words to hand the files over through SWARM_0_4 (a write that sent nothing, `unavailable`),
 // text that is no content id is refused as invalid, no question is raised, and the stand-in node hears nothing. The keep group of SWARM_0_4 says in words that the node keeps no files.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-upload-old-code.test.ts
@@ -51,8 +51,8 @@ const call = async (code: string, fn: string, args: unknown[]): Promise<StepOutc
 it('[app:swarm-code-upload-old-code-says-where-to-go] answers upload(cid) of SWARM_0_2 and SWARM_0_3 in words that name SWARM_0_4, refuses text that is no content id, asks nothing and sends the node nothing', async () => {
   for (const code of ['SWARM_0_2', 'SWARM_0_3']) {
     const told = await call(code, 'upload', [CID])
-    // The page answers `unavailable` of a function that writes, which the router tells the site as `timeout` as it does any write that fails, with the page's words.
-    expect(told, code).toMatchObject({ ok: false, code: 'timeout', message: expect.stringMatching(/SWARM_0_4 uploadBegin, uploadChunk, upload/) })
+    // The page ends the write `unsent`, which the router tells the site as `unavailable`, with the page's words.
+    expect(told, code).toMatchObject({ ok: false, code: 'unavailable', message: expect.stringMatching(/SWARM_0_4 uploadBegin, uploadChunk, upload/) })
     expect(await call(code, 'upload', ['not a content id']), code).toMatchObject({ ok: false, code: 'invalid' })
   }
   expect(await questionGone(app)).toBe(true)
@@ -62,8 +62,8 @@ it('[app:swarm-code-upload-old-code-says-where-to-go] answers upload(cid) of SWA
 
 it('says in words that the node keeps no files: pin fails in those words, unpin finds nothing and pins is empty, and a reference that is no reference is refused', async () => {
   const reference = 'ab'.repeat(32)
-  // A keep that fails reads `timeout` to the site, as the router tells any call that may have gone out, with the page's own words.
-  expect(await call('SWARM_0_4', 'pin', [reference])).toMatchObject({ ok: false, code: 'timeout', message: expect.stringMatching(/keeps no files/) })
+  // A keep that sends nothing reads `unavailable` to the site, with the page's own words.
+  expect(await call('SWARM_0_4', 'pin', [reference])).toMatchObject({ ok: false, code: 'unavailable', message: expect.stringMatching(/keeps no files/) })
   expect(await call('SWARM_0_4', 'pin', ['not a reference'])).toMatchObject({ ok: false, code: 'invalid' })
   expect(await call('SWARM_0_4', 'unpin', [reference])).toEqual({ ok: true, value: false })
   expect(await call('SWARM_0_4', 'pins', [])).toEqual({ ok: true, value: [] })

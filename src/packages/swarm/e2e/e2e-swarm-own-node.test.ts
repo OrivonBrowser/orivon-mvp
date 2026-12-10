@@ -294,7 +294,8 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   bee.ready = false
   const sentBefore = bee.posts('/bzz').length
   try {
-    expect(await uploadAllowed(site, view, waiting.id)).toMatchObject({ ok: false, code: 'timeout' })
+    // Refused before anything is sent, so the site reads `unavailable`.
+    expect(await uploadAllowed(site, view, waiting.id)).toMatchObject({ ok: false, code: 'unavailable' })
   } finally {
     bee.ready = true
   }
@@ -306,7 +307,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   bee.token = 'a-token-the-browser-was-not-given'
   try {
     const refused = await uploadAllowed(site, view, sealed.id)
-    expect(refused).toMatchObject({ ok: false, code: 'timeout' })
+    expect(refused).toMatchObject({ ok: false, code: 'unavailable' })
     expect(refusedWords(refused)).toMatch(/token/i)
   } finally {
     bee.token = token

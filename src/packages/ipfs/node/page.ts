@@ -215,7 +215,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
   const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), pinTurns: new PinTurns(), readied: () => { void forget.retry(); void sites.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
-  const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
+  // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
+  const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unsent(reason) })
   // The publish and address groups: a folder the sites keep announced from this computer and the names they make. A site's names and keys are under its id, which a Clear of its data leaves; the book of the names kept put again is in the page's own durable storage.
   const names = createSiteNames({ node: keepDeps, store: lists(KEPT_NAMES), on: () => settings.view().keepAnnounced, log: (line) => { console.log(line) } })
   const publishOps = createPublishOps(keepDeps)
@@ -246,9 +247,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     changed: () => { void refreshHeld() },
     refusal: host.refusal,
     limit: host.limit,
-    unavailable: host.unavailable
+    unavailable: host.unavailable,
+    unsent: host.unsent
   })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), announced, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
+  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), announced, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
   host.provide('IPFS_0_1', provided.IPFS_0_1)
   host.provide('IPFS_0_2', provided.IPFS_0_2)
   host.provide('IPFS_0_3', provided.IPFS_0_3)

@@ -53,6 +53,7 @@ const LIMIT_SAYING = '0x00000000000000000000000000000000000000e2'
 const REFUSAL_WORDS = 'the explorer rejected the transaction'
 const LIMIT_WORDS = 'this address was read too often'
 const WRITE_WORDS = 'the explorer takes no transactions now'
+const UNSENT_WORDS = 'the explorer was not reached: nothing was sent'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
 const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [] }
@@ -329,7 +330,7 @@ const readonly = {
 }
 if (window.forwardChain !== undefined) Object.assign(readonly, forwardedReads)
 // A site built with `broadcasts` also gives the broadcast group: a transaction that is no envelope is declined as the standard's own check wants, and the second byte of one says how the node
-// fails it, as a failure in words (1), as a decline in words (2) or as a limit in words (3).
+// fails it, as a failure in words (1), as a decline in words (2), as a limit in words (3) or as a write that sent and kept nothing, in words (5).
 if (window.broadcasts === true) {
   readonly.sendRawTransaction = (_context, bytes) => {
     if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes[0] !== 2) throw window.orivonIntegration.refusal('these bytes are not a signed transaction')
@@ -337,6 +338,7 @@ if (window.broadcasts === true) {
       case 1: throw window.orivonIntegration.unavailable(WRITE_WORDS)
       case 2: throw window.orivonIntegration.refusal('log: the transaction is declined', REFUSAL_WORDS)
       case 3: throw window.orivonIntegration.limit('log: too many transactions', LIMIT_WORDS)
+      case 5: throw window.orivonIntegration.unsent(UNSENT_WORDS)
       default: throw window.orivonIntegration.refusal('log: the transaction is declined')
     }
   }

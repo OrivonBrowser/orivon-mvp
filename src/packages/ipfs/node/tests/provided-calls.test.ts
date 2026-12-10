@@ -52,9 +52,10 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps> } = {})
     changed: () => {},
     refusal: coded('invalid'),
     limit: coded('limit'),
-    unavailable: coded('unavailable')
+    unavailable: coded('unavailable'),
+    unsent: coded('unavailable')
   })
-  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, announced, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
+  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, announced, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable'), unsent: coded('unavailable') }), imports, lines }
 }
 
 /** The code and the words of the error a call ended with, or `answered`. */

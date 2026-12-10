@@ -10,7 +10,7 @@ import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { MAX_ADD_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
-import { LIST_FULL_WORDS, PinTurns, createKeeps } from '../keep.js'
+import { LIST_FULL_WORDS, PinTurns, createKeeps, unsentOf } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createNodeReader } from '../node-reader.js'
 import { createForget } from '../forget.js'
@@ -81,6 +81,22 @@ describe('adding bytes to the node', () => {
     expect(failure(await keeps.add(SPACE, new Uint8Array(MAX_ADD_BYTES + 1)))).toMatchObject({ failure: 'refused' })
     expect(failure(await keeps.add('https://app.example', bytes('x')))).toMatchObject({ failure: 'refused' })
     expect(node.requests).toEqual([])
+  })
+
+  it('says a refusal made before anything was sent to the node (a node that lacks the feature, is down, or a space that cannot be listed) sent nothing, and a refusal after the node was asked does not', async () => {
+    const lacking = await started({ features: 'pin' })
+    expect(unsentOf(failure(await lacking.keeps.add(SPACE, bytes('x'))))).toBe(true)
+    const down = await started({ features: 'add,pin,car', intercept: answering(503, 'starting', /^\/health$/) })
+    expect(unsentOf(failure(await down.keeps.add(SPACE, bytes('x'))))).toBe(true)
+    expect(unsentOf(failure(await down.keeps.importCar(SPACE, carOfDag(await folder()))))).toBe(true)
+    const full = await started({ features: 'add,pin,car', kept: async () => false })
+    expect(unsentOf(failure(await full.keeps.add(SPACE, bytes('x'))))).toBe(true)
+    // The node was asked and refused: what was sent may have been kept, so the reply does not say otherwise.
+    const refused = await started({ features: 'add,pin', intercept: answering(500, 'broken', /^\/orivon\/add$/) })
+    expect(unsentOf(failure(await refused.keeps.add(SPACE, bytes('x'))))).toBe(false)
+    const lied = await started({ features: 'add,pin' })
+    lied.node.lieOnNextAdd(lied.node.roots['other'])
+    expect(unsentOf(failure(await lied.keeps.add(SPACE, bytes('x'))))).toBe(false)
   })
 
   it('says a node without the features cannot, and never sends it the request', async () => {
@@ -294,7 +310,7 @@ describe('a space that cannot be listed', () => {
     const { keeps, node } = await started({ features: 'add,pin,car', kept: async (space) => { asked.push(space); return false } })
     const cid = node.roots['other']
     if (cid === undefined) throw new Error('the fake node has no root to pin')
-    expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS, unsent: true })
     expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
     expect(failure(await keeps.pin(SPACE, cid, false))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
     expect(asked).toEqual([SPACE, SPACE, SPACE])

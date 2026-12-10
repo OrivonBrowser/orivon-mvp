@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fail } from '../../../../broker/errors.js'
-import { asOrivonError, codeOf, refused, unavailable, useErrorMakers } from '../words.js'
+import { asOrivonError, beforeSending, codeOf, refused, sentNothing, unavailable, unsent, useErrorMakers } from '../words.js'
 
 const brokerMakers = { refusal: (reason: string) => fail('invalid', reason), unavailable: (words: string) => fail('unavailable', words) }
 
@@ -25,6 +25,24 @@ describe('the errors a call ends with are made by what runs the publisher', () =
     expect(asOrivonError(words)).toBe(words)
     expect(codeOf(refusal)).toBe('invalid')
     expect(codeOf(words)).toBe('unavailable')
+  })
+
+  it('ends a write that sent nothing as `unavailable` by the maker of `unsent`, and as the maker of `unavailable` makes it when none is handed in', async () => {
+    useErrorMakers({ ...brokerMakers, unsent: (words) => Object.assign(new HostError(words), { unsent: true }) })
+    const told = (() => { try { return sentNothing('nothing was sent') } catch (error) { return error } })()
+    expect(told).toMatchObject({ unsent: true, message: 'nothing was sent' })
+    expect(codeOf(told)).toBe('unavailable')
+    expect(asOrivonError(told)).toBe(told)
+    // A step that refuses with `unavailable` before anything is sent is told the same; any other error is left as it is.
+    await expect(beforeSending(async () => await Promise.resolve().then(() => unavailable('no storage')))).rejects.toMatchObject({ unsent: true, message: 'no storage' })
+    await expect(beforeSending(async () => await Promise.resolve().then(() => refused()))).rejects.toMatchObject({ code: 'invalid' })
+    useErrorMakers(brokerMakers)
+    expect(() => sentNothing('plain')).toThrowError(expect.objectContaining({ code: 'unavailable', message: 'plain' }))
+  })
+
+  it('keeps a bound the page reached a `limit`, which `sentNothing` never is', () => {
+    useErrorMakers({ ...brokerMakers, limit: (words) => fail('limit', words) })
+    expect(() => unsent('the most it may')).toThrowError(expect.objectContaining({ code: 'limit' }))
   })
 
   it('ends an error that was not made here as `unavailable` with fixed words, never with what the host said', () => {

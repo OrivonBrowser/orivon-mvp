@@ -167,6 +167,7 @@ describe('the checks the page keeps', () => {
       refusal: (reason) => new Error(`refusal: ${reason}`),
       limit: (reason) => new Error(`limit: ${reason}`),
       unavailable: (words) => new Error(`unavailable: ${words}`),
+      unsent: (words) => new Error(`unsent: ${words}`),
       ...over
     }
     const context = { partition: SPACE_A, siteId: SITE_A, deadlineAt: Infinity, signal: new AbortController().signal } as unknown as IntegrationCallContext
@@ -175,15 +176,16 @@ describe('the checks the page keeps', () => {
 
   it('end every call with announcing off, before the node is asked', async () => {
     const { fns, calls, context } = answered({ announcing: () => false })
-    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(PAUSED_WORDS)
-    await expect(fns['keyCreate']?.(context, 'blog')).rejects.toThrow(PAUSED_WORDS)
-    await expect(fns['keys']?.(context)).rejects.toThrow(PAUSED_WORDS)
+    // Nothing was sent, so each call ends `unsent`: a write is answered `unavailable` and the next provider is handed it.
+    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
+    await expect(fns['keyCreate']?.(context, 'blog')).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
+    await expect(fns['keys']?.(context)).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
     expect(calls).toEqual([])
   })
 
   it('end an announce that has no way to be reached before the node is asked, and a name made with no id', async () => {
     const { fns, calls, context } = answered({ portOpens: () => false })
-    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(NO_WAY_WORDS)
+    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(`unsent: ${NO_WAY_WORDS}`)
     expect(calls).toEqual([])
     const noId = { ...context, siteId: undefined } as unknown as IntegrationCallContext
     await expect(answered().fns['keyCreate']?.(noId, 'blog')).rejects.toThrow('refusal')

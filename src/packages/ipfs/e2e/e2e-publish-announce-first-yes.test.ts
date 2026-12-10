@@ -104,7 +104,7 @@ async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[
   return stepOf(await runCode(site, view, CODE, [{ fn, args }]))
 }
 
-/** What the page reads of words the node's page gave for a failed call: the groups it asks about are writes, so it is `timeout`, and the words come under the node's name, cut at 80 characters. */
+/** What the page reads of words the node's page gave for a failed call: the words come under the node's name, cut at 80 characters, and the code is `unavailable` for a refusal made before anything was sent and `timeout` for a write that may have left. */
 const saidByNode = (words: string): string => `Orivon's IPFS node: ${words.length > 80 ? `${words.slice(0, 79)}…` : words}`
 
 /** What the page is told, in its code and its words, by one call of its handle that fails: or `answered` when it does not. */
@@ -200,8 +200,8 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
 
   await setSetting('web3.ipfsKeepAnnounced', false)
   try {
-    expect(await toldAfterYes(site, view, cid)).toEqual({ code: 'timeout', message: saidByNode(PAUSED_WORDS) })
-    expect(await toldBy(site, view, 'keyCreate', ['says-why'])).toEqual({ code: 'timeout', message: saidByNode(PAUSED_WORDS) })
+    expect(await toldAfterYes(site, view, cid)).toEqual({ code: 'unavailable', message: saidByNode(PAUSED_WORDS) })
+    expect(await toldBy(site, view, 'keyCreate', ['says-why'])).toEqual({ code: 'unavailable', message: saidByNode(PAUSED_WORDS) })
   } finally {
     await setSetting('web3.ipfsKeepAnnounced', true)
   }
@@ -210,7 +210,7 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
   await setSetting('web3.ipfsPublishRelay', '')
   try {
     // The person's yes for this folder was kept at the first leg, so the gate does not ask again and the page is the one that says there is no way.
-    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'timeout', message: saidByNode(NO_WAY_WORDS) })
+    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: saidByNode(NO_WAY_WORDS) })
     expect(await questionGone(app)).toBe(true)
   } finally {
     await routerGrant(true)

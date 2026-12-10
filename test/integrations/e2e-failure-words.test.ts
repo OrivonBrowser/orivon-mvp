@@ -1,6 +1,7 @@
 // A hosted integration that fails a call, declines it (`orivonIntegration.refusal`) or reaches a limit it keeps (`orivonIntegration.limit`) gives the words the asker is told,
 // and they reach the asker under the integration's name for a function that reads and for one that writes alike: a failed write ends `timeout`, so no later provider is handed
-// the same bytes, and says why. The reason a refusal or a limit is made with stays in the integration's log. A decline or a limit made with no words is told in the browser's own.
+// the same bytes, and says why. A write the node says sent and kept nothing (`orivonIntegration.unsent`) ends `unavailable` instead, with its words, so the walk goes on to the next provider.
+// The reason a refusal or a limit is made with stays in the integration's log. A decline or a limit made with no words is told in the browser's own.
 // Two page nodes of test/apps/integrations/node-pages/eth/ stand in the person's order, each providing the whole code and failing the transaction it is handed as its second byte says.
 // The words are read from the router's answer to the browser's own call, which fails as it fails a site's call.
 //
@@ -8,7 +9,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { launchProofNodes, NODE_ADDRESSES, NODE_LIMIT_WORDS, NODE_NAME, NODE_REFUSAL_WORDS, NODE_TRANSACTIONS, NODE_WRITE_WORDS } from './answer-proof-support.js'
+import { launchProofNodes, NODE_ADDRESSES, NODE_LIMIT_WORDS, NODE_NAME, NODE_REFUSAL_WORDS, NODE_TRANSACTIONS, NODE_UNSENT_WORDS, NODE_WRITE_WORDS } from './answer-proof-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
 const SEND = 'sendRawTransaction'
@@ -16,7 +17,7 @@ const transaction = (bytes: readonly number[]): Uint8Array => new Uint8Array([..
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('[app:integration-fails-in-its-own-words] the words an integration gives for a failed write, a declined call and a limit reach the asker under its name, and a write ends timeout with them', async () => {
+it('[app:integration-fails-in-its-own-words] the words an integration gives for a failed write, a declined call and a limit reach the asker under its name, and a write ends timeout with them, unless the node says it sent and kept nothing, which ends unavailable', async () => {
   await runPhase('failure-words', async (record) => {
     const check = (name: string, pass: boolean, detail?: string): void => {
       console.log(`[failure-words] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
@@ -29,6 +30,8 @@ it('[app:integration-fails-in-its-own-words] the words an integration gives for 
       // ---- a write ----
       const failed = await run.routedBy('plain', SEND, [transaction(NODE_TRANSACTIONS.fails)])
       check('a write the node fails in words ends timeout, and the asker is told the words under the node\'s name', !failed.ok && failed.code === 'timeout' && failed.message === `${NODE_NAME}: ${NODE_WRITE_WORDS}`, JSON.stringify(failed))
+      const unsent = await run.routedBy('plain', SEND, [transaction(NODE_TRANSACTIONS.sentNothing)])
+      check('a write the node says sent and kept nothing ends unavailable, not timeout, and the asker is told the words under the node\'s name', !unsent.ok && unsent.code === 'unavailable' && unsent.message === `${NODE_NAME}: ${NODE_UNSENT_WORDS}`, JSON.stringify(unsent))
       const declined = await run.routedBy('plain', SEND, [transaction(NODE_TRANSACTIONS.declines)])
       check('a write the node declines with words ends invalid in those words, under the node\'s name, and the reason it logs is not told', !declined.ok && declined.code === 'invalid' && declined.message === `${NODE_NAME}: ${NODE_REFUSAL_WORDS}`, JSON.stringify(declined))
       const limited = await run.routedBy('plain', SEND, [transaction(NODE_TRANSACTIONS.limits)])

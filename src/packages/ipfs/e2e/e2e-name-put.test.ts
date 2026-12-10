@@ -289,8 +289,8 @@ it('[app:ipfs-code-name-put] fails with the words that announcing is switched of
       { fn: 'keys' },
       { fn: 'peerAddresses' }
     ], { groups: GROUPS, words: true })
-    // These functions are in write groups, so a failure of the page's own is `timeout`, with its words under the node's name.
-    expect(off.steps).toEqual(OFF_FUNCTIONS.map(() => ({ ok: false, code: 'timeout', message: saidByNode(PAUSED_WORDS) })))
+    // These functions are in write groups, and the page refuses them before anything is sent, so they end `unavailable`, with its words under the node's name.
+    expect(off.steps).toEqual(OFF_FUNCTIONS.map(() => ({ ok: false, code: 'unavailable', message: saidByNode(PAUSED_WORDS) })))
     expect(node.requests.slice(requests).filter((path: string) => path.startsWith('/orivon/ipns/put') || path.startsWith('/orivon/addresses'))).toEqual([])
     expect(networkSequence(mine.name)).toBe(1)
   } finally {
@@ -312,7 +312,7 @@ it('[app:ipfs-code-name-put] fails against a node that lacks a word a put needs,
     node.setFeatures(WORDS.filter((feature) => feature !== word).join(','))
     try {
       const before = node.puts.length
-      expect(await call(site, view, 'namePut', [mine.name, record, { every: HOUR_S }]), word).toEqual({ ok: false, code: 'timeout' })
+      expect(await call(site, view, 'namePut', [mine.name, record, { every: HOUR_S }]), word).toEqual({ ok: false, code: 'unavailable' })
       expect(node.puts, word).toHaveLength(before)
     } finally {
       node.setFeatures(FEATURES)
@@ -347,8 +347,8 @@ it('[app:ipfs-code-peer-addresses] says where the node can be dialled, public an
 
   node.setFeatures(WORDS.filter((feature) => feature !== 'addresses').join(','))
   try {
-    // A write group's failure of the page's own is `timeout`, with no words when the node's lack is not one a site can act on.
-    expect(await call(site, view, 'peerAddresses')).toEqual({ ok: false, code: 'timeout' })
+    // A node that lacks the feature is refused before anything is sent, so the call ends `unavailable`, with no words when the node's lack is not one a site can act on.
+    expect(await call(site, view, 'peerAddresses')).toEqual({ ok: false, code: 'unavailable' })
   } finally {
     node.setFeatures(FEATURES)
   }

@@ -46,8 +46,9 @@ export const ETH_NODE_ACCOUNTS = Object.freeze({
 export const NODE_REFUSAL_WORDS = 'the explorer rejected the transaction'
 export const NODE_LIMIT_WORDS = 'this address was read too often'
 export const NODE_WRITE_WORDS = 'the explorer takes no transactions now'
-/** Transactions a site built with `broadcasts` fails with words: as a failure, as a decline, as a limit, and one it declines with no words for the asker. */
-export const NODE_TRANSACTIONS = Object.freeze({ fails: [2, 1], declines: [2, 2], limits: [2, 3], declinesBare: [2, 4] })
+export const NODE_UNSENT_WORDS = 'the explorer was not reached: nothing was sent'
+/** Transactions a site built with `broadcasts` fails with words: as a failure, as a decline, as a limit, one it declines with no words for the asker, and one it says sent and kept nothing. */
+export const NODE_TRANSACTIONS = Object.freeze({ fails: [2, 1], declines: [2, 2], limits: [2, 3], declinesBare: [2, 4], sentNothing: [2, 5] })
 
 /** The words the node says while it answers `sayProgress`, and the hash of the transaction `askHistoryWith`, `askHistoryOnly` and `askHistoryPlain` read. */
 export const NODE_PROGRESS_LINE = 'is syncing with the Ethereum network'

@@ -10,7 +10,7 @@ import type { StagedUploadDeps } from '../staged-upload.js'
 import { UploadJobs } from '../uploads.js'
 import { useErrorMakers } from '../words.js'
 
-useErrorMakers({ refusal: (reason) => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words) => Object.assign(new Error(words), { code: 'unavailable' }) })
+useErrorMakers({ refusal: (reason) => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words) => Object.assign(new Error(words), { code: 'unavailable' }), unsent: (words) => Object.assign(new Error(words), { code: 'unavailable', unsent: true }) })
 
 const BATCH = 'ab'.repeat(32)
 const REFERENCE = 'ef'.repeat(32)
@@ -53,7 +53,7 @@ describe('uploading what a site handed over', () => {
     stage(staging, 'other', 'u1')
     await expect(flow.upload(call('site'), 'u1')).rejects.toMatchObject({ code: 'invalid' })
     staging.begin('site', 'u2', ARCHIVE.length)
-    await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ code: 'unavailable', message: NOT_WHOLE })
+    await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ code: 'unavailable', message: NOT_WHOLE, unsent: true })
     stage(staging, 'site', 'u3')
     await flow.upload(call(), 'u3')
     await expect(flow.upload(call(), 'u3')).rejects.toMatchObject({ code: 'invalid' })
@@ -74,7 +74,7 @@ describe('uploading what a site handed over', () => {
     await expect(bad.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
     const down = world({ nodeReady: async () => '' })
     stage(down.staging)
-    await expect(down.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: NODE_DOWN })
+    await expect(down.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: NODE_DOWN, unsent: true })
     expect(bad.sent.length + down.sent.length).toBe(0)
   })
 
@@ -82,7 +82,7 @@ describe('uploading what a site handed over', () => {
     const { flow, staging, sent, hold } = world()
     hold.stamps = []
     stage(staging)
-    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: BATCH_WORDS['no-batch'] })
+    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: BATCH_WORDS['no-batch'], unsent: true })
     expect(BATCH_WORDS['no-batch']).toMatch(/Swarm package.*node of your own/)
     stage(staging, 'site', 'u2')
     hold.stampsOk = false
@@ -138,12 +138,12 @@ describe('uploading through the node the person chose', () => {
   it('never falls back to the browser\'s own node: a chosen node that is not named, or not ready, sends nothing, in words', async () => {
     const none = world({ chosen: () => ({ kind: 'own', handle: undefined }) })
     stage(none.staging)
-    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.none })
+    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.none, unsent: true })
     expect(none.sent).toHaveLength(0)
     const own: UploadRequest[] = []
     const notReady = world({ chosen: () => ({ kind: 'own', handle: ownNode(own, { ready: 'Your Swarm node is not ready yet.' }) }) })
     stage(notReady.staging)
-    await expect(notReady.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: 'Your Swarm node is not ready yet.' })
+    await expect(notReady.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: 'Your Swarm node is not ready yet.', unsent: true })
     expect(own).toHaveLength(0)
     expect(notReady.sent).toHaveLength(0)
   })

@@ -15,7 +15,7 @@ import { createMemoryStore } from '../page-store.js'
 import { createPublishing } from '../publishing.js'
 import type { PublishingDeps } from '../publishing.js'
 
-useErrorMakers({ refusal: (reason) => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words) => Object.assign(new Error(words), { code: 'unavailable' }) })
+useErrorMakers({ refusal: (reason) => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words) => Object.assign(new Error(words), { code: 'unavailable' }), unsent: (words) => Object.assign(new Error(words), { code: 'unavailable', unsent: true }) })
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const REFERENCE = 'cd'.repeat(32)
@@ -37,7 +37,7 @@ function codes (): { page: ReturnType<typeof createOldCodes>, node: ReturnType<t
 describe('the older Swarm codes, answered by the Swarm node\'s page', () => {
   it('says where the files go for the content id the older upload took, and refuses a value that is no content id', async () => {
     const { page, node } = codes()
-    await expect(page.upload(context(), CID)).rejects.toMatchObject({ code: 'unavailable', message: OLD_UPLOAD_WORDS })
+    await expect(page.upload(context(), CID)).rejects.toMatchObject({ code: 'unavailable', message: OLD_UPLOAD_WORDS, unsent: true })
     await expect(page.upload(context(), 'not a content id')).rejects.toMatchObject({ code: 'invalid' })
     await expect(page.upload(context(), 7)).rejects.toMatchObject({ code: 'invalid' })
     expect(node.uploads).toHaveLength(0)

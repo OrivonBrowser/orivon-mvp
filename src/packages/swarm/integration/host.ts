@@ -119,7 +119,7 @@ const chainReporter = createChainReporter()
 
 const lifecycle = createNodeLifecycle({
   start: tracked(facts, async () => {
-    await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
+    await beforeNodeStarts(earlier, (words) => surface.unsent(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
     // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.
     chainReporter.keyed(secret.kept)
@@ -163,7 +163,7 @@ surface.provide('SWARM_0_1', { get })
 const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 
 // The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
-useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words) })
+useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words), unsent: (words) => surface.unsent(words) })
 const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()); gui?.changed() } })
@@ -193,10 +193,10 @@ const feedFlow = createFeedFlow({ node, nodeReady: async () => await lifecycle.e
 // A feed is read only once the vault has loaded and the feeds an earlier version kept have been carried in: before that a feed of a site would look like none, and a new one would be made over it.
 const feedsSettled = async (): Promise<void> => {
   await ownVault.ready()
-  await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
+  await beforeNodeStarts(earlier, (words) => surface.unsent(words))
 }
 const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now, feeds: feedFlow, settled: feedsSettled })
-const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), unsent: (words) => surface.unsent(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 // The two codes before it keep their feeds and batches, answered by the same functions; their `upload` takes no content id, so it says where the files go.
 const publishOld = createOldCodes(publishing)

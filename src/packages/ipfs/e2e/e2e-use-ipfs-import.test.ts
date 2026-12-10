@@ -145,7 +145,8 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
   node.setFeatures('add,pin')
   const before = importsAsked()
   const older = await run(site, again, CODE, [{ fn: 'importBegin', args: ['older', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['older', bytesOf(chunk)] })), { fn: 'importEnd', args: ['older'] }])
-  expect(older.steps.at(-1)).toEqual({ ok: false, code: 'timeout' })
+  // Nothing was sent to it, so the page ends the import `unavailable` and the next provider is handed it.
+  expect(older.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
   expect(importsAsked()).toBe(before)
   node.setFeatures('add,pin,car')
 

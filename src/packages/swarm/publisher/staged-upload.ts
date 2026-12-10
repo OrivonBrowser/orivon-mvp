@@ -15,7 +15,7 @@ import type { NodeKind, NotUploaded, Uploaded } from './ports.js'
 import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
 import type { SwarmVerdict, UploadOutcome } from './stats.js'
 import type { UploadJob, UploadJobs } from './uploads.js'
-import { asOrivonError, codeOf, refused, unavailable } from './words.js'
+import { asOrivonError, codeOf, refused, sentNothing, unavailable } from './words.js'
 
 /** How long what an upload came to is kept, for a site that rejoins it. */
 const REMEMBER_MS = 10 * 60_000
@@ -90,27 +90,27 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
   /** The batch the files are stamped with, or why none can be, in the words a page may say; `none` is told when the node listed its storage and none of it has room. */
   async function batchFor (target: StagedTarget, needed: number, signal: AbortSignal, none: () => void): Promise<string> {
     const listed = await target.node.stamps(signal)
-    if (!listed.ok) return unavailable(target.kind === 'own' && listed.because === 'unauthorized' ? OWN_NODE_PAGE_WORDS.token : target.kind === 'own' ? OWN_NODE_PAGE_WORDS.noStorage : NOT_LISTED)
+    if (!listed.ok) return sentNothing(target.kind === 'own' && listed.because === 'unauthorized' ? OWN_NODE_PAGE_WORDS.token : target.kind === 'own' ? OWN_NODE_PAGE_WORDS.noStorage : NOT_LISTED)
     const choice = chooseBatch(listed.stamps, needed, target.kind)
     if (choice.ok) return choice.batch.batchId
     none()
-    return unavailable(target.kind === 'own' ? OWN_NODE_BATCH_WORDS[choice.why] : BATCH_WORDS[choice.why])
+    return sentNothing(target.kind === 'own' ? OWN_NODE_BATCH_WORDS[choice.why] : BATCH_WORDS[choice.why])
   }
 
   async function run (target: StagedTarget | undefined, archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void, count: (outcome: UploadOutcome) => void): Promise<Uploaded> {
     const read = readArchive(archive)
-    if (!read.ok) return unavailable(ARCHIVE_WORDS[read.why])
+    if (!read.ok) return sentNothing(ARCHIVE_WORDS[read.why])
     const files = read.files
-    if (files.length === 0) return unavailable(ARCHIVE_WORDS['not-an-archive'])
-    if (target === undefined) return unavailable(OWN_NODE_PAGE_WORDS.none)
+    if (files.length === 0) return sentNothing(ARCHIVE_WORDS['not-an-archive'])
+    if (target === undefined) return sentNothing(OWN_NODE_PAGE_WORDS.none)
     const why = await target.ready()
-    if (why !== undefined) return unavailable(why === '' ? NODE_DOWN : why)
+    if (why !== undefined) return sentNothing(why === '' ? NODE_DOWN : why)
     const verdict = await deps.check(files, signal)
     const found = verdict === undefined ? 'ok' : verdict.verdict
     if (found !== 'declined') deps.verdicted?.(found)
     if (verdict !== undefined) return verdict
     const sizes = files.map((file) => file.bytes.length)
-    if (tarLength(sizes) > NODE_UPLOAD_CAP_BYTES) return unavailable(TOO_MUCH)
+    if (tarLength(sizes) > NODE_UPLOAD_CAP_BYTES) return sentNothing(TOO_MUCH)
     const batchId = await batchFor(target, uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal, () => { count('no-batch') })
     const paths = files.map((file) => file.path)
     const tar = tarOf(files)
@@ -138,7 +138,7 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
       const key = Staging.key(call.space, id)
       if (sent.has(key)) return refused()
       const taken = deps.staging.take(call.space, id)
-      if (!taken.ok) return taken.why === 'incomplete' ? unavailable(NOT_WHOLE) : refused()
+      if (!taken.ok) return taken.why === 'incomplete' ? sentNothing(NOT_WHOLE) : refused()
       const signal = AbortSignal.timeout((deps.ceilingMs ?? 900_000) + 120_000)
       const chosen = deps.chosen?.()
       const target: StagedTarget | undefined = chosen === undefined || chosen.kind === 'builtin' ? { kind: 'builtin', node: deps.node, ready: deps.nodeReady } : chosen.handle
