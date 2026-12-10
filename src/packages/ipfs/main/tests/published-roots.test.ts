@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UseCall, UseRouter } from '../../../../broker/use-contracts.js'
+import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.js'
 import { publishedAddressesThrough, publishedRootsThrough } from '../published-roots.js'
 
 const A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -40,6 +41,7 @@ describe('publishedRootsThrough', () => {
 describe('publishedAddressesThrough', () => {
   const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
   const ask = { caller: SITE, origin: 'https://page.example', sender: 7, ms: 5000, signal: never }
+  const spelled = (address: string): string => { const encoded = encodeContenthash(address); if (!encoded.ok) throw new Error(address); return encoded.address }
 
   it('lists the ipns name of each key the site made and the ipfs address of each root it announces, asked as the site through its own route', async () => {
     const seen: UseCall[] = []
@@ -47,7 +49,7 @@ describe('publishedAddressesThrough', () => {
       seen.push(call)
       return call.fn === 'keys' ? [{ label: 'blog', name: NAME }] : { relay: 'none', sites: [entry(A, 'yes'), entry(B, 'no')] }
     }), () => NOW)
-    expect(await answer(ask)).toEqual([`ipns://${NAME}`, `ipfs://${A}`])
+    expect(await answer(ask)).toEqual([spelled(`ipns://${NAME}`), spelled(`ipfs://${A}`)])
     expect(seen).toEqual([
       { caller: SITE, onBehalfOf: 'https://page.example', sender: 7, depth: 1, deadlineAt: NOW + 5000, code: 'IPFS_0_3', fn: 'keys', args: [] },
       { caller: SITE, onBehalfOf: 'https://page.example', sender: 7, depth: 1, deadlineAt: NOW + 5000, code: 'IPFS_0_2', fn: 'published', args: [] }
@@ -58,7 +60,7 @@ describe('publishedAddressesThrough', () => {
     const refuse = (code: string): UseRouter['call'] => vi.fn().mockRejectedValue(Object.assign(new Error('no'), { code }))
     expect(await publishedAddressesThrough(routerOf(refuse('unavailable')), () => NOW)(ask)).toEqual([])
     const keysOnly = publishedAddressesThrough(routerOf(async (call) => call.fn === 'keys' ? [{ label: 'a', name: NAME }, null, { name: 4 }] : await refuse('denied')(call, never)), () => NOW)
-    expect(await keysOnly(ask)).toEqual([`ipns://${NAME}`])
+    expect(await keysOnly(ask)).toEqual([spelled(`ipns://${NAME}`)])
     for (const answer of [undefined, null, 'x', { sites: 'x' }, [4]]) expect(await publishedAddressesThrough(routerOf(async () => answer), () => NOW)(ask)).toEqual([])
   })
 })

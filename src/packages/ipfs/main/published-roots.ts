@@ -2,6 +2,7 @@
 // keeps for that principal and no one else's, from whichever provider answers the publish group in the person's order. Only a root the node announces (`yes`, or `pending` while its first announce ends) is one;
 // a folder kept and not announced is not. Plain TypeScript, no Electron.
 import { fail } from '../../../broker/errors.js'
+import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import type { UseRouter } from '../../../broker/use-contracts.js'
 
 const CODE = 'IPFS_0_2'
@@ -36,7 +37,7 @@ export interface AddressAsk {
 }
 
 /**
- * The addresses published for a site, as the site would list them itself: the IPNS name of each key it made (`keys`, which the code `IPFS_0_3` answers) and the folder each root it announces is (`published`). A listing that cannot be had
+ * The addresses published for a site, as the site would list them itself and spelled as a contenthash spells them (which is how a name call's new value is read; one that is no contenthash is left out): the IPNS name of each key it made (`keys`, which the code `IPFS_0_3` answers) and the folder each root it announces is (`published`). A listing that cannot be had
  * for one of the two says none for it, which a sheet that compares a new value with them reads as the careful side: not published here.
  */
 export function publishedAddressesThrough (router: Pick<UseRouter, 'call'>, now: () => number = Date.now): (ask: AddressAsk) => Promise<readonly string[]> {
@@ -55,6 +56,6 @@ export function publishedAddressesThrough (router: Pick<UseRouter, 'call'>, now:
     const names = Array.isArray(keys) ? keys.slice(0, MOST_ROOTS).flatMap((key) => isRecord(key) && typeof key['name'] === 'string' ? [`ipns://${key['name']}`] : []) : []
     const sites = isRecord(published) && Array.isArray(published['sites']) ? published['sites'] as unknown[] : []
     const roots = sites.slice(0, MOST_ROOTS).flatMap((site) => isRecord(site) && typeof site['cid'] === 'string' && (site['announced'] === 'yes' || site['announced'] === 'pending') ? [`ipfs://${site['cid']}`] : [])
-    return [...names, ...roots]
+    return [...names, ...roots].flatMap((address) => { const encoded = encodeContenthash(address); return encoded.ok ? [encoded.address] : [] })
   }
 }

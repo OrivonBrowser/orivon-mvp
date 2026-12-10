@@ -29,7 +29,7 @@ import { installPublishing, installPublishingHold } from '../announce/install-pu
 import type { ForgetNotices, PortWay, PublishingInputs } from '../announce/install-publishing.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import { installIpfsPackage, keepsRootThrough, publishedAddressesThrough, publishedRootsThrough } from '../../packages/ipfs/main/index.js'
-import { seatPublishedAddresses, spelledAsContenthash } from '../wallet/published-seat.js'
+import { seatPublishedAddresses } from '../wallet/published-seat.js'
 import { installSwarmPublisher } from '../../packages/swarm/main/index.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -139,8 +139,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ yes, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.
-  const published = publishedAddressesThrough(standards.router.forBroker)
-  seatPublishedAddresses(async (call) => spelledAsContenthash(await published(call)))
+  seatPublishedAddresses(publishedAddressesThrough(standards.router.forBroker))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
   // A test build's suite may stand a node of its own first among the rows of the codes it lists.
   const fixtureNode = fixtureNodeProvider(env)
