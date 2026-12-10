@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { CodePartitions, KeepingFull, MAX_KEEPING_PER_SITE, MAX_KEEPING_TOTAL, MAX_READ_PER_SITE } from '../code-partitions.js'
+import { CodePartitions, KeepingFull, MAX_KEEPING_PER_SITE, MAX_KEEPING_TOTAL, MAX_READ_PER_SITE, RETIRED_SHARE } from '../code-partitions.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { nestedSpacePrincipal } from '../nested-space.js'
 
@@ -167,6 +167,27 @@ describe('the list of principals that announced, which an earlier version wrote'
     parts.retire(VICTIM)
     expect(parts.keepers()).toEqual([VICTIM_READER])
     expect(storedOf(dir)['announced']).toEqual([VICTIM_READER])
+  })
+
+  it('holds the digest of a site as a record of the list of who read does, and a Delete of the site puts RETIRED_SHARE in its place and leaves no digest in the file', () => {
+    const FRAME = 'https://frame.bzz.orivon'
+    const PAGE = 'https://page.example'
+    const dir = fresh()
+    // The record an earlier build wrote for a frame of the page: the one `noteRead(FRAME, PAGE)` writes, here under the list of who announced.
+    opened(dir).noteRead(FRAME, PAGE)
+    const [made] = (JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { read: Array<{ principal: string, site: string }> }).read
+    expect(made).toMatchObject({ principal: FRAME })
+    const digest = made?.site ?? ''
+    expect(digest).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ version: 1, announced: [made] }))
+    const parts = opened(dir)
+    expect(parts.keepers()).toEqual([FRAME])
+    parts.retire(PAGE)
+    const file = readFileSync(join(dir, 'code-partitions.json'), 'utf8')
+    expect(JSON.parse(file)).toMatchObject({ announced: [{ principal: FRAME, site: RETIRED_SHARE }] })
+    expect(RETIRED_SHARE).toBe('*')
+    expect(file).not.toContain(digest)
+    expect(opened(dir).keepers()).toEqual([FRAME])
   })
 })
 

@@ -1,7 +1,7 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones whose code read Swarm content, and the
-// `announced` list an earlier version wrote, which this build reads and keeps and writes nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's
+// `announced` list an earlier version wrote, which this build reads, retires its principals from with the rest and adds nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's
 // database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
 // file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
@@ -65,7 +65,7 @@ const WORDS = { area: STORE, what: 'The code partitions' } as const
 interface State {
   readonly generations: Map<string, number>
   readonly kept: Set<string>
-  /** Principals an earlier version recorded as having asked the node to announce a root: read and kept as the file has them, never written to by this build, and retired with the rest. */
+  /** Principals an earlier version recorded as having asked the node to announce a root: read and kept as the file has them, retired with the rest, and added to by nothing in this build. */
   readonly announced: Set<string>
   /** Principals whose code read Swarm content, and the pairs a nested call was handed a space of: what a host kept under their partitions goes with them, and Delete retires their partitions too. */
   readonly read: Set<string>
