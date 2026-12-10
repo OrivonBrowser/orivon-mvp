@@ -5,7 +5,7 @@
 // them. Every key and word the section may hold is declared, so one that is not is left out whole by the report (`src/main/diagnostics/package-sections.ts`). Not tied to Electron.
 import { registerReportSection, SECTION_LIMITS } from '../../../main/diagnostics/package-sections.js'
 import type { ReportSection } from '../../../main/diagnostics/package-sections.js'
-import type { BatchState } from '../../../protocols/swarm-node/storage-plan.js'
+import type { BatchState } from '../node-protocol/storage-plan.js'
 import { CHAIN_NAMES, CHAIN_OUTCOMES, NODE_KEY_STATES, partOfReport } from '../integration/chain-report.js'
 import type { NodeKeyState } from '../integration/chain-report.js'
 import { feedCountsOfReport, FEED_KINDS } from '../integration/feed-report.js'

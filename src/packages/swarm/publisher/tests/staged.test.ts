@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tarOf } from '../../../../protocols/swarm-node/site-tar.js'
+import { tarOf } from '../../node-protocol/site-tar.js'
 import { MAX_OPEN_PER_SPACE, MAX_PIECE_BYTES, Staging, readArchive } from '../staged.js'
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)

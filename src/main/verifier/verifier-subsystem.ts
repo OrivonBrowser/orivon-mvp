@@ -64,8 +64,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
-import { installSwarmNodeKey } from './swarm-node-key-launch.js'
+import { addLocalNode, configureLocalNodes, followLocalNodes, localNodeChoicesFlipped, localNodes, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
@@ -75,7 +74,6 @@ export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublish
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
-import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
@@ -84,7 +82,7 @@ import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute, nodeServingChanged, nodeRouteDecidedBySystem } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
-import { followNodes } from './node-notices.js'
+import { followNode } from './node-notices.js'
 export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
@@ -113,8 +111,9 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
-/** The nodes the host may ask for, by name. */
-const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
+/** The nodes the host may ask for, by name: the list of `local-nodes.ts`, to which a package adds the node it ships. */
+const NODES: ReadonlyMap<string, LocalNodeSubsystem> = localNodes
+addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode })
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
@@ -147,7 +146,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Gives the verifier the places it reads the person's choices from. */
-export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -164,8 +163,8 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
-  if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
-  options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
+  configureLocalNodes({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { holder: options.portHolder.of }) })
+  options.portHolder?.onChange(() => { if (refreshLocalNodes()) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
 
@@ -182,8 +181,8 @@ const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRo
  * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
-  // The person switched the Swarm node's row: its controller reads the choice again, and the host sleeps so nothing mounted from Swarm outlives a switch-off.
-  if (swarmChoiceFlipped()) idleHost()
+  // The person switched a node's row: its controller reads the choice again, and the host sleeps so nothing mounted from the node outlives a switch-off.
+  if (localNodeChoicesFlipped()) idleHost()
   const nodeRowOff = !nodeRowUsed()
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
@@ -196,9 +195,7 @@ export function loadOrderChanged (): void {
 
 /** The person's integrations changed: the installed node is read again, and the host sleeps when where it is or whether it is there changed. */
 export function installedNodesChanged (): void {
-  const ipfs = ipfsNode.refresh()
-  const swarm = swarmNode.refresh()
-  if (ipfs || swarm) { idleHost(); changed() }
+  if (refreshLocalNodes()) { idleHost(); changed() }
 }
 
 /** What a change of the person's about the IPFS node does to the node and the host (`ipfs-setting-changes.ts`). */
@@ -316,7 +313,7 @@ const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartiti
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
-const ledger = new TrafficLedger(new Set(NODES.keys()))
+const ledger = new TrafficLedger({ has: (node) => NODES.has(node) })
 
 export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } { return ledger.read(node) }
 
@@ -355,7 +352,6 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
-    installSwarmNodeKey(ctx.privateSession)
     hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
@@ -422,7 +418,7 @@ export const verifierSubsystem: Subsystem = {
     supervisor = host
     const responder = serveShell(host)
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
-    followNodes(NODES, host, changed)
+    followLocalNodes((name, node) => { followNode(name, node, host, changed) })
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

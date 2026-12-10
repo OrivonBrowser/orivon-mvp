@@ -1,35 +1,35 @@
-# `src/protocols/swarm-node/`: Orivon's own Swarm light node
+# `src/packages/swarm/node-protocol/`: what the Swarm node is made of, as plain files
 
-**What lives here.** What core and the verifier use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the page of
-[`../../packages/swarm/`](../../packages/swarm/) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
-[`node-key.ts`](node-key.ts) makes the keystore of the data directory core keeps, [`key-files.ts`](key-files.ts) names the key's files (it stays because
-`node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) (in the package's `node/`) maps the node's chain reads to calls,
+**What lives here.** What the Swarm package and core's shared pieces use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the page of
+[`../`](../) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
+[`node-key.ts`](node-key.ts) makes the keystore of a data directory, [`key-files.ts`](key-files.ts) names the key's files (it stays apart because
+`node-key.ts` imports it and a page that writes the node's arguments loads no Node module), [`chain-mapper.ts`](../node/chain-mapper.ts) (in the package's `node/`) maps the node's chain reads to calls,
 [`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads of storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
-and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
+and [`protocol.ts`](protocol.ts) is its name and the notices the browser and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
-declaration lists ([`page-node.ts`](../../main/verifier/page-node.ts)).
+declaration lists ([`page-node.ts`](../../../main/verifier/page-node.ts)).
 
 **Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the page it runs
-in ([`../../packages/swarm/integration/`](../../packages/swarm/integration/)) is plain TypeScript for Chromium. The main process's side is
-[`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
+in ([`../integration/`](../integration/)) is plain TypeScript for Chromium. The main process's side is
+[`../main/`](../main/) (`node-subsystem.ts`).
 
-**What it depends on.** [`../local-node/`](../local-node/) (the protocol types) and
+**What it depends on.** [`../../../protocols/local-node/`](../../../protocols/local-node/) (the protocol types) and
 [`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
 
-**What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
+**What it must never import.** `electron`, and [`src/main/`](../../../main/) beyond types.
 
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
 
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page, in any
-session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)),
+session, to its port ([`../../../main/sessions/local-node-port-gate.ts`](../../../main/sessions/local-node-port-gate.ts)),
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
 serves reads, and the routes that write (`/bzz`,
-`/soc`, `/feeds`) are called only by [`swarm/publisher/`](../../packages/swarm/publisher/), each stamped with a batch of the person's (no upload endpoint works without a postage batch, and the browser buys none). A reply from a
+`/soc`, `/feeds`) are called only by [`swarm/publisher/`](../publisher/), each stamped with a batch of the person's (no upload endpoint works without a postage batch, and the browser buys none). A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
 The node asks the chain for nine functions and can ask as often as it likes: the Swarm package's page answers the nine and nothing
-else, at most eight at a time, each once and bounded in time ([`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts)),
+else, at most eight at a time, each once and bounded in time ([`../integration/chain-use.ts`](../integration/chain-use.ts)),
 as its own calls of `GNOSIS_NET_0_1` on the grant the person gave it. `eth_sendRawTransaction` is one of the nine, so a
 compromised node could try to broadcast a transaction signed with its own key, which is the only key it holds; the
 browser signs nothing for it, and a gate (below) refuses every transaction the node tries to send. That key is sealed (below), and the options that would let the node sign or send without being asked
@@ -49,7 +49,7 @@ behind an empty wallet.
 | `--no-disk-cache` | field 216, used at 631 | A chunk database is opened and a pin has somewhere to be kept | passed |
 | `--no-control-socket` | field 91, used at 530 | A second way to command the node besides its loopback API | passed |
 | `blockchain-rpc-endpoint` (YAML) | read at 1537 into `gnosis_rpc_url`; `can_stamp` is `rpc_url.is_some()` at 1711 | Absent, the node has no upload runtime and no chain context at all | a name that never resolves, only the sign that a chain is configured: the component has no HTTP client, so the chain import answers every call |
-| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../../packages/swarm/integration/node-page.ts`](../../packages/swarm/integration/node-page.ts)) |
+| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../integration/node-page.ts`](../integration/node-page.ts)) |
 | `--chequebook-deposit-plur` | field 366 | The amount an automatic chequebook is funded with | not reached with `--no-auto-chequebook` |
 | `--rescan-chain-history` | field 348 | Reads the wallet history again at start | not passed; with the scan off it does nothing |
 
@@ -65,18 +65,18 @@ nothing in this build does.
 
 **How the node reaches the chain.** The component has no HTTP client and Orivon serves no `wasi:http`, so Ant's
 chain client (`blockchain-rpc-endpoint`, the URL being only the sign that a chain is configured) answers through
-the node's one import of the browser, `orivon:node/chain` ([`orivon-node.wit`](../../packages/swarm/node/orivon-node.wit)):
-a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](../../packages/swarm/node/chain-import.ts) is the
-function the glue calls; [`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) turns the request into a call of one function of
-`GNOSIS_NET_0_1` ([`gnosis-net-0-1.json`](../../standards/official/gnosis-net-0-1.json), so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
+the node's one import of the browser, `orivon:node/chain` ([`orivon-node.wit`](../node/orivon-node.wit)):
+a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](../node/chain-import.ts) is the
+function the glue calls; [`chain-mapper.ts`](../node/chain-mapper.ts) turns the request into a call of one function of
+`GNOSIS_NET_0_1` ([`gnosis-net-0-1.json`](../../../standards/official/gnosis-net-0-1.json), so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
 `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt` and
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
-a test replaces. In the browser it is [`../../packages/swarm/integration/node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts),
-reached from the page by [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts), which calls `GNOSIS_NET_0_1` on the package's grant, so that code's provider (the Helios package by default) answers the node; while nothing answers it, every call is `unavailable`, which the node reads as "no
+a test replaces. In the browser it is [`../integration/node-chain-answerer.ts`](../integration/node-chain-answerer.ts),
+reached from the page by [`chain-use.ts`](../integration/chain-use.ts), which calls `GNOSIS_NET_0_1` on the package's grant, so that code's provider (the Helios package by default) answers the node; while nothing answers it, every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
-[`../local-node/chain-limits.ts`](../local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
+[`../../../protocols/local-node/chain-limits.ts`](../../../protocols/local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
 
 **A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
@@ -92,7 +92,7 @@ a provider slower than twenty seconds is cut off here before the code would give
 **`eth_getLogs` is bounded by the node, not split here.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
 refuses it the same way, in words that name the range. The node narrows its scan window when a source refuses a
 range or answers `limit`, so no request is split here and no block is read twice. The browser's light client checks a
-range of more than sixteen blocks in pieces ([`../verifier-host/README.md`](../verifier-host/README.md) Design notes),
+range of more than sixteen blocks in pieces ([`../../../protocols/verifier-host/README.md`](../../../protocols/verifier-host/README.md) Design notes),
 and refuses with `limit` a window whose logs it cannot check within the call's bound, which the node reads as it reads a
 range too wide: it asks again with a narrower one. The wallet's history scan (rediscovering batches and
 the chequebook) starts at the xBZZ contract's first block and, at 1024 blocks a window, is tens of thousands of calls
@@ -104,10 +104,10 @@ a light client cannot prove, so a scan over the contract's whole history cannot 
 `<data-dir>/keys/swarm.key` only when that file exists (`main.rs` 476 to 484), as a Web3 Secret Storage v3 keystore opened with
 `--password` (`keystore.rs`, `decrypt_v3`); without one it writes `identity.json` and `signing.key` as plain hex beside its
 state. So a keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the node's own parameters) is made before each start, and its password
-reaches the node as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. The page ([`keystore.ts`](../../packages/swarm/node/keystore.ts))
+reaches the node as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. The page ([`keystore.ts`](../node/keystore.ts))
 makes or opens `keys/swarm.key` in its files; the password is sealed by the principal's `orivonIntegration.secrets`
-([`secret.ts`](../../packages/swarm/node/secret.ts)), and the page's storage keeps the keystore, never a plain identity. Core's keystore of its own data directory
-([`node-key.ts`](node-key.ts), sealed by [`swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)) gives core's wallet address, not the page node's.
+([`secret.ts`](../node/secret.ts)), and the page's storage keeps the keystore, never a plain identity. [`node-key.ts`](node-key.ts)
+reads and writes the same keystore as the page's `keystore.ts` (the page's data directory is prepared by its `prepareKey`, [`data-dir.ts`](../node/data-dir.ts)), and its `plainKeyLeft` says whether an earlier version left a plain key in the profile's node folder, which the package's section of the bug report tells.
 
 A plain key in the data directory moves into the keystore once: a key in `identity.json` or `signing.key` (the node writes them when it finds no keystore) becomes the keystore (the same
 key, so the node's wallet address stays; the node derives its overlay address and network identity from the key, as it does
@@ -124,9 +124,9 @@ protection, and the report says `plainLeft: true` and the Swarm node's card in A
 wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The old plain
 password file is deleted at once, because it protects nothing.
 
-**The gate on what the node broadcasts.** [`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)
+**The gate on what the node broadcasts.** [`../integration/node-broadcast-gate.ts`](../integration/node-broadcast-gate.ts)
 decides on the raw bytes of every `eth_sendRawTransaction` before the call is made. The transaction is read strictly
-([`../../packages/swarm/integration/signed-transaction.ts`](../../packages/swarm/integration/signed-transaction.ts): a legacy transaction with an EIP-155 `v`, or
+([`../integration/signed-transaction.ts`](../integration/signed-transaction.ts): a legacy transaction with an EIP-155 `v`, or
 an EIP-1559 one with an empty access list; the other types, a `v` of 27 or 28, a high `s` and bytes after the transaction are
 refused) and its sender is recovered from the signature. It lets nothing through: the browser buys no storage for the node, so every transaction is refused, and the
 first reason that applies names it: bytes that are not a transaction or a type it reads no part of, another chain than Gnosis Chain (100), a sender other than the node's own
@@ -149,7 +149,7 @@ counts none as passed.
 **Storage: the batches.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and the list of batches
 needs room. [`storage-plan.ts`](storage-plan.ts) holds what is shown: the room a batch of a depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the words for a size, the time left and the batch's state, and the reader of
-`/stamps`. The Swarm package's own page (`../../packages/swarm/gui/`) lists the batches the node holds from `/stamps` with the room each has and the days it has left. It buys
+`/stamps`. The Swarm package's own page (`../gui/`) lists the batches the node holds from `/stamps` with the room each has and the days it has left. It buys
 none: no integration buys storage for the browser's own node, so a site publishes onto storage bought on it before, or through the person's own Swarm node.
 
 **What an upload costs before a chequebook.** A light node pays the peers it sends chunks to with credit they give for time
@@ -177,8 +177,8 @@ funded wallet settles them; a node route that reports chunks sent would replace 
 chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
 with the room, and the longest-lasting of those; with none, it says why in words that send the person to the Swarm package page.
 
-**A feed is signed in the browser, and the node is handed a finished chunk.** [`../swarm/feed-update.ts`](../swarm/feed-update.ts)
-builds one update of a feed as [`../swarm/feed.ts`](../swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
+**A feed is signed in the browser, and the node is handed a finished chunk.** [`../../../protocols/swarm/feed-update.ts`](../../../protocols/swarm/feed-update.ts)
+builds one update of a feed as [`../../../protocols/swarm/feed.ts`](../../../protocols/swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
 eight big-endian bytes, the payload is a span of 40, a timestamp in seconds and the 32-byte reference, and the signature is the
 key's, over `keccak256(id, address of the payload chunk)` as an Ethereum signed message. Its test pins three chunks byte for byte, checks
 more against an independent encoder, and feeds each to the reader's own check, which refuses a chunk with any one byte of the id, the
@@ -199,9 +199,9 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 (`@orivon/shim`'s WASI host) and its first peer arrives three to eight seconds
 after the start.
 
-**What a report says of the node.** The Swarm package's section of `orivon://report`, `packages.swarm`: [`../../packages/swarm/README.md`](../../packages/swarm/README.md).
+**What a report says of the node.** The Swarm package's section of `orivon://report`, `packages.swarm`: [`../README.md`](../README.md).
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network
-([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-live.test.ts), never in CI), and
+([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../e2e/e2e-swarm-node-live.test.ts), never in CI), and
 `ORIVON_SWARM_CHAIN_LIVE=1` reads the node's `/chainstate` through the browser's Gnosis Chain light client
-([`e2e-swarm-node-chain-state-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-chain-state-live.test.ts)). `ORIVON_SWARM_NODE_DIR` names a build of the node that is not yet pinned.
+([`e2e-swarm-node-chain-state-live.test.ts`](../e2e/e2e-swarm-node-chain-state-live.test.ts)). `ORIVON_SWARM_NODE_DIR` names a build of the node that is not yet pinned.

@@ -1,8 +1,8 @@
 // Which of the person's batches a request is stamped with, and the batches as a site may see them. A batch a site could spend outside the publish
 // calls is never named: the site is told how much room there is and for how long, not which batch holds it.
 
-import { batchView, chooseBatch } from '../../../protocols/swarm-node/upload-plan.js'
-import type { BatchView } from '../../../protocols/swarm-node/upload-plan.js'
+import { batchView, chooseBatch } from '../node-protocol/upload-plan.js'
+import type { BatchView } from '../node-protocol/upload-plan.js'
 import type { PublishCall, BatchListed, NodeTarget } from './ports.js'
 import { NODE_WORDS } from './own-node/words.js'
 import { unavailable } from './words.js'

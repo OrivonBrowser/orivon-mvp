@@ -19,13 +19,12 @@ export function tellHost (host: NodeHost, name: string, node: Pick<LocalNodeSubs
   host.send(noticeOf(name, node))
 }
 
-/** Tells `host` of every change of every node, and sleeps it when a node's port is renewed: the host holds the endpoint from its start. */
-export function followNodes (nodes: ReadonlyMap<string, LocalNodeSubsystem>, host: NodeHost, changed: () => void): void {
-  for (const [name, node] of nodes) {
-    node.onChange(() => {
-      tellHost(host, name, node)
-      changed()
-    })
-    node.onEndpointChange(() => { host.idle() })
-  }
+/** Tells `host` of every change of the node `name`, and sleeps it when the node's port is renewed: the host holds the endpoint from its start. */
+export function followNode (name: string, node: LocalNodeSubsystem, host: NodeHost, changed: () => void): void {
+  node.onChange(() => {
+    tellHost(host, name, node)
+    changed()
+  })
+  node.onEndpointChange(() => { host.idle() })
 }
+

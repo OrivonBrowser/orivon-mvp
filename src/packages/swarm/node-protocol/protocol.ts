@@ -1,8 +1,8 @@
 // What the shell says about the Swarm node, on top of what every local node
 // says (../local-node/protocol.ts).
 
-import type { NodeIdentity } from '../local-node/kind.js'
-import type { LocalNodeState } from '../local-node/protocol.js'
+import type { NodeIdentity } from '../../../protocols/local-node/kind.js'
+import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 
 export const SWARM_NODE_IDENTITY: NodeIdentity = { name: 'swarm-node', noun: 'Swarm node' }
 

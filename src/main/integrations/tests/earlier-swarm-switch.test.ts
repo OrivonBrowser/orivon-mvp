@@ -140,9 +140,9 @@ describe('a bzz:// load for a person whose Swarm switch was off', () => {
     expect(refused).toBeInstanceOf(ResolutionError)
     expect(String((refused as Error).message)).not.toBe('')
     // The node's controller follows the same row, as main gives it.
-    const swarm = await import('../../verifier/swarm-node-subsystem.js')
+    const swarm = await import('../../../packages/swarm/main/node-subsystem.js')
     swarm.configureSwarmNode({ enabled: () => modeOfEarlier(service.entries(), CARRIES, 'swarm-node') !== 'off' })
-    expect(swarm.swarmNodeState()).toEqual({ state: 'off', reason: swarm.SWARM_SWITCHED_OFF })
+    expect(swarm.swarmNode.state()).toEqual({ state: 'off', reason: swarm.SWARM_SWITCHED_OFF })
     expect(await swarm.swarmNode.ensure()).toEqual({ state: 'off', reason: swarm.SWARM_SWITCHED_OFF })
   })
 

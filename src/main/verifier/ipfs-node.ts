@@ -16,7 +16,6 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
 import type { PortHolder } from './page-node.js'
-import type { KeyStorage } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
 
 /** The code the node answers: the installed row that does is the node. */
@@ -61,6 +60,9 @@ export function ipfsNodeSwitchedOff (gatewaysRowOn: boolean): string {
 
 /** What the person reads when no installed integration answers the node's code. */
 export const IPFS_NODE_MISSING = "Orivon's IPFS node is not installed. Add it from Integrations, or read IPFS through public gateways"
+
+/** Where a node's key stands, in fixed words: `kept` is sealed by the secret store, `session` lives for the run, `unused` means the browser holds none. */
+export type KeyStorage = 'kept' | 'session' | 'unused'
 
 /**
  * Where the node's keys stand. The node keeps them in its own page under the secret its integration seals (`secrets`), which the browser never sees, so

@@ -3,8 +3,8 @@
 // a while so the repeat of the call answers the reference again; one that failed is handed to the next call once, and the call after it starts afresh.
 // The Swarm package page reads the newest few as words, never with a content id, a reference or a batch.
 
-import { MAX_UPLOAD_SECONDS, pausedWords, phaseOf, sendingWords } from '../../../protocols/swarm-node/upload-clock.js'
-import type { FailedBecause } from '../../../protocols/swarm-node/upload-clock.js'
+import { MAX_UPLOAD_SECONDS, pausedWords, phaseOf, sendingWords } from '../node-protocol/upload-clock.js'
+import type { FailedBecause } from '../node-protocol/upload-clock.js'
 import type { PostedReference } from './node-api.js'
 import type { NodeKind } from './ports.js'
 import { uploadFailedWords } from './words.js'

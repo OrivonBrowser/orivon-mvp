@@ -70,8 +70,8 @@ counts of publishing reach it once the package's section has words and room for 
 
 - **An upload outlives its call.** A call has a minute and the network may take longer, so `upload` answers `uploading` with `sending` or `paused`
   and `uploadStatus` with the same id joins the job; a good end is remembered for ten minutes so a rejoin answers the reference, and a failure is told to each call that asks after it. The node's HTTP answer comes only when every chunk is taken, so there is no count of chunks: `paused` is the clock of
-  `../../../protocols/swarm-node/upload-clock.ts`, never a failure while chunks may still move.
-- **No chequebook is built.** The node runs without one (`../../../protocols/swarm-node/README.md`, What an upload costs before a chequebook); an
+  `../node-protocol/upload-clock.ts`, never a failure while chunks may still move.
+- **No chequebook is built.** The node runs without one (`../node-protocol/README.md`, What an upload costs before a chequebook); an
   upload fails only at the ceiling or when the node says so.
 - **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the announcer's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
 - **Feed keys in the vault, not the node.** The node's key and a feed's key have different owners: a node that was compromised or replaced must not

@@ -2,7 +2,7 @@
 // vault), and the requests to it, sent over the connection `orivonIntegration.net` lends the page. An address is kept only after the node answered as a Bee node, the token only in the vault, and which
 // node publishes is the person's alone: naming a node does not choose it. Whether the address may be dialled at all is the browser's check at the dial (the use pattern for `localhost:1633`, the question
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
-import { MAX_UPLOAD_SECONDS } from '../../../protocols/swarm-node/upload-clock.js'
+import { MAX_UPLOAD_SECONDS } from '../node-protocol/upload-clock.js'
 import { OWN_NODE_TOKEN_ID } from './declaration.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'

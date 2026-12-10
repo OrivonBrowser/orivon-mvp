@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import shipped from '../../../../resources/swarm-node/swarm-node.json'
-import { SWARM_NODE_IDENTITY as KIND } from '../../../protocols/swarm-node/protocol.js'
+import { SWARM_NODE_IDENTITY as KIND } from '../../../packages/swarm/node-protocol/protocol.js'
 import { artifactDirectory, locateArtifact, verifyArtifact } from '../local-node-artifact.js'
 import type { LocalNodeManifest } from '../local-node-artifact.js'
 

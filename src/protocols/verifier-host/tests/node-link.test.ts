@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost } from '../protocol.js'
 import { NodeLinks, createNodeLink } from '../node-link.js'
-import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../../swarm-node/protocol.js'
+import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../../../packages/swarm/node-protocol/protocol.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../../ipfs-node/protocol.js'
 
 afterEach(() => { vi.useRealTimers() })

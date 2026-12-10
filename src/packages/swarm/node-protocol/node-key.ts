@@ -10,8 +10,8 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import type { NodeSecret } from '../local-node/protocol.js'
+import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
+import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
 
 const derive = promisify(pbkdf2)
 
