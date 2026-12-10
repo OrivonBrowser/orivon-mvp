@@ -32,7 +32,9 @@ const READY_BY_MS = 60_000
 const LET_GO_BY_MS = 90_000
 const ARMED = 'Click again to delete'
 
-it.skipIf(!fetched)('lets go of the pins a site kept in the shared partition and in each profile\'s, and of no other site\'s', async () => {
+// A privacy promise is never skipped for a node that was not fetched: it fails and says how to get the node.
+it('lets go of the pins a site kept in the shared partition and in each profile\'s, and of no other site\'s', async () => {
+  expect(fetched, 'the IPFS node files are missing from resources/ipfs-node: run `node scripts/build/fetch-local-nodes.mjs --required`').toBe(true)
   await runPhase('web3sites-delete-pins-in-profiles', async (check) => {
     const first = await startAppServer()
     const second = await startAppServer()
