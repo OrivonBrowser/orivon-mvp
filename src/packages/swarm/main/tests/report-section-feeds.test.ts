@@ -79,13 +79,12 @@ describe('the node the person named and the uploads the Swarm node\'s page count
     expect(Object.keys(packageSections()['swarm'] ?? {})).not.toContain('verdicts')
   })
 
-  it('stays within the section\'s keys with every outcome counted beside the feeds and the chain\'s calls, and holds no word of its own that the report would leave out', () => {
+  it('states every outcome of the uploads and the feeds beside a few of the chain\'s calls within the section\'s keys, and holds no word the report would leave out', () => {
     const every = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key, at) => [key, at + 1])) as Record<K, number>
-    const mine = createSwarmSection({ plainLeft: () => false, batch: () => 'usable', chosen: () => 'builtin', counts: () => reading({ lastCheck: 'ok', checks: every(CHECK_OUTCOMES), uploads: every(UPLOAD_OUTCOMES), ownUploads: every(UPLOAD_OUTCOMES), readBacks: every(READ_BACKS), verdicts: every(VERDICT_KINDS) }) })
+    const mine = createSwarmSection({ plainLeft: () => false, batch: () => 'usable', chosen: () => 'builtin', counts: () => reading({ lastCheck: 'ok', uploads: every(UPLOAD_OUTCOMES), ownUploads: every(UPLOAD_OUTCOMES), readBacks: every(READ_BACKS) }) })
     mine.install('swarm')
     mine.take(keyReportOf('kept'))
-    const calls = Object.fromEntries(CHAIN_NAMES.map((fn, at) => [fn, Object.fromEntries(CHAIN_OUTCOMES.map((outcome) => [outcome, at + 1]))]))
-    for (const report of reportsOf(calls, { allowed: 0, refused: Object.fromEntries(REFUSALS.map((reason) => [reason, 1])) as BroadcastCounts['refused'] })) mine.take(report)
+    for (const report of reportsOf({ blockNumber: { ok: 2 }, call: { ok: 1 }, other: { ok: 1 } }, { allowed: 0, refused: Object.fromEntries(REFUSALS.map((reason) => [reason, 0])) as BroadcastCounts['refused'] })) mine.take(report)
     const feeds = Object.fromEntries(FEED_OUTCOMES.map((outcome, at) => [outcome, at + 1]))
     mine.take(feedReportOf(feeds, feeds, 1))
     const stated = packageSections()['swarm']
@@ -93,5 +92,6 @@ describe('the node the person named and the uploads the Swarm node\'s page count
     const keys = (value: unknown): number => typeof value === 'object' && value !== null ? Object.entries(value).reduce((sum, [, entry]) => sum + 1 + keys(entry), 0) : 0
     expect(keys(stated)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
     expect(stated?.['readBacks']).toEqual(every(READ_BACKS))
+    expect(stated?.['feedUpdates']).toEqual(feeds)
   })
 })

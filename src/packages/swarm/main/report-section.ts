@@ -84,13 +84,13 @@ function together (base: Counts, now: Counts): Counts {
 }
 
 /**
- * The calls dropped, fewest first, until what is left fits the keys a section may hold: a section over the limit is left out whole, and a report that says nothing of the node is worse than one that
+ * The calls dropped, fewest first, until what is left fits the keys and the bytes a section may hold: a section over the limit is left out whole, and a report that says nothing of the node is worse than one that
  * says nothing of its rarest call. A transaction sent and a call refused (`KEPT_CALLS`) stay whatever else goes.
  */
-function fitted (calls: Calls, rest: number): Calls {
+function fitted (calls: Calls, rest: number, tooBig: (calls: Calls) => boolean): Calls {
   const keys = (): number => BASE_KEYS + rest + Object.values(calls).reduce((sum, outcomes) => sum + 1 + Object.keys(outcomes).length, 0)
   const total = (outcomes: Record<string, number>): number => Object.values(outcomes).reduce((sum, count) => sum + count, 0)
-  while (keys() > SECTION_LIMITS.keys) {
+  while (keys() > SECTION_LIMITS.keys || tooBig(calls)) {
     const rarest = Object.entries(calls).filter(([fn]) => !KEPT_CALLS.includes(fn)).sort(([fnA, a], [fnB, b]) => total(a) - total(b) || (fnA < fnB ? -1 : 1))[0]
     if (rarest === undefined) break
     delete calls[rarest[0]]
@@ -140,15 +140,17 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
     const chosen = sources.chosen?.()
     const own = { ...(chosen === 'builtin' || chosen === 'own' ? { chosen } : {}), ...(reading === undefined ? {} : { lastCheck: reading.lastCheck }), ...groups }
     const ownKeys = Object.entries(own).reduce((sum, [, value]) => sum + 1 + (typeof value === 'object' ? Object.keys(value).length : 0), 0)
-    return {
+    const build = (calls: Calls): ReportSection => ({
       key,
       plainLeft: sources.plainLeft(),
-      chainCalls: fitted(counts.calls, Object.keys(counts.refused).length + told.reduce((sum, kind) => sum + 1 + Object.keys(feeds[kind]).length, 0) + ownKeys),
+      chainCalls: calls,
       broadcasts: { allowed: counts.allowed, refused: counts.refused },
       storage: { batch: sources.batch() },
       ...Object.fromEntries(told.map((kind) => [FEED_KEY[kind], feeds[kind]])),
       ...own
-    }
+    })
+    const rest = Object.keys(counts.refused).length + told.reduce((sum, kind) => sum + 1 + Object.keys(feeds[kind]).length, 0) + ownKeys
+    return build(fitted(counts.calls, rest, (calls) => Buffer.byteLength(JSON.stringify(build(calls))) > SECTION_LIMITS.bytes))
   }
 
   return {
