@@ -70,32 +70,27 @@ export type BatchChoice = { readonly ok: true, readonly batch: BatchView } | { r
 /** Whose node holds the storage a batch is on: the browser's own, which buys none, or the one the person named (who buys its storage themselves). */
 export type StorageOwner = 'builtin' | 'own'
 
-const TO_PACKAGE = 'Open the Swarm package in Integrations'
 const PRECEDENCE: readonly BatchState[] = ['waiting', 'full', 'expired', 'rejected']
 
+// The words a refusal ends with: the action first, in one line of at most 80 characters, which is all a site or an agent is told of it.
 const NOT_SPENDABLE_WORDS: Readonly<Record<StorageOwner, Readonly<Record<'waiting' | 'full' | 'expired' | 'rejected', string>>>> = {
   builtin: {
-    waiting: `The storage on this browser's Swarm node is still being learned of by the network, which takes about a minute. Try again soon: ${TO_PACKAGE} shows when it is ready.`,
-    full: `The storage on this browser's Swarm node is full. ${TO_PACKAGE} to publish through a Swarm node of your own instead.`,
-    expired: `The storage on this browser's Swarm node has expired, so nothing more can be sent with it. ${TO_PACKAGE} to publish through a Swarm node of your own instead.`,
-    rejected: `The network does not accept the storage on this browser's Swarm node. ${TO_PACKAGE} to see its state, or to publish through a Swarm node of your own.`
+    waiting: 'Try again in a minute: the network is still learning of the storage.',
+    full: 'Use a node of your own in the Swarm package: the storage is full.',
+    expired: 'Use a node of your own in the Swarm package: the storage expired.',
+    rejected: 'Open the Swarm package to see why the network refuses the storage.'
   },
   own: {
-    waiting: 'The newest batch of your Swarm node is not usable yet: the network takes a few minutes to know a new one. Try again soon.',
-    full: 'The batches of your Swarm node are full. Buy a larger one on your node, then publish again.',
-    expired: 'The batches of your Swarm node have expired, so nothing more can be sent with them. Buy a new one on your node, then publish again.',
-    rejected: 'The network does not accept the batch of your Swarm node. Check its state on your node, and buy a new one if need be.'
+    waiting: 'Try again in a few minutes: the network does not know your new batch yet.',
+    full: 'Buy a larger batch on your node, then publish again: it is full.',
+    expired: 'Buy a new batch on your node, then publish again: it expired.',
+    rejected: 'Check your node\'s batch, and buy a new one if need be: it is refused.'
   }
 }
 
 const NO_BATCH_WORDS: Readonly<Record<StorageOwner, string>> = {
-  builtin: `This browser's Swarm node holds no storage to publish onto. ${TO_PACKAGE} to choose a Swarm node of your own, then publish again.`,
-  own: 'Your Swarm node lists no postage batch. Buy one on your node (for example with swarm-cli), wait until it is usable, then publish again. Orivon does not pay for your node\'s storage.'
-}
-
-const TOO_BIG_REMEDY: Readonly<Record<StorageOwner, string>> = {
-  builtin: `${TO_PACKAGE} to publish through a Swarm node of your own instead.`,
-  own: 'Buy a larger batch on your node, then publish again.'
+  builtin: 'Choose a node of your own in the Swarm package: this one has no storage.',
+  own: 'Buy a postage batch on your node, then publish once it is usable.'
 }
 
 /**
@@ -111,7 +106,7 @@ export function chooseBatch (stamps: readonly Stamp[], neededBytes: number, owne
   if (best !== undefined) return { ok: true, batch: best }
   if (spendable.length > 0) {
     const roomiest = Math.max(...spendable.map((view) => view.roomBytes))
-    return { ok: false, why: 'too-big', words: `This folder needs about ${sizeWords(neededBytes)} of storage and the batch with the most room has ${sizeWords(roomiest)} left. ${TOO_BIG_REMEDY[owner]}` }
+    return { ok: false, why: 'too-big', words: `Send less, or use a larger batch: the folder needs ${sizeWords(neededBytes)}, the best has ${sizeWords(roomiest)}.` }
   }
   const state = PRECEDENCE.find((each) => views.some((view) => view.state === each)) ?? 'rejected'
   const why = state as 'waiting' | 'full' | 'expired' | 'rejected'

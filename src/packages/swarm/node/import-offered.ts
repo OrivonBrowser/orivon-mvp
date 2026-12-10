@@ -108,8 +108,8 @@ async function keepOwn (deps: ImportDeps, own: ReturnType<typeof splitOwn>): Pro
   return await deps.own.keep(text, token)
 }
 
-/** Keeps the feeds of an earlier version from what was offered; `none` when no file of them was. A page that cannot keep them takes nothing of them, and the browser offers them again at the next start. */
-async function keepFeeds (deps: ImportDeps, file: OfferedFile | undefined): Promise<'carried' | 'failed' | 'none'> {
+/** Keeps the feeds of an earlier version from what was offered; `none` when no file of them was, `collided` when a feed the page holds with another key was left in the browser's file. A page that cannot keep them takes nothing of them, and the browser offers them again at the next start. */
+async function keepFeeds (deps: ImportDeps, file: OfferedFile | undefined): Promise<'carried' | 'collided' | 'failed' | 'none'> {
   if (file === undefined) return 'none'
   if (deps.feeds === undefined) return 'failed'
   const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`).catch(() => undefined)
@@ -184,7 +184,9 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   let why: CarryFailure = 'copy-failed'
   let wrote = false
   let ownWrote = false
+  /** Whether the page kept feeds in this attempt, and whether the browser may let go of the file of them: a file that left a feed in the earlier one is not confirmed. */
   let feedsWrote = false
+  let feedsConfirmed = false
   try {
     if (hasEarlier) {
       const held = await deps.store.keys()
@@ -209,13 +211,14 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     if (ownHeld) deps.onOwnHeld?.()
     ownWrote = kept === 'carried'
     const fed = await keepFeeds(deps, own.feeds).catch((): 'failed' => 'failed')
-    feedsWrote = fed === 'carried'
+    feedsWrote = fed === 'carried' || fed === 'collided'
+    feedsConfirmed = fed === 'carried'
     const here: OfferedFile[] = []
     for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
     if (own.file !== undefined && !ownHeld) here.push({ path: own.file.path, size: own.file.size })
-    if (own.feeds !== undefined && feedsWrote) here.push({ path: own.feeds.path, size: own.feeds.size })
+    if (own.feeds !== undefined && feedsConfirmed) here.push({ path: own.feeds.path, size: own.feeds.size })
     if (hasEarlier) await deps.store.delete(IMPORTING_MARK)
-    if ((ownHeld || (own.feeds !== undefined && !feedsWrote)) && !hasEarlier && !ownWrote && !feedsWrote) {
+    if ((ownHeld || (own.feeds !== undefined && !feedsConfirmed)) && !hasEarlier && !ownWrote && !feedsConfirmed) {
       // Nothing of the browser's node is owed: the page took nothing and says so, the browser keeps what it lent, and the node starts.
       await say(deps, { ok: false })
       return 'none'

@@ -37,8 +37,8 @@ describe('how often a site may write to its feeds', () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
     expect(k.node.updates).toHaveLength(MAX_FEED_WRITES_PER_DAY - 1)
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining(`${String(MAX_FEED_WRITES_PER_DAY)} times`) as string })
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining(`${String(MAX_FEED_WRITES_PER_DAY)} times`) as string })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     expect(k.node.updates).toHaveLength(MAX_FEED_WRITES_PER_DAY - 1)
     expect(k.stats.reading().feedUpdates).toMatchObject({ done: MAX_FEED_WRITES_PER_DAY - 1, bounded: 2 })
   })
@@ -46,7 +46,7 @@ describe('how often a site may write to its feeds', () => {
   it('does not move the feed\'s index or mark an update pending when it refuses, so the next day it writes where it left off', async () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     const found = await k.feeds.find(SITE, 'site')
     expect(found.state === 'ok' && [found.record.next, found.record.pending]).toEqual([BigInt(MAX_FEED_WRITES_PER_DAY - 1), undefined])
     k.clock.now += DAY_MS
@@ -57,13 +57,13 @@ describe('how often a site may write to its feeds', () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY - 1)
     expect(await k.publisher.feedUpdate(call(), 'site', TARGET)).toMatchObject({ index: MAX_FEED_WRITES_PER_DAY - 2 })
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
   })
 
   it('is each site\'s own: another site is not held back by it', async () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     await k.publisher.feedCreate(call({ caller: OTHER_SITE }), 'site')
     expect((await k.publisher.feedUpdate(call({ caller: OTHER_SITE }), 'site', TARGET)).index).toBe(0)
   })
@@ -71,7 +71,7 @@ describe('how often a site may write to its feeds', () => {
   it('is each batch\'s own: a batch bought after the bound was reached takes writes again', async () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     k.node.stampsNow = [stamp({ batchId: '99'.repeat(32) })]
     expect((await k.publisher.feedUpdate(call(), 'site', TARGET)).index).toBe(MAX_FEED_WRITES_PER_DAY - 1)
   })
@@ -81,14 +81,14 @@ describe('how often a site may write to its feeds', () => {
     const k = await withFeed({ node })
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
     const restarted = kit({ vault: k.vault, node })
-    await expect(restarted.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('times') as string })
+    await expect(restarted.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('times') as string })
     expect(node.updates).toHaveLength(MAX_FEED_WRITES_PER_DAY - 1)
   })
 
   it('counts a write that did not reach the network, because it may have', async () => {
     const k = await withFeed()
     k.node.updateAnswer = async () => ({ ok: false, because: 'no-peer' })
-    for (let i = 1; i < MAX_FEED_WRITES_PER_DAY; i += 1) await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
+    for (let i = 1; i < MAX_FEED_WRITES_PER_DAY; i += 1) await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit' })
     k.node.updateAnswer = async () => ({ ok: true })
     const before = k.node.updates.length
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ message: expect.stringContaining('times') as string })
@@ -106,7 +106,7 @@ describe('how often a site may write to its feeds', () => {
     const vault = memoryVault()
     await vault.put(`fb-${callerHash(SITE)}`, 'a count from a later version')
     const k = kit({ vault })
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('cannot read') as string })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('cannot read') as string })
     expect(k.node.manifests).toHaveLength(0)
     expect(await vault.get(`fb-${callerHash(SITE)}`)).toBe('a count from a later version')
     expect(k.stats.reading().feedCreates).toMatchObject({ unreadable: 1 })
@@ -115,7 +115,7 @@ describe('how often a site may write to its feeds', () => {
   it('stamps nothing while the count cannot be kept', async () => {
     const vault = memoryVault()
     const k = kit({ vault: { ...vault, put: async (id, secret) => id.startsWith('fb-') ? false : await vault.put(id, secret) } })
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('could not keep') as string })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('could not keep') as string })
     expect(k.node.manifests).toHaveLength(0)
     expect(k.stats.reading().feedCreates).toMatchObject({ failed: 1 })
   })
@@ -141,7 +141,7 @@ describe('how many feeds a site may have', () => {
     const k = kit({ vault: memoryVault() })
     await fill(k)
     expect(k.node.manifests).toHaveLength(MAX_FEEDS_PER_CALLER)
-    await expect(k.publisher.feedCreate(call(), 'one-more')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining(`${String(MAX_FEEDS_PER_CALLER)} Swarm feeds`) as string })
+    await expect(k.publisher.feedCreate(call(), 'one-more')).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining(`the most it may, ${String(MAX_FEEDS_PER_CALLER)}`) as string })
     expect(k.node.manifests).toHaveLength(MAX_FEEDS_PER_CALLER)
     expect(await k.feeds.count(SITE)).toBe(MAX_FEEDS_PER_CALLER)
     expect((await k.feeds.find(SITE, 'one-more')).state).toBe('none')

@@ -86,7 +86,8 @@ void ownVault.ready().then(async () => { await relay.tell() }, () => {})
  * leaves the node down for the same reason, and the condition says why; the next start asks again.
  */
 const earlier = carryEarlierNode({
-  feeds: createFeedCarry({ vault: ownVault, secrets: surface.secrets }),
+  // A feed the page already holds under the id and label of one the browser offers is the page's own: the browser keeps its record, and the page counts it as a key left there (the count, never the feed).
+  feeds: createFeedCarry({ vault: ownVault, secrets: surface.secrets, left: (count) => { for (let each = 0; each < count; each += 1) stats.keyStood('left') } }),
   fetch: async (input, init) => await fetch(input, init),
   store,
   secrets: surface.secrets,
@@ -163,7 +164,7 @@ surface.provide('SWARM_0_1', { get })
 const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 
 // The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
-useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words) })
 const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()); gui?.changed() } })
