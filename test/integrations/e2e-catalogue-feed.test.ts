@@ -5,7 +5,8 @@
 // the entry's site; and a Health card's 'Find one' lists the same entries, for a code a row of the list needs and nothing answers
 // (a fixture name resolver, listed as a packet beside the build's own, that declares it uses a read-only code). The offering site,
 // the entries' sites and the feed are served by the fixture gateway, and the scores by the rig's provider. The entries' addresses
-// are `.eth` names because the catalogue format adds an entry from a name of that form only.
+// are `.eth` names because the build's own name resolver serves `.eth`; an entry at a name under a top-level domain no resolver
+// serves is read and kept in the feed's file, and is neither rated nor offered.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-catalogue-feed.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -30,6 +31,8 @@ import type { AppServer } from './use-support.js'
 const OFFERING = 'catsite.eth'
 const BEST = 'nodesite.eth'
 const OTHER = 'othernode.eth'
+/** A name under a top-level domain no name resolver of the build serves: kept in the feed, never offered, never rated. */
+const UNSERVED = 'nobody.unserved'
 const CODE = 'BTC_NET_0_1'
 const READ_CODE = 'ETH_NET_0_1_READONLY'
 const INSTALL_TIMEOUT_MS = 90_000
@@ -48,6 +51,7 @@ const entriesWith = (contentAddress: string): readonly FixtureEntry[] => [
   { address: OTHER, name: 'Second node', provides: { codes: [CODE] } },
   { address: BEST, name: 'Bitcoin node', summary: 'Reads the Bitcoin network.', provides: { codes: [CODE, READ_CODE] }, sponsored: true, rank: 1 },
   { address: 'ethonly.eth', name: 'Ethereum only', provides: { codes: [READ_CODE] } },
+  { address: UNSERVED, name: 'Nobody serves this', provides: { codes: [CODE, READ_CODE] } },
   { address: `ipfs://${contentAddress}`, name: 'By content address', provides: { codes: [CODE] } }
 ]
 
@@ -179,7 +183,9 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     expect(cardCode).toBe(READ_CODE)
     const foundRead = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, cardCode as string)
     const readSheet = await waitFindOneSheet(app, READ_CODE)
-    expect((await readQuestion(readSheet)).options.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Ethereum only to the browser'])
+    const readOptions = (await readQuestion(readSheet)).options
+    expect(readOptions.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Ethereum only to the browser'])
+    expect(readOptions, 'the entry at a name nobody serves provides this code too and is not offered').not.toContain('Add Nobody serves this to the browser')
     await answerQuestion(app, 'Cancel')
     expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await foundRead

@@ -1,13 +1,13 @@
 // The catalogue feeds of this profile, read ahead of any need. A catalogue row names a feed by the content identifier of
 // the file; the file is fetched once through the function it is handed (in the app, the verifier, which checks every block
 // against the identifier), kept as `<profile>/integrations/feeds/<cid>.json` and used for as long as a row declares that
-// identifier. A row that declares another one is a different file. Nothing is asked of any server when a need arises, so
-// what a person needed is known to no catalogue.
+// identifier; a file an earlier reader of the format kept is offered until the feed is fetched again. A row that declares
+// another one is a different file. Nothing is asked of any server when a need arises, so what a person needed is known to no catalogue.
 import { mkdirSync } from 'node:fs'
 import { readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { MAX_FEED_BYTES, contentAddress, parseCatalogueFeed, parseCatalogueFeedText, serializeCatalogueFeed } from '../../integrations/catalogue-feed.js'
+import { MAX_FEED_BYTES, contentAddress, parseCatalogueFeed, parseKeptFeedText, serializeCatalogueFeed } from '../../integrations/catalogue-feed.js'
 import type { Catalogue, CatalogueFeed } from '../../integrations/catalogue-feed.js'
 import type { FetchedJson } from '../browsing/score-provider-client.js'
 import { INTEGRATIONS_DIR } from './stored-file.js'
@@ -50,6 +50,8 @@ export function createCatalogueFeeds (deps: CatalogueFeedsDeps): CatalogueFeeds 
   const now = deps.now ?? Date.now
   const folder = deps.userData === null ? null : join(deps.userData, INTEGRATIONS_DIR, FEEDS_DIR)
   const held = new Map<string, CatalogueFeed>()
+  /** The feeds held from a file an earlier reader kept: offered as they are, and fetched again, since that reader left out what it could not read. */
+  const earlierReader = new Set<string>()
   const failedAt = new Map<string, number>()
   let running: Promise<void> | undefined
   let asked = false
@@ -65,12 +67,13 @@ export function createCatalogueFeeds (deps: CatalogueFeedsDeps): CatalogueFeeds 
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[integrations] a catalogue feed could not be read: ${String(error)}`)
       return undefined
     }
-    const parsed = parseCatalogueFeedText(text)
+    const parsed = parseKeptFeedText(text)
     if (!parsed.ok) {
       log(`[integrations] a kept catalogue feed is not usable and will be fetched again: ${parsed.reason}`)
       return undefined
     }
     held.set(cid, parsed.feed)
+    if (!parsed.current) earlierReader.add(cid)
     return parsed.feed
   }
 
@@ -88,6 +91,7 @@ export function createCatalogueFeeds (deps: CatalogueFeedsDeps): CatalogueFeeds 
     }
     failedAt.delete(cid)
     held.set(cid, parsed.feed)
+    earlierReader.delete(cid)
     if (folder === null) return
     try {
       mkdirSync(folder, { recursive: true })
@@ -110,6 +114,7 @@ export function createCatalogueFeeds (deps: CatalogueFeedsDeps): CatalogueFeeds 
       const cid = CACHED_FILE.exec(name)?.[1]
       if (cid === undefined || declared.has(cid)) continue
       held.delete(cid)
+      earlierReader.delete(cid)
       await unlink(join(folder, name)).catch(() => {})
     }
   }
@@ -123,7 +128,8 @@ export function createCatalogueFeeds (deps: CatalogueFeedsDeps): CatalogueFeeds 
       if (!address.ok) continue
       declared.add(address.cid)
       const failed = failedAt.get(address.cid)
-      if (!row.on || (failed !== undefined && now() - failed < RETRY_AFTER_MS) || await heldFeed(address.cid) !== undefined) continue
+      if (!row.on || (failed !== undefined && now() - failed < RETRY_AFTER_MS)) continue
+      if (await heldFeed(address.cid) !== undefined && !earlierReader.has(address.cid)) continue
       await fetchFeed(row.source.address, address.cid)
     }
     await prune(declared)

@@ -10,6 +10,11 @@ import { HIDDEN_CHARACTERS, LINE_BREAKS } from '../standards/decoders/hidden-cha
 import { isPackageName } from './package-name.js'
 
 export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
+/**
+ * The reader that made a kept file, written into it. A reader that comes to keep what an earlier one left out (an entry at a name under another top-level domain) raises it, so a file
+ * the earlier reader kept is fetched again instead of staying short for good.
+ */
+export const FEED_READER = 2
 export const MAX_FEED_ENTRIES = 2000
 /** The most a feed may weigh, as text. */
 export const MAX_FEED_BYTES = 1024 * 1024
@@ -19,7 +24,9 @@ const MAX_SUMMARY = 280
 const MAX_PROVIDED = 16
 
 const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
-const ETH_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}eth$/
+/** A name under any top-level domain: two to nine labels, the last of which starts with a letter, so an address of digits and dots is never one. */
+const NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const MAX_NAME_CHARS = 253
 const RECORD_TYPE = /^[a-z][a-z0-9-]{0,31}$/
 const NAMESPACE = /^\.[a-z0-9][a-z0-9-]{0,62}$/
 /** A surrogate with no partner: no font draws it, and it is not text. */
@@ -36,8 +43,9 @@ export interface CatalogueProvides {
 }
 
 /**
- * One suggestion. `address` is `ipfs://<cid>` or an ENS name (`bitcoin-node.eth`), whichever the feed wrote; the name forms
- * `ipfs://name.eth` and `https://name.eth` are read as the name.
+ * One suggestion. `address` is `ipfs://<cid>` or a name (`bitcoin-node.orivonstack.eth`), whichever the feed wrote; the name forms
+ * `ipfs://<name>` and `https://<name>` are read as the name. A name is read by its shape alone, under any top-level domain: whether
+ * a name resolver the person has on serves it is asked when the entry is rated or offered, never when the feed is read.
  */
 export interface CatalogueEntry {
   readonly address: string
@@ -72,19 +80,25 @@ export function contentAddress (address: string): FeedAddress {
   if (address.startsWith('ipfs://')) {
     const rest = address.slice('ipfs://'.length)
     if (CID_PATTERN.test(rest) || CIDV0.test(rest)) return { ok: true, cid: rest }
-    return { ok: false, why: ETH_NAME.test(rest.replace(/\/$/, '')) ? 'name' : 'invalid' }
+    return { ok: false, why: isNameAddress(rest.replace(/\/$/, '')) ? 'name' : 'invalid' }
   }
   if (address.startsWith('ipns://')) return { ok: false, why: 'ipns' }
   if (address.startsWith('https://') || address.startsWith('http://')) return { ok: false, why: 'web' }
-  return { ok: false, why: ETH_NAME.test(address) ? 'name' : 'invalid' }
+  return { ok: false, why: isNameAddress(address) ? 'name' : 'invalid' }
+}
+
+/** Whether `address` is a name (`bitcoin-node.orivonstack.eth`) by its shape alone: under any top-level domain, with no scheme, port or path. */
+export function isNameAddress (address: string): boolean {
+  return address.length <= MAX_NAME_CHARS && NAME.test(address)
 }
 
 /**
- * The address a site is added from: `https://<name>/` for an entry at a name. An entry at a content address has none in this
- * build, because adding a site reads its manifest at an https origin and `ipfs://<cid>` is not one.
+ * The address a site is added from: `https://<name>/` for an entry at a name, whichever top-level domain it is under. An entry at a
+ * content address has none in this build, because adding a site reads its manifest at an https origin and `ipfs://<cid>` is not one.
+ * Whether a name resolver serves the name is not asked here: the catalogue service leaves out an entry no resolver serves.
  */
 export function addableUrl (address: string): string | undefined {
-  return ETH_NAME.test(address) ? `https://${address}/` : undefined
+  return isNameAddress(address) ? `https://${address}/` : undefined
 }
 
 /**
@@ -99,13 +113,13 @@ function cleanText (value: unknown, max: number, required: boolean): string | nu
   return written
 }
 
-/** The canonical address of an entry, or null when it is neither a CID nor a `.eth` name. */
+/** The canonical address of an entry, or null when it is neither a CID nor a name. */
 function entryAddress (value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 300) return null
   const cid = contentAddress(value)
   if (cid.ok) return `ipfs://${cid.cid}`
   const name = /^(?:ipfs:\/\/|https:\/\/)?([^/]+)\/?$/.exec(value)?.[1]
-  return name !== undefined && ETH_NAME.test(name) ? name : null
+  return name !== undefined && isNameAddress(name) ? name : null
 }
 
 function boundedList<T extends string> (value: unknown, accepts: (item: string) => item is T): readonly T[] {
@@ -178,9 +192,23 @@ export function parseCatalogueFeedText (text: string): FeedParse {
   }
 }
 
-/** The text a parsed feed is kept as. It parses back to the same feed. */
+/** The text a parsed feed is kept as. It parses back to the same feed, and names the reader that made it. */
 export function serializeCatalogueFeed (feed: CatalogueFeed): string {
-  return JSON.stringify({ format: CATALOGUE_FORMAT, name: feed.name, entries: feed.entries })
+  return JSON.stringify({ format: CATALOGUE_FORMAT, name: feed.name, entries: feed.entries, reader: FEED_READER })
+}
+
+/** A kept file read back: the feed, and whether this reader made the file (`current`) or an earlier one did, which left out the entries it could not read. */
+export type KeptFeedParse =
+  | { readonly ok: true, readonly feed: CatalogueFeed, readonly current: boolean }
+  | { readonly ok: false, readonly reason: string }
+
+/** `parseCatalogueFeedText` for a file this browser kept. */
+export function parseKeptFeedText (text: string): KeptFeedParse {
+  const parsed = parseCatalogueFeedText(text)
+  if (!parsed.ok) return parsed
+  // The text is JSON and an object: it just parsed as a feed.
+  const kept = (JSON.parse(text) as Record<string, unknown>)['reader']
+  return { ok: true, feed: parsed.feed, current: kept === FEED_READER }
 }
 
 /** What a need is: one code, record type, namespace or integration type to find a provider for. */

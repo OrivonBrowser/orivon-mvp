@@ -12,7 +12,7 @@ import type { CatalogueService, OfferedCandidate } from './catalogue-service.js'
 
 export interface CatalogueSheetDeps {
   /** Read at each sheet: the service is published after the sheet is built. */
-  readonly catalogue: () => Pick<CatalogueService, 'candidates'> | undefined
+  readonly catalogue: () => Pick<CatalogueService, 'candidates' | 'serves'> | undefined
   /** Adds what a site offers (`ctx.integrationInstall.install`); read when a row is chosen. */
   readonly install: () => ((request: { readonly hintedUrl: string, readonly caller?: CodeGrantCaller | undefined }) => Promise<InstallRunResult>) | undefined
   /** Tells the person why nothing was added; `name` is the entry's name as it is drawn (`shownName`). */
@@ -42,6 +42,11 @@ function entryOf (candidate: OfferedCandidate, index: number, deps: CatalogueShe
     choose: async ({ caller }) => {
       const install = deps.install()
       if (install === undefined) return
+      // The resolver that served the name when the sheet was drawn may have been turned off since: the install would read the name's site from the engine, which is DNS.
+      if (deps.catalogue()?.serves(candidate.entry.address) !== true) {
+        deps.refused(name, ['No name resolver you have on serves its address now.'])
+        return
+      }
       const result = await install({ hintedUrl: url, caller })
       if (result.outcome === 'refused') deps.refused(name, result.refusals.map((refusal) => refusal.words))
     }

@@ -515,8 +515,9 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > sites.** It is granted like any other capability, on visit, under the app's
 > `consentGranularity`, and the call checks what was granted, not what the manifest declares;
 > ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: an
-> `ipfs://<cid>` or `bzz://<reference>` address, `https://<name>.eth`, or a bare `<name>.eth`, each
-> with an optional path. The answer is the provider's own judged level for that content, `1` to `4`,
+> `ipfs://<cid>` or `bzz://<reference>` address, `https://<name>`, or a bare `<name>`, each with an
+> optional path, where `<name>` is a name under a top-level domain a name resolver the person has on
+> serves now (`.eth` is one); a name no resolver serves names nothing. The answer is the provider's own judged level for that content, `1` to `4`,
 > with the provider's name; the page applies the shield's display rule itself, and nothing here
 > changes what Orivon shows or what a capability warning says, except that a judged level 3 or 4 is
 > answered only where the shield would count it: at a name the evaluation lists or at the content's

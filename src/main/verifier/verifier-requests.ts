@@ -116,7 +116,7 @@ export interface VerifierRequestInputs {
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string, latest?: boolean) => Promise<ContentAddress | undefined>
-  verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
+  verifierNameContentCid: (host: string, partition: string) => Promise<string | undefined>
   /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-get']>
   /** What `path` of the content `cid` holds (a file, or a folder's entries each typed), for the code of `principal`, every block checked. */
@@ -203,8 +203,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     })
   }
 
-  /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
-  async function verifierEthContentCid (host: string, partition: string): Promise<string | undefined> {
+  /** The content CID the name `host` names (a name a name resolver serves), read now in `partition` as a tab's load reads it, without the record an installed site pinned; undefined when it does not resolve. Never throws. */
+  async function verifierNameContentCid (host: string, partition: string): Promise<string | undefined> {
     try {
       return (await verifierContentAddress(`https://${host}`, partition))?.cid
     } catch {
@@ -358,5 +358,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

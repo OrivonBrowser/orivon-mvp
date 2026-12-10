@@ -15,13 +15,14 @@ const entry = (address: string, name: string): CatalogueEntry => ({ address, nam
 const candidate = (address: string, name: string, level?: OfferedCandidate['level'], catalogue = 'Orivon Featured'): OfferedCandidate => ({ entry: entry(address, name), catalogue: { id: 'c', name: catalogue }, catalogueIndex: 0, position: 0, ...(level === undefined ? {} : { level }) })
 const caller: CodeGrantCaller = { window: () => undefined, stillOn: () => true }
 
-function build (offered: readonly OfferedCandidate[], install: CatalogueSheetDeps['install'] = () => undefined) {
+function build (offered: readonly OfferedCandidate[], install: CatalogueSheetDeps['install'] = () => undefined, serves: CatalogueService['serves'] = () => true) {
   const asked: Array<{ code: string, filtered: readonly string[] }> = []
-  const catalogue: Pick<CatalogueService, 'candidates'> = {
+  const catalogue: Pick<CatalogueService, 'candidates' | 'serves'> = {
     candidates: (query, options) => {
       asked.push({ code: 'code' in query ? query.code : '', filtered: offered.filter((one) => options?.only?.(one.entry) !== false).map((one) => one.entry.address) })
       return Promise.resolve(offered.filter((one) => options?.only?.(one.entry) !== false))
-    }
+    },
+    serves
   }
   const refused = vi.fn<CatalogueSheetDeps['refused']>()
   const source = catalogueSheetSource({ catalogue: () => catalogue, install, refused })
@@ -57,7 +58,7 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
 
   it('asks the catalogues for a record type as well, which a sheet that finds a source does', async () => {
     const queries: unknown[] = []
-    const catalogue: Pick<CatalogueService, 'candidates'> = { candidates: (query) => { queries.push(query); return Promise.resolve([candidate('arweave.eth', 'Arweave gateway', 3)]) } }
+    const catalogue: Pick<CatalogueService, 'candidates' | 'serves'> = { candidates: (query) => { queries.push(query); return Promise.resolve([candidate('arweave.eth', 'Arweave gateway', 3)]) }, serves: () => true }
     const deps: CatalogueSheetDeps = { catalogue: () => catalogue, install: () => undefined, refused: () => {} }
     const entries = await catalogueEntries(deps, { recordType: 'arw' }, false)
     expect(queries).toEqual([{ recordType: 'arw' }])
@@ -78,6 +79,19 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
     await entry?.choose({ caller })
     expect(install).toHaveBeenCalledWith({ hintedUrl: 'https://btc-node.eth/', caller })
     expect(refused).not.toHaveBeenCalled()
+  })
+
+  it('adds nothing and says why when the resolver that served the name has been turned off since the sheet was drawn', async () => {
+    const install = vi.fn<(r: { hintedUrl: string, caller?: CodeGrantCaller | undefined }) => Promise<InstallRunResult>>(async () => ({ outcome: 'installed', ids: ['x'], bundleHash: undefined }))
+    const served = new Set(['btc-node.eth', 'other.eth'])
+    const { source, refused } = build([candidate('btc-node.eth', 'Bitcoin node'), candidate('other.eth', 'Other node')], () => install, (address) => served.has(address))
+    const [first, second] = await source(request)
+    served.delete('btc-node.eth')
+    await first?.choose({ caller })
+    expect(install).not.toHaveBeenCalled()
+    expect(refused).toHaveBeenCalledWith('Bitcoin node', ['No name resolver you have on serves its address now.'])
+    await second?.choose({ caller })
+    expect(install).toHaveBeenCalledWith({ hintedUrl: 'https://other.eth/', caller })
   })
 
   it('tells the person why when the site cannot be added', async () => {
@@ -131,7 +145,7 @@ describe('an entry name a feed wrote as it is, drawn in the sheet and in the not
     const install = async (): Promise<InstallRunResult> => ({ outcome: 'refused', refusals: [{ code: 'no-integrations', words: 'It offers nothing to add.' }] as never })
     const shown: Array<{ title: string, message: string }> = []
     const deps = catalogueSheetDepsFor({
-      catalogue: { candidates: () => Promise.resolve([candidate('a.eth', HIDDEN)]) } as never,
+      catalogue: { candidates: () => Promise.resolve([candidate('a.eth', HIDDEN)]), serves: () => true } as never,
       integrationInstall: { install } as never,
       showNotice: (notice) => { shown.push(notice) }
     })
