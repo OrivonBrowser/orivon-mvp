@@ -2,7 +2,7 @@
 // while one is being answered share its answer, each told it: the host asks on every mount and every few seconds of reading.
 
 import type { NodeNotice } from '../../protocols/verifier-host/protocol.js'
-import type { LocalNodeSubsystem } from './local-node-subsystem.js'
+import type { PageNode } from './page-node.js'
 import { noticeOf } from './node-notices.js'
 
 export interface NodeAsks {
@@ -10,7 +10,7 @@ export interface NodeAsks {
   readonly wanted: (name: string) => void
 }
 
-export function createNodeAsks (nodeOf: (name: string) => LocalNodeSubsystem | undefined, send: (notice: NodeNotice) => void): NodeAsks {
+export function createNodeAsks (nodeOf: (name: string) => PageNode | undefined, send: (notice: NodeNotice) => void): NodeAsks {
   const asking = new Map<string, Promise<unknown>>()
   return {
     wanted (name) {

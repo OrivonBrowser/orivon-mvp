@@ -127,7 +127,6 @@ describe('a clear of cached data whose salt is replaced before the verifier host
     // The deps `forgetNodeData` of the verifier subsystem is given.
     const clear = forgetNodeData({
       clearing: () => { forgetEvents.clearing() },
-      forgetIpfsNode: async () => {},
       replaceSalt: () => {},
       saltReplaced: () => { forgetEvents.saltReplaced() },
       sleepHost: () => {},

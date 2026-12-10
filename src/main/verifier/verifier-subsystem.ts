@@ -38,7 +38,6 @@ import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import { hostKeeps } from './host-keeps.js'
 import type { SettingsStore } from '../settings/settings-store.js'
-import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
@@ -55,7 +54,7 @@ import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
 import { loadsInFlight } from './loads-in-flight.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
-import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
+import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
@@ -63,13 +62,11 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { addLocalNode, configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
+import { configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { configureIpfsNode, ipfsNode } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
@@ -107,7 +104,6 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
-addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node" })
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
@@ -118,8 +114,6 @@ let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
-/** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
-let nodeRowWasOff = false
 /** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. A read in flight is asked again by the code that made it (`verifier-requests.ts`), unless `forgetting`: the person's own clear of what the host held, which no read starts the host again to answer. */
 export function idleHost (cause?: IdleCause): void { supervisor?.idle(cause) }
 export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
@@ -154,8 +148,6 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   const rowOf = options.protocolRowOf
   if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key, call) => rowOf(handle, scheme, chosenFor(key), call))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
-  nodeRowWasOff = !nodeRowUsed()
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   configureLocalNodes({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { holder: options.portHolder.of }) })
   options.portHolder?.onChange(() => { if (refreshLocalNodes()) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
@@ -166,21 +158,14 @@ const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoi
 
 /** The order the host loads by now, for the site-info page that offers the rows. */
 export const loadOrderInUse = hostLoadOrder
-const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRowsChoice())
 
 /**
- * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
- * the node may run, so a flip of it is the source change below. A source that loads by asking a server is built into the host when it starts, so
- * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
+ * The load order changed (the registry's data-gathering rows): applied at once. The person's choice for a node is a row of it, which decides the host's config and whether the node may run, so the nodes are asked whether
+ * theirs flipped (`localNodeChoicesFlipped`): a node that must not run is stopped and says why, and the host sleeps so that its next start builds its config afresh. A source that loads by asking a server is built into the host when it starts, so
+ * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order.
  */
 export function loadOrderChanged (): void {
-  // The person switched a node's row: its controller reads the choice again, and the host sleeps so nothing mounted from the node outlives a switch-off.
   if (localNodeChoicesFlipped()) idleHost()
-  const nodeRowOff = !nodeRowUsed()
-  const flipped = nodeRowOff !== nodeRowWasOff
-  nodeRowWasOff = nodeRowOff
-  if (flipped) { ipfsSettingsChanged('source'); return }
-  if (nodeRowOff) ipfsNode.reconsider()
   if (installedSources.changed()) idleHost()
   else supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
   changed()
@@ -191,15 +176,12 @@ export function installedNodesChanged (): void {
   if (refreshLocalNodes()) { idleHost(); changed() }
 }
 
-/** What a change of the person's about the IPFS node does to the node and the host (`ipfs-setting-changes.ts`). */
-export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, changed: () => { changed() } })
-
 /**
- * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition keys are made with is replaced, so nothing it kept
- * about the sites visited can be read back or asked for; the host exits with what it held in memory (`forget-node-data.ts`).
+ * Clearing cached data or all history: the salt the partition keys are made with is replaced, so nothing a node kept about the sites visited can be read back or asked for (a node that runs as a page deletes its own store when it is told
+ * the clear); the host exits with what it held in memory (`forget-node-data.ts`).
  */
 export async function forgetNodeData (): Promise<void> {
-  await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost({ forgetting: true }) }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
+  await forgetNodes({ clearing: () => { forgetEvents.clearing() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost({ forgetting: true }) }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
 function changed (): void { for (const listener of listeners) listener() }

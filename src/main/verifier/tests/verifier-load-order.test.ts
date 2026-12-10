@@ -8,6 +8,7 @@ import type { EndpointSource } from '../../../protocols/verifier-host/protocol.j
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { lendIpfsNodeOver } from '../../../packages/ipfs/main/tests/ipfs-node-world.test-helpers.js'
 
 /** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
 const FRESH_AT_MS = Date.UTC(2026, 10, 1) + 24 * 60 * 60 * 1000
@@ -80,13 +81,13 @@ describe('the verifier subsystem and the load order', () => {
     const off = setMode(setMode(DEFAULT_WITH_IPFS, IPFS_NODE, 'off'), IPFS_GATEWAYS, 'ask')
     const launched = await launch()
     launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => off })
-    const { ipfsNodeState } = await import('../ipfs-node.js')
+    const { ipfsNode } = await lendIpfsNodeOver(() => off, () => ipfsRowSources(true))
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
     forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
     await vi.advanceTimersByTimeAsync(0)
-    const state = ipfsNodeState()
+    const state = ipfsNode.state()
     expect(state).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
     expect(state.state === 'off' ? state.reason : '').not.toContain('public gateways')
   })
@@ -95,13 +96,13 @@ describe('the verifier subsystem and the load order', () => {
     let order: typeof DEFAULT_WITH_IPFS = withIpfsRows(DEFAULT_WITH_IPFS, 'gateways')
     const launched = await launch()
     launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order })
-    const { ipfsNodeState } = await import('../ipfs-node.js')
+    const { ipfsNode } = await lendIpfsNodeOver(() => order, () => ipfsRowSources(true))
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
     forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
     await vi.advanceTimersByTimeAsync(0)
-    const reason = (): string => { const state = ipfsNodeState(); return state.state === 'off' ? state.reason ?? '' : '' }
+    const reason = (): string => { const state = ipfsNode.state(); return state.state === 'off' ? state.reason ?? '' : '' }
     expect(reason()).toContain('public gateways')
     order = setMode(order, IPFS_GATEWAYS, 'ask')
     launched.loadOrderChanged()
@@ -115,6 +116,7 @@ describe('the verifier subsystem and the load order', () => {
       let endpoints = firstEndpoints
       const launched = await launch()
       launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order, endpointSources: () => endpoints })
+      await lendIpfsNodeOver(() => order, () => ipfsRowSources(true))
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
