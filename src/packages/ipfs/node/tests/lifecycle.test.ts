@@ -69,6 +69,20 @@ describe('when the node runs', () => {
     await lifecycle.close()
   })
 
+  it('starts the component when the page asks for it with no connection, once, and runs it as it runs for a connection', async () => {
+    const world = rig()
+    const start = vi.fn(async () => node())
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, start, idleMs: 1_000, condition: () => {} })
+    await lifecycle.hold()
+    await Promise.all([lifecycle.start(), lifecycle.start()])
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(lifecycle.running()).toBe(true)
+    await lifecycle.start()
+    expect(start).toHaveBeenCalledTimes(1)
+    await lifecycle.close()
+    expect(lifecycle.running()).toBe(false)
+  })
+
   it('starts the component at the first connection and hands that connection to the node\'s own listener first', async () => {
     const world = rig()
     const first = socket()

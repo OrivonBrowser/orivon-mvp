@@ -14,6 +14,12 @@ describe('the test value the IPFS reader is lent', () => {
     expect(ipfsTestOf('{"retryWaitMs":500,"settleMs":-1}')).toEqual({ retryWaitMs: 500 })
   })
 
+  it('says the node is a stand-in the page starts when the value says true, and leaves out anything else', () => {
+    expect(ipfsTestOf('{"starts":true}')).toEqual({ starts: true })
+    expect(ipfsTestOf('{"retryWaitMs":500,"starts":true}')).toEqual({ retryWaitMs: 500, starts: true })
+    for (const text of ['{"starts":false}', '{"starts":"true"}', '{"starts":1}']) expect(ipfsTestOf(text), text).toBeUndefined()
+  })
+
   it('leaves out no text, text that is not a JSON object, and any wait that is not a positive whole number', () => {
     for (const text of [undefined, '', '  ', '{', '[]', '"text"', 'null', '{}', '{"retryWaitMs":0}', '{"retryWaitMs":-1}', '{"retryWaitMs":1.5}', '{"retryWaitMs":"500"}', '{"retryWaitMs":1e999}']) expect(ipfsTestOf(text), String(text)).toBeUndefined()
   })

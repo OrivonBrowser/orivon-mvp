@@ -47,12 +47,6 @@ describe('parseEthTestSeam -- a fixture IPFS node', () => {
     expect(parseEthTestSeam({ ...node, ORIVON_TEST_ROUTER_MAPPING: 'searching', ORIVON_TEST_IPFS_SETTLE_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
     expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '-5' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
   })
-
-  it('has the node read its start options only when a suite asks for it with a 1', () => {
-    const node = { ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' }
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_STARTS: '1' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', starts: true })
-    for (const other of ['0', 'yes', '']) expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_STARTS: other })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-  })
 })
 
 describe('parseEthTestSeam -- fixture records', () => {

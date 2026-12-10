@@ -56,7 +56,9 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_IPFS_NODE: nodeUrl,
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
   ORIVON_TEST_ROUTER_MAPPING: 'none',
-  ORIVON_TEST_IPFS_SETTLE_MS: '0'
+  ORIVON_TEST_IPFS_SETTLE_MS: '0',
+  // The node's page starts the stand-in as it starts the real node, so the names a site keeps are put to it again after a start.
+  ORIVON_TEST_IPFS_STARTS: '1'
 })
 
 beforeAll(async () => {
