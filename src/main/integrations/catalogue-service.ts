@@ -34,6 +34,8 @@ export interface CatalogueService {
   readonly candidates: (query: CatalogueQuery, options?: CatalogueOptions) => Promise<readonly OfferedCandidate[]>
   /** Reads the feeds that are not held yet; a catalogue row that changed is picked up by calling it again. */
   readonly refresh: () => Promise<void>
+  /** Whether an entry at `address` is offered now: an address that is no name always, a name only while a resolver serves it. Asked again where a row is chosen, since the resolver may have been turned off since the sheet was drawn. */
+  readonly serves: (address: string) => boolean
   /** Shows the sheet that offers the entries for `code`, as a Health card's 'Find one' does. */
   readonly findOne: (code: string) => Promise<void>
   /** Shows the sheet that offers the sources for `recordType`, in the tab `caller` names, as the 'Find one' of a 'no source yet' row does. */
@@ -55,7 +57,8 @@ export function createCatalogueService (deps: CatalogueServiceDeps): CatalogueSe
   const scoreWaitMs = deps.scoreWaitMs ?? SCORE_WAIT_MS
 
   /** An entry at a content address stands as it is; one at a name stands only while a resolver serves the name. */
-  const servedEntry = (entry: CatalogueEntry): boolean => !isNameAddress(entry.address) || deps.serves(entry.address)
+  const servedAt = (address: string): boolean => !isNameAddress(address) || deps.serves(address)
+  const servedEntry = (entry: CatalogueEntry): boolean => servedAt(entry.address)
 
   /** The levels of the matches that came in time; the rest stay unknown. */
   async function levelsOf (matched: readonly CatalogueCandidate[]): Promise<Map<string, ScoreLevel | null>> {
@@ -85,6 +88,7 @@ export function createCatalogueService (deps: CatalogueServiceDeps): CatalogueSe
       })
     },
     refresh: deps.feeds.refresh,
+    serves: servedAt,
     findOne: deps.findOne,
     findSource: deps.findSource
   }

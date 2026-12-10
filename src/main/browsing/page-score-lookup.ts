@@ -38,7 +38,7 @@ const SWARM_ADDRESS = /^bzz:\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
-  /** The content CID the name `host` names, resolved as a tab resolves it (through the name resolvers the person has on) in `partition`; undefined or a throw when it does not resolve. */
+  /** The content CID the name `host` names, resolved through the name resolvers the person has on as a tab's load resolves a name, in `partition`, without the record an installed site pinned; undefined or a throw when it does not resolve. */
   readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`), only for an evaluation that lists no names; the shield reads it the same way. */
   readonly manifestAt: (origin: string, cid: string) => Promise<ManifestAtRoot>

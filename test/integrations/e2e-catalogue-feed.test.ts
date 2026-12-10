@@ -183,7 +183,9 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     expect(cardCode).toBe(READ_CODE)
     const foundRead = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, cardCode as string)
     const readSheet = await waitFindOneSheet(app, READ_CODE)
-    expect((await readQuestion(readSheet)).options.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Ethereum only to the browser'])
+    const readOptions = (await readQuestion(readSheet)).options
+    expect(readOptions.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Ethereum only to the browser'])
+    expect(readOptions, 'the entry at a name nobody serves provides this code too and is not offered').not.toContain('Add Nobody serves this to the browser')
     await answerQuestion(app, 'Cancel')
     expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await foundRead

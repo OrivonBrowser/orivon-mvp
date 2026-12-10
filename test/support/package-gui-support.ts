@@ -18,6 +18,8 @@ export const SITE_GUI = 'pkgguia.eth'
 export const SITE_PLAIN = 'pkgguib.eth'
 export const SITE_LISTED = 'pkgguic.eth'
 export const SITE_CLAIMED = 'pkgguid.eth'
+/** A name no name resolver serves: an entry at it names the listed package too, and the page offers it nowhere. */
+export const SITE_UNSERVED = 'nobody.unserved'
 export const ORIGIN_GUI = `https://${SITE_GUI}`
 export const ORIGIN_PLAIN = `https://${SITE_PLAIN}`
 export const ORIGIN_LISTED = `https://${SITE_LISTED}`
@@ -69,11 +71,12 @@ export function packageSiteFiles (options: { readonly appId: string, readonly sc
   }
 }
 
-/** The catalogue's entries: two sites it names by their names, one it names by a content address (which cannot be added), the second under a package name its site does not use. */
+/** The catalogue's entries: two sites it names by their names, one it names by a content address (which cannot be added), the second under a package name its site does not use, and one at a name nobody serves (never offered). */
 const ENTRIES = [
   { address: SITE_LISTED, name: 'Listed package', summary: 'A package only a catalogue lists.', package: PKG_LISTED, provides: { types: ['protocol'] } },
   { address: `ipfs://bafy${'a'.repeat(50)}`, name: 'Listed by content', summary: 'A copy that has no name to be added from.', package: PKG_LISTED, provides: { types: ['protocol'] } },
-  { address: SITE_CLAIMED, name: 'Claimed package', summary: 'A site the catalogue gives a name it does not use.', package: PKG_CLAIMED, provides: { types: ['protocol'] } }
+  { address: SITE_CLAIMED, name: 'Claimed package', summary: 'A site the catalogue gives a name it does not use.', package: PKG_CLAIMED, provides: { types: ['protocol'] } },
+  { address: SITE_UNSERVED, name: 'Listed by nobody', summary: 'A name no name resolver serves.', package: PKG_LISTED, provides: { types: ['protocol'] } }
 ]
 
 /** The four sites, served by the fixture gateway; with `guiIcon` the protocol of the one that has a page names a picture. */

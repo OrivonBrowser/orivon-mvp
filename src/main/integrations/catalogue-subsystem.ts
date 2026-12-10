@@ -6,6 +6,7 @@
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller, watchCaller } from '../consent/ask-caller.js'
 import { missingProviderSheetFor } from '../consent/missing-provider-wiring.js'
@@ -36,8 +37,14 @@ export function catalogueRows (entries: readonly IntegrationEntry[]): readonly C
   return rows
 }
 
-/** The origin of the name `address` when a name resolver serves it now, the one the shield would show the site at; undefined for any other address. */
-const servedOriginOf = (address: string): string | undefined => BUILTIN_ADDRESSES.nameOrigin(address)
+/**
+ * The origin of the name `address` when a name resolver the person has on serves it now, the one the shield would show the site at; undefined for any other address. A resolver counts
+ * when it is asked for the name's own top-level domain: one placed for every other name, a row that is off, stopped or revoked and a table that could not be read serve nothing here.
+ */
+const servedOriginOf = (address: string): string | undefined => NAME_ROUTER.hasResolverFor(address) ? BUILTIN_ADDRESSES.nameOrigin(address) : undefined
+
+/** Whether a name resolver the person has on serves the name `address` now: what the catalogue reads before it rates or offers an entry at a name. */
+export const servesName = (address: string): boolean => servedOriginOf(address) !== undefined
 
 /** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at (the address itself for a content address). */
 export const callerOf = (address: string): string => servedOriginOf(address) ?? address
@@ -75,7 +82,7 @@ export const catalogueSubsystem: Subsystem = {
     })
     const service = createCatalogueService({
       feeds,
-      serves: (name) => servedOriginOf(name) !== undefined,
+      serves: servesName,
       levelOf: async (address) => await levelOfAddress(ctx, address),
       findOne: async (code) => { await findSheet?.open({ code }) },
       findSource: async (recordType, caller) => { await findSourceSheet.open(recordType, caller) }

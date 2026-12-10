@@ -8,7 +8,7 @@ import type { ElectronApplication } from 'playwright'
 import { rowIds } from '../integrations/install-seam-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { MISSING_WORDS, NO_GUI_WORDS, ORIGIN_CLAIMED, ORIGIN_LISTED, openPackagePage, PACKAGE_NAMES, PKG_ACTUAL, PKG_CLAIMED, PKG_LISTED, SITE_CLAIMED, SITE_LISTED, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
+import { MISSING_WORDS, NO_GUI_WORDS, ORIGIN_CLAIMED, ORIGIN_LISTED, openPackagePage, PACKAGE_NAMES, PKG_ACTUAL, PKG_CLAIMED, PKG_LISTED, SITE_CLAIMED, SITE_LISTED, SITE_UNSERVED, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
@@ -39,6 +39,7 @@ it('[app:package-page-lists-the-catalogues-entries-for-a-package-not-held] lists
       check(`one card for each entry that names the package, with the catalogue and the address in its own words (${JSON.stringify(cards)})`, cards.length === 2 &&
         cards[0]?.title === 'Listed package' && cards[0].from.startsWith('From Fixture catalogue') && cards[0].from.includes(SITE_LISTED) && cards[0].action === 'Install' &&
         cards[1]?.title === 'Listed by content' && cards[1].action === 'Cannot be added from here')
+      check(`the entry at ${SITE_UNSERVED}, which no name resolver serves and which names the package too, has no card`, !cards.some((card) => card.title === 'Listed by nobody' || card.from.includes(SITE_UNSERVED)))
 
       // Install asks the one question of the site; declining it adds nothing.
       await page.locator('.gui-card').first().getByRole('button', { name: 'Install' }).click()

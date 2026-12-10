@@ -74,7 +74,9 @@ its own declaration names ([integrations.md](integrations.md), section The icon)
   declares any more is deleted. A feed that could not be fetched is asked for again after ten
   minutes at the soonest, on a later read.
 - **Kept as written.** A name or a summary is stored as the feed wrote it, with a line break or a tab
-  read as a space and runs of white space shrunk, so a stored file reads back as the same feed. A
+  read as a space and runs of white space shrunk, so a stored file reads back as the same feed. The file
+  names the reader that kept it: a file an earlier reader kept is offered as it is until the feed is
+  fetched again, since that reader left out the entries it could not read. A
   character that draws as nothing or as a blank is spelled `\u{...}` where a name is shown, and a
   long name is cut there with a cut mark.
 - **Matched on this computer.** A need is answered from the files already held. Nothing is sent to
@@ -91,14 +93,18 @@ ahead of an earlier catalogue, and the order has no input a publisher can pay fo
 at most five.
 
 - An entry at a name is offered and rated only while a name resolver the person has on serves that name (`.eth` for one, any other
-  top-level domain a resolver declares for another), checked when the need is matched, so adding a resolver brings its names' entries in and turning it off takes them out. An entry at a name nothing serves is left out before any score is asked for, so the provider is never asked about it.
+  top-level domain a resolver declares for another), checked when the need is matched, so adding a resolver brings its names' entries in and turning it off takes them out. A resolver
+  serves a name when it is asked for the name's own top-level domain: one the person placed for every other name serves none, and neither does one that is off, stopped or revoked, so
+  an ordinary web address in a feed is never offered. An entry at a name nothing serves is left out before any score is asked for, so the provider is never asked about it. A row
+  is checked again when it is chosen, so a resolver turned off since the sheet was drawn adds nothing.
 - A row reads 'Add <name> to the browser', with 'from <catalogue> · Score L4' beneath and the
   shield beside it. The catalogue named is the row's name, which the person saw when they added
   it, never the name the feed gives itself.
 - Continue opens the install question of the site at that name, which shows what it would be
   given. The catalogue's word decides nothing there.
 - The score is read like any other (`web3-score-provider.md`): by the identifier of the site's
-  content, in a bucket. At most twelve matches are looked up, and one that has not answered in 1.5
+  content, in a bucket, as the site the entry names, so the lookup draws on that site's allowance and shares its
+  answers with the site's own calls. At most twelve matches are looked up, and one that has not answered in 1.5
   seconds is listed unrated.
 - An entry at `ipfs://<cid>` is read and matched but not offered in the sheet: adding a site reads
   its manifest at an https origin, which a content address does not have in this build.

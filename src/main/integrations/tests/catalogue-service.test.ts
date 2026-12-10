@@ -87,9 +87,29 @@ describe('the candidates for a need', () => {
       expect((await service.candidates({ code: 'BTC_NET_0_1' })).map((candidate) => candidate.entry.name)).toEqual(['Served', 'By content'])
       expect(asked.sort()).toEqual([at('a'), 'node.fixturens'])
       expect(asked).not.toContain('node.nobody')
-      // A resolver that serves it appears: the same feed, read again, offers it.
-      const later = rig([catalogue('a', ...entries)], {}, undefined, undefined, () => true)
-      expect((await later.service.candidates({ code: 'BTC_NET_0_1' })).map((candidate) => candidate.entry.name)).toEqual(['Nobody serves it', 'Served', 'By content'])
+    })
+
+    it('is offered when a resolver that serves it appears, and left out again when it goes: the one service follows a change', async () => {
+      const entries = [entry('node.nobody', 'Appears later'), entry('node.fixturens', 'Served'), entry(at('a'), 'By content')]
+      const servedNow = new Set(['node.fixturens'])
+      const { service, asked } = rig([catalogue('a', ...entries)], {}, undefined, undefined, (name) => servedNow.has(name))
+      const names = async (): Promise<string[]> => (await service.candidates({ code: 'BTC_NET_0_1' })).map((candidate) => candidate.entry.name)
+      expect(await names()).toEqual(['Served', 'By content'])
+      expect(asked).not.toContain('node.nobody')
+      servedNow.add('node.nobody')
+      expect(await names()).toEqual(['Appears later', 'Served', 'By content'])
+      expect(asked).toContain('node.nobody')
+      servedNow.delete('node.nobody')
+      servedNow.delete('node.fixturens')
+      expect(await names()).toEqual(['By content'])
+    })
+
+    it('says whether an address is offered now, as a row chosen later asks: a content address always, a name while a resolver serves it', () => {
+      const servedNow = new Set(['node.fixturens'])
+      const { service } = rig([], {}, undefined, undefined, (name) => servedNow.has(name))
+      expect([service.serves('node.fixturens'), service.serves('node.nobody'), service.serves(at('a'))]).toEqual([true, false, true])
+      servedNow.clear()
+      expect(service.serves('node.fixturens')).toBe(false)
     })
 
     it('does not use up one of the twelve scores the matches are looked up for', async () => {

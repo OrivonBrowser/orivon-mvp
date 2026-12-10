@@ -343,6 +343,16 @@ export class NameRouter {
     return this.#sets.other
   }
 
+  /**
+   * Whether a name resolver the person has on is asked for `host`: the group of its own top-level domain holds an integration row that is on, above the engine row and above any row
+   * stopped or revoked (`askedRows`). Never the group of `*`: a resolver placed for every other name serves no name in particular. `pathOf` is not this: a group stays on the integration
+   * path when its resolvers are off, stopped or revoked or its engine row is off, and after `failClosed`, so that no name reaches DNS. A table that arrived as sets (`setPaths`) holds no rows, so it is false there.
+   */
+  hasResolverFor (host: string): boolean {
+    const domain = topLevelDomainOf(host)
+    return domain !== undefined && askedRows(this.#rows.get(domain) ?? []).length > 0
+  }
+
   /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */
   pathOf (host: string): NamePath {
     return pathIn(this.#sets, spell(host))

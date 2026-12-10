@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebsiteScore } from '../../../contracts/index.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import type { NameRow } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
-import { callerOf, levelOfAddress } from '../catalogue-subsystem.js'
+import { callerOf, levelOfAddress, servesName } from '../catalogue-subsystem.js'
 
 const CID_ADDRESS = `ipfs://bafy${'a'.repeat(50)}`
 
@@ -26,6 +28,54 @@ describe('the caller the score of a catalogue entry is looked up as', () => {
     routeDomains('fixturens')
     expect(callerOf('node.nobody')).toBe('node.nobody')
     expect(callerOf(CID_ADDRESS)).toBe(CID_ADDRESS)
+  })
+})
+
+const resolver = (state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id: 'resolver', state })
+const engineRow = (state: NameRow['state'] = 'on'): NameRow => ({ kind: 'engine', id: 'engine', state })
+
+describe('whether a name resolver the person has on serves a name', () => {
+  it('is so for a name under a domain a resolver that is on is asked for, whichever the domain is', () => {
+    routeDomains('eth', 'fixturens')
+    expect(servesName('node.eth')).toBe(true)
+    expect(servesName('node.fixturens')).toBe(true)
+    expect(servesName('node.nobody')).toBe(false)
+    routeNothing()
+    expect(servesName('node.fixturens')).toBe(false)
+  })
+
+  it.each(['off', 'stopped', 'revoked'] as const)('is not so once the only resolver of the domain is %s, though the domain stays on the integration path', (state) => {
+    NAME_ROUTER.setGroups([{ key: '.fixturens', rows: [resolver(state), engineRow()] }])
+    expect(NAME_ROUTER.pathOf('node.fixturens')).toBe('integration')
+    expect(servesName('node.fixturens')).toBe(false)
+    expect(callerOf('node.fixturens')).toBe('node.fixturens')
+  })
+
+  it('is not so for a domain whose engine row is off and nothing above it is on, nor after the registry could not be read', () => {
+    NAME_ROUTER.setGroups([{ key: '.fixturens', rows: [resolver('off'), engineRow('off')] }])
+    expect(servesName('node.fixturens')).toBe(false)
+    routeDomains('fixturens')
+    expect(servesName('node.fixturens')).toBe(true)
+    NAME_ROUTER.failClosed()
+    expect(servesName('node.fixturens')).toBe(false)
+    expect(servesName('anything.example')).toBe(false)
+  })
+
+  it('is never so through a resolver placed for every other name: a web address, a special-use name and a developer folder are not offered', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [resolver(), engineRow()] }, { key: '.fixturens', rows: [resolver()] }])
+    expect(NAME_ROUTER.otherPath()).toBe('integration')
+    for (const name of ['paypal.com', 'node.test', 'x.localhost', 'slug.unpacked.invalid']) {
+      expect(servesName(name), name).toBe(false)
+      expect(callerOf(name), name).toBe(name)
+    }
+    expect(servesName('node.fixturens')).toBe(true)
+    expect(callerOf('node.fixturens')).toBe('https://node.fixturens')
+  })
+
+  it('counts a group the person made for an Internet top-level domain like any other (provisional)', () => {
+    NAME_ROUTER.setGroups([{ key: '.com', rows: [resolver(), engineRow()] }])
+    expect(servesName('shop.com')).toBe(true)
+    expect(servesName('shop.net')).toBe(false)
   })
 })
 

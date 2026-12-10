@@ -238,7 +238,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     })
   }
 
-  /** The content CID the name `host` names (a name a name resolver serves), read now in `partition` as a tab reads it; undefined when it does not resolve. Never throws. */
+  /** The content CID the name `host` names (a name a name resolver serves), read now in `partition` as a tab's load reads it, without the record an installed site pinned; undefined when it does not resolve. Never throws. */
   async function verifierNameContentCid (host: string, partition: string): Promise<string | undefined> {
     try {
       return (await verifierContentAddress(`https://${host}`, partition))?.cid
