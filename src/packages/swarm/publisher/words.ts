@@ -3,8 +3,8 @@
 // words that say what to do; the person's own no to a question the call put is `denied`.
 
 import type { OrivonError } from '../../../contracts/index.js'
-import { failedWords } from '../../../protocols/swarm-node/upload-clock.js'
-import type { FailedBecause } from '../../../protocols/swarm-node/upload-clock.js'
+import { failedWords } from '../node-protocol/upload-clock.js'
+import type { FailedBecause } from '../node-protocol/upload-clock.js'
 import type { PostFailure } from './node-api.js'
 import { NODE_WORDS } from './own-node/words.js'
 import type { NodeKind } from './ports.js'

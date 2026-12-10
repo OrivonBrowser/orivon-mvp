@@ -2,9 +2,9 @@
 // `uploadChunk`), held in memory for each space and upload id and never on disk, then read once into the files it holds. The bounds are the ones every folder had before the
 // archive came in pieces: how many files, folders and levels, how large a file, what a path may be. An id another space names is as unknown as one never begun.
 
-import { pathProblem } from '../../../protocols/swarm-node/site-tar.js'
-import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
-import { NODE_UPLOAD_CAP_BYTES } from '../../../protocols/swarm-node/upload-plan.js'
+import { pathProblem } from '../node-protocol/site-tar.js'
+import type { TarFile } from '../node-protocol/site-tar.js'
+import { NODE_UPLOAD_CAP_BYTES } from '../node-protocol/upload-plan.js'
 import { MAX_FILE_BYTES, MAX_SCAN_DEPTH, MAX_SCAN_FILES, MAX_SCAN_FOLDERS } from '../../../main/publish-scan/limits.js'
 
 /** The most a piece of the archive carries: the size a call's argument may be, as the standard's `uploadChunk` says. */

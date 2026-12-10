@@ -1,11 +1,15 @@
 // The way from the node's page to the bug report, through the door the package registers: what the page tells (`../../integration/chain-report.ts`) is taken by the host report taker of the node's own principal and
 // stated under `packages.swarm`. The section's own rules, over a section built by hand, are `report-section.test.ts`; the refusals the counts come from are the units of the gate (`../../integration/tests/`).
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { SWARM_NODE_ID } from '../../integration/declaration.js'
 import type { BroadcastCounts } from '../../integration/node-broadcast-gate.js'
 import { SWARM_PACKET } from '../../listing.js'
+import { SWARM_NODE_IDENTITY } from '../../node-protocol/protocol.js'
 import type { SwarmPackageDeps } from '../index.js'
 
 vi.mock('electron', async () => ({ safeStorage: (await import('../../../../main/passwords/dev-password-storage.js')).createFakeKeyring() }))
@@ -29,15 +33,15 @@ interface Registered {
   readonly sections: typeof import('../../../../main/diagnostics/package-sections.js')
 }
 
-/** The package registered afresh, so no count of an earlier test is in its section. */
-async function registered (): Promise<Registered> {
+/** The package registered afresh, so no count of an earlier test is in its section; `folder` is the profile's folder, where an earlier version's node left what it kept. */
+async function registered (folder?: string): Promise<Registered> {
   vi.resetModules()
   const sections = await import('../../../../main/diagnostics/package-sections.js')
   const hooks = await import('../../../../main/integration-host/host-offer-hook.js')
   const chain = await import('../../integration/chain-report.js')
   const { registerSwarmPackage } = await import('../index.js')
   const integrations: SwarmPackageDeps['integrations'] = { entries: () => [], change: () => ({ ok: true, entries: [] }) as never, onChange: () => () => {}, revocationOf: () => undefined }
-  registerSwarmPackage({ isPrivate: false, folder: undefined, broker: () => undefined, integrations })
+  registerSwarmPackage({ isPrivate: false, folder, broker: () => undefined, integrations })
   cleanup = () => { sections.clearReportSections(); hooks.clearHostOffers() }
   return { take: PRINCIPAL === null ? undefined : hooks.hostReportOf(PRINCIPAL), section: () => sections.packageSections()[SWARM_PACKET.name] as Record<string, unknown> | undefined, chain, hooks, sections }
 }
@@ -86,5 +90,20 @@ describe('what the node\'s page tells, as the report states it', () => {
     for (const report of chain.reportsOf({ blockNumber: { ok: 3 } }, { allowed: 0, refused: { ...NO_REFUSALS, 'no-purchase': 1 } }, 1_700_000_900_000)) take?.(report)
     expect(section()?.['broadcasts']).toEqual({ allowed: 0, refused: { 'no-purchase': 4 } })
     expect(JSON.stringify(section())).not.toContain('1700000')
+  })
+
+  it('says a key an earlier version left in plain hex is still kept once the profile\'s folder holds it, and never what the key is', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'swarm-plain-key-'))
+    try {
+      expect((await registered(folder)).section()).toMatchObject({ plainLeft: false })
+      mkdirSync(join(folder, SWARM_NODE_IDENTITY.name))
+      writeFileSync(join(folder, SWARM_NODE_IDENTITY.name, 'identity.json'), JSON.stringify({ signing_key: '11'.repeat(32) }))
+      const { section } = await registered(folder)
+      expect(section()).toMatchObject({ plainLeft: true })
+      expect(JSON.stringify(section())).not.toContain('1111')
+    } finally {
+      cleanup()
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

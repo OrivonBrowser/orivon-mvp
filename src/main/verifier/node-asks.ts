@@ -10,11 +10,11 @@ export interface NodeAsks {
   readonly wanted: (name: string) => void
 }
 
-export function createNodeAsks (nodes: ReadonlyMap<string, LocalNodeSubsystem>, send: (notice: NodeNotice) => void): NodeAsks {
+export function createNodeAsks (nodeOf: (name: string) => LocalNodeSubsystem | undefined, send: (notice: NodeNotice) => void): NodeAsks {
   const asking = new Map<string, Promise<unknown>>()
   return {
     wanted (name) {
-      const node = nodes.get(name)
+      const node = nodeOf(name)
       if (node === undefined) return
       let pending = asking.get(name)
       if (pending === undefined) {

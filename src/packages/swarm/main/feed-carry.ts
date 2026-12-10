@@ -16,7 +16,7 @@ import { callerHash } from '../publisher/feed-limits.js'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const FEEDS_NOT_MOVED_WORDS = "The feeds an earlier version made were left where they are, and the Swarm node's page keeps none of them yet"
-/** The records that name their site by a hash: a feed (`fk-<site>-<label>`) and the count of a site's writes (`fb-<site>`). The list of references a site uploaded (`fu-`) is not carried. */
+/** The records that name their site by a hash: a feed (`fk-<site>-<label>`) and the count of a site's writes (`fb-<site>`). */
 const RECORD = /^(fk|fb)-([0-9a-f]{24})(-[0-9a-f]{24})?$/
 
 /** What the browser lends the move: the principals that may hold a feed, and the id a call for each is handed. */

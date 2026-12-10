@@ -9,7 +9,7 @@ export class TrafficLedger {
   private folded = false
 
   /** `known`: the nodes this build runs. The host parses hostile content, so a name it makes up is never kept. */
-  constructor (private readonly known: ReadonlySet<string>) {}
+  constructor (private readonly known: { readonly has: (node: string) => boolean }) {}
 
   record (node: string, active: number, bytes: number): void {
     if (!this.folded && this.known.has(node)) this.now.set(node, { active, bytes })

@@ -254,9 +254,10 @@ answers `eth-rpc` for Ethereum; false with none installed or on, and before anyt
 feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host and under the same idle rule.** Each of the Swarm and IPFS nodes is an installed integration's
-page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts), [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts)
-give it each node's row; Swarm's also says when a test build serves its content otherwise).
+**A local node runs on demand, beside the verifier host and under the same idle rule.** Each node is an installed integration's
+page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts) gives it the IPFS node's row; a package that ships a node gives its own, and
+adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host may ask for, whose state the host is told, whose endpoint the popover shows and whose person's choice a load order change reads: the
+Swarm package's is [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts)).
 [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared shape of asking, state and endpoint; no node runs in a process of the browser's own, so the node's page starts it at its first connection and the subsystem answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
@@ -274,13 +275,7 @@ tunnel cannot carry it
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 The Swarm node's chain reads are the node page's: [`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts) answers them, with the answerer and the broadcast gate beside it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)); this folder holds no answerer of them.
-The key password of core's own Swarm data directory is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
-credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
-(`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
-sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
-holds, the password lives for the run and so does the node's key
-([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
-that imports `electron`. The Swarm package's section of `orivon://report` ([`../../packages/swarm/README.md`](../../packages/swarm/README.md)) reads whether a plain key is left from this folder (`swarmPlainKeyLeft` in `swarm-node-subsystem.ts`).
+The Swarm node's key password is the node page's: it seals it under the `secrets` its integration holds, and the Swarm package reads from the earlier profile folder only whether a plain key is still there ([`../../packages/swarm/main/index.ts`](../../packages/swarm/main/index.ts), for its section of `orivon://report`, [`../../packages/swarm/README.md`](../../packages/swarm/README.md)).
 The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
@@ -291,7 +286,7 @@ the router while its installed row is read from and holds the grant; it also tel
 
 Every `sendRawTransaction` the node makes passes the page's broadcast gate first ([`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)), which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
-([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). The Swarm package's page shows the batches and uploads, asked of the node's page; a bug report keeps the best batch's state, which the package holds.
+([`../../packages/swarm/node-protocol/README.md`](../../packages/swarm/node-protocol/README.md)). The Swarm package's page shows the batches and uploads, asked of the node's page; a bug report keeps the best batch's state, which the package holds.
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
@@ -386,8 +381,8 @@ The id of a site that integrations are handed (`IntegrationCallContext.siteId`) 
 verifier host to sleep when `web3.nodeLightClient` changes, so its next start builds the config afresh; the person's
 setting is read at each start (`configureVerifier`), and the environment's force-off still wins. A host that sleeps stops the IPFS
 and Swarm nodes with it, as it does after ten idle minutes, and each starts again at the next ask. The Swarm node's switch is its row of the load order
-(`modeOfEarlier`); `loadOrderChanged` notices a flip (`swarmChoiceFlipped`), makes the node read its `disabled` hook again (`reconsider`) and sleeps the host, so nothing
-mounted from Swarm outlives a switch-off: a node that must not run is stopped and says why (`SWARM_SWITCHED_OFF`), and one that may run again is asked for as usual. Every supervisor can say its running process (`processInfo`: the
+(`modeOfEarlier`, read by the package); `loadOrderChanged` asks every node in [`local-nodes.ts`](local-nodes.ts) whether the person's choice flipped (`localNodeChoicesFlipped`), which makes the node read its `disabled` hook again (`reconsider`), and sleeps the host, so nothing
+mounted from a node outlives a switch-off: a node that must not run is stopped and says why (the Swarm node's `SWARM_SWITCHED_OFF`), and one that may run again is asked for as usual. Every supervisor can say its running process (`processInfo`: the
 process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from
 each node (`node-traffic.ts` in `protocols/verifier-host/`) and posts it at most once a second while the node is read; main keeps
 the last figures and folds a host's bytes into the session's total when the host sleeps (`nodeTraffic`).

@@ -5,7 +5,7 @@
 
 import { scanContent } from '../../../main/publish-scan/walk.js'
 import type { FileAnswer, FolderAnswer, FolderListing, ScanSource } from '../../../main/publish-scan/types.js'
-import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
+import type { TarFile } from '../node-protocol/site-tar.js'
 import type { NotUploaded } from './ports.js'
 
 const MAX_VERDICT_PATHS = 100

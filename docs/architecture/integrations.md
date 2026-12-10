@@ -610,8 +610,9 @@ with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
-**Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
-to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. The integrations and extensions <site> added to
+**Deleting a site that added integrations.** The armed Delete of every site in Settings > Web3sites says first that what integrations keep for the site goes with it
+too, lasting addresses included, which can then never be updated again, in one fixed sentence that names no service. For a site that added integrations it lists each integration the site added
+to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. <that sentence> The integrations and extensions <site> added to
 your browser stay there unless you tick them:'. The second press deletes the site's data, permissions and offline copy, and removes only
 the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
 nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked

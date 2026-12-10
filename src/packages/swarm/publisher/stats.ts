@@ -2,7 +2,6 @@
 // answered, and how the feed keys are kept. Counts and fixed words only: a content id, a reference, a feed's owner or topic, a label or a batch id has
 // no place here, in the log line each outcome writes or in the report.
 
-import type { SwarmPublishingReading } from '../../../main/diagnostics/publishing-stated.js'
 import { CHECK_OUTCOMES } from './own-node/words.js'
 import type { CheckOutcome } from './own-node/words.js'
 import type { ReadBack } from './own-node/read-back.js'
@@ -15,13 +14,12 @@ import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
  */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'check-refused', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
 export type UploadOutcome = typeof UPLOAD_OUTCOMES[number]
-/** How a feed making or update ended: `bounded` is one past what a site may spend or have, `declined` one the person said Not now to. */
-export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded', 'declined'] as const
+/** How a feed making or update ended: `bounded` is one past what a site may spend or have. */
+export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded'] as const
 export type FeedOutcome = typeof FEED_OUTCOMES[number]
 export const VERDICT_KINDS = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned'] as const
 export type SwarmVerdict = typeof VERDICT_KINDS[number]
-/** `target-asked` is the sheet that asks before a feed is pointed at a reference that was not uploaded from this computer. */
-export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice', 'target-asked'] as const
+export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed'] as const
 export type SwarmSheetAnswer = typeof SHEET_ANSWERS[number]
 /** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, a record this version cannot read, or an earlier version's key left in its own file because the page held another key for that feed. */
 export const KEY_STANDING = ['sealed', 'session', 'unreadable', 'left'] as const
@@ -32,6 +30,38 @@ export type IndexSource = typeof INDEX_SOURCES[number]
 export const READ_BACKS = ['verified', 'unchecked', 'mismatch', 'unreadable'] as const satisfies readonly ReadBack[]
 /** The last check of the node the person named: `never` until one was made. */
 export type LastCheck = CheckOutcome | 'never'
+
+/** What the Swarm node's page counted of publishing in this run: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
+export interface SwarmPublishingReading {
+  /** Uploads by how each ended: done, paused then done, failed, refused by the check, or no batch. */
+  readonly uploads: Readonly<Record<string, number>>
+  readonly feedCreates: Readonly<Record<string, number>>
+  readonly feedUpdates: Readonly<Record<string, number>>
+  /** The verdicts of the check before publishing by kind, for the uploads that reached it. */
+  readonly verdicts: Readonly<Record<string, number>>
+  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
+  readonly sheet: Readonly<Record<string, number>>
+  /** Feed keys by where they stood: sealed by the secret store, kept for this run only, or a record this version cannot read. */
+  readonly keys: Readonly<Record<string, number>>
+  /** Where the index of a feed update came from: kept state, or read back from the network after state was lost. */
+  readonly indexes: Readonly<Record<string, number>>
+  /** The node the person named, if any: which node publishes, how its last check ended and what went through it. Never its address or its token. */
+  readonly ownNode: OwnNodeReading
+}
+
+export interface OwnNodeReading {
+  /** `builtin` or `own`. */
+  readonly chosen: string
+  /** `never` until a check was made, else how the last one ended. */
+  readonly lastCheck: string
+  readonly checks: Readonly<Record<string, number>>
+  /** The uploads and feed makings and updates that went through the node the person named, by how each ended. */
+  readonly uploads: Readonly<Record<string, number>>
+  readonly feedCreates: Readonly<Record<string, number>>
+  readonly feedUpdates: Readonly<Record<string, number>>
+  /** What reading an upload or a feed's manifest back from the node showed. */
+  readonly readBacks: Readonly<Record<string, number>>
+}
 
 const zero = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>
 
@@ -52,9 +82,9 @@ export class SwarmPublishStats {
 
   /**
    * `page` is what the Swarm node's page counted of the node the person named and of the uploads it made (`../integration/own-node-counts.ts`): the checks, the uploads and the
-   * read-backs go through that page, so the report adds its counts to those counted here.
+   * read-backs go through that page, so the report adds its counts to those counted here. `fed` is called after each feed making or update, so the page can tell its counts.
    */
-  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin', private readonly page: () => OwnNodeCountsReading | undefined = () => undefined) {}
+  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin', private readonly page: () => OwnNodeCountsReading | undefined = () => undefined, private readonly fed: () => void = () => {}) {}
 
   /** The counts of every upload count here; those through the node the person named count again apart, so a report can tell the two nodes' outcomes apart. */
   uploaded (outcome: UploadOutcome, node: NodeKind = 'builtin'): void {
@@ -67,12 +97,14 @@ export class SwarmPublishStats {
     this.#creates[outcome] += 1
     if (node === 'own') this.#ownCreates[outcome] += 1
     this.log(`[swarm-publish] feed create: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
+    this.fed()
   }
 
   feedUpdated (outcome: FeedOutcome, node: NodeKind = 'builtin'): void {
     this.#updates[outcome] += 1
     if (node === 'own') this.#ownUpdates[outcome] += 1
     this.log(`[swarm-publish] feed update: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
+    this.fed()
   }
 
   /** What reading an answer of the node the person named back from it showed. */

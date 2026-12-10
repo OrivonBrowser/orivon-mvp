@@ -3,7 +3,7 @@
 // the call carries: its record is kept by the page (`../publisher/feed-keys.ts`) under that id, so a Clear of the site's data keeps it and a Delete of the site ends it (`host.ts`). A call that
 // carries no id serves no site and owns no feed.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
-import { batchView } from '../../../protocols/swarm-node/upload-plan.js'
+import { batchView } from '../node-protocol/upload-plan.js'
 import { FEED_LABEL, FEED_REFERENCE } from '../publisher/feed-arguments.js'
 import type { FeedFlow } from '../publisher/feed-flow.js'
 import { REPLY_MARGIN_MS } from '../publisher/ports.js'
