@@ -19,6 +19,7 @@ import { drawnPage, openPackagePage } from '../../../../test/support/package-gui
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { IPFS_GUI } from '../gui/paths.js'
 import { IPFS_PACKET } from '../listing.js'
+import { readReportText } from './ipfs-publish-report-support.js'
 
 let app: ElectronApplication
 let chrome: Page
@@ -116,6 +117,16 @@ it('[app:ipfs-pinning-service-connect] [app:package-gui-calls-the-codes-its-draw
   expect(service.requests.map((request) => `${request.method} ${request.path} ${String(request.authorized)}`)).toEqual(['GET /pins true'])
   expect(await questionGone(app)).toBe(true)
   for (const request of service.requests) expect(`${request.path}${request.query}${request.body}`).not.toContain(service.token)
+  // The report states that a service is set and how the page's own setup calls ended, in closed words: never the address or the token.
+  const stated = async (): Promise<{ readonly service?: string, readonly setups?: Record<string, number> } | undefined> => (JSON.parse(await readReportText(app, chrome)) as { diagnostics: { packages?: Record<string, { service?: string, setups?: Record<string, number> }> } }).diagnostics.packages?.['ipfs-pinning']
+  let reported = await stated()
+  for (let attempt = 0; attempt < 10 && reported?.service !== 'set'; attempt++) {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1_000) })
+    reported = await stated()
+  }
+  expect(reported?.service).toBe('set')
+  expect(reported?.setups?.['kept']).toBeGreaterThanOrEqual(1)
+  expect(JSON.stringify(reported)).not.toMatch(new RegExp(`${service.token}|127\\.0\\.0\\.1|${port}`))
 
   // Sealed: no file of the profile holds the token as it was typed, the browser's own vault file is not written, and the page's text and markup hold no token.
   expect(existsSync(credentialsFile())).toBe(false)
@@ -135,4 +146,12 @@ it('[app:ipfs-pinning-service-connect] [app:package-gui-calls-the-codes-its-draw
   expect(await shown(afterForget, '#pinning-connected')).toBe(false)
   const requestsAtForget = service.requests.length
   expect(requestsAtForget).toBe(1)
+  // The report says the service is gone, and counts the forget.
+  let forgotten = await stated()
+  for (let attempt = 0; attempt < 10 && forgotten?.service !== 'none'; attempt++) {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1_000) })
+    forgotten = await stated()
+  }
+  expect(forgotten?.service).toBe('none')
+  expect(forgotten?.setups?.['forgotten']).toBeGreaterThanOrEqual(1)
 }, QA_TEST_TIMEOUT_MS)
