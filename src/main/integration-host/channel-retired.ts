@@ -22,6 +22,11 @@ export interface RetiredSpaces {
   readonly mark: () => RetiredMark
   /** Whether a call that carries `stamp` and was routed at `routed` must not be posted: its stamp is retired, a clear came after it was routed, or a retirement it cannot be told from was dropped. A call with no stamp serves no site's space and is never refused here. */
   readonly refuses: (stamp: string | undefined, routed: RetiredMark) => boolean
+  /**
+   * Whether a call that carries the site id `id` and was routed at `routed` must not be posted: a Delete ended the id (told with `retire`, which holds it as it holds a stamp) or one it cannot be told from was dropped. A
+   * clear never ends an id, so a call that carries one is not refused for it.
+   */
+  readonly refusesId: (id: string | undefined, routed: RetiredMark) => boolean
 }
 
 export function createRetiredSpaces (limit: number = MAX_RETIRED_KEPT): RetiredSpaces {
@@ -46,6 +51,7 @@ export function createRetiredSpaces (limit: number = MAX_RETIRED_KEPT): RetiredS
     },
     mark: () => ({ retirements, clears }),
     // A call routed after a retirement is handed a stamp made after it (a retired stamp is never handed again), so only a call routed before one can carry a stamp it retired.
-    refuses: (stamp, routed) => stamp !== undefined && (kept.has(stamp) || clears !== routed.clears || lostThrough > routed.retirements)
+    refuses: (stamp, routed) => stamp !== undefined && (kept.has(stamp) || clears !== routed.clears || lostThrough > routed.retirements),
+    refusesId: (id, routed) => id !== undefined && (kept.has(id) || lostThrough > routed.retirements)
   }
 }

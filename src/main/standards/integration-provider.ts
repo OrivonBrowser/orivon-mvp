@@ -19,6 +19,8 @@ import { isPageWords } from './page-words.js'
 import { chainNamesOf } from './chain-names.js'
 import { failedSaying } from './failure-words.js'
 import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
+import { hostIdOf } from '../integration-host/host-pool.js'
+import { holdsText } from './id-tripwire.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
@@ -50,6 +52,11 @@ export interface IntegrationProviderOptions {
    * stamp of a call that waited for a sleeping host is never one retired while it waited; a throw then is the same refusal.
    */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
+  /**
+   * The id of the site `parties` serve (`IntegrationCallContext.siteId`), named and recorded for the host `host` (by `hostIdOf`), none for a call that serves no site. Asked once the host's channel is held, in the turn the call is
+   * posted in, so the id of a call that waited for a sleeping host is never one a Delete ended while it waited; a throw refuses the call `unavailable`, with nothing sent. The router refuses and strikes an answer that holds it.
+   */
+  readonly siteIdFor?: (parties: ServedParties, host: string) => string | undefined
   /** The top-level site whose space `parties` serve, which the sender counts the keeps of the integration for (`../integration-host/forget-sender.ts`). */
   readonly siteOf?: (parties: ServedParties) => string | undefined
   /**
@@ -230,6 +237,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       const ends = parties === undefined || route !== undefined ? undefined : options.holding?.(parties, () => { left.abort() })
       let handedOver = false
       let refused: unknown
+      let siteId: string | undefined
       const throwIfMoved = (): void => {
         // The route of the host moved while the call waited: the host that came is on the new route, and the call is not handed to it. Nothing was sent, so even a write is `unavailable`.
         if (left.signal.aborted) throw unsent(unavailable('the route of the integration\'s host moved while the call waited for it'))
@@ -251,6 +259,13 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             throw error
           }
         }
+        // Named and recorded in this turn, with nothing in between that yields: a Delete after it ends this id and tells the host, and the channel refuses a call that still carries it.
+        try {
+          siteId = options.siteIdFor?.(parties, hostIdOf(principal, route))
+        } catch (error) {
+          refused = error
+          throw error
+        }
         // The host that answers is known: a stamp this call hands is recorded for it, and for no other host, before the integration can see it. Both records start in this turn, so the stamp named above is recorded
         // before anything yields, and a refusal of either has sent nothing.
         await recorded(async () => {
@@ -260,7 +275,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
           ])
         })
         throwIfMoved()
-        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
         if (checker !== null) {
@@ -269,12 +284,21 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             throw unavailable('the answer was not a stream')
           }
           const checked = collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
+            if (siteId !== undefined && holdsText(step, siteId)) {
+              options.strike(principal, `${fn} streamed the id of the site it served`)
+              return true
+            }
             if (!stepBroken(checker, step)) return false
             options.strike(principal, `${fn} streamed something that is not the shape the standard defines, or past the bytes a stream may carry`)
             return true
           })
           handedOver = true
           return ends === undefined ? checked : holdingUntilOver(checked, ends)
+        }
+        // The id is the integration's alone: an answer that holds it exactly is refused and struck, whoever asked, since the asker may be the site.
+        if (siteId !== undefined && holdsText(value, siteId)) {
+          options.strike(principal, `${fn} answered with the id of the site it served`)
+          throw unavailable('the answer held what is the integration\'s alone')
         }
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
@@ -287,7 +311,10 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         // Nothing has left yet when the stamp cannot be named again, so it is refused as it is before the host is started.
         if (refused !== undefined && error === refused) throw error
         // The words the integration gave reach the asker under its name, bounded as a report's words are, for a call it declined, a limit it keeps and any other failure, a function that writes included.
-        const saying = sayingOf(options.name, reportedWords(error))
+        const given = reportedWords(error)
+        const holdsId = siteId !== undefined && given !== undefined && given.includes(siteId)
+        if (holdsId) options.strike(principal, `${fn} failed in words that hold the id of the site it served`)
+        const saying = sayingOf(options.name, holdsId ? undefined : given)
         if (isDeclined(error)) throw declinedCall(saying)
         if (isLimited(error)) throw limitedCall(saying)
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.

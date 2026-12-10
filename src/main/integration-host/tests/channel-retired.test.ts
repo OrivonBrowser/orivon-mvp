@@ -45,3 +45,33 @@ describe('the spaces a channel was told are retired', () => {
     expect(spaces.refuses('fresh', before)).toBe(false)
   })
 })
+
+describe('the site ids a Delete ended', () => {
+  it('refuses a call that carries an ended id, whenever it was routed, and never one that carries none or another', () => {
+    const spaces = createRetiredSpaces()
+    const before = spaces.mark()
+    spaces.retire(['stamp', 'id-a'], false)
+    expect(spaces.refusesId('id-a', before)).toBe(true)
+    expect(spaces.refusesId('id-a', spaces.mark())).toBe(true)
+    expect(spaces.refusesId('id-b', before)).toBe(false)
+    expect(spaces.refusesId(undefined, before)).toBe(false)
+  })
+
+  it('does not refuse a call that carries an id for a clear, which no id outlasts and every id survives', () => {
+    const spaces = createRetiredSpaces()
+    const before = spaces.mark()
+    spaces.retire([], true)
+    expect(spaces.refusesId('id-a', before)).toBe(false)
+    expect(spaces.refuses('id-a', before)).toBe(true)
+  })
+
+  it('fails closed past its bound: a call routed before a dropped retirement is refused whatever its id', () => {
+    const spaces = createRetiredSpaces(2)
+    const early = spaces.mark()
+    for (const id of ['a', 'b']) spaces.retire([id], false)
+    expect(spaces.refusesId('c', early)).toBe(false)
+    spaces.retire(['c'], false)
+    expect(spaces.refusesId('never ended', early)).toBe(true)
+    expect(spaces.refusesId('never ended', spaces.mark())).toBe(false)
+  })
+})

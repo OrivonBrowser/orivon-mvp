@@ -56,7 +56,9 @@ import type { Subsystem } from '../registry.js'
 import { hostedForgetsOf, hostedProvidersOf } from '../standards/hosted-providers.js'
 import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
-import { forgetCodeFiles, idleHost, verifierCodePartition, verifierStore } from '../verifier/verifier-subsystem.js'
+import { hostIdOf } from '../integration-host/host-pool.js'
+import { TUNNEL_KINDS } from '../route/route-state.js'
+import { forgetCodeFiles, hostedSiteIds, idleHost, verifierCodePartition, verifierSiteId, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
@@ -113,7 +115,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
     const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
-    const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
+    const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, siteId: verifierSiteId, siteIds: hostedSiteIds, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     const installDeps = {
       loader,
       integrations,
@@ -167,7 +169,10 @@ export const integrationInstallSubsystem: Subsystem = {
       // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
       // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
-      forgetOwed: (principal: Principal) => { hostedForgetsOf(standards)?.released(principal) },
+      forgetOwed: (principal: Principal) => {
+        hostedForgetsOf(standards)?.released(principal)
+        hostedSiteIds.released([undefined, ...TUNNEL_KINDS].map((route) => hostIdOf(principal, route)))
+      },
       // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]

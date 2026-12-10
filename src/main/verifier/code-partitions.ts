@@ -204,6 +204,9 @@ export class CodePartitions {
   /** Called with the stamp of each space `retire` names anew, on the direct route and on each tunnel's, for the sender of what the browser retired (`retired-spaces.ts`). */
   onRetired: ((stamp: string) => void) | undefined
 
+  /** Called with each principal and profile `retire` names anew, once the new generation is written: the site's id in that profile ends with its partition (`site-ids.ts`). */
+  onRetire: ((principal: string, profile: Profile | undefined) => void) | undefined
+
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
     this.log = prefixed(sink, STORE)
     this.path = join(dir, CODE_PARTITIONS_FILE)
@@ -347,6 +350,8 @@ export class CodePartitions {
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
     this.save()
+    // Only a retirement ends what is told per site: `clear` never does.
+    this.onRetire?.(principal, profile)
   }
 
   /**

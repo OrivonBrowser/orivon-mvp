@@ -14,6 +14,7 @@ import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-s
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
+import type { SiteIds } from './site-ids.js'
 import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
@@ -293,6 +294,18 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   loads: loadsInFlight
 })
 export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
+
+/** The id of the site a call serves, named for the profile its page runs in and recorded for `host` (the integration's host, by `hostIdOf`) in one step (`SiteIds.hand`). */
+export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
+  const profile = space.origin === undefined ? undefined : profileOf(space.origin, space.webContentsId)
+  return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
+}
+
+/** What the integration hosts need of the ids of sites: each live host is told the ids a Delete ended, and an integration that is removed is owed none. */
+export const hostedSiteIds: Pick<SiteIds, 'attach' | 'released'> = {
+  attach: (host, send) => verifierStore().siteIds.attach(host, send),
+  released: (hosts) => { verifierStore().siteIds.released(hosts) }
+}
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })

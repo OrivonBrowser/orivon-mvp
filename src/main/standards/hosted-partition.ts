@@ -9,6 +9,7 @@
 // records the principal before the stamp goes out and Delete finds it again; a read, and a write through any other module, are not. Plain TypeScript.
 
 import { fail } from '../../broker/errors.js'
+import { principalKind } from '../../broker/policy/principal.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { isStorageModule } from '../consent/code-grant-facts.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
@@ -17,6 +18,15 @@ import type { ServedParties } from './router-types.js'
 
 /** What names a space in the profile of an origin: `BuiltinVerifier.verifierCodePartition`. Its one argument holds `keeping`, so a lambda that asks for the stamp cannot leave the keep unrecorded. */
 export type PartitionStamp = VerifierRequests['verifierCodePartition']
+
+/** What names the id of a site in the profile of an origin: `verifierSiteId`, which names it and records it for the host it is handed to. */
+export interface SiteIdAsk {
+  readonly principal: string
+  readonly through?: string
+  readonly origin?: string | undefined
+  readonly webContentsId?: number | undefined
+}
+export type SiteIdHand = (space: SiteIdAsk, host: string) => string
 
 /** Whether a call may leave data under its site's space: a write through a module that reaches a store of files. One predicate, read by the browser's record of who kept (`verifierCodePartition`'s `keeping`) and by the sender's record of the stamps an integration may hold data under. */
 export const keepsThrough = (call: { readonly code: string, readonly writes: boolean }): boolean => call.writes && isStorageModule(call.code)
@@ -81,5 +91,35 @@ export function unowedPartitionOf (partitionOf: (parties: ServedParties, call: {
       throw fail('unavailable', 'the space of the site this call serves is still being let go of')
     }
     return space
+  }
+}
+
+/**
+ * Whose id a call is handed (`IntegrationCallContext.siteId`): a site's own call, its own; a call an integration made inside a site's chain, the pair's of the site at the root and that integration, never the
+ * root's own. None for a call the browser made for itself, for an integration's own call (a chain that began at an integration or at the browser serves no site), and for a principal that is no site.
+ */
+export function siteIdOwnerOf (parties: ServedParties): SpaceOwner | undefined {
+  const { caller, root } = parties
+  const kind = principalKind(caller)
+  if (kind === 'site') return { principal: caller }
+  if (kind !== 'integration' || root === undefined || root === caller || principalKind(root) !== 'site') return undefined
+  return { principal: root, through: caller }
+}
+
+/**
+ * The id of the site `parties` serve, named and recorded for `host`; undefined for a call that serves none, whatever its code and group; throws `unavailable` when `hand` cannot name one, after `log` says why.
+ * Nothing has been sent when it throws, so the router walks on.
+ */
+export function hostedSiteIdOf (hand: SiteIdHand, log: (line: string) => void): (parties: ServedParties, host: string) => string | undefined {
+  return (parties, host) => {
+    const owner = siteIdOwnerOf(parties)
+    if (owner === undefined) return undefined
+    try {
+      // The route of a call inside a chain is the root's, as for the stamp of its space.
+      return hand({ ...owner, origin: owner.principal === parties.caller ? routeOriginOf(parties) : originOf(owner.principal), webContentsId: parties.sender }, host)
+    } catch (error) {
+      log(`[hosted-partition] a call was refused: no id can be named for the site it serves (${(error instanceof Error ? error.message : String(error)).slice(0, REASON_CHARS)})`)
+      throw fail('unavailable', 'the id of the site this call serves cannot be named')
+    }
   }
 }

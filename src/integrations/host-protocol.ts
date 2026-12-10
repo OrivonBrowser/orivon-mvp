@@ -395,8 +395,10 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (all !== undefined && all !== true) return refuse(id, 'all is true or absent')
       // A clear names no stamp: it retires every one. It names no site id either: an id outlasts a clear.
       if (all === true) return Array.isArray(partitions) && partitions.length === 0 && siteIds === undefined ? { ok: true, message: { type, id, partitions: [], all: true } } : refuse(id, 'a forget of all names no partition and no site id')
-      if (!Array.isArray(partitions) || partitions.length === 0 || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions')
       if (siteIds !== undefined && (!Array.isArray(siteIds) || siteIds.length > MAX_FORGET_PARTITIONS || !siteIds.every(isSiteId))) return refuse(id, 'forget names at most 64 site ids')
+      // The ids a Delete ended may come alone: a host handed an id after a clear holds no stamp the Delete retires.
+      const idsAlone = Array.isArray(siteIds) && siteIds.length > 0 && Array.isArray(partitions) && partitions.length === 0
+      if (!Array.isArray(partitions) || (partitions.length === 0 && !idsAlone) || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions, or site ids alone')
       return { ok: true, message: { type, id, partitions: [...partitions], ...(siteIds === undefined ? {} : { siteIds: [...siteIds] }) } }
     }
     case 'cancel':
