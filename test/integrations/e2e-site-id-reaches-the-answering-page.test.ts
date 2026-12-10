@@ -148,6 +148,7 @@ it('[app:integration-call-carries-the-id-of-the-site-it-serves] hands each page 
   await ask(siteA, SITE_A)
   await ask(siteB, SITE_B)
   await ask(siteA, SITE_A)
+  await ask(siteB, SITE_B)
 
   const [recorded, echoed] = [await stateOf(RECORDER), await stateOf(ECHO)]
   const known = { a: await idsOf(SITE_A), b: await idsOf(SITE_B) }
@@ -165,7 +166,7 @@ it('[app:integration-call-carries-the-id-of-the-site-it-serves] hands each page 
   expect(new Set([known.a.recorder, known.b.recorder, known.a.pair, known.b.pair]).size).toBe(4)
   expect(recorded.heard.filter((each) => each.label === `via:${SITE_A}`).length).toBeGreaterThanOrEqual(2)
   // What the echo asked for itself serves no site: the recorder was handed none.
-  expect(recorded.heard.filter((each) => each.label === `own:${SITE_A}` || each.label === `own:${SITE_B}`).map((each) => each.siteId)).toEqual([null, null, null])
+  expect(recorded.heard.filter((each) => each.label === `own:${SITE_A}` || each.label === `own:${SITE_B}`).map((each) => each.siteId)).toEqual([null, null, null, null])
   // A call the browser made for itself serves no site either.
   const browser = await seam<{ ok: boolean }>(app, 'routed', { code: RECORDER_CODE, fn: 'visit', args: ['browser'], provider: RECORDER })
   expect(browser).toMatchObject({ ok: true })
