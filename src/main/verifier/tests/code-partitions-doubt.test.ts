@@ -256,7 +256,7 @@ describe('the forgets owed', () => {
     let cleared = false
     vi.spyOn(parts, 'retire').mockImplementation((principal, profile, options) => {
       if (!cleared) { cleared = true; parts.clear() }
-      retire(principal, profile, options)
+      return retire(principal, profile, options)
     })
     await createForgetsPayer({ partitions: () => parts, profiles: EVERY }).pay()
     expect(cleared).toBe(true)
