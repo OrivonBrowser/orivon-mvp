@@ -85,18 +85,21 @@ export function withWalletTestValue (current, phrase) {
  * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the IPFS package's test values are in it: the wait before the IPFS node is asked again (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`) and how long after the node starts its answer about
  * being reached counts (`ORIVON_TEST_IPFS_SETTLE_MS`), the names a spec has always used. The IPFS package's reader and its node's page are the ones that ask the node, so they are handed them under the package name as
  * `{"retryWaitMs": <n>, "settleMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept; a wait that is not a positive whole number and a settle that is not a whole number
- * of milliseconds, 0 or more, add none.
+ * of milliseconds, 0 or more, add none. A spec that stands a node in and sets `ORIVON_TEST_IPFS_STARTS=1` has the node's page start it as it starts the real node (`starts`), so what the page does once the node runs
+ * (its look at being reached, the kept names put again after a start) happens against the stand-in too.
  * @param {string | undefined} current
  * @param {string | undefined} waitMs
  * @param {string | undefined} [settleMs]
+ * @param {string | undefined} [starts]
  * @returns {string | undefined}
  */
-export function withIpfsTestValue (current, waitMs, settleMs) {
+export function withIpfsTestValue (current, waitMs, settleMs, starts) {
   const wait = Number(waitMs)
   const settle = Number(settleMs)
   const given = {
     ...(waitMs !== undefined && Number.isSafeInteger(wait) && wait > 0 && { retryWaitMs: wait }),
-    ...(settleMs !== undefined && settleMs.trim() !== '' && Number.isSafeInteger(settle) && settle >= 0 && { settleMs: settle })
+    ...(settleMs !== undefined && settleMs.trim() !== '' && Number.isSafeInteger(settle) && settle >= 0 && { settleMs: settle }),
+    ...(starts === '1' && { starts: true })
   }
   if (Object.keys(given).length === 0) return current
   let values = {}

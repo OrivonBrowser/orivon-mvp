@@ -1,4 +1,4 @@
-// Who may own something an earlier version kept for a site, for a package's one-time move of it into its page: every principal the browser knows (the sites it keeps, the integrations installed from them, the principals
+// Who may own something an earlier version kept for a site, for a package's one-time move of it into its page: every principal the browser knows (the sites it keeps or has registered, the integrations installed from them, the principals
 // that kept files for a site), each with the id a call for it is handed, which is made by the function every call is handed its id by.
 import { principalsKeepingFor, verifierSiteId, verifierSiteIdNamed, verifierSiteIdsOf } from '../verifier/verifier-subsystem.js'
 

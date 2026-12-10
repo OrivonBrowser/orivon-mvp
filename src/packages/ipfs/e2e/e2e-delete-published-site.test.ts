@@ -28,6 +28,8 @@ import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 
 const CODE = 'IPFS_0_2'
+/** The code that adds the names a site keeps put again, which `IPFS_0_2` has no functions for. */
+const NAMES = 'IPFS_0_3'
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
@@ -41,7 +43,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys', network })
+  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys,ipns-lifetime,ipns-put,ipns-put-once,ipns-put-background,addresses', network })
   peer = await startNamedGateway({}, { network })
   publicGateway = await startNamedGateway({})
   const launched = await launchShell({
@@ -72,8 +74,8 @@ const keyCount = (): number => node.keyScopes().reduce((total: number, scope: st
 const peerHas = async (cid: string): Promise<boolean> => (await fetch(`${peer.url}/ipfs/${cid}?format=raw`)).status === 200
 
 /** One call of the page's handle, with nothing in front of the person. */
-async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
-  return (await runCode(site, view, CODE, [{ fn, args }])).steps[0] as StepOutcome
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code: string = CODE): Promise<StepOutcome> {
+  return (await runCode(site, view, code, [{ fn, args }])).steps[0] as StepOutcome
 }
 
 /** A site that keeps a folder, announces it, makes a key and names the folder with it, and is a row in Settings under `name` with its tab closed. */
@@ -171,8 +173,13 @@ it('keeps the keys while the node cannot be asked, finishes the Delete without a
   } finally {
     node.setKeysLocked(false)
   }
-  // The ended id stays written down in the page until the node answers; the page asks again at its next health check.
-  expect(await waitFor(async () => keyCount() === 0, 120_000)).toBe(true)
+  // The ended id stays written down in the page until the node answers; the page asks again each time a call of any site finds the node well.
+  const poking = await openSite(app, chrome, 'delete-locked-poke', [{ code: CODE, groups: GROUPS }])
+  servers.push(poking.site)
+  expect(await waitFor(async () => {
+    await callOnce(poking.site, poking.view, 'published')
+    return keyCount() === 0
+  }, 60_000)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -196,7 +203,7 @@ async function clearOnly (options: readonly string[]): Promise<void> {
 
 it('keeps the name a site made and the names it keeps put again through a Clear of the site\'s data, and lets both go with a Delete of the site', async () => {
   const id = 'clear-then-delete'
-  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
+  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }, { code: NAMES, groups: GROUPS }])
   const { site, view } = opened
   servers.push(site)
   const dag = await buildDag({ 'index.html': '<!doctype html><title>Lasting</title><body>Lasting</body>' })
@@ -224,8 +231,8 @@ it('keeps the name a site made and the names it keeps put again through a Clear 
   const key = await generateKeyPair('Ed25519')
   const kept = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
   const record = marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${cid}`, 1n, 7 * 24 * 60 * 60 * 1000))
-  expect(await callOnce(site, view, 'namePut', [kept, bytesOf(record), { every: 3600 }])).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-  const listed = async (): Promise<{ keys: unknown, kept: unknown }> => ({ keys: (await callOnce(site, view, 'keys') as { value: unknown }).value, kept: ((await callOnce(site, view, 'nameKept')) as { value: Array<{ name: string }> }).value.map((each) => each.name) })
+  expect(await callOnce(site, view, 'namePut', [kept, bytesOf(record), { every: 3600 }], NAMES)).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  const listed = async (): Promise<{ keys: unknown, kept: unknown }> => ({ keys: (await callOnce(site, view, 'keys', [], NAMES) as { value: unknown }).value, kept: ((await callOnce(site, view, 'nameKept', [], NAMES)) as { value: Array<{ name: string }> }).value.map((each) => each.name) })
   const before = await listed()
   expect(before.kept).toEqual([kept])
   expect(before.keys).toEqual([{ label: 'lasting', name, cid, sequence: 1, published: expect.any(Number) }])

@@ -46,7 +46,9 @@ beforeEach(async () => {
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
       // A router that opens no port, and a node whose answer about being reached counts at once.
       ORIVON_TEST_ROUTER_MAPPING: 'none',
-      ORIVON_TEST_IPFS_SETTLE_MS: '0'
+      ORIVON_TEST_IPFS_SETTLE_MS: '0',
+      // The node's page starts the stand-in as it starts the real node, so its look at being reached runs.
+      ORIVON_TEST_IPFS_STARTS: '1'
     }
   })
   app = launched.app
@@ -117,7 +119,7 @@ it('[app:publish-punches-when-no-port-is-mapped] says nothing while the node pun
 
   // The node, listening, no longer says anything of punching, and is not reached: the report reads it as any, unreachable for the router's reason.
   node.setPunch('off')
-  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'unreachable', 25)).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
+  expect(await publishSectionWhere(app, chrome, (section) => section.reason === 'no-port-mapping', 25)).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -136,7 +138,7 @@ it('[app:publish-punches-when-no-port-is-mapped] states nothing when, the node l
   node.setReachable(true)
 
   expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'direct', 25)).toMatchObject({ reach: 'direct' })
-  expect(await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)).not.toContain('Visitors cannot open')
+  expect((await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)) ?? '').not.toContain('Visitors cannot open')
   expect(await questionGone(app)).toBe(true)
   const read = (await runCode(site, view, CODE, [{ fn: 'published' }])).steps[0]
   expect(read).toMatchObject({ ok: true, value: { reachable: true, reach: 'direct' } })

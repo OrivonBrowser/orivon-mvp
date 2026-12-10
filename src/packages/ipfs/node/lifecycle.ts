@@ -42,6 +42,8 @@ export interface NodeLifecycle {
   readonly hold: () => Promise<boolean>
   /** Whether the component runs now. */
   readonly running: () => boolean
+  /** Starts the component without a connection, as a connection would; resolves once it runs, or once the attempt has failed. */
+  readonly start: () => Promise<void>
   /**
    * Stops the component, runs `work` while nothing starts it (a connection that arrives waits), and lets it start again, as it does for any connection, once `work` ends or fails: a node that was running is
    * run again at once, one that was not waits for its next connection. The port stays held, and a failure of `work` is passed on.
@@ -232,6 +234,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       return true
     },
     running: () => run !== undefined,
+    start: ensureStarted,
     rearm: armIdle,
     whileStopped: async (work) => {
       // A start under way finishes first; the line after the loop runs before any other can begin.

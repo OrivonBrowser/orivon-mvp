@@ -7,7 +7,7 @@ import type { PublishCall, BatchListed, NodeTarget } from './ports.js'
 import { NODE_WORDS } from './own-node/words.js'
 import { unavailable } from './words.js'
 
-const NODE_NO_STORAGE = 'The Swarm node did not list your storage. Try again in a moment.'
+const NODE_NO_STORAGE = 'Try again in a moment: the Swarm node did not list your storage.'
 /** The most batches a site is told of. */
 const MAX_LISTED = 16
 

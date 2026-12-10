@@ -139,10 +139,9 @@ it('[app:ipfs-code-name-lifetime] refuses a lifetime over a year, below a second
   expect(node.requests.slice(before).filter((path: string) => path.startsWith('/orivon/ipns/publish'))).toEqual([])
   const older = await openSite(app, chrome, 'lifetime-older', [{ code: 'IPFS_0_2', groups: ['address'] }])
   servers.push(older.site)
-  // The gate asks this site too, as it asks every site for every folder: its yes is its own, and the page then refuses a folder this site never kept, as unknown as one never imported.
-  const second = runCode(older.site, older.view, 'IPFS_0_2', [{ fn: 'namePublish', args: ['site', cid, { lifetime: 60 }] }], { groups: ['address'] })
-  await waitQuestion(app)
-  await answerQuestion(app, 'Allow')
-  expect((await second).steps).toEqual([{ ok: false, code: 'invalid' }])
+  // IPFS_0_2's `namePublish` takes a label and a content id and no options: a third argument breaks its shape, so the call is `invalid` before the gate asks anything.
+  const second = await runCode(older.site, older.view, 'IPFS_0_2', [{ fn: 'namePublish', args: ['site', cid, { lifetime: 60 }] }], { groups: ['address'] })
+  expect(second.steps).toEqual([{ ok: false, code: 'invalid' }])
+  expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

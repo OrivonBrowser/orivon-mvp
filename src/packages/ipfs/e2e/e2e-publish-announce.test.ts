@@ -32,6 +32,7 @@ import { TITLE, shortAddress } from '../../../main/standards/confirm-each-call/c
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { reachWords } from '../node/reach-watch.js'
+import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import type { PublishGroup, PublishOutcome } from '../publish-report.js'
 import { gained, publishSectionWhere, readPublishSection, readReportText, reachConditionWhere } from './ipfs-publish-report-support.js'
 import type { PublishSectionReading } from './ipfs-publish-report-support.js'
@@ -70,7 +71,9 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
   // A router that opens no port, and a node whose answer about being reached counts at once.
   ORIVON_TEST_ROUTER_MAPPING: 'none',
-  ORIVON_TEST_IPFS_SETTLE_MS: '0'
+  ORIVON_TEST_IPFS_SETTLE_MS: '0',
+  // The node's page starts the stand-in as it starts the real node, so its look at being reached runs.
+  ORIVON_TEST_IPFS_STARTS: '1'
 })
 
 beforeAll(async () => {
@@ -155,16 +158,19 @@ async function peerHas (cid: string): Promise<boolean> {
 
 const stepOf = (run: CodeRun, index = 0): StepOutcome => run.steps[index] as StepOutcome
 
-/** One call of the page's handle, with nothing in front of the person. */
-async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code = CODE): Promise<StepOutcome> {
-  return stepOf(await runCode(site, view, code, [{ fn, args }]))
+/** One call of the page's handle, with nothing in front of the person; the words a failure carries are read when `words` is asked for. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code = CODE, words = false): Promise<StepOutcome> {
+  return stepOf(await runCode(site, view, code, [{ fn, args }], words ? { words } : undefined))
 }
+
+/** What a page is told when the node's page fails a call of the publish or address group in words of its own: these groups hold writes, so it is `timeout`, with the words under the node's name and cut at 80 characters. */
+const saidByNode = (words: string): { ok: false, code: 'timeout', message: string } => ({ ok: false, code: 'timeout', message: `Orivon's IPFS node: ${words.length > 80 ? `${words.slice(0, 79)}…` : words}` })
 
 type Said = Awaited<ReturnType<typeof readQuestion>>
 
 /** Calls `fn` and answers the sheet it raises with the button labelled `label`; returns what the sheet said and what the page was told. */
-async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, code = CODE): Promise<{ said: Said, outcome: StepOutcome }> {
-  const pending = callOnce(site, view, fn, args, code)
+async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, code = CODE, words = false): Promise<{ said: Said, outcome: StepOutcome }> {
+  const pending = callOnce(site, view, fn, args, code, words)
   const panel = await waitQuestion(app)
   const said = await readQuestion(panel)
   await answerQuestion(app, label)
@@ -292,7 +298,8 @@ it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a f
   expect((await callAnswering(other.site, other.view, 'namePublish', ['my-site', cid], 'Allow')).outcome).toEqual({ ok: false, code: 'invalid' })
   const otherCid = await keeps(other.site, other.view, { 'index.html': '<!doctype html><title>other</title>' })
   await callOnce(other.site, other.view, 'keyCreate', ['my-site'])
-  expect((await callAnswering(other.site, other.view, 'namePublish', ['my-site', cid], 'Allow')).outcome).toEqual({ ok: false, code: 'invalid' })
+  // The person's yes for this folder was kept when the page was first asked, so the gate does not ask again and the page refuses it as it did.
+  expect(await callOnce(other.site, other.view, 'namePublish', ['my-site', cid])).toEqual({ ok: false, code: 'invalid' })
   expect((await callAnswering(site, await backTo(site), 'namePublish', ['my-site', otherCid], 'Allow')).outcome).toEqual({ ok: false, code: 'invalid' })
   expect(await questionGone(app)).toBe(true)
 
@@ -303,7 +310,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a f
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while neither a relay nor the router\'s port is a way to be reached, and the page can learn why: a key needs no way, naming a folder that is not announced does', async () => {
+it('[app:ipfs-code-publish-after-the-persons-yes] is told in the node\'s own words that nothing can reach this computer, and announces nothing, while neither a relay nor the router\'s port is a way to be reached, and the page can learn why: a key needs no way, naming a folder that is not announced does', async () => {
   const start = await settled()
   const { site, view } = await newSite('announce-no-way')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no way</title>' })
@@ -311,9 +318,9 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   await routerGrant(false)
   try {
     // The person is asked first, as for every marked call; the page then says there is no way for visitors to reach this computer.
-    expect((await callAnswering(site, view, 'provide', [cid], 'Allow')).outcome).toEqual({ ok: false, code: 'unavailable' })
+    expect((await callAnswering(site, view, 'provide', [cid], 'Allow', CODE, true)).outcome).toEqual(saidByNode(NO_WAY_WORDS))
     expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toMatchObject({ ok: true, value: { label: 'no-way', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
-    expect((await callAnswering(site, view, 'namePublish', ['no-way', cid], 'Allow')).outcome).toEqual({ ok: false, code: 'unavailable' })
+    expect((await callAnswering(site, view, 'namePublish', ['no-way', cid], 'Allow', CODE, true)).outcome).toEqual(saidByNode(NO_WAY_WORDS))
     expect(await questionGone(app)).toBe(true)
     expect(await peerHas(cid)).toBe(false)
     expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
@@ -327,6 +334,8 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
     await routerGrant(true)
+    // Whatever the case announced is taken off the node, so the cases after it start from a node that announces nothing.
+    await callOnce(site, view, 'unprovide', [cid])
   }
   expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'set' } })
   expect(await noNativeDialogs(app)).toEqual([])
@@ -346,7 +355,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
     const name = ((made as { value: { name: string } }).value).name
     expect(await callOnce(site, view, 'keyCreate', ['early'])).toMatchObject({ ok: true, value: { label: 'early', name } })
     // A folder that is not announced needs a way to be named, and none is set: the person is asked, says Allow, and nothing is put.
-    expect((await callAnswering(site, view, 'namePublish', ['early', cid], 'Allow')).outcome).toEqual({ ok: false, code: 'unavailable' })
+    expect((await callAnswering(site, view, 'namePublish', ['early', cid], 'Allow', CODE, true)).outcome).toEqual(saidByNode(NO_WAY_WORDS))
     expect(await questionGone(app)).toBe(true)
     expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(404)
 
@@ -420,6 +429,8 @@ it('[app:ipfs-code-publish-reach] says relay when only the relay the person name
 
 it('[app:ipfs-code-publish-reach] states once, on the node\'s card in Health and in one line, that visitors cannot open the site and why, when the router opened no port and the node has run long enough, and takes it back when nothing is announced', async () => {
   const { site, view } = await newSite('announce-unreachable')
+  // A node that holds a name is one visitors must reach, so the names the cases before this one made are gone from it: it holds only what this case announces.
+  node.forgetKeys()
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>unreachable</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
   node.setReachable(false)
@@ -433,7 +444,7 @@ it('[app:ipfs-code-publish-reach] states once, on the node\'s card in Health and
     expect(await questionGone(app)).toBe(true)
     // Nothing is announced any more: the statement is taken back.
     await callOnce(site, view, 'unprovide', [cid])
-    expect(await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)).not.toContain('Visitors cannot open')
+    expect((await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)) ?? '').not.toContain('Visitors cannot open')
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
     node.setReachable(true)
@@ -468,6 +479,8 @@ it('[app:publish-punches-when-no-port-is-mapped] says punch once the node has op
 
 it('[app:publish-punches-when-no-port-is-mapped] states, in fixed words that name the reason, why no hole could be punched, and reads punch again when the node opens one with nothing restarted', async () => {
   const { site, view } = await newSite('announce-not-punched')
+  // The names the cases before this one made are gone from the node: it holds only what this case announces.
+  node.forgetKeys()
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>not punched</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
   node.setReachable(false)
@@ -484,7 +497,7 @@ it('[app:publish-punches-when-no-port-is-mapped] states, in fixed words that nam
       expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: false, reach: 'unreachable', reason: punch } })
       expect(await publishSectionWhere(app, chrome, (section) => section.reason === punch)).toMatchObject({ reach: 'unreachable', reason: punch })
       await callOnce(site, view, 'unprovide', [cid])
-      expect(await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true), punch).not.toContain('Visitors cannot open')
+      expect((await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)) ?? '', punch).not.toContain('Visitors cannot open')
     }
     // A relay answers after all: the same call reads punch, and nothing was started again.
     node.setReachable(true)
@@ -502,16 +515,16 @@ it('[app:publish-punches-when-no-port-is-mapped] states, in fixed words that nam
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ipfs-code-publish-pauses-with-the-switch] answers unavailable and announces nothing while the person has switched announcing off, keeps what was published, and resumes when it is switched on', async () => {
+it('[app:ipfs-code-publish-pauses-with-the-switch] is told in the node\'s own words that announcing is off, and announces nothing, while the person has switched it off, keeps what was published, and resumes when it is switched on', async () => {
   const start = await settled()
   const { site, view } = await newSite('announce-switch-off')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>switch</title>' })
   await setSetting('web3.ipfsKeepAnnounced', false)
   try {
     // A marked call is asked about before the page can say it is paused: the person answers, and the page then refuses; nothing is announced or named.
-    expect((await callAnswering(site, view, 'provide', [cid], 'Allow')).outcome).toEqual({ ok: false, code: 'unavailable' })
-    expect(await callOnce(site, view, 'keyCreate', ['night-garden'])).toEqual({ ok: false, code: 'unavailable' })
-    expect((await callAnswering(site, view, 'namePublish', ['night-garden', cid], 'Allow')).outcome).toEqual({ ok: false, code: 'unavailable' })
+    expect((await callAnswering(site, view, 'provide', [cid], 'Allow', CODE, true)).outcome).toEqual(saidByNode(PAUSED_WORDS))
+    expect(await callOnce(site, view, 'keyCreate', ['night-garden'], CODE, true)).toEqual(saidByNode(PAUSED_WORDS))
+    expect((await callAnswering(site, view, 'namePublish', ['night-garden', cid], 'Allow', CODE, true)).outcome).toEqual(saidByNode(PAUSED_WORDS))
     expect(await questionGone(app)).toBe(true)
     expect(await peerHas(cid)).toBe(false)
     expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, reach: 'off', sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
@@ -654,8 +667,7 @@ describe('a browser quit and started again on the same profile folder', () => {
     expect(kept.calls.slice(before).filter((call) => PUBLISHING_ROUTES.test(call.path))).toEqual([])
     expect(kept.calls.slice(before).filter((call) => call.method !== 'GET')).toEqual([])
 
-    // Switched on again: the node is asked what it holds, and what the site published is listed as before. The stand-in is always ready, so the real node's
-    // restart, which asks it again once it is ready, does not happen here.
+    // Switched on again: the node is asked what it holds, and what the site published is listed as before. The page started the stand-in when it started, as it starts the real node.
     const asked = kept.countOf('/orivon/publishing')
     await setSetting('web3.ipfsKeepAnnounced', true)
     expect(await waitFor(() => kept.countOf('/orivon/publishing') > asked, RESUME_BOUND_MS)).toBe(true)

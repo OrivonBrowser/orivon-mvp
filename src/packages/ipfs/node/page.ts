@@ -13,6 +13,7 @@ import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
+import type { NodeRun } from './lifecycle.js'
 import { createNamedReads } from './named-reads.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createAnnounced } from './announce.js'
@@ -61,6 +62,12 @@ const heldNet = heldNetOf((window as unknown as { orivonIntegration?: Host }).or
 if (heldNet.ok) run(heldNet.host, heldNet.net)
 else console.error(`[ipfs-node] ${heldNet.words}`)
 
+/** The run of a stand-in node that is always up: it ends when the page stops it. */
+function standInRun (): NodeRun {
+  let end: (code: number) => void = () => {}
+  return { finished: new Promise<number>((resolve) => { end = resolve }), stop: () => { end(0) } }
+}
+
 function run (host: Host, net: NonNullable<Host['net']>): void {
   const worker = new Worker(STORAGE_WORKER_PATH, { name: 'orivon-ipfs-storage' })
   const fs = createPageFs(remoteBackend(worker))
@@ -79,32 +86,35 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // A switch turned while it runs starts the component again.
   const settings = createNodeSettingsStore(window.localStorage)
   // A value the person changes is told to the browser's side at once, and the router's port follows the switch for announcing.
-  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick() })
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick(); void wakeIfHeld() })
   const routing = createRoutingChoice({
     ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
     log: (line) => { console.log(line) }
   })
 
+  // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (`settleMs`), and the wait before the node is asked again (below).
+  // A stand-in that is always up is started by the page as the real node is, with everything the start does but the component (`starts`).
+  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  const standIn = test?.starts === true
   const lifecycle = createNodeLifecycle({
     net: socketNetOf(net),
     apiPort: NODE_API_PORT,
     idleMs: IDLE_MS,
     released: async () => { await fs.closeOpen() },
-    keepAwake: () => told.holds(),
+    keepAwake: () => told.holds() || standIn,
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = await startSecretOf(options, host.secrets, cipher)
       // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
       await openChoice.take()
       await publishing.settle()
-      const running = await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
+      const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
+      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running
     }
   })
-  // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (here), and the wait before the node is asked again (below).
-  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
   const settleMs = test?.settleMs
   // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to a publish or the node holds something it announces (the page's own word, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
   // the component at the next connection.
@@ -176,6 +186,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   }).then(async (end) => {
     if (!nodeMayStart(end)) return
     await lifecycle.hold()
+    // A stand-in is reached through the browser's own redirect and not through the port, so it starts whether or not the port was taken.
+    if (standIn) await lifecycle.start()
     // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's. So is the earlier choice of opening a port, read now and not at the node's first start: a yes
     // asks the router for the port whether or not the node has been connected to yet.
     await openChoice.take()
@@ -194,7 +206,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note }
+  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), pinTurns: new PinTurns(), readied: () => { void forget.retry(); void sites.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
   // The publish and address groups: a folder the sites keep announced from this computer and the names they make. A site's names and keys are under its id, which a Clear of its data leaves; the book of the names kept put again is in the page's own durable storage.
@@ -209,6 +221,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     const holds = reply.published.roots + reply.published.names > 0 || names.count() > 0
     keepHolds(window.localStorage, holds)
     if (told.hold(holds)) { publishing.changed(); lifecycle.rearm(); void reporter.tick(); void reachWatch.tick() }
+  }
+  /** A node that held something it announces or names is asked what it holds, which starts it: at a launch, and when the person switches announcing on again. With announcing off it starts nothing for them and asks the node nothing. */
+  const wakeIfHeld = async (): Promise<void> => {
+    if (settings.view().keepAnnounced && heldBefore(window.localStorage)) await refreshHeld(true)
   }
   const announced = createAnnounced({
     node: publishOps,
@@ -242,6 +258,6 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     await forget.retry()
     await sites.retry()
     // A launch that finds the node held starts it with its port: it announces what it held, and the names sites keep are put again. With Keep published sites announced off it starts nothing for them and asks the node nothing.
-    if (settings.view().keepAnnounced && heldBefore(window.localStorage)) await refreshHeld(true)
+    await wakeIfHeld()
   })
 }

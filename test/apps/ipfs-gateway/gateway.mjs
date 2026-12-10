@@ -436,6 +436,8 @@ export async function startFixtureGateway (sites, options = {}) {
     keyLabelsOf: (scope) => [...(scopeKeys.get(scope)?.keys() ?? [])],
     /** The key scopes that hold a key. */
     keyScopes: () => [...scopeKeys.keys()],
+    /** Every key the node made is gone, and with it every name they pointed at: a node whose key file was deleted holds no name. */
+    forgetKeys: () => { scopeKeys.clear() },
     /** Makes the node hold pins for a partition key before the browser starts, as if a page had kept them in an earlier run. */
     holdPins: (partition, cids) => { const kept = pinned.get(partition) ?? new Set(); for (const cid of cids) kept.add(CID.parse(cid).toString()); pinned.set(partition, kept) },
     /** The CID of the block holding this site's file, which is what a refusal of it names. */
