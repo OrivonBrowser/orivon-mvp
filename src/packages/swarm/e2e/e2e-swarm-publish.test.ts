@@ -27,6 +27,9 @@ import { registerBareSite } from '../../../../test/integrations/use-support.js'
 import { BATCH, closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, ROOMY, stageArchive, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { PublishNode, World } from '../../../../test/integrations/swarm-publish-support.js'
 
+/** How many feed writes go at once, and the pause after each batch, so the page is never asked for more than its calls to the browser may be. */
+const WRITES_PER_BATCH = 8
+const BATCH_PAUSE_MS = 2_000
 const FEEDS = 'SWARM_0_2'
 const UPLOADS = 'SWARM_0_4'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
@@ -342,7 +345,13 @@ it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may
   // What is left of the day's writes is spent on updates (the reference is asked about once), and the one after it stamps nothing.
   const room = MAX_FEED_WRITES_PER_DAY - MAX_FEEDS_PER_CALLER
   await callAnswering(site, view, 'feedUpdate', ['feed-0', OTHER_REFERENCE], 'Allow')
-  const written = await runCode(site, view, FEEDS, Array.from({ length: room }, () => ({ fn: 'feedUpdate', args: ['feed-0', OTHER_REFERENCE] })), { words: true })
+  // The writes go in batches with a pause between: each takes the page a number of calls of its own to the browser (its secrets and its connection to the node), and the budget of such calls refills as time passes.
+  const written = { steps: [] as StepOutcome[] }
+  for (let sent = 0; sent < room; sent += WRITES_PER_BATCH) {
+    const batch = await runCode(site, view, FEEDS, Array.from({ length: Math.min(WRITES_PER_BATCH, room - sent) }, () => ({ fn: 'feedUpdate', args: ['feed-0', OTHER_REFERENCE] })), { words: true })
+    written.steps.push(...batch.steps as StepOutcome[])
+    if (sent + WRITES_PER_BATCH < room) await new Promise((resolve) => { setTimeout(resolve, BATCH_PAUSE_MS) })
+  }
   expect(written.steps.slice(0, room - 1).every((step) => step.ok)).toBe(true)
   expect(written.steps.at(-1)).toMatchObject({ ok: false, code: 'limit' })
   expect(refusedWords(written.steps.at(-1) as StepOutcome)).toContain(`${String(MAX_FEED_WRITES_PER_DAY)} times`)
