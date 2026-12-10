@@ -109,7 +109,7 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
-addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode })
+addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node" })
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)

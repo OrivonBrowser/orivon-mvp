@@ -19,7 +19,6 @@ import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessag
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { IpfsPin, NamesKeptMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -35,7 +34,6 @@ export * from './protocol-call-protocol.js'
 export * from './tunnel-answered-protocol.js'
 export * from './tunnel-routes.js'
 export * from './relay-protocol.js'
-export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
 export * from './address-lookup-protocol.js'
@@ -43,6 +41,22 @@ export * from './reader-word-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
+
+/** The most pins one listing holds. */
+export const MAX_PINS = 1000
+
+/** A pin the IPFS node holds in a partition. */
+export interface IpfsPin {
+  readonly cid: string
+  readonly blocks?: number
+  readonly bytes?: number
+}
+
+/** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
+export const INTERNAL_PARTITION = 'code:orivon-internal'
+
+/** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
+export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }
 /** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
 export const MAX_SOURCE_ID = 512
 /** The longest name a source may be given in a mount's provenance. */
@@ -308,11 +322,6 @@ export type HostRequest =
   /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
   | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
-  /**
-   * Asks the IPFS node, in `partition`, to announce a root that partition keeps, stop announcing it, list what it announces, make or list its IPNS keys
-   * in the key scope `keys`, or point a key's name at a root. `keys` is the name of the principal's partition at generation 0, unhashed: it does not change
-   * when cached data is cleared or the site is deleted, and the host makes the node's scope from it. `deadlineMs` is the time the caller was given.
-   */
   /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
   | { readonly kind: 'name-forget', readonly host: string }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */

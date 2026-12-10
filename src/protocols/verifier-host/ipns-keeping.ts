@@ -4,7 +4,7 @@
 // sites keep put again are the node's page's own book. See DESIGN.md for what this does and does not promise.
 
 import { unmarshalIPNSRecord } from 'ipns'
-import { INTERNAL_PARTITION } from './keep-protocol.js'
+import { INTERNAL_PARTITION } from './protocol.js'
 import { isFailure, prepare } from './ipfs-keep.js'
 import type { KeepDeps } from './ipfs-keep.js'
 import { KEPT_PUT_EVERY_SECONDS, KeptNames } from './kept-names.js'

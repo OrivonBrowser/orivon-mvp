@@ -1,22 +1,13 @@
-// What the verifier host and the shell say of the files a principal's code keeps in the IPFS node: the bounds of an add, an import and a
-// listing, the pins and imports the node answers with, and what it is asked to announce and to name.
+// What the IPFS node's page and the browser say of the files a principal's code keeps in the IPFS node: the bounds of an add, an import and a
+// listing, the imports the node answers with, and what it is asked to announce and to name. A pin, which the verifier host lists and lets go of for the
+// browser's own work, is `IpfsPin` of `src/protocols/verifier-host/protocol.ts`.
 
-import type { PunchState } from '../ipfs-node/reach.js'
+import type { PunchState } from '../../../protocols/ipfs-node/reach.js'
 
 /** The most bytes one add takes in. */
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most bytes of one CAR a folder is imported as: what one site's pins may hold in the node. */
 export const MAX_IMPORT_BYTES = 32 * 1024 * 1024
-/** The most pins one listing holds. */
-export const MAX_PINS = 1000
-
-/** A pin the IPFS node holds in a partition. */
-export interface IpfsPin {
-  readonly cid: string
-  readonly blocks?: number
-  readonly bytes?: number
-}
-
 /** What an import of a CAR left in the node: the root, the blocks of the DAG under it and their bytes. */
 export interface IpfsImport {
   readonly cid: string
@@ -46,9 +37,6 @@ export const MAX_KEEP_EVERY_SECONDS = 86_400
 /** The most addresses `peerAddresses` lists, and the longest. */
 export const MAX_PEER_ADDRESSES = 16
 export const MAX_PEER_ADDRESS = 512
-
-/** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
-export const INTERNAL_PARTITION = 'code:orivon-internal'
 
 /**
  * One thing asked of the node that announces or names what a partition keeps. Every one is for the partition of the principal that asked, and the
@@ -163,6 +151,3 @@ export type IpfsPublished =
   | { readonly op: 'name-forget', readonly count: number }
   | { readonly op: 'key-delete', readonly label: string }
   | IpfsPublishing
-
-/** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
-export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }

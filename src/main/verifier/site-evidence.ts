@@ -18,10 +18,11 @@ import type { HostSupervisor } from './host-supervisor.js'
 import { lastProvenance } from './kept-provenance.js'
 import { claimedPageOf } from './claimed-page.js'
 import { protocolScopes } from './protocol-scopes-store.js'
+import { ethTestSeam } from './test-seam.js'
 import type { ServingIntegration } from './document-loads.js'
 import { chooseNameEvidence, withoutReadersCheck } from './name-evidence.js'
 import type { HeldRowOf, NameEvidence, NodeRowOf, ResolverRowOf } from './name-evidence.js'
-import { nodeEndpointNames } from './node-endpoints.js'
+import { lentEndpointNames } from './local-nodes.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
 import { checkerWordCounts } from './reader-word.js'
 
@@ -123,7 +124,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     // again says it was checked again. A tab's grants are not drawn from this: they are recorded under the word its document loaded under (`loadedUnderOrigin`), which gates nothing on the page shown and only picks which
     // grants a later load nobody checked asks about again, so after a rating moves Site info and a grant can say different things until the tab loads again.
     const counted = live !== null && !await checkerWordCounts(live, true) ? withoutReadersCheck(live) : live
-    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf, inputs.heldRowOf)
+    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, lentEndpointNames(ethTestSeam()), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf, inputs.heldRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }
