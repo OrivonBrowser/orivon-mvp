@@ -237,106 +237,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
   })
 
-  it('asks the node to announce and to name in the same partition, and notes that the principal keeps something there only when it announces or makes a key', async () => {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true }))
-    const noted: string[] = []
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: (principal) => { noted.push(principal) } })
-    await requests.verifierIpfsPublish('app.example', { op: 'provide', cid: 'bafy' }, 8_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-publish', partition: 'code:app.example', keys: 'code:app.example', publish: { op: 'provide', cid: 'bafy' }, deadlineMs: 8_000 }, 8_000, undefined)
-    await requests.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 8_000)
-    expect(noted).toEqual(['app.example', 'app.example'])
-    for (const publish of [{ op: 'provided' }, { op: 'keys' }, { op: 'unprovide', cid: 'bafy' }, { op: 'name-publish', label: 'site', cid: 'bafy' }] as const) await requests.verifierIpfsPublish('app.example', publish, 8_000)
-    expect(noted).toHaveLength(2)
-    expect(request).toHaveBeenCalledTimes(6)
-  })
-
-  it('names the scope of a principal\'s keys at generation 0 whatever generation its partition has reached, in the profile of the origin it runs for', async () => {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true }))
-    const profiles: Readonly<Record<string, Profile>> = { 'https://nym.example': 'nym' }
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: (origin) => profiles[origin], throughTunnel: () => false, generationOf: () => 3, noteKept: () => {} })
-    await requests.verifierIpfsPublish('app.example', { op: 'keys' }, 8_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ partition: 'code:app.example#3', keys: 'code:app.example' }), 8_000, undefined)
-    await requests.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 8_000, 'https://nym.example')
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ partition: 'code:nym:app.example#3', keys: 'code:nym:app.example', route: 'nym' }), 8_000, undefined)
-    await requests.verifierIpfsPublish('other.example', { op: 'keys' }, 8_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ keys: 'code:other.example' }), 8_000, undefined)
-  })
-
-  it('does not take the node\'s own question as a page\'s: the operation a page can ask has no publishing in its type', () => {
-    const { requests } = up()
-    const never = (): void => {
-      // @ts-expect-error a page's operation is one of IpfsPageOp
-      void requests.verifierIpfsPublish('app.example', { op: 'publishing' }, 8_000)
-    }
-    expect(never).toBeTypeOf('function')
-  })
-
-  describe('what the node says of its publishing', () => {
-    const publishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 1, names: 1, republishes: { ok: 2, 'no-peer': 0, failed: 0, skipped: 0 } } as const
-    function asking (reply: () => Promise<unknown>, running = true) {
-      const gate = new ListeningGate(10_000)
-      gate.starting()
-      gate.listening()
-      const request = vi.fn(reply)
-      const startHost = vi.fn()
-      const noteKept = vi.fn()
-      const requests = createVerifierRequests({ startHost, listeningGate: gate, supervisor: () => running ? { request } as unknown as HostSupervisor : undefined, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept })
-      return { request, requests, startHost, noteKept }
-    }
-
-    it('asks under the partition name that no principal has, for no principal, and notes that nobody kept anything', async () => {
-      const { request, requests, startHost, noteKept } = asking(async () => ({ ok: true, published: publishing }))
-      expect(await requests.verifierIpfsPublishing(4_000)).toEqual(publishing)
-      expect(request).toHaveBeenCalledWith({ kind: 'ipfs-publish', partition: 'code:orivon-internal', keys: 'code:orivon-internal', publish: { op: 'publishing' }, deadlineMs: 4_000 }, 4_000, undefined)
-      expect(startHost).not.toHaveBeenCalled()
-      expect(noteKept).not.toHaveBeenCalled()
-    })
-
-    it('answers nothing, and starts nothing, when the verifier host is not running', async () => {
-      const { request, requests, startHost } = asking(async () => ({ ok: true, published: publishing }), false)
-      expect(await requests.verifierIpfsPublishing(4_000)).toBeUndefined()
-      expect(request).not.toHaveBeenCalled()
-      expect(startHost).not.toHaveBeenCalled()
-    })
-
-    it('wakes the verifier host for the question no page is behind, and waits until it listens', async () => {
-      const gate = new ListeningGate(10_000)
-      gate.starting()
-      const startHost = vi.fn()
-      const requests = createVerifierRequests({ startHost, listeningGate: gate, supervisor: () => ({ request: vi.fn() }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-      let woken = false
-      const waking = requests.verifierHostAwake().then(() => { woken = true })
-      await Promise.resolve()
-      expect(startHost).toHaveBeenCalledOnce()
-      expect(woken).toBe(false)
-      gate.listening()
-      await waking
-      expect(woken).toBe(true)
-    })
-
-    it('fails to wake a host that never started, so the caller can go on without it', async () => {
-      const gate = new ListeningGate(10_000)
-      gate.listening()
-      const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => undefined, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-      await expect(requests.verifierHostAwake()).rejects.toThrow('has not started')
-    })
-
-    it.each([
-      ['a failure reply', async () => ({ ok: false, failure: 'unavailable', reason: 'no' })],
-      ['another operation\'s answer', async () => ({ ok: true, published: { op: 'provided', provided: [], reachable: true } })],
-      ['a host that rejects', async () => { throw new Error('the host went away') }]
-    ])('answers nothing instead of throwing on %s', async (_what, reply) => {
-      const { requests } = asking(reply)
-      await expect(requests.verifierIpfsPublishing(4_000)).resolves.toBeUndefined()
-    })
-  })
-
   it('keeps what a principal stores apart for each profile its website runs in, so a site moved into a tunnel\'s profile does not find what it kept outside it', async () => {
     const profiles: Readonly<Record<string, Profile>> = { 'https://nym.example': 'nym', 'https://proxied.example': 'socks5', 'https://off.example': 'direct' }
     const { request, requests } = up((origin) => profiles[origin])
@@ -525,11 +425,8 @@ describe('a read the browser put the host to sleep under', () => {
     expect(messageOf(mounts.request, 2)).toMatchObject({ kind: 'mount', loadFrom: 'swarm-node', crossCheck: true })
   })
 
-  it('is never asked again when it writes: a publish, an unpin and a forget of a name fail with the sleep', async () => {
+  it('is never asked again when it writes: an unpin and a forget of a name fail with the sleep', async () => {
     const writes: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>]> = [
-      ['provide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'provide', cid: 'bafy' }, 5_000)],
-      ['unprovide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'unprovide', cid: 'bafy' }, 5_000)],
-      ['key-create', async (r) => await r.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 5_000)],
       ['unpin', async (r) => await r.verifierIpfsUnpinIn('app.example', undefined, 'bafy', 5_000)],
       ['name-forget', async (r) => await r.verifierNameForget('a.eth', 5_000)]
     ]

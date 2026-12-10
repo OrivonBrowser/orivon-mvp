@@ -25,7 +25,6 @@ import { isProtocolAsk } from './protocol-call-check.js'
 import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isHeldNames } from './held-names-check.js'
 import { isFolder, isPin } from './ipfs-keep-reply-shapes.js'
-import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
 import { ethTestSeam } from './test-seam.js'
@@ -351,7 +350,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
-    case 'ipfs-publish': return isCodeReply(value, (reply) => isPublished(reply['published']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)

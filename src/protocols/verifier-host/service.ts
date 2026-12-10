@@ -44,7 +44,6 @@ import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
 import { ipfsFolder, ipfsGet } from './code-reads.js'
 import { ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
-import { ipfsPublish } from './ipfs-publish.js'
 import { createNameKeeper } from './ipns-keeping.js'
 import { RecentRecords } from './kept-names.js'
 import { failingClosed } from './reader-counts.js'
@@ -354,7 +353,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled, nameKeeper.sites)
       case 'mount': {
         const choice = choiceIn(request)
         // A prove-now asks whether the name moved: no walk a front's question left a moment ago may answer it.

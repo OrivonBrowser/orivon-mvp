@@ -80,7 +80,6 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
-    verifierIpfsPublish: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
