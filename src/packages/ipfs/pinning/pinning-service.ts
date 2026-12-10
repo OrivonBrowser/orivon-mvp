@@ -6,7 +6,16 @@ import { CID_BATCH, FAILURE_WORDS, createPinWire, madeByOrivon } from './pin-wir
 import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
 import type { PinningConnection, PinningSettings } from './pinning-connection.js'
-import type { KeepOutcome, PinReading, ReleaseOutcome } from '../../../main/announce/pin-port.js'
+import type { PinFailureKind, ReleaseOutcome } from '../../../main/announce/pin-port.js'
+
+export type KeepOutcome = 'asked' | 'already-held' | 'different-content' | 'no-service' | PinFailureKind
+export type PinState = 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
+
+/** What is shown of one folder: its state at the service, and in words why, when the state needs them. */
+export interface PinReading {
+  readonly state: PinState
+  readonly reason?: string
+}
 
 /** The most folders read in one call; the rest are told as unknown. */
 export const MAX_CHECKED = 64

@@ -2,7 +2,7 @@
 // installed. Before that, and in a unit test, no service is set and nothing was asked.
 import type { PinningReading } from './publishing-stated.js'
 
-const NOTHING: PinningReading = { serviceSet: false, keeps: {}, releases: {}, checks: {} }
+const NOTHING: PinningReading = { serviceSet: false, releases: {} }
 
 let reader: () => PinningReading = () => NOTHING
 

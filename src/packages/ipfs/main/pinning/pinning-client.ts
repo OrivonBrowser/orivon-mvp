@@ -1,7 +1,7 @@
 // The browser's side of the person's pinning service: core's `PinningService` port filled by asking PINNING_0_1, which the package's pinning integration answers over its own network with the token sealed in
 // its own secrets. What only the browser can tell stays here: which folders another site still keeps or announces before one is let go of, and the counts the report states. A call that fails is a service
-// that could not be asked, told as a word and never as a throw, and no word carries the service's text. Every answer that tells whether a service is set (a name, a request that found none, a view) is told on to `standing`, which the report reads.
-import type { KeptByOthers, KeepOutcome, PinReading, PinState, PinningService, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
+// that could not be asked, told as a word and never as a throw, and no word carries the service's text. Every answer that tells whether a service is set (a name, a view) is told on to `standing`, which the report reads.
+import type { KeptByOthers, PinningService, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
 import type { FailureKind } from '../../pinning/pin-wire.js'
 import type { PinningStats } from './pinning-stats.js'
 
@@ -10,22 +10,12 @@ export type AskPinning = (fn: string, args: readonly unknown[], signal?: AbortSi
 
 /** The most folders one call names, as the code's shape allows. */
 const MOST_CIDS = 256
-export const UNREADABLE_WORDS = 'the pinning service could not be read'
-
-const STATES: readonly PinState[] = ['none', 'queued', 'pinning', 'pinned', 'failed', 'unknown']
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** The kind a failed ask is told as: the router's own `timeout` stays one, anything else is a service that could not be reached. */
 function failureOf (error: unknown): FailureKind {
   return isRecord(error) && error['code'] === 'timeout' ? 'timeout' : 'network'
-}
-
-function readingOf (value: unknown): { readonly cid: string, readonly reading: PinReading } | undefined {
-  if (!isRecord(value) || typeof value['cid'] !== 'string') return undefined
-  const state = STATES.find((each) => each === value['state'])
-  if (state === undefined) return undefined
-  return { cid: value['cid'], reading: typeof value['reason'] === 'string' ? { state, reason: value['reason'] } : { state } }
 }
 
 export interface PinningClient {
@@ -87,41 +77,8 @@ export function createPinningClient ({ ask, stats, standing }: { readonly ask: A
   const service: PinningService = {
     name,
 
-    async keep (cid, origins, signal) {
-      let outcome: KeepOutcome
-      try {
-        outcome = await ask('keep', [cid, [...origins]], signal) as KeepOutcome
-      } catch (error) {
-        outcome = failureOf(error)
-      }
-      // A request that went to a service says one is set, and one that found none says it is not; a request that failed says nothing of it.
-      if (outcome === 'no-service') standing(false)
-      else if (outcome === 'asked' || outcome === 'already-held' || outcome === 'different-content') standing(true)
-      stats.kept(outcome)
-      return outcome
-    },
-
     release: async (cid, signal, others) => await releaseMany([cid], signal, others),
-    releaseMany: async (cids, signal, others) => await releaseMany(cids, signal, others),
-
-    async states (cids, signal) {
-      const out = new Map<string, PinReading>()
-      for (let from = 0; from < cids.length; from += MOST_CIDS) {
-        const batch = cids.slice(from, from + MOST_CIDS)
-        try {
-          const answer = await ask('states', [batch], signal)
-          for (const item of Array.isArray(answer) ? answer : []) {
-            const read = readingOf(item)
-            if (read !== undefined) out.set(read.cid, read.reading)
-          }
-        } catch {
-          for (const cid of batch) out.set(cid, { state: 'unknown', reason: UNREADABLE_WORDS })
-        }
-      }
-      const whole = new Map(cids.map((cid): [string, PinReading] => [cid, out.get(cid) ?? { state: 'unknown' }]))
-      for (const reading of whole.values()) stats.checked(reading.state)
-      return whole
-    }
+    releaseMany: async (cids, signal, others) => await releaseMany(cids, signal, others)
   }
 
   const refresh = async (): Promise<void> => {

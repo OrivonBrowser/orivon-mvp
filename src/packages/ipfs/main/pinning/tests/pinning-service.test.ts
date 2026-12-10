@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../../../test/apps/pinning-service/service.mjs'
 import { buildDag } from '../../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import type { PinningService } from '../../../../../main/announce/pin-port.js'
 import { stillHeldWords } from '../../../pinning/pinning-service.js'
 import { PinningStats } from '../pinning-stats.js'
 import { rigOver } from './pinning-rig.test-helpers.js'
+import type { RigService } from './pinning-rig.test-helpers.js'
 
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
 const ORIGIN = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja/p2p-circuit/p2p/12D3KooWRBhwfeP2Y4TCx1SvPqJGdfPpDGPZy1BnrrHKYCbPAYuR'
@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(async () => { await service.close() })
 
 /** A pinning service on a loopback port and a pinning service of the browser connected to it. */
-async function connect (options: { polls?: number, gateway?: boolean, token?: string, cacheMs?: number } = {}): Promise<PinningService> {
+async function connect (options: { polls?: number, gateway?: boolean, token?: string, cacheMs?: number } = {}): Promise<RigService> {
   service = await startFixturePinningService({ network, polls: options.polls ?? 1 })
   const rig = rigOver({ stats, cacheMs: options.cacheMs ?? 0 })
   await rig.connection.put({ url: service.url, ...(options.gateway === true && { gateway: service.url }), token: options.token ?? service.token })
@@ -46,7 +46,6 @@ describe('keeping a folder at the service', () => {
     const seen: string[] = []
     for (let read = 0; read < 4; read += 1) seen.push((await pins.states([cid])).get(cid)?.state ?? 'missing')
     expect(seen).toEqual(['pinning', 'pinned', 'pinned', 'pinned'])
-    expect(lines).toContain('[ipfs-pinning] keep: asked')
   })
 
   it('never puts the token anywhere but the Authorization header', async () => {
@@ -88,7 +87,6 @@ describe('keeping a folder at the service', () => {
     expect(await pins.keep(cid, [])).toBe('token')
     service.behave('broken')
     expect(await pins.keep(cid, [])).toBe('shape')
-    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] keep:'))).toEqual(['[ipfs-pinning] keep: funds', '[ipfs-pinning] keep: token', '[ipfs-pinning] keep: shape'])
   })
 
   it('shows a folder the service refused as failed, with its reason in words, until it is asked again', async () => {

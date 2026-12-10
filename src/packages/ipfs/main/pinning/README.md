@@ -1,15 +1,15 @@
 # `src/packages/ipfs/main/pinning/`: core's pinning service, asked of the pinning integration
 
-**What lives here.** The browser's side of keeping a published folder at the person's pinning service. Core asks a service through the port in
-[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) (`keep`, `release`, `releaseMany`, `states`, `name`); this folder fills that port by asking the
+**What lives here.** The browser's side of letting go of a folder at the person's pinning service. Core asks a service through the port in
+[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) (`release`, `releaseMany`, `name`); this folder fills that port by asking the
 standard code `PINNING_0_1`, which the packet's `ipfs-pinning` declaration answers ([`../../pinning/README.md`](../../pinning/README.md)). The browser holds no token, makes no call to the service
 and keeps no vault: the declaration's page does, in its own session, with its own `secrets`.
 
 | File | What it is |
 |---|---|
-| `pinning-client.ts` | The service the port asks for, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, chunks `states`, and holds the `others` question that keeps a copy another site still has |
+| `pinning-client.ts` | The service the port asks for, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, and holds the `others` question that keeps a copy another site still has |
 | `install-pinning.ts` | Builds the client over the standards router's internal door (`callInternal` as `internal:browser`, in the background), fills the report's reader and refresher; the one file here that knows the code's name |
-| `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words. Whether a service is set follows every answer that tells it, and a report that is built starts one ask and does not wait for it, so a service the person set on the package's page shows in the next build |
+| `pinning-stats.ts` | What the report and the log say: counts of how a release ended, by fixed words. Whether a service is set follows every answer that tells it, and a report that is built starts one ask and does not wait for it, so a service the person set on the package's page shows in the next build |
 
 The wire, the connection record, the acts and the setup are in [`../../pinning/`](../../pinning/), on the integration's side; core asks of a service only what
 [`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) states, and Delete asks it to let go through
@@ -17,9 +17,9 @@ The wire, the connection record, the acts and the setup are in [`../../pinning/`
 
 ## When there is no service
 
-The integration answers `name` with nothing until the person connected a service, and `keep` and `release` with `no-service`. The client then returns the port's own
-"no service" outcomes: nothing is asked of any address, and a folder is never shown `pinned`. When the integration is not installed or does not answer, a `keep` ends in the failure kind
-`network` and a `states` in `unknown` with fixed words, never in a throw.
+The integration answers `name` with nothing until the person connected a service, and `release` with `no-service`. The client then returns the port's own
+"no service" outcome: nothing is asked of any address. When the integration is not installed or does not answer `name`, a `release` ends in `no-service`; a service that is named and then
+fails a `release` ends in a failure kind, never in a throw.
 
 ## One copy for every site that published a folder
 

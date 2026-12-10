@@ -418,7 +418,7 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the way to reach this computer as fixed words, and copies only the fields of a reading', () => {
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, releases: { released: 1 } } }
     const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
@@ -434,11 +434,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { serviceSet: true, keeps: { asked: 2, funds: 1 }, releases: { released: 1, 'nothing-held': 1 }, checks: { pinned: 3, queued: 1, failed: 1 } }
-    const wider = { ...reading, lastCid: 'bafy', address: 'https://pins.example.com/psa', token: 'tk_live_8f3a91c2d7e04b65a1f0', keeps: { ...reading.keeps, broken: Number.NaN } }
+    const reading = { serviceSet: true, releases: { released: 1, 'nothing-held': 1, funds: 1 } }
+    const wider = { ...reading, lastCid: 'bafy', address: 'https://pins.example.com/psa', token: 'tk_live_8f3a91c2d7e04b65a1f0', releases: { ...reading.releases, broken: Number.NaN } }
     const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, pinning: wider } }).publishing.pinning
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks'])
+    expect(Object.keys(stated)).toEqual(['serviceSet', 'releases'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|pins\.example|tk_live/)
   })
 
