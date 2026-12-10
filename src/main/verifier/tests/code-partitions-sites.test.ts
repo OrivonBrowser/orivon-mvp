@@ -1,4 +1,4 @@
-// What the lists of who kept, announced or read hold for each top-level site: a site's principals count against its own share, past which its next one is refused, and none is ever dropped to make room, so no
+// What the lists of who kept or read hold for each top-level site: a site's principals count against its own share, past which its next one is refused, and none is ever dropped to make room, so no
 // site's activity makes a Delete of another site miss the principals that site recorded.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { nestedSpacePrincipal } from '../nested-space.js'
 
 const VICTIM = 'https://victim.example'
 const VICTIM_READER = 'integration:https://victim.example#reader'
-const LISTS = ['kept', 'announced', 'read'] as const
+const LISTS = ['kept', 'read'] as const
 const dirs: string[] = []
 const noted: NewProblem[] = []
 setProblemNoter((problem) => { noted.push(problem); return 'note' })
@@ -28,16 +28,15 @@ const fresh = (): string => {
   return dir
 }
 const opened = (dir: string): CodePartitions => new CodePartitions(dir, () => 'a'.repeat(64))
-const seed = (dir: string, lists: Partial<Record<typeof LISTS[number], readonly string[]>>): void => { writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ version: 1, ...lists })) }
+const seed = (dir: string, lists: Partial<Record<typeof LISTS[number] | 'announced', readonly string[]>>): void => { writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ version: 1, ...lists })) }
 const storedOf = (dir: string): Record<string, string[]> => JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as Record<string, string[]>
 const subdomains = (count: number, site = 'evil.example'): string[] => Array.from({ length: count }, (_, at) => `https://sub${String(at)}.${site}`)
 const note = (parts: CodePartitions, list: typeof LISTS[number], principal: string): void => {
   if (list === 'kept') parts.noteKept(principal)
-  else if (list === 'read') parts.noteRead(principal)
-  else parts.noteAnnounced(principal)
+  else parts.noteRead(principal)
 }
 const unwritten = (parts: CodePartitions): CodePartitions => { vi.spyOn(parts as unknown as { save: () => void }, 'save').mockImplementation(() => undefined); return parts }
-const has = (parts: CodePartitions, list: typeof LISTS[number], principal: string): boolean => list === 'kept' ? parts.hasKept(principal) : list === 'read' ? parts.hasRead(principal) : parts.hasAnnounced(principal)
+const has = (parts: CodePartitions, list: typeof LISTS[number], principal: string): boolean => list === 'kept' ? parts.hasKept(principal) : parts.hasRead(principal)
 
 describe.each(LISTS)('the list of principals that %s', (list) => {
   /** The principals one site holds in this list: the list of who read holds a sixteenth of the total, the others a half. */
@@ -45,8 +44,7 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
   /** A record made for a page of the top-level site `site`; the file is not written for each, which is no part of what is counted. */
   const noteFor = (parts: CodePartitions, principal: string, site?: string): void => {
     if (list === 'kept') parts.noteKept(principal, site)
-    else if (list === 'read') parts.noteRead(principal, site)
-    else parts.noteAnnounced(principal, site)
+    else parts.noteRead(principal, site)
   }
 
   it('gives one page whose frames are each their own site one share, so its frames past the share leave another site\'s records and next record served', () => {
@@ -82,7 +80,7 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
     const parts = opened(dir)
     expect(() => { note(parts, list, `https://sub${String(share)}.evil.example`) }).toThrow(KeepingFull)
     expect(has(parts, list, VICTIM_READER)).toBe(true)
-    if (list !== 'announced') expect(parts.principalsOf(VICTIM)).toEqual([VICTIM, VICTIM_READER])
+    expect(parts.principalsOf(VICTIM)).toEqual([VICTIM, VICTIM_READER])
     expect(storedOf(dir)[list]).toHaveLength(share + 1)
     expect(storedOf(dir)[list]).toContain(VICTIM_READER)
   })
@@ -147,6 +145,28 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
     expect(noted.filter((each) => each.code === 'keeping-full-site')).toHaveLength(1)
     expect(noted.filter((each) => each.code === 'keeping-full-site')[0]?.summary).not.toContain('evil')
     expect(noted.filter((each) => each.code === 'keeping-full-site')[0]?.summary).toContain(String(share))
+  })
+})
+
+describe('the list of principals that announced, which an earlier version wrote', () => {
+  it('is read as the file has it and written back as it was beside new records, and nothing in this build adds to it', () => {
+    const dir = fresh()
+    seed(dir, { announced: [VICTIM, VICTIM_READER] })
+    const parts = opened(dir)
+    expect(parts.keepers()).toEqual([VICTIM, VICTIM_READER])
+    parts.noteKept('https://new.example')
+    parts.noteRead('https://read.example')
+    expect(storedOf(dir)['announced']).toEqual([VICTIM, VICTIM_READER])
+    expect(parts.keepers()).toEqual(['https://new.example', VICTIM, VICTIM_READER])
+  })
+
+  it('gives a principal up when a Delete retires it, and holds the rest', () => {
+    const dir = fresh()
+    seed(dir, { announced: [VICTIM, VICTIM_READER] })
+    const parts = opened(dir)
+    parts.retire(VICTIM)
+    expect(parts.keepers()).toEqual([VICTIM_READER])
+    expect(storedOf(dir)['announced']).toEqual([VICTIM_READER])
   })
 })
 

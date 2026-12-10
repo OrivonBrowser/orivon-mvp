@@ -1,7 +1,7 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
-// the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
+// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones whose code read Swarm content, and the
+// `announced` list an earlier version wrote, which this build reads and keeps and writes nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's
 // database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
 // file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
@@ -30,7 +30,7 @@ import type { Profile } from '../route/site-partition.js'
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
 export const MAX_RETIRED_PARTITIONS = 4096
 /**
- * Principals the lists of who kept or announced may hold for one top-level site (its origins and the integrations of them; the list of who read holds `MAX_READ_PER_SITE`). Past it the site's next principal is refused (`KeepingFull`) and nothing is
+ * Principals the list of who kept may hold for one top-level site (its origins and the integrations of them; the list of who read holds `MAX_READ_PER_SITE`). Past it the site's next principal is refused (`KeepingFull`) and nothing is
  * dropped: a principal that is let go of is one a Delete of its site can no longer find, so no site's activity may push out a record another site made.
  */
 export const MAX_KEEPING_PER_SITE = 4096
@@ -46,7 +46,7 @@ export const MAX_KEEPING_TOTAL = 8192
  */
 export const MAX_READ_PER_SITE = MAX_KEEPING_TOTAL / 16
 /** The share of each list: the principals one top-level site may hold in it. */
-const SHARE_OF: Readonly<Record<'kept' | 'announced' | 'read', number>> = { kept: MAX_KEEPING_PER_SITE, announced: MAX_KEEPING_PER_SITE, read: MAX_READ_PER_SITE }
+const SHARE_OF: Readonly<Record<'kept' | 'read', number>> = { kept: MAX_KEEPING_PER_SITE, read: MAX_READ_PER_SITE }
 /** The longest principal the host admits after `code:` (200 characters). One longer than 200 - 1 - digits(generation) is refused once Delete has named its partition anew, which refuses a keep and never mixes two names up. */
 const MAX_PRINCIPAL = 200
 const KEY = /^[0-9a-f]{64}$/
@@ -65,7 +65,7 @@ const WORDS = { area: STORE, what: 'The code partitions' } as const
 interface State {
   readonly generations: Map<string, number>
   readonly kept: Set<string>
-  /** Principals that asked the node to announce a root: the only ones whose announces a Delete withdraws. */
+  /** Principals an earlier version recorded as having asked the node to announce a root: read and kept as the file has them, never written to by this build, and retired with the rest. */
   readonly announced: Set<string>
   /** Principals whose code read Swarm content, and the pairs a nested call was handed a space of: what a host kept under their partitions goes with them, and Delete retires their partitions too. */
   readonly read: Set<string>
@@ -92,7 +92,7 @@ const generationShape: KeptShape<Generation> = {
 }
 
 /**
- * A principal of the lists of who kept, announced or read. `site` is the digest of the top-level site of the page whose load made the record, set when that is not the site of the principal's own origin: the shares are counted
+ * A principal of the lists of who kept, read, or (as an earlier version wrote it) announced. `site` is the digest of the top-level site of the page whose load made the record, set when that is not the site of the principal's own origin: the shares are counted
  * from it after a restart. The digest is made with the partition salt, so a reader of the file who lacks the salt cannot test a candidate site against it, and a Clear, which replaces the salt, leaves none that names the same site.
  * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site puts `RETIRED_SHARE` in its place in every record that carries it and retires none of them: a record is the
  * principal of the origin that made it (a frame's own origin), which only that origin's Delete retires, so a record stays, in its list's total and in no site's share, until then or a Clear.
@@ -168,7 +168,7 @@ export function siteOfKeeper (principal: string): string {
 
 /** Thrown, with nothing recorded, when a list holds as many principals as it may: for the principal's site, or for every site together. Its words hold counts only, never a site. `list` is the list that had no room, and `cap` whether it was the site's share or the total. */
 export class KeepingFull extends Error {
-  constructor (message: string, readonly list: 'kept' | 'announced' | 'read', readonly cap: 'site' | 'total') {
+  constructor (message: string, readonly list: 'kept' | 'read', readonly cap: 'site' | 'total') {
     super(message)
   }
 }
@@ -244,22 +244,8 @@ export class CodePartitions {
     this.save()
   }
 
-  /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded or has no room (`KeepingFull`). */
-  noteAnnounced (principal: string, topOrigin?: string): void {
-    if (!isKeeper(principal)) return
-    const { announced } = this.loaded()
-    if (announced.has(principal)) return
-    this.admit('announced', announced, principal, topOrigin)
-    this.save()
-  }
-
-  /** Whether the principal has asked the node to announce a root since the record was last emptied or the principal retired; true when that cannot be told, as `hasKept` is. */
-  hasAnnounced (principal: string): boolean {
-    return this.loaded().announced.has(principal) || this.inDoubt('announced', principal)
-  }
-
   /**
-   * Every principal that asked the node to keep something or to announce a root: the only ones that can hold a folder a Delete lets go of. Undefined when that
+   * Every principal that asked the node to keep something, or that an earlier version recorded as having asked it to announce a root: the only ones that can hold a folder a Delete lets go of. Undefined when that
    * cannot be told: the file is not usable, or holds an item this build cannot read that names no principal.
    */
   keepers (): string[] | undefined {
@@ -312,7 +298,7 @@ export class CodePartitions {
   }
 
   /** Whether the file may hold more of `container` for `principal` than the state shows. */
-  private inDoubt (container: 'kept' | 'announced' | 'read', principal: string): boolean {
+  private inDoubt (container: 'kept' | 'read', principal: string): boolean {
     return this.blocked || this.unread.layouts[container].kept.some((each) => each.record === undefined && (each.name === undefined || each.name === principal))
   }
 
@@ -369,7 +355,7 @@ export class CodePartitions {
    * Adds `principal` to `items`, or throws `KeepingFull` and adds nothing: a site holds at most its share of them (`MAX_KEEPING_PER_SITE`, `MAX_READ_PER_SITE`) and every site together `MAX_KEEPING_TOTAL`. Each refusal is noted once
    * for the list and the cap it met, with counts only, so a report can say why a site's page or keep was refused.
    */
-  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topOrigin?: string): void {
+  private admit (container: 'kept' | 'read', items: Set<string>, principal: string, topOrigin?: string): void {
     // A record counts for the top-level site of the page whose load made it when it names that page's origin (derived as `retire` derives it, so a Delete finds the record; a text that is no origin names none), never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
     const share = this.shareOf(topOrigin !== undefined && originOfKeeper(topOrigin) === topOrigin ? topOrigin : principal)
     let own = 0
@@ -381,7 +367,7 @@ export class CodePartitions {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(room)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
       if (!this.refusals.has(`${container}:${cap}`)) {
         this.refusals.add(`${container}:${cap}`)
-        noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : container === 'read' ? 'read Swarm content' : 'announced a root'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
+        noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : 'read Swarm content'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
       }
       throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`, container, cap)
     }

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
+import type { RouterMapping } from '../../../contracts/index.js'
 import type { PortMapper } from '../port-mapper.js'
 import { createHostRouter, MAX_PORTS } from '../router-ports.js'
 
 /** A mapper that answers what it is told and records the ports it was asked for and let go of. */
-function fakeMapper (answer: MappingState | 'never', log: string[]): PortMapper {
-  let current: MappingState = { state: 'off' }
+function fakeMapper (answer: RouterMapping | 'never', log: string[]): PortMapper {
+  let current: RouterMapping = { state: 'off' }
   return {
     open: async (port) => {
       log.push(`open ${String(port)}`)
       current = { state: 'searching' }
-      if (answer === 'never') return await new Promise<MappingState>(() => {})
+      if (answer === 'never') return await new Promise<RouterMapping>(() => {})
       current = answer.state === 'mapped' ? { state: 'mapped', port } : answer
       return current
     },
@@ -20,7 +20,7 @@ function fakeMapper (answer: MappingState | 'never', log: string[]): PortMapper 
   }
 }
 
-function rig (options: { answer?: MappingState | 'never', patterns?: readonly string[] | undefined, runs?: boolean, answerMs?: number } = {}) {
+function rig (options: { answer?: RouterMapping | 'never', patterns?: readonly string[] | undefined, runs?: boolean, answerMs?: number } = {}) {
   const log: string[] = []
   const state = { patterns: 'patterns' in options ? options.patterns : ['49152-65151'] as readonly string[] | undefined, runs: options.runs ?? true }
   const router = createHostRouter({
@@ -136,11 +136,11 @@ describe('a router port is let go', () => {
 
   it('and a router asked while the host ends is told to let go of what it mapped', async () => {
     const log: string[] = []
-    let finish: (state: MappingState) => void = () => {}
+    let finish: (state: RouterMapping) => void = () => {}
     const router = createHostRouter({
       patterns: async () => ['49152-65151'],
       makeMapper: () => ({
-        open: async () => await new Promise<MappingState>((resolve) => { finish = resolve }),
+        open: async () => await new Promise<RouterMapping>((resolve) => { finish = resolve }),
         close: async () => { log.push('close') },
         state: () => ({ state: 'searching' }),
         onChange: () => () => {}

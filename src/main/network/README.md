@@ -36,7 +36,7 @@ A mapping is a hole in the router's firewall to the whole internet, held while t
 **Tied to Electron?** No: durable. It imports nothing of Electron; `child_process` runs only the system's own routing-table program with fixed arguments.
 
 **What it depends on.** `@achingbrain/nat-port-mapper`, [`src/broker/policy/address.ts`](../../broker/policy/address.ts) for the classification of an address, [`src/broker/policy/bind.ts`](../../broker/policy/bind.ts) for which ports a pattern covers (`router-ports.ts`), and
-[`src/protocols/ipfs-node/reach.ts`](../../protocols/ipfs-node/reach.ts) for the state it states.
+[`src/contracts/integration-host.ts`](../../contracts/integration-host.ts) for `RouterMapping`, the state it states.
 
 **What it must never import.** `electron`, and anything that opens a connection of its own: the library is the only code here that reaches the network.
 

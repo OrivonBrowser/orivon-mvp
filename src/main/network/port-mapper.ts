@@ -11,7 +11,7 @@
 
 import { pmpNat, upnpNat } from '@achingbrain/nat-port-mapper'
 import type { Gateway } from '@achingbrain/nat-port-mapper'
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
+import type { RouterMapping } from '../../contracts/index.js'
 import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
 
@@ -46,10 +46,10 @@ export interface PortMapperDeps {
 
 export interface PortMapper {
   /** Asks the router to forward `port` and answers what came of it. Never rejects. A mapping already held for the port is the answer; another port replaces it. */
-  open: (port: number) => Promise<MappingState>
+  open: (port: number) => Promise<RouterMapping>
   /** Removes the mapping and stops asking. Never rejects, and returns within `CLOSE_MS`. */
   close: () => Promise<void>
-  state: () => MappingState
+  state: () => RouterMapping
   /** Called whenever the state changes; returns the unsubscribe. */
   onChange: (listener: () => void) => () => void
 }
@@ -90,13 +90,13 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
   const localAddress = deps.localAddress ?? ((gateway: string) => addressBeside(gateway))
   const isPublic = deps.isPublic ?? isPublicInternetAddress
   const listeners = new Set<() => void>()
-  let current: MappingState = { state: 'off' }
+  let current: RouterMapping = { state: 'off' }
   let held: { readonly gateway: Gateway, readonly port: number } | undefined
   let search: AbortController | undefined
   /** Counts the opens and closes, so a search that a close overtook gives its mapping back. */
   let turn = 0
 
-  function set (next: MappingState): void {
+  function set (next: RouterMapping): void {
     current = next
     for (const listener of [...listeners]) listener()
   }
@@ -122,7 +122,7 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
     return { mapped: true, privateAddress: false }
   }
 
-  async function open (port: number): Promise<MappingState> {
+  async function open (port: number): Promise<RouterMapping> {
     if (current.state === 'mapped' && current.port === port) return current
     if (held !== undefined || search !== undefined) await close()
     if (deps.tunnel()) {

@@ -39,6 +39,13 @@ describe('the principals recorded as keepers', () => {
     parts.noteKept(tooLong)
     expect(parts.hasKept(tooLong)).toBe(false)
   })
+
+  it('throws when it cannot be written, so a keep the Delete could not find again is never asked for', () => {
+    const { dir, parts } = fresh()
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(join(dir, `code-partitions.json.${String(process.pid)}.tmp`))
+    expect(() => { parts.noteKept(SITE) }).toThrow()
+  })
 })
 
 describe('the generation of a principal\'s partition', () => {
@@ -178,78 +185,60 @@ describe('who asked the node to keep something', () => {
   })
 })
 
-describe('who asked the node to announce a root', () => {
-  it('records a site and an integration, and no internal caller or text that is no principal', () => {
-    const { parts } = fresh()
-    parts.noteAnnounced(SITE)
-    parts.noteAnnounced(INTEGRATION)
-    parts.noteAnnounced('internal:browser')
-    parts.noteAnnounced('not a principal#1')
-    expect(parts.hasAnnounced(SITE)).toBe(true)
-    expect(parts.hasAnnounced(INTEGRATION)).toBe(true)
-    expect(parts.hasAnnounced('internal:browser')).toBe(false)
-    expect(parts.hasAnnounced('not a principal#1')).toBe(false)
-    expect(parts.hasAnnounced('https://never-announced.example')).toBe(false)
-  })
+describe('the list of who asked the node to announce a root, which an earlier version wrote', () => {
+  const seed = (dir: string, file: unknown): void => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify(file))
+  }
+  const opened = (dir: string): CodePartitions => new CodePartitions(dir, () => 'a'.repeat(64))
 
-  it('is kept between runs, and is not what asking to keep records', () => {
-    const { dir, parts } = fresh()
-    parts.noteAnnounced(SITE)
+  it('is read from the file, and is not what asking to keep records', () => {
+    const { dir } = fresh()
+    seed(dir, { announced: [SITE] })
+    const parts = opened(dir)
+    expect(parts.keepers()).toEqual([SITE])
     expect(parts.hasKept(SITE)).toBe(false)
-    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(true)
     parts.noteKept(INTEGRATION)
-    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(INTEGRATION)).toBe(false)
+    expect(opened(dir).keepers()).toEqual([INTEGRATION, SITE])
   })
 
   it('ends with the principal\'s retirement in the shared partition, and not with one inside a profile', () => {
-    const { dir, parts } = fresh()
-    parts.noteAnnounced(SITE)
+    const { dir } = fresh()
+    seed(dir, { announced: [SITE] })
+    const parts = opened(dir)
     parts.retire(SITE, 'nym')
-    expect(parts.hasAnnounced(SITE)).toBe(true)
+    expect(parts.keepers()).toEqual([SITE])
     parts.retire(SITE)
-    expect(parts.hasAnnounced(SITE)).toBe(false)
-    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(false)
+    expect(parts.keepers()).toEqual([])
+    expect(opened(dir).keepers()).toEqual([])
   })
 
   it('is emptied with the rest when cached data is cleared', () => {
-    const { parts } = fresh()
-    parts.noteAnnounced(SITE)
+    const { dir } = fresh()
+    seed(dir, { announced: [SITE] })
+    const parts = opened(dir)
     parts.clear()
-    expect(parts.hasAnnounced(SITE)).toBe(false)
-  })
-
-  it('throws when it cannot be written, so an announce the Delete could not find again is never asked for', () => {
-    const { dir, parts } = fresh()
-    mkdirSync(dir, { recursive: true })
-    mkdirSync(join(dir, `code-partitions.json.${String(process.pid)}.tmp`))
-    expect(() => { parts.noteAnnounced(SITE) }).toThrow()
+    expect(parts.keepers()).toEqual([])
   })
 
   it('reads a file written before the set existed as having none, and a damaged member as a doubt about every principal', () => {
     const { dir } = fresh()
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: {}, kept: [SITE] }))
-    expect(new CodePartitions(dir, () => 'a'.repeat(64)).hasAnnounced(SITE)).toBe(false)
-    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced: [SITE, 7, 'internal:browser', { a: 1 }] }))
-    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
-    expect(parts.hasAnnounced(SITE)).toBe(true)
+    seed(dir, { generations: {} })
+    expect(opened(dir).keepers()).toEqual([])
+    seed(dir, { announced: [SITE, 7, 'internal:browser', { a: 1 }] })
     // A member this build cannot read is kept as written and may name anyone, so a Delete still asks the node about every principal.
-    expect(parts.hasAnnounced('internal:browser')).toBe(true)
-    expect(parts.hasAnnounced('https://other.example')).toBe(true)
+    expect(opened(dir).keepers()).toBeUndefined()
   })
 
-  it('refuses a principal past its cap and drops none', () => {
+  it('holds a list past the room a site has as the file has it, and writes none of it away', () => {
     const { dir } = fresh()
-    mkdirSync(dir, { recursive: true })
     const announced = Array.from({ length: MAX_KEEPING_TOTAL }, (_, at) => `https://site${String(at)}.example`)
-    writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced }))
-    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
-    expect(() => { parts.noteAnnounced('https://newest.example') }).toThrow(KeepingFull)
-    expect(parts.hasAnnounced('https://site0.example')).toBe(true)
-    expect(parts.hasAnnounced('https://site1.example')).toBe(true)
-    expect(parts.hasAnnounced('https://newest.example')).toBe(false)
+    seed(dir, { announced })
+    const parts = opened(dir)
+    parts.noteKept('https://newest.example')
+    expect(parts.hasKept('https://newest.example')).toBe(true)
     const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { announced: string[] }
-    expect(stored.announced).toHaveLength(MAX_KEEPING_TOTAL)
+    expect(stored.announced).toEqual(announced)
   })
 })
 
@@ -650,7 +639,7 @@ describe('what the file holds that this build does not hold', () => {
       expect(parts.hasKept(`https://site${String(MAX_KEEPING_TOTAL)}.example`)).toBe(true)
       // The list is full: a new principal is refused and none is dropped to make room, and what the file holds past the room is written back as it was.
       expect(() => { parts.noteKept('https://newest.example') }).toThrow(KeepingFull)
-      parts.noteAnnounced('https://unrelated.example')
+      parts.retire('https://unrelated.example')
       const stored = JSON.parse(textOf(dir)) as { generations: object, kept: string[], read: string[] }
       expect(Object.keys(stored.generations)).toHaveLength(MAX_RETIRED_PARTITIONS + 3)
       expect(stored.kept).toContain('https://site0.example')
