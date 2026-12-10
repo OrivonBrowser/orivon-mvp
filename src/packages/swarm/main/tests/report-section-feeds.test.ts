@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SECTION_LIMITS, clearReportSections, packageSections } from '../../../../main/diagnostics/package-sections.js'
+import type { ReportSection } from '../../../../main/diagnostics/package-sections.js'
 import { CHAIN_NAMES, CHAIN_OUTCOMES, keyReportOf, reportsOf } from '../../integration/chain-report.js'
 import { feedReportOf } from '../../integration/feed-report.js'
 import { REFUSALS } from '../../integration/node-broadcast-gate.js'
@@ -86,7 +87,7 @@ describe('the node the person named and the uploads the Swarm node\'s page count
   const DROPPED = ['verdicts', 'readBacks', 'checks', 'ownUploads', 'uploads', 'feedCreates', 'feedUpdates']
 
   /** The section as a report states it, for a page that counted `told` of its node, `calls` of the chain and `feeds` of its feeds, with every refusal counted `refusals` times. */
-  const stated = (told: OwnNodeCountsReading, calls: Record<string, Record<string, number>>, feeds: Record<string, number>, refusals: number): ReturnType<typeof packageSections>[string] => {
+  const stated = (told: OwnNodeCountsReading, calls: Record<string, Record<string, number>>, feeds: Record<string, number>, refusals: number): ReportSection | undefined => {
     const mine = createSwarmSection({ plainLeft: () => false, batch: () => 'usable', chosen: () => 'builtin', counts: () => told })
     mine.install('swarm')
     mine.take(keyReportOf('kept'))
