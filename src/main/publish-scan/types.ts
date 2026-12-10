@@ -1,5 +1,5 @@
-// What a scan finds and what the gate answers a caller. A finding names a kind, a path inside the site and a short fixed reason; it never holds
-// the bytes it matched, so nothing built from one (the sheet, the caller's answer, the report) can leak a secret.
+// What a scan finds. A finding names a kind, a path inside the site and a short fixed reason; it never holds
+// the bytes it matched, so nothing built from one (a sheet, an answer, the report) can leak a secret.
 
 export type FindingKind =
   | 'secret'
@@ -12,7 +12,7 @@ export type FindingKind =
   /** A file or folder the scan could not read or could not name. */
   | 'unreadable'
 
-/** `block` findings stop a publish until the person answers; `warn` ones are told to the caller and to the person on the sheet when one opens. */
+/** `block` findings stop a publish until the person answers; `warn` ones are told to the caller and to the person when a sheet opens. */
 export type Severity = 'block' | 'warn'
 
 export interface Finding {
@@ -25,8 +25,6 @@ export interface Finding {
   /** The line of a text file the finding is on. */
   readonly line?: number
 }
-
-export const BLOCKING_KINDS: readonly FindingKind[] = ['secret', 'location', 'image-metadata', 'source-map', 'limit', 'unreadable']
 
 /** What one scan read. */
 export interface ScanReport {

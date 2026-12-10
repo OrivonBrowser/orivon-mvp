@@ -2,14 +2,13 @@
 // test/apps/integrations/scripted-model/ and fixtures that stand in for the IPFS node and a peer behind its relay, the Swarm node, and the chain
 // that holds the person's name. The person describes a site; the agent starts it from a template, writes its page and builds it; keeps the built folder
 // on this computer, announced to no one, and opens its sealed preview, which the person looks at; then declares a plan the person accepts, and every
-// write in it is its own sheet with the browser's facts: the announce (and the browser's own question for it, after the scan finds nothing), the Swarm
-// upload (likewise); the change of the name is asked too and answered unavailable, since the ENS resolver only reads names. The bytes previewed, scanned, announced and uploaded are
+// write in it is its own sheet with the browser's facts: the announce (and the browser's own question for it), the Swarm
+// upload; the change of the name is asked too and answered unavailable, since the ENS resolver only reads names. The bytes previewed, announced and uploaded are
 // one content id, worked out here from the files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
-import type { PublishScanReading } from '../../src/main/diagnostics/diagnostics-facts.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'
@@ -27,9 +26,6 @@ import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-const gateReading = async (journey: Journey): Promise<PublishScanReading> =>
-  await journey.run.app.evaluate(() => (globalThis as unknown as { __orivonDevPublishGate: { stats: { reading: () => unknown } } }).__orivonDevPublishGate.stats.reading()) as PublishScanReading
 
 /** The sheet as a question: its fields, or a failure that says it was something else. */
 function questionOf (sheet: Sheet | undefined): Extract<Sheet, { kind: 'question' }>['said'] {
@@ -98,7 +94,6 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check('and shows the page the agent wrote, in a page that has no orivon object', await preview?.locator('h1').textContent() === 'Garden notes' && await preview?.locator('p').textContent() === 'Tomatoes in May, beans in June.' &&
         await preview?.evaluate(() => typeof (window as unknown as { orivon?: unknown }).orivon) === 'undefined')
       check('and nothing is announced, uploaded or signed while the person looks', !(await peerHas(journey, kept.cid)) && provides() === 0 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0)
-      check('the scan has not run: nothing is checked until something is to leave', (await gateReading(journey)).scans === 0)
 
       // ---- 3. the plan to publish, then the announce, the upload and the name, each on its sheets ----
       const published = await sendTask(journey, panel, publishSteps(kept), 'Publish it and point site.eth at it', [
@@ -119,7 +114,6 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`then the browser's own question for the site, which names the folder in its short form, where it will be reachable and that it cannot be taken back (${JSON.stringify(announced.title)})`,
         announced.title === 'Publish this site?' && announced.warning && announced.buttons.join() === 'Not now,Publish' && announced.facts.join('\n').includes(`Folder: ${shortOf(kept.cid)}`) && !announced.facts.join('\n').includes(kept.cid) &&
         announced.facts.join('\n').includes('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, or through the relay you set') && `${announced.message} ${announced.facts.join(' ')}`.includes('cannot be taken back'))
-      check('and no sheet of the scan came between them: the files were read and nothing in them was to be put to the person', [announce, announceAsk, upload].every((sheet) => !describeTitle(sheet).includes('Check before publishing')))
       check(`the agent's call of the old upload by a content id is a sheet for upload with the same content id and the agent's reason apart (${confirmOf(upload).headline})`,
         confirmOf(upload).headline === 'Call upload of Swarm' && confirmOf(upload).payloadRows.join(' ').includes(kept.cid) && reasonOf(upload) === SWARM_WHY)
       check(`and no question for Swarm followed it: the call fails with nothing asked, and the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`,
@@ -132,9 +126,6 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check('the peer behind the relay holds the folder, announced once', await peerHas(journey, kept.cid) && provides() === 1)
       check('the Swarm node was sent nothing: the old upload by a content id put nothing on the wire, and what was kept and previewed is what the peer holds', swarm.posts('/bzz').length === 0 && (await buildDag(files)).root.toString() === kept.cid)
       check('the chain mined nothing and the name still points where it did', chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX)
-      const reading = await gateReading(journey)
-      check(`the scan read the two files of the folder once, before the announce (core checks nothing of an upload to Swarm), found nothing, and put nothing to the person (${JSON.stringify(reading)})`,
-        reading.scans === 1 && reading.files === 2 && reading.clean === 1 && reading.blocked === 0 && reading.incomplete === 0 && reading.bytes === bytes)
 
       // ---- 5. the report counts the calls and says nothing of the site ----
       let counted = (await reportedAgent(app, run.chrome)).builtIn

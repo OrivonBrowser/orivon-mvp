@@ -33,7 +33,7 @@ import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
-import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
+import { publishingStated, swarmPublishingStated } from './publishing-stated.js'
 import type { PinningReading, PortReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import type { StallCounts } from './main-stalls.js'
@@ -132,25 +132,6 @@ export interface HostSleepReading {
   readonly kind: string
   readonly freeMb: number
   readonly lineMb: number
-}
-
-/** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
-export interface PublishScanReading {
-  readonly scans: number
-  readonly files: number
-  readonly bytes: number
-  /** Scans that found nothing a person must answer for. */
-  readonly clean: number
-  /** Scans that found a blocking finding, so a sheet was shown. */
-  readonly blocked: number
-  /** Scans a bound cut short, or that could not read a file. */
-  readonly incomplete: number
-  /** Asked to scan and could not, by fixed reason. */
-  readonly notScanned: Readonly<Record<string, number>>
-  /** Findings by kind. */
-  readonly findings: Readonly<Record<string, number>>
-  /** The sheet's answers by fixed word, and answers kept from before. */
-  readonly answers: Readonly<Record<string, number>>
 }
 
 /** What the browser knows of publishing in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. What a node's page counted of the calls it answered is that package's own section of the report. */
@@ -309,7 +290,6 @@ export interface DiagnosticsFacts {
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   readonly hostedRoads: HostedRoadsReading
-  readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
@@ -351,8 +331,6 @@ export interface Diagnostics {
   readonly webFetch: WebFetchReading
   /** The requests to a hosted service that were refused for where its server is, by road and reason. */
   readonly hostedRoads: HostedRoadsReading
-  /** What the scans before publishing found and what the person answered, as counts. */
-  readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
   /** What publishing to Swarm did, as counts. */
@@ -440,7 +418,6 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
-    publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     packages: statedSections(facts.packages),

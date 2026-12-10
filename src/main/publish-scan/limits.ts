@@ -22,5 +22,3 @@ export const MAX_FINDINGS = 200
 export const MAX_ORIGINS_PER_FILE = 20
 /** The longest path or reason a finding carries. */
 export const MAX_FINDING_TEXT = 200
-/** How many verdicts for "Publish anyway", "Exclude" and "Ask the agent" the gate remembers; past it the oldest is forgotten and asked about again. */
-export const MAX_REMEMBERED_ANSWERS = 200

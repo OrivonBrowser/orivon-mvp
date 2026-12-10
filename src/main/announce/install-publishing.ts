@@ -4,7 +4,6 @@
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 import { setPublishingReader } from '../diagnostics/publishing-hook.js'
 import type { PortReading } from '../diagnostics/publishing-stated.js'
-import { forgetScanAnswers } from '../publish-scan/check-before-publish.js'
 import { YesBook } from './yes-book.js'
 
 /** What tells main that cached data was cleared: the verifier's `forget-events.ts`, handed in by `index.ts`. */
@@ -40,11 +39,11 @@ const NO_PORT: PortReading = { portOpening: false, mapping: 'off', via: 'none', 
 /** The way to reach this computer, as the report states it of what the browser knows. */
 const portOf = (port: PortWay | undefined): PortReading => port === undefined ? NO_PORT : { portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none', fellBack: port.reach.fellBack?.() ?? 'none' }
 
-/** Builds the process's book of yes answers and what the report and a clear of cached data reach, in place of any built before. The check before publishing must be installed first. */
+/** Builds the process's book of yes answers and what the report and a clear of cached data reach, in place of any built before. */
 export function installPublishing ({ relaySet, port, forgets }: PublishingInstall): { readonly yes: YesBook } {
   const yes = new YesBook()
   setPublishingReader(() => ({ relaySet: relaySet(), reach: portOf(port) }))
-  // The files the person said yes to, and the answers they gave to the check, are gone from the node with its store: the next announce of a site is asked about again.
-  forgets?.onCleared(() => { yes.clear(); forgetScanAnswers() })
+  // The files the person said yes to are gone from the node with its store: the next announce of a site is asked about again.
+  forgets?.onCleared(() => { yes.clear() })
   return { yes }
 }

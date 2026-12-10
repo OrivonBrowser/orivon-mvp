@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishing', 'swarmPublishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -186,14 +186,14 @@ describe('buildDiagnostics', () => {
     expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
 
-  it('states the questions Auto answered by the four fixed words, as counts above zero, and no other word', () => {
+  it('states the questions Auto answered by the two fixed words, as counts above zero, and no other word', () => {
     const none = { accepted: {}, declined: {}, closed: {} }
-    const autoAnswers = { 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'scan-to-agent': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
+    const autoAnswers = { 'website-read': 4, 'confirmed-call': 1, 'swarm-publish': 2, 'ipfs-publish': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
     const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, autoAnswers } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
-    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'ipfs-publish': 1, 'scan-to-agent': 3 })
+    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'confirmed-call': 1 })
     expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|ask-the-person/)
-    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'ipfs-publish': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'confirmed-call': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.autoAnswers).toEqual({})
     expect('autoAnswers' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
@@ -415,15 +415,6 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['models', 'sign-in', 'pinning'])
     expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
-  })
-
-  it('states what the scans before publishing did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { scans: 3, files: 40, bytes: 12_000, clean: 1, blocked: 2, incomplete: 1, notScanned: { 'not-kept': 1 }, findings: { secret: 2, location: 1 }, answers: { publish: 1, exclude: 1, remembered: 1 } }
-    const wider = { ...reading, lastPath: 'private/notes.txt', lastCid: 'bafy', findings: { ...reading.findings, 'broken': Number.NaN } }
-    const stated = buildDiagnostics({ ...FACTS, publishScan: wider }).publishScan
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['scans', 'files', 'bytes', 'clean', 'blocked', 'incomplete', 'notScanned', 'findings', 'answers'])
-    expect(JSON.stringify(stated)).not.toMatch(/private|bafy/)
   })
 
   it('states the way to reach this computer as fixed words, and copies only the fields of a reading', () => {

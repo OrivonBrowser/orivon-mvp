@@ -21,7 +21,7 @@ partitions and when cached data is cleared. The gate keeps it; so does the Swarm
 ## What clearing cached data reaches
 
 Clearing cached files deletes the node's pins and the roots announced for them, so a site published from this computer is offline until it is published again. The keys and the node's identity are kept. What is forgotten
-with the cache is what was answered about it: the yes answers and the scan's answers kept for a content id. `install-publishing.ts` learns of the clear through `ForgetNotices`, a structural type the process hands in, so
+with the cache is what was answered about it: the yes answers kept for a content id. `install-publishing.ts` learns of the clear through `ForgetNotices`, a structural type the process hands in, so
 this directory imports nothing from the verifier.
 
 ## The report
@@ -32,7 +32,7 @@ relay's address are not in the report or the log. What the node's page counted o
 
 **Tied to Electron?** No. It takes what the process hands in.
 
-**What it depends on.** `pin-port.ts` (the service's types), [`../publish-scan/`](../publish-scan/) (the scan answers a clear forgets), [`../diagnostics/`](../diagnostics/) (the report's readings).
+**What it depends on.** `pin-port.ts` (the service's types), [`../diagnostics/`](../diagnostics/) (the report's readings).
 
 **What it must never import.** `electron`; the verifier subsystem (what it needs is handed in); anything that opens a connection of its own.
 

@@ -1,41 +1,29 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { publishingReading, setPublishingReader } from '../../diagnostics/publishing-hook.js'
-import { installPublishGate } from '../../publish-scan/check-before-publish.js'
 import { installPublishing } from '../install-publishing.js'
 import type { ForgetNotices } from '../install-publishing.js'
 
 // What the process's publishing does when it is told that cached data was cleared, and what the report states of it.
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const PASSED = { ok: true, via: 'answered', warnings: [] } as const
 
 afterEach(() => { setPublishingReader(() => ({ relaySet: false, reach: { portOpening: false, mapping: 'off' as const, via: 'none' as const, fellBack: 'none' as const } })) })
 
 function rig () {
   const cleared = new Set<() => void>()
   const forgets: ForgetNotices = { onCleared: (listener) => { cleared.add(listener); return () => { cleared.delete(listener) } } }
-  const unavailable = { ok: false, failure: 'unavailable', reason: 'off' } as const
-  const verifier = {
-    verifierIpfsPins: vi.fn(async () => unavailable),
-    verifierIpfsFolder: vi.fn(async () => unavailable),
-    verifierIpfsGet: vi.fn(async () => unavailable)
-  }
-  const gate = installPublishGate(verifier as never, async () => { throw new Error('off') })
   const tell = (): void => { for (const listener of [...cleared]) listener() }
-  return { forgets, gate, tell, cleared }
+  return { forgets, tell, cleared }
 }
 
 describe('what publishing does when told that cached data was cleared', () => {
-  it('forgets every yes and every answer given to the check', () => {
-    const { forgets, gate, tell } = rig()
+  it('forgets every yes', () => {
+    const { forgets, tell } = rig()
     const { yes } = installPublishing({ relaySet: () => true, forgets })
     yes.remember('https://garden.example', CID)
-    gate.answers.remember('https://garden.example', CID, 'publish', PASSED)
     expect(yes.size).toBe(1)
-    expect(gate.answers.size).toBe(1)
     tell()
     expect(yes.size).toBe(0)
-    expect(gate.answers.size).toBe(0)
   })
 
   it('subscribes to nothing when it was told nothing to listen to', () => {

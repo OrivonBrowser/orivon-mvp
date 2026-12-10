@@ -27,10 +27,9 @@ import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
 import { installPublishing } from '../announce/install-publishing.js'
 import type { ForgetNotices, PortWay } from '../announce/install-publishing.js'
-import { installIpfsPackage, keepsRootThrough, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
+import { installIpfsPackage, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
 import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
-import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
@@ -118,10 +117,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.followNoOffchain((party) => env.isAgent?.(party) === true || env.isProtocol?.(party) === true)
   // How each lookup of a name ended, whichever provider answered it: the router sees the end of every call, so the count holds for a resolver the person installed as for any other.
   standards.countLookups(nameLookups.note)
-  // The check before a publish is built here, beside the providers that keep content.
-  // Whether a site keeps a folder is asked of the store the folder was kept in, as the site would ask it.
-  const keeps = keepsRootThrough(standards.router.forBroker)
-  installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
   const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
   installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
