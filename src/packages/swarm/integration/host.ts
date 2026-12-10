@@ -24,7 +24,11 @@ import { createFeedGet, createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
 import { createPin } from './pin.js'
+import { createFeedCarry } from '../node/feed-carry.js'
 import { createPageVault } from '../publisher/page-vault.js'
+import { createFeedKeys } from '../publisher/feed-keys.js'
+import { createFeedFlow } from '../publisher/feed-flow.js'
+import { SwarmPublishStats } from '../publisher/stats.js'
 import { createPublishing } from './publishing.js'
 import { createTcpFetch } from './tcp-fetch.js'
 import { keepReporting, sendUploadReport } from './upload-report.js'
@@ -37,6 +41,8 @@ import { NODE_DOWN } from '../publisher/page-words.js'
 import { Staging } from '../publisher/staged.js'
 import type { StagedUploadDeps } from '../publisher/staged-upload.js'
 import { createStagedUpload } from '../publisher/staged-upload.js'
+import { OLD_UPLOAD_WORDS, refused as refuse, unavailable as unavail } from '../publisher/words.js'
+import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import { UploadJobs } from '../publisher/uploads.js'
 import { useErrorMakers } from '../publisher/words.js'
 
@@ -79,6 +85,7 @@ void ownVault.ready().then(async () => { await relay.tell() }, () => {})
  * leaves the node down for the same reason, and the condition says why; the next start asks again.
  */
 const earlier = carryEarlierNode({
+  feeds: createFeedCarry({ vault: ownVault, secrets: surface.secrets }),
   fetch: async (input, init) => await fetch(input, init),
   store,
   secrets: surface.secrets,
@@ -151,11 +158,8 @@ const log = (line: string): void => { console.warn(line) }
 const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log, limits: { perEndpointConcurrency: 6 } })
 const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
-// The read group of the second code is the same function: its publish group is the browser's.
-surface.provide('SWARM_0_2', { get })
 // The third code adds the newest update of a feed, read through the node for each call.
 const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
-surface.provide('SWARM_0_3', { get, feedGet })
 
 // The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
 useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
@@ -180,11 +184,38 @@ const flow = createStagedUpload({
   counted: counts.uploaded,
   verdicted: counts.verdicted
 })
-const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
+// The feeds of the sites this page serves: each is kept in the page's secrets under the id of the site the call carries, which survives a Clear of the site's data and ends with a Delete of it. The person's yes to
+// a feed's update is the browser's gate, asked before the call arrives, so the page asks nothing of its own.
+const feeds = createFeedKeys(ownVault)
+const stats = new SwarmPublishStats(log, () => keeper.chosen(), () => counts.reading())
+const feedFlow = createFeedFlow({ node, nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN), chosen: () => keeper.chosen(), own: () => keeper.handle(), feeds, stats, now: Date.now }, () => {})
+// A feed is read only once the vault has loaded and the feeds an earlier version kept have been carried in: before that a feed of a site would look like none, and a new one would be made over it.
+const feedsSettled = async (): Promise<void> => {
+  await ownVault.ready()
+  await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
+}
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now, feeds: feedFlow, settled: feedsSettled })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
+// The two codes before it keep their feeds and batches, answered by the same functions; their `upload` takes no content id, so it says where the files go.
+const publishOld = {
+  feedCreate: publishing.feedCreate,
+  feedUpdate: publishing.feedUpdate,
+  batches: publishing.batches,
+  upload: async (_context: unknown, cid: unknown): Promise<never> => typeof cid !== 'string' || canonicalCid(cid) === undefined ? refuse() : unavail(OLD_UPLOAD_WORDS)
+}
+surface.provide('SWARM_0_2', { get, ...publishOld })
+surface.provide('SWARM_0_3', { get, feedGet, ...publishOld })
 setInterval(() => { staging.sweep() }, 30_000)
-surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
+// A Delete of a site ends the id it was handed, and with it what is kept under it: the feeds. A Clear tells no id, so the feeds stay.
+surface.onForget(async (partitions, cleared, siteIds) => {
+  staging.forget(cleared ? undefined : partitions)
+  await reader.forget(partitions, cleared)
+  await ownVault.ready()
+  let failed: unknown
+  for (const id of siteIds) await feeds.dropCaller(id).catch((error: unknown) => { failed ??= error })
+  if (failed !== undefined) throw failed instanceof Error ? failed : new Error('a feed could not be removed')
+})
 
 // The package's own page asks this page over the channel of the origin: what the node's state is, which batches the node that publishes lists, which uploads are under way and the node the person named, and the
 // person's requests about that node, which this page's keeper answers. A read lists the batches of the node the person chose and starts nothing: the browser's own node is asked only while it runs.

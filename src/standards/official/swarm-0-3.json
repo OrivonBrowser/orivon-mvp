@@ -20,12 +20,11 @@
       "section": "write",
       "learns": "the folders the site publishes and when, the references and feed addresses it gets, and how much storage is left, in that site's own space on this computer; never another site's, nor a batch's number",
       "privacy": "that this computer uploads these files to the Swarm network and pays for it with the storage you bought; what is uploaded stays fetchable until that storage expires and cannot be taken back",
-      "coreAnswered": true,
       "confirmEachCall": {
         "functions": [
-          "upload"
+          "feedUpdate"
         ],
-        "address": "cid"
+        "address": "reference"
       }
     }
   },

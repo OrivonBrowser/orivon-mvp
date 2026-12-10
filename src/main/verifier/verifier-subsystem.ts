@@ -5,6 +5,7 @@
 // sleep once nothing has needed it for a while. Not critical: without it
 // every such load fails closed and nothing else changes.
 
+import { siteIdOfPrincipal } from './site-id.js'
 import { join } from 'node:path'
 import { app, session } from 'electron'
 import type { Subsystem } from '../registry.js'
@@ -297,6 +298,9 @@ export { requestHost, verifierCodePartition, verifierMountSpace, verifierContent
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
+
+/** The id a principal's calls carry as the site they serve, in the shared profile. */
+export const siteIdOf = (principal: string): string => siteIdOfPrincipal(verifierStore().keyScopeSalt(), principal)
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

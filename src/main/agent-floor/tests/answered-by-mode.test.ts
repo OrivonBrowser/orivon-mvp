@@ -35,7 +35,7 @@ describe('answeredByMode', () => {
     setMode(AGENT, 'auto')
     for (const question of AUTO_ANSWERS) expect(answeredByMode(AGENT, question)).toBe(true)
     expect(answeredByMode(AGENT, 'website-read')).toBe(true)
-    expect(counts.reading().autoAnswers).toEqual({ 'website-read': 2, 'ipfs-publish': 1, 'swarm-feed': 1, 'scan-to-agent': 1, 'confirmed-call': 1 })
+    expect(counts.reading().autoAnswers).toEqual({ 'website-read': 2, 'ipfs-publish': 1, 'scan-to-agent': 1, 'confirmed-call': 1 })
   })
 
   it.each(AGENT_MODES.filter((mode) => mode !== 'auto'))('answers nothing for an agent in %s, and counts nothing', (mode) => {
@@ -71,17 +71,17 @@ describe('answeredByMode', () => {
   it('follows a change of mode at the next question', () => {
     seat()
     setMode(AGENT, 'auto')
-    expect(answeredByMode(AGENT, 'swarm-feed')).toBe(true)
+    expect(answeredByMode(AGENT, 'ipfs-publish')).toBe(true)
     setMode(AGENT, 'manual')
-    expect(answeredByMode(AGENT, 'swarm-feed')).toBe(false)
+    expect(answeredByMode(AGENT, 'ipfs-publish')).toBe(false)
   })
 
-  it('states the counts by the five words alone, with no caller and no address', () => {
+  it('states the counts by the four words alone, with no caller and no address', () => {
     const counts = seat()
     setMode(AGENT, 'auto')
     answeredByMode(AGENT, 'website-read')
     expect(JSON.stringify(counts.reading().autoAnswers)).toBe('{"website-read":1}')
-    expect(AUTO_ANSWERS).toEqual(['website-read', 'ipfs-publish', 'swarm-feed', 'scan-to-agent', 'confirmed-call'])
+    expect(AUTO_ANSWERS).toEqual(['website-read', 'ipfs-publish', 'scan-to-agent', 'confirmed-call'])
     expect(AUTO_ANSWERS).not.toContain('swarm-publish')
   })
 })

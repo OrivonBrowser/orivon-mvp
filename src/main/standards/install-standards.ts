@@ -35,7 +35,6 @@ import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/i
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
-import { installSwarmPublisher } from '../../packages/swarm/main/index.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
@@ -45,7 +44,6 @@ import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
-import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProviders } from './fixture-names.js'
 import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
@@ -147,8 +145,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
-  // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
-  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ yes: announcer.yes, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
   seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.publishedAddresses(call)))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
@@ -184,8 +180,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
   standards.providers.add(createIpfsAnnounceProvider(announcer, env), { core: true })
-  // Publishing to Swarm is the browser's alone for the same reason, and the keys of the feeds it signs never leave this process.
-  if (swarmPublishing !== undefined) standards.providers.add(createSwarmPublishProvider(swarmPublishing.publisher, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)

@@ -495,10 +495,10 @@ describe('SWARM_0_2', () => {
   const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
   const reference = 'ef'.repeat(32)
 
-  it('holds the reads of SWARM_0_1 and a group of its own for publishing that only the browser answers, at a high risk', () => {
+  it('holds the reads of SWARM_0_1 and a group of its own for publishing that the Swarm node answers behind the gate, at a high risk', () => {
     expect([...registry.functionsFor('SWARM_0_2', ['read'])]).toEqual(['get'])
     expect([...registry.functionsFor('SWARM_0_2', ['publish'])].sort()).toEqual(['batches', 'feedCreate', 'feedUpdate', 'upload'])
-    expect(registry.isCoreAnswered('SWARM_0_2', 'publish')).toBe(true)
+    expect(registry.isCoreAnswered('SWARM_0_2', 'publish')).toBe(false)
     expect(registry.isCoreAnswered('SWARM_0_2', 'read')).toBe(false)
     expect(registry.riskOf('SWARM_0_2', 'publish')).toBe(7)
     expect(registry.riskOf('SWARM_0_2', 'publish') as number).toBeGreaterThan(registry.riskOf('IPFS_0_2', 'publish') as number)

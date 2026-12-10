@@ -43,9 +43,6 @@ export interface NodeTarget {
   readonly shown: string | undefined
 }
 
-/** Whether the feed of `owner` may be pointed at `reference`, which the caller did not upload here. */
-export type ConfirmTarget = (call: PublishCall, owner: string, reference: string, target: NodeTarget) => Promise<boolean>
-
 export interface PublisherDeps {
   /** The browser's own node. */
   readonly node: NodeApi
@@ -55,8 +52,6 @@ export interface PublisherDeps {
   readonly chosen?: () => NodeKind
   /** The node the person named, once they have; none until then. */
   readonly own?: () => OwnNodeHandle | undefined
-  /** What decides whether a feed may be pointed at a reference its caller did not upload here. */
-  readonly confirmTarget: ConfirmTarget
   /** Shows the person why nothing was sent, where something can; the words go back to the caller either way. */
   readonly notify?: Notify
   readonly feeds: FeedKeys

@@ -19,6 +19,14 @@ export const SWARM_NODE_ID = 'swarm-node'
 export const OWN_NODE_FILE = 'swarm-own-node.json'
 export const OWN_NODE_TOKEN_ID = 'swarm-node-token'
 export const OWN_NODE_TOKEN_SECRET = `swarm-own-node-token.json#${OWN_NODE_TOKEN_ID}`
+/**
+ * What an earlier version sealed the feeds a site publishes under in: a credential file of the profile, one record per site and label. The browser carries its records into the node's page once (`../main/feed-carry.ts`),
+ * each under the id of the site it was made for, as one file of the offer.
+ */
+export const FEED_RECORDS_FILE = 'swarm-feed-keys.json'
+/** The one file the feed carry's offer lists, and the file that records how far the move went (`../main/feed-carry.ts`, `../node/feed-carry.ts`). */
+export const FEED_CARRY_PATH = 'feed-carry.json'
+export const FEED_CARRY_STATE = 'carried-swarm-feeds.json'
 export const SWARM_NODE_NAME = 'Swarm node'
 export const SWARM_NODE_ENTRY = 'node.html'
 /** The picture the node is drawn with, a file of the packet. */
