@@ -62,7 +62,7 @@ export function tabTunnel (facts: TabTunnelFacts, shown: (kind: TunnelKind) => T
     subject: 'tab',
     blocked: facts.blocked,
     notices: {},
-    swarm: false,
+    nodeOnly: false,
     unreadable: facts.unreadable,
     defaultKind: shown(facts.defaultKind),
     proxy: facts.proxy,
@@ -82,7 +82,7 @@ export interface TabSiteFacts {
   readonly everywhere: boolean
   /** The tunnel every website takes while the settings cannot be read; undefined while they can be. */
   readonly unreadableKind?: SiteTunnelKind
-  /** The website's own panel, built for the tunnel the page really goes through: why a tunnel cannot be chosen, the storage notices, Swarm, the proxy, whether the settings could be read. */
+  /** The website's own panel, built for the tunnel the page really goes through: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node, the proxy, whether the settings could be read. */
   readonly site: SiteTunnel
   /** The tunnel integration that is active, which the tab can take as a third tunnel; absent while none is. */
   readonly integration?: ThirdPartyTunnelView
@@ -104,7 +104,8 @@ export function tabSiteTunnel (facts: TabSiteFacts, shown: (kind: TunnelKind) =>
   return {
     blocked: site.blocked,
     notices: site.notices,
-    swarm: site.swarm,
+    nodeOnly: site.nodeOnly,
+    ...(site.nodeOnlyBy === undefined ? {} : { nodeOnlyBy: site.nodeOnlyBy }),
     unreadable: site.unreadable,
     defaultKind: shown(site.defaultKind),
     proxy: site.proxy,

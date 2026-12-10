@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { SiteTunnel } from '../../main/permissions/site-info.js'
-import { extensionsHint, storageNotice, SWARM_HINT, tunnelHint } from '../site-info/tunnel-view.js'
+import type { BrowserTunnel, SiteTunnel } from '../../main/permissions/site-info.js'
+import { extensionsHint, nodeOnlyHint, storageNotice, tunnelHint } from '../site-info/tunnel-view.js'
 
-const base: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym' }, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const base: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym' }, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 
 // The DOM is covered by the end-to-end spec that switches a website on; these are the words.
 
@@ -40,9 +40,40 @@ describe('the hint under the tunnel switch', () => {
     expect(tunnelHint({ ...base, blocked: { socks5: 'no-proxy', nym: 'nym-off' } })).toBeUndefined()
   })
 
-  it('says a Swarm address does not open while the tunnel is on for it, before and after the switch is turned on', () => {
-    expect(tunnelHint({ ...base, swarm: true })).toBe(SWARM_HINT)
-    expect(tunnelHint({ ...base, swarm: true, via: 'nym' })).toBe(SWARM_HINT)
+  it('names the integration whose scheme only a node reads, and says its address does not open while the tunnel is on for it, before and after the switch is turned on', () => {
+    const swarm = { ...base, nodeOnly: true, nodeOnlyBy: 'Swarm' }
+    expect(tunnelHint(swarm)).toBe('Swarm loads this address only from a program on this computer, which does not go through your tunnel, so it does not open while the tunnel is on for it.')
+    expect(tunnelHint({ ...swarm, via: 'nym' })).toBe(nodeOnlyHint('Swarm'))
+    expect(tunnelHint({ ...swarm, nodeOnlyBy: 'Relay from relay.example' })).toContain('Relay from relay.example loads this address only from a program on this computer')
+  })
+
+  it('still speaks when main handed the flag without a name, and says nothing of the nodes when it is off', () => {
+    expect(tunnelHint({ ...base, nodeOnly: true })).toBe(nodeOnlyHint('The integration that serves it'))
+    expect(tunnelHint({ ...base, nodeOnlyBy: 'Swarm' })).toBeUndefined()
+  })
+
+  describe('while the nodes follow the tunnel', () => {
+    const browser = (over: Partial<BrowserTunnel> = {}): BrowserTunnel => ({ via: 'nym', defaultKind: 'nym', nodes: true, blocked: {}, proxy: base.proxy, unreadable: false, tabs: [], ...over })
+    const swarm: SiteTunnel = { ...base, nodeOnly: true, nodeOnlyBy: 'Swarm' }
+
+    it('has no hint for the site that is on that tunnel, or on none yet, since the node reads the address through it', () => {
+      expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: 'nym' }, browser())).toBeUndefined()
+      expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: null }, browser())).toBeUndefined()
+    })
+
+    it('keeps it for a site on another tunnel than the nodes\', which they do not serve', () => {
+      expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: 'socks5' }, browser())).toBe(nodeOnlyHint('Swarm'))
+    })
+
+    it('keeps it while the nodes run direct: the setting is off, the browser is on no tunnel, or the popup does not know', () => {
+      expect(tunnelHint(swarm, browser({ nodes: false }))).toBe(nodeOnlyHint('Swarm'))
+      expect(tunnelHint(swarm, browser({ via: null }))).toBe(nodeOnlyHint('Swarm'))
+      expect(tunnelHint(swarm)).toBe(nodeOnlyHint('Swarm'))
+    })
+
+    it('never hides the reason the switch is fixed', () => {
+      expect(tunnelHint({ ...swarm, unreadable: true }, browser())).toContain('could not read your tunnel settings')
+    })
   })
 
   it('says why the switch is fixed when the list of tunnel settings cannot be read', () => {

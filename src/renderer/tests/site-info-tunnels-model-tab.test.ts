@@ -5,7 +5,7 @@ import { HELD_LINE, NYM_OFF_LINE, tunnelListModel } from '../site-info/tunnels-m
 
 // The tunnels page when it is about a tab (ADR-0101): the same rows, the words of a tab, and no storage notice.
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 const base: SiteInfo = {
   origin: '', displayOrigin: 'This tab', claimedName: undefined, homeDomain: undefined, update: undefined, asked: false,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
@@ -212,9 +212,9 @@ describe('the tunnels page of a tab showing a website', () => {
     expect(notes(site({ via: 'nym', following: false, tabChoice: 'nym', always: { on: true, available: true } }))).toEqual(['Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.'])
   })
 
-  it('keeps the Swarm hint and the storage notices of the website', () => {
-    const info = site({ swarm: true, notices: { nym: 'nym' } })
-    expect(notes(info).join(' ')).toContain('Swarm')
+  it('keeps the node-only hint, with the integration\'s name, and the storage notices of the website', () => {
+    const info = site({ nodeOnly: true, nodeOnlyBy: 'Swarm', notices: { nym: 'nym' } })
+    expect(notes(info).join(' ')).toContain('Swarm loads this address only from a program on this computer')
     expect(info.tunnel?.notices).toEqual({ nym: 'nym' })
   })
 })

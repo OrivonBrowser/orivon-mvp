@@ -607,7 +607,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('offers both tunnels for an ordinary website, with nothing chosen and what the popover needs to ask first', async () => {
     const info = await controllerWith(routesFor({ notices: { nym: 'nym', socks5: 'socks5' } })).siteInfoFor(SITE)
-    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, swarm: false, unreadable: false, defaultKind: 'socks5', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
+    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
   })
 
   it('says which tunnel the site goes through, whether that is its own choice or the default, and names the direct profile when giving the tunnel up would move it there', async () => {
@@ -665,10 +665,16 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     expect('nym' in proxied).toBe(false)
   })
 
-  it('marks a Swarm address, which cannot go through a tunnel, and no other Web3 name or address', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, by: { row: 'p0123456789ab', name: 'Reader' } }]) // as the shell claims it once the protocol that reads it is installed
-    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel?.swarm)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-    expect(marks).toEqual([true, false, false])
+  it('marks an address of a scheme whose integration reaches a node, which cannot go through a tunnel, with that integration\'s name, and no other name or address', async () => {
+    // As the shell claims the schemes once the protocols that read them are installed: one reaches a node, one reaches none, one is no claim at all.
+    BUILTIN_ADDRESSES.claimSchemes([
+      { scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } },
+      { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }
+    ])
+    const tunnels = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+    expect(tunnels.map((tunnel) => tunnel?.nodeOnly)).toEqual([true, false, false, false])
+    expect(tunnels[0]?.nodeOnlyBy).toBe('Reader from relay.example')
+    for (const other of tunnels.slice(1)) expect(other).not.toHaveProperty('nodeOnlyBy')
   })
 
   it('has no switch for this computer, a local file or when routes are not running', async () => {

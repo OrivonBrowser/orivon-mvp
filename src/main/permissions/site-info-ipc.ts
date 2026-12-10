@@ -134,7 +134,7 @@ export type SiteInfoCommand =
   | { type: 'setSiteAlways'; on: boolean; shownOrigin: string }
   /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setBrowserTunnel'; kind: 'nym' | 'socks5' | 'integration' | null }
-  /** Whether the IPFS and Swarm nodes follow the tunnel too. Answers whether it was done, with the popup's info as it is after. */
+  /** Whether the network nodes follow the tunnel too. Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setNodesTunnel'; on: boolean }
   /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */
   | { type: 'setProxyAddress'; text: string }

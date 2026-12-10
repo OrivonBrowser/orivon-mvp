@@ -8,6 +8,9 @@ import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { integrationLabel } from '../../protocols/scheme-claims.js'
+import { rowsOfClaim } from '../../protocols/verifier-host/scheme-row-source.js'
+import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import { thirdPartyTunnelView } from './site-info.js'
 import type { BuiltInTunnelKind, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, TunnelRemoved } from './site-info.js'
 
@@ -58,6 +61,20 @@ export interface TunnelSources {
   readonly proxyAddress: () => string
   /** How many tabs, in every window, have the person's proxy as their choice. */
   readonly proxyTabs: () => number
+  /** The rows the protocol integrations brought, as the verifier host is told of them (`rowSourcesOf`); left out, none. */
+  readonly protocolRows?: () => readonly SchemeRowSource[]
+}
+
+/**
+ * The integration that serves the address scheme of `origin`, as a person reads its name (`integrationLabel`), when an address of it can be read only from a program on this computer, which no
+ * tunnel carries; undefined for any other origin. Read from what main already holds, by the rule the host turns a tunnel's website away by (`lookupRefusal`): the scheme's claim reaches a node
+ * (`reachesNode`) and none of the rows its integration reads the claim's record type through reads over the network alone, since such a row leaves the address a way to open.
+ */
+export function nodeOnlyBy (origin: string, rowsNow: () => readonly SchemeRowSource[]): string | undefined {
+  const served = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)
+  const claim = served === undefined ? undefined : BUILTIN_ADDRESSES.claimedSchemes().find((each) => `${each.scheme}:` === served.namespace)
+  if (claim?.reachesNode !== true) return undefined
+  return rowsOfClaim(rowsNow(), claim).every((row) => row.reachesNode === true) ? integrationLabel(claim.by) : undefined
 }
 
 /** The profile the website lives in now. */
@@ -94,6 +111,7 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
   }
   if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
   const removed = removedFor(routes, origin)
+  const nodeOnly = nodeOnlyBy(origin, sources.protocolRows ?? (() => []))
   return {
     via: own,
     following: routes.store.stateOf(origin) === undefined,
@@ -102,7 +120,8 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
     notices,
     ...profileOf(routes, origin),
     ...(cookieMirrorStatus().state === 'mirroring' ? { signInsShared: true as const } : {}),
-    swarm: BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace === 'bzz:',
+    nodeOnly: nodeOnly !== undefined,
+    ...(nodeOnly === undefined ? {} : { nodeOnlyBy: nodeOnly }),
     unreadable: routes.hub.unreadable(),
     defaultKind: routes.defaultKind(),
     ...(integration === undefined ? {} : { integration }),
