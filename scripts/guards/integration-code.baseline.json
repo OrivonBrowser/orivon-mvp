@@ -1,7 +1,6 @@
 {
   "folders": [
     "src/builtin-agent",
-    "src/main/announce",
     "src/main/builtin-agent",
     "src/main/network-nodes",
     "src/main/payments/executors",
@@ -98,7 +97,6 @@
     "src/main/diagnostics/host-output.ts": 1,
     "src/main/diagnostics/light-client-facts.ts": 6,
     "src/main/diagnostics/model-reading.ts": 1,
-    "src/main/diagnostics/pinning-hook.ts": 2,
     "src/main/diagnostics/report-payload.ts": 1,
     "src/main/diagnostics/secret-scrub.ts": 1,
     "src/main/embed/embed-host.ts": 1,
@@ -107,7 +105,7 @@
     "src/main/history/favicon-host.ts": 3,
     "src/main/history/history-favicons.ts": 4,
     "src/main/history/history-service.ts": 1,
-    "src/main/index.ts": 18,
+    "src/main/index.ts": 9,
     "src/main/install/app-updates.ts": 4,
     "src/main/install/grant-without-install.ts": 2,
     "src/main/integrations/builtins/index.ts": 3,
@@ -259,7 +257,7 @@
     "src/main/self-update/update-window.ts": 1,
     "src/main/sessions/website-sessions.ts": 1,
     "src/main/settings/rpc-checks.ts": 1,
-    "src/main/settings/schema.ts": 33,
+    "src/main/settings/schema.ts": 24,
     "src/main/settings/settings-file.ts": 12,
     "src/main/settings/settings-store.ts": 2,
     "src/main/shell/confirm-sheet/confirm-spec.ts": 1,
