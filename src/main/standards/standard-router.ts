@@ -287,8 +287,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
-          // A write its integration said sent and kept nothing ends here as `alone` does: the asker is told its words, and no other provider is handed the write.
-          if (alone || isEndedUnsent(error)) break
+          if (alone || isEndedUnsent(error)) break // an integration's write that sent nothing ends here as `alone` does: the asker is told its words
           continue
         }
         const checked = answered(code, found.moduleCode, fn, args, value)
