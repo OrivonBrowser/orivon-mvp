@@ -17,8 +17,8 @@ site's.
 
 A Clear is unchanged: it never ends the id.
 
-The panel says plainly, beside the box, what each state means: ticked, the integrations let go of what they kept for the site and
-none will recognise it when it is added again; unticked, every integration the site used can recognise it again. The box and its
+The panel says plainly, beside the box, what each state means: ticked, every integration that was handed the id is asked to let go
+of what it kept under it, and the site added again is handed a new id; unticked, every integration the site used can recognise it again. The box and its
 words are the browser's own and name no integration, address or service. The contract's text for `IntegrationCallContext.siteId`
 and for the `siteIds` argument of `OrivonIntegrationHost.onForget` says an unticked Delete ends no id; no member is added, and an
 integration that already reads both reads this the same way.

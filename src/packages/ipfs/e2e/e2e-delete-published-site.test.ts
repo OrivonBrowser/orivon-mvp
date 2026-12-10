@@ -80,23 +80,28 @@ async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[
   return (await runCode(site, view, code, [{ fn, args }])).steps[0] as StepOutcome
 }
 
-/** A site that keeps a folder, announces it, makes a key and names the folder with it, and is a row in Settings under `name` with its tab closed. */
-async function publishedSite (id: string, name: string): Promise<{ site: AppServer, cid: string, key: string }> {
-  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
-  const { site, view } = opened
-  servers.push(site)
-  const dag = await buildDag({ 'index.html': `<!doctype html><title>${name}</title><body>${name}</body>` })
-  const car = carOfDag(dag)
+/** Hands the page of `site` the folder `car` in chunks, so the node keeps it in the space the site has now; what the last step answered. */
+async function importFolder (site: AppServer, view: Page, car: Uint8Array, cid: string): Promise<StepOutcome> {
   const chunks: Uint8Array[] = []
   for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
-  const upload = `folder-${dag.root.toString().slice(-8)}`
+  const upload = `folder-${cid.slice(-8)}`
   const imported = await runCode(site, view, CODE, [
     { fn: 'importBegin', args: [upload, car.length] },
     ...chunks.map((chunk) => ({ fn: 'importChunk', args: [upload, bytesOf(chunk)] })),
     { fn: 'importEnd', args: [upload] }
   ])
+  return imported.steps.at(-1) as StepOutcome
+}
+
+/** A site that keeps a folder, announces it, makes a key and names the folder with it, and is a row in Settings under `name` with its tab closed. `car` is the folder, to import again where a test needs it. */
+async function publishedSite (id: string, name: string): Promise<{ site: AppServer, cid: string, key: string, car: Uint8Array }> {
+  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
+  const { site, view } = opened
+  servers.push(site)
+  const dag = await buildDag({ 'index.html': `<!doctype html><title>${name}</title><body>${name}</body>` })
+  const car = carOfDag(dag)
   const cid = dag.root.toString()
-  expect(imported.steps.at(-1)).toMatchObject({ ok: true, value: { cid } })
+  expect(await importFolder(site, view, car, cid)).toMatchObject({ ok: true, value: { cid } })
   const announcing = callOnce(site, view, 'provide', [cid])
   await waitQuestion(app)
   await answerQuestion(app, 'Allow')
@@ -114,7 +119,7 @@ async function publishedSite (id: string, name: string): Promise<{ site: AppServ
   await runCommand(chrome, 'tab.new')
   await closeSiteTab(app, chrome, siteTab, site.origin)
   await devGrant(app, grantRequest(site.origin, manifestOf(`app.orivon.publish.${id}`, name)))
-  return { site, cid, key }
+  return { site, cid, key, car }
 }
 
 /** Adds the site at `origin` again after its Delete, as the person would: registered under the same id, granted the same codes, and opened. */
@@ -160,7 +165,7 @@ it('deletes the keys a site made and stops the peer finding what it announced wh
   expect(await row.locator('#w3s-armed-addresses').count()).toBe(0)
   expect(await row.locator('#w3s-remove-id li').textContent()).toBe('Forget it in every integration that knows it (what they kept for it goes with it)')
   expect(await row.locator('#w3s-remove-id input').isChecked()).toBe(true)
-  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon ends the site's id and tells the integrations that know it to let go of what they kept under it\. None will recognise .+ if you add it again\.$/)
+  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon ends the site's id and asks every integration that was handed it to let go of what it kept under it\. Added again, .+ is handed a new id\.$/)
   expect(await peerHas(cid)).toBe(true)
   expect(keyCount()).toBe(before)
 
@@ -175,14 +180,14 @@ it('deletes the keys a site made and stops the peer finding what it announced wh
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:site-delete-keeps-the-id-when-unticked] keeps the site\'s id when its box is unticked: the announce stops, the keys stay, and the site added again finds its key and names the folder with it again', async () => {
-  const { site, cid, key } = await publishedSite('delete-kept', 'Orchard site')
+  const { site, cid, key, car } = await publishedSite('delete-kept', 'Orchard site')
   const before = keyCount()
   expect(before).toBeGreaterThan(0)
   const settings = await openSettings(app, chrome, '/apps')
   const { row, remove } = await armed(settings, 'Orchard site')
   expect(await row.locator('#w3s-remove-id input').isChecked()).toBe(true)
   await row.locator('#w3s-remove-id input').uncheck()
-  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon keeps the site's id and tells the integrations nothing\. What they kept for .+ stays, and every integration it used can recognise it if you add it again\.$/)
+  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon keeps the site's id\. What integrations kept for .+ under it stays, and every integration it used can recognise it if you add it again\.$/)
   await remove.click()
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Orchard site' }).count() === 0, 60_000)).toBe(true)
   expect(await deletedLine(settings)).not.toMatch(/lasting addresses|Removed from your browser too/)
@@ -194,6 +199,8 @@ it('[app:site-delete-keeps-the-id-when-unticked] keeps the site\'s id when its b
   const view = await readded(site, 'delete-kept')
   const listed = (await callOnce(site, view, 'keys', [], NAMES) as { value: Array<{ label: string, name: string }> }).value
   expect(listed.map((each) => [each.label, each.name])).toEqual([['my-site', key]])
+  // The Delete let go of the folder's copy and named the site's space anew, so the node keeps the folder in no space the site has now: the folder is imported again, and the kept key names it.
+  expect(await importFolder(site, view, car, cid)).toMatchObject({ ok: true, value: { cid } })
   const naming = callOnce(site, view, 'namePublish', ['my-site', cid])
   await waitQuestion(app)
   await answerQuestion(app, 'Allow')

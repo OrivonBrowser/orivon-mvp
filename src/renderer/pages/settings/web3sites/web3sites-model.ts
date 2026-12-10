@@ -309,7 +309,7 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
       ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
       : undefined
   // The box that keeps the site's id is one more row of the same question: said once after what the site added.
-  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} forget it with the Delete unless you untick the last box` : undefined
+  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} forget it with the Delete unless you untick the box below` : undefined
   if (lead !== undefined) return id === undefined ? `${lead}:` : `${lead}. ${id}:`
   const libraries = status?.libraries ?? []
   const libraryLine = libraries.length === 0 ? undefined : `The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
@@ -320,11 +320,11 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
 /** The text of the box that ends the site's id with the Delete: what the integrations that know the site do when it is ticked. */
 export const ID_ROW_WORDS = 'Forget it in every integration that knows it (what they kept for it goes with it)'
 
-/** What the line under that box says of the id, ticked or not: unticked, the integrations that know the site can recognise it again, which is the cost of keeping what they kept. */
+/** What the line under that box says of the id, ticked or not: ticked, the integrations are asked to let go and the site is handed a new id; unticked, the site keeps its id, and every integration it used can recognise it when it is added again, which is the cost of keeping what they kept. */
 export function idWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {
   return kept
-    ? `Orivon keeps the site's id and tells the integrations nothing. What they kept for ${domainOf(site)} stays, and every integration it used can recognise it if you add it again.`
-    : `Orivon ends the site's id and tells the integrations that know it to let go of what they kept under it. None will recognise ${domainOf(site)} if you add it again.`
+    ? `Orivon keeps the site's id. What integrations kept for ${domainOf(site)} under it stays, and every integration it used can recognise it if you add it again.`
+    : `Orivon ends the site's id and asks every integration that was handed it to let go of what it kept under it. Added again, ${domainOf(site)} is handed a new id.`
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
