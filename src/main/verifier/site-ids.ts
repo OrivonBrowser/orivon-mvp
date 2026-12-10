@@ -1,18 +1,21 @@
 // The id of the site a call serves (`IntegrationCallContext.siteId`): named here, recorded for the host it is handed to, and ended by a Delete of the site.
-// - A site's own id is made over the site's principal and its generation in the profile it runs in, as every id the IPFS node's store held a site's lasting data under has been made (`verifier-host/partition-key.ts`, generation 0),
-//   so a site's id is the one it has always had until it is deleted; the next is the same construction at the next generation. A pair (the site at the root of a chain, the integration that made a call inside it)
-//   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never another integration's.
-// - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the
-//   store of generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile) names a site's id anew, and tells each host that was handed one of the ids it ended.
-// - What is kept holds no origin: a record names a site by a digest made with that salt.
-// A host is told what it is owed whenever it runs: each id is owed from the moment the Delete ends it until the host's page says its handler received it. Plain TypeScript.
+// - An id is made as `keyScopeOf` makes it over a principal's partition name at a generation in the profile the call runs in, with the salt a Clear never replaces. A site's id is the one of generation 0 until a Delete
+//   of the site ends it in that profile (or the removal of its separate storage there): the next is the same construction at the next generation. An integration's own call is handed the integration's own id, which
+//   no Delete ends. A pair (the site at the root of a chain, the integration that made a call inside it) has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never
+//   another integration's.
+// - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the store of
+//   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile) names a site's id anew, and owes each host that was handed one of the ids it ended.
+// - What is kept holds no origin: a record names a site by a digest made with that salt. The file survives a Clear and a Delete, so whoever holds the profile's files can test an origin against it.
+// - What is recorded is bounded: past a host's room, the hosts', or all the ids' together, the oldest records are let go of and the site is handed its id as before; a host is then not told of the ids let go of when
+//   a Delete ends them. Records are written in batches, shortly after the call that made them, so an id handed in the moments before the browser quits may not be recorded.
+// - What a host is owed is told by the sender of every other retirement (`../integration-host/forget-sender.ts`), in the same message as the stamps a Delete retired; the owed list of one host is bounded, the oldest let go of.
+// Plain TypeScript.
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { fail } from '../../broker/errors.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
 import { keyScopeOf } from '../../protocols/verifier-host/partition-key.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
@@ -20,24 +23,27 @@ import { nestedSpacePrincipal } from './nested-space.js'
 
 /** The file in the verifier's folder that holds the generations and what each host was handed. Nothing empties it but the person's removal of the profile. */
 export const SITE_IDS_FILE = 'site-ids.json'
-/** The most ids one host may hold at once: past it a new id for that host is refused (`unavailable`) and nothing is let go of, so no id a Delete could not tell of is ever lost. *Provisional*: the ids one profile hands in real use settle it. */
+/** The most ids recorded for one host: past it the oldest record is let go of. *Provisional*: the ids one profile hands in real use settle it. */
 export const MAX_IDS_PER_HOST = 8192
-/** The most hosts that may hold an id at once. */
+/** The most hosts that have ids recorded: past it the host recorded for longest ago is let go of whole. *Provisional*. */
 export const MAX_ID_HOSTS = 1024
-/** The most generations remembered, the oldest dropped first: a site past it that was deleted so long ago is named from generation 0 again, which no host holds anything under. */
+/** The most ids recorded for every host together, which bounds the file: past it the oldest records are let go of. *Provisional*. */
+export const MAX_IDS = 65_536
+/** The most ids one host is owed: past it the oldest is let go of, so a page that never receives them leaves the file as it was. *Provisional*. */
+export const MAX_OWED_IDS = 4096
+/** The most generations remembered, the oldest dropped first: a site past it that was deleted so long ago is named from generation 0 again, as `partition` is for its own generations. */
 export const MAX_ID_GENERATIONS = 65_536
+/** How long after a record is made the file is written, so the sites that call at once cost one write. */
+export const SAVE_AFTER_MS = 250
 
-/** Sends ids to a live host, or false (or a promise of false) when it cannot be sent or the page received no handler. True once the page's handler received them. */
-export type SiteIdSend = (ids: readonly string[]) => boolean | Promise<boolean>
-
-/** Whose id it is: a site, or a pair of a site and the integration that made a call inside its chain, in a profile (undefined: the shared one). */
+/** Whose id it is: a site, a pair of a site and the integration that made a call inside its chain, or an integration's own, in a profile (undefined: the shared one). */
 export interface SiteIdSpace {
   readonly owner: string
   readonly through?: string
   readonly profile?: Profile | undefined
 }
 
-/** The id of `principal` at `generation` in `profile`: the construction every earlier id was made with, so a site that was never deleted keeps the one it has. */
+/** The id of `principal` at `generation` in `profile`: the construction a site's partition is named with, hashed with the salt a Clear leaves. */
 export function siteIdOf (salt: string, principal: string, generation: number, profile?: Profile): string {
   return keyScopeOf(salt, codePartition(principal, generation, profile))
 }
@@ -45,9 +51,9 @@ export function siteIdOf (salt: string, principal: string, generation: number, p
 interface State {
   /** The generation of each owner in each profile, by `tagOf`. */
   readonly generations: Map<string, number>
-  /** The ids each host was handed, each with the tag of the owner it is for. */
+  /** The ids each host was handed, each with the tag of the owner it is for, oldest first. */
   readonly handed: Map<string, Map<string, string>>
-  /** The ids each host has still to be told a Delete ended. */
+  /** The ids each host has still to be told a Delete ended, oldest first. */
   readonly owed: Map<string, Set<string>>
 }
 
@@ -82,8 +88,14 @@ function parsed (text: string): State | undefined {
 export class SiteIds {
   private state: State | undefined
   private blocked = false
+  /** An ending could not be written down: no id is named until it is, since a restart would hand the id the Delete ended. */
+  private unsaved = false
+  private timer: ReturnType<typeof setTimeout> | undefined
   private readonly path: string
-  private readonly live = new Map<string, Set<SiteIdSend>>()
+  /** The limits already noted in this run, by host and limit: one line each, with the count. */
+  private readonly noted = new Set<string>()
+  /** Called, in the turn after a Delete ended ids, with the hosts that owe them: their sender tells them what `owedTo` says. */
+  onEnded: ((hosts: readonly string[]) => void) | undefined
 
   /** @param salt what ids and owner tags are made with (the salt the verifier store keeps once per profile): replaced by nothing, so a clear leaves it. */
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly log: (line: string) => void = (line) => { console.warn(line) }) {
@@ -107,14 +119,25 @@ export class SiteIds {
     const state = text === undefined ? { generations: new Map(), handed: new Map(), owed: new Map() } : parsed(text)
     if (state === undefined) {
       this.blocked = true
-      this.log('[site-ids] the file of site ids cannot be read: no id is named until it is removed')
+      this.log('[site-ids] the file of site ids cannot be read: no id is named while it cannot be read, and the file is left as it is')
       throw new Error('the file of site ids cannot be read')
     }
     this.state = state
     return state
   }
 
-  private save (state: State): void {
+  private note (host: string, limit: string, count: number): void {
+    const key = `${host}\0${limit}`
+    if (this.noted.has(key) || this.noted.size >= MAX_ID_HOSTS * 4) return
+    this.noted.add(key)
+    this.log(`[site-ids] a limit was reached (${limit}): ${String(count)} of the oldest records were let go of, and their host is not told when a Delete ends them`)
+  }
+
+  /** Writes the file now. Throws when it cannot be written. */
+  flush (): void {
+    if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined }
+    const state = this.state
+    if (state === undefined) return
     mkdirSync(this.dir, { recursive: true })
     writeFileAtomic(this.path, JSON.stringify({
       version: 1,
@@ -124,14 +147,62 @@ export class SiteIds {
     }))
   }
 
+  /** Writes the file once, after `SAVE_AFTER_MS`, for however many records are made before: never on the path of a call. */
+  private later (): void {
+    if (this.timer !== undefined) return
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      try { this.flush() } catch { this.log('[site-ids] what was handed to the hosts could not be written down') }
+    }, SAVE_AFTER_MS)
+    this.timer.unref()
+  }
+
+  /** The generation of `owner` in `profile`: 0 for any principal that is no site. Throws when the file cannot be used, since a scope named without it could be one a Delete ended. */
+  generationOf (owner: string, profile?: Profile): number {
+    if (parsePrincipal(owner)?.kind !== 'site') return 0
+    return this.loaded().generations.get(this.tagOf(owner, profile)) ?? 0
+  }
+
+  /** Lets the oldest records go of until each limit holds, never the one just made. */
+  private trimmed (state: State, host: string): void {
+    const ids = state.handed.get(host)
+    if (ids === undefined) return
+    let dropped = 0
+    while (ids.size > MAX_IDS_PER_HOST) { ids.delete(ids.keys().next().value as string); dropped++ }
+    if (dropped > 0) this.note(host, 'ids of one integration', dropped)
+    dropped = 0
+    while (state.handed.size > MAX_ID_HOSTS) {
+      const oldest = state.handed.keys().next().value as string
+      dropped += state.handed.get(oldest)?.size ?? 0
+      state.handed.delete(oldest)
+    }
+    if (dropped > 0) this.note('', 'integrations', dropped)
+    let total = 0
+    for (const each of state.handed.values()) total += each.size
+    dropped = 0
+    while (total > MAX_IDS) {
+      const [oldest, held] = state.handed.entries().next().value as [string, Map<string, string>]
+      if (oldest === host && state.handed.size === 1) break
+      held.delete(held.keys().next().value as string)
+      if (held.size === 0) state.handed.delete(oldest)
+      total--
+      dropped++
+    }
+    if (dropped > 0) this.note('', 'ids in all', dropped)
+  }
+
   /**
-   * The id of `space`, handed to `host` and recorded for it before it is returned, so a Delete that comes after finds the host to tell. Named and recorded in one turn: the generation the id is made at is the one
-   * a Delete that follows ends. Throws `unavailable` when the file cannot be used, or the host holds as many ids as it may, and nothing is recorded.
+   * The id of `space`, handed to `host` and recorded for it in memory before it is returned, so a Delete that comes after finds the host to tell; the file follows within `SAVE_AFTER_MS`. An integration's own id is
+   * recorded for no one, since nothing ends it. Throws `unavailable` when the file cannot be used or an ending is not yet written down, and nothing is recorded.
    */
   hand (host: string, { owner, through, profile }: SiteIdSpace): string {
     let state: State
     try {
       state = this.loaded()
+      if (this.unsaved) {
+        this.flush()
+        this.unsaved = false
+      }
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
     }
@@ -143,26 +214,22 @@ export class SiteIds {
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
     }
+    if (through === undefined && parsePrincipal(owner)?.kind !== 'site') return id
     const held = state.handed.get(host)
     if (held?.has(id) === true) return id
-    if (held === undefined && state.handed.size >= MAX_ID_HOSTS) throw fail('unavailable', 'the browser holds as many integrations as it may hold ids for')
-    if ((held?.size ?? 0) >= MAX_IDS_PER_HOST) throw fail('unavailable', 'the integration holds as many site ids as it may')
     const ids = held ?? new Map<string, string>()
     ids.set(id, tag)
+    // The host recorded for longest ago is the one let go of first when there are too many: a host handed a new id is the newest.
+    state.handed.delete(host)
     state.handed.set(host, ids)
-    try {
-      this.save(state)
-    } catch {
-      ids.delete(id)
-      if (ids.size === 0) state.handed.delete(host)
-      throw fail('unavailable', 'the id of the site this call serves cannot be recorded')
-    }
+    this.trimmed(state, host)
+    this.later()
     return id
   }
 
   /**
-   * A Delete retired the principal `owner` in `profile`: the id of the site and the ids of its pairs there end, and the next call made for it is handed a new one. Every host that was handed one is owed it, and
-   * told at once when it runs. Only a site has an id: any other principal is no one's. A file that cannot be used names no id, so there is nothing to end.
+   * A Delete retired the principal `owner` in `profile`: the id of the site and the ids of its pairs there end, and the next call made for it is handed a new one. Every host that was handed one is owed it, and its
+   * sender is asked to tell it in the turn after. Only a site has an id that ends: any other principal's never does. A file that cannot be used names no id, so there is nothing to end.
    */
   end (owner: string, profile?: Profile): void {
     if (parsePrincipal(owner)?.kind !== 'site') return
@@ -187,77 +254,49 @@ export class SiteIds {
         ids.delete(id)
         const owing = state.owed.get(host) ?? new Set<string>()
         owing.add(id)
+        let dropped = 0
+        while (owing.size > MAX_OWED_IDS) { owing.delete(owing.values().next().value as string); dropped++ }
+        if (dropped > 0) this.note(host, 'ids owed to one integration', dropped)
         state.owed.set(host, owing)
         if (!told.includes(host)) told.push(host)
       }
       if (ids.size === 0) state.handed.delete(host)
     }
     try {
-      this.save(state)
+      this.flush()
     } catch {
-      // Told of at this run all the same; a host asleep or a quit before the file is written is the one cost.
-      this.log('[site-ids] the ids a Delete ended could not be written down')
+      // Told of all the same; until it is written no id is named, so a restart never hands the id a Delete ended.
+      this.unsaved = true
+      this.log('[site-ids] the ids a Delete ended could not be written down: no id is named until they are')
     }
-    for (const host of told) this.tell(host)
+    if (told.length > 0) queueMicrotask(() => { this.onEnded?.(told) })
   }
 
-  /** Sends `host` every id it is owed, to each live page of it, and stops owing them once every one has received them. */
-  private tell (host: string): void {
-    const state = this.state
-    const owing = state?.owed.get(host)
-    const senders = this.live.get(host)
-    if (state === undefined || owing === undefined || owing.size === 0 || senders === undefined || senders.size === 0) return
-    const persist = (): void => {
-      try {
-        this.save(state)
-      } catch {
-        this.log('[site-ids] what a host was told was ended could not be written down')
-      }
-    }
-    const ids = [...owing]
-    let settled = false
-    for (let at = 0; at < ids.length; at += MAX_FORGET_PARTITIONS) {
-      const chunk = ids.slice(at, at + MAX_FORGET_PARTITIONS)
-      const answers: Array<boolean | Promise<boolean>> = [...senders].map((send) => {
-        try { return send(chunk) } catch { return false }
-      })
-      if (answers.some((answer) => answer === false)) continue
-      const done = (): void => {
-        for (const id of chunk) owing.delete(id)
-        if (owing.size === 0) state.owed.delete(host)
-      }
-      if (answers.every((answer) => answer === true)) {
-        done()
-        settled = true
-        continue
-      }
-      void Promise.all(answers).then((all) => {
-        if (!all.every(Boolean)) return
-        done()
-        persist()
-      }, () => {})
-    }
-    if (settled) persist()
-  }
-
-  /** A host of an integration is live: it is sent what it is owed, and told every id a Delete ends while it runs. Returns the call that ends it, for the host that exits. */
-  attach (host: string, send: SiteIdSend): () => void {
-    const senders = this.live.get(host) ?? new Set<SiteIdSend>()
-    senders.add(send)
-    this.live.set(host, senders)
+  /** The ids `host` has still to be told a Delete ended, oldest first. Nothing when the file cannot be used. */
+  owedTo (host: string): readonly string[] {
     try {
-      this.loaded()
-      this.tell(host)
+      return [...(this.loaded().owed.get(host) ?? [])]
     } catch {
-      // Nothing is owed that cannot be read: the file is left as it is.
-    }
-    return () => {
-      senders.delete(send)
-      if (senders.size === 0 && this.live.get(host) === senders) this.live.delete(host)
+      return []
     }
   }
 
-  /** The integration was removed with everything it held: nothing is owed to any of its hosts, and a reinstall is handed ids of its own and told nothing of what was ended before it. */
+  /** `host`'s page received `ids`: they are no longer owed to it. */
+  settled (host: string, ids: readonly string[]): void {
+    let state: State
+    try {
+      state = this.loaded()
+    } catch {
+      return
+    }
+    const owing = state.owed.get(host)
+    if (owing === undefined) return
+    for (const id of ids) owing.delete(id)
+    if (owing.size === 0) state.owed.delete(host)
+    this.later()
+  }
+
+  /** The integration was removed with everything it held: nothing is owed to any of its hosts and it holds no record, so a reinstall is told nothing of what was ended before it, and is handed the ids every integration is. */
   released (hosts: readonly string[]): void {
     let state: State
     try {
@@ -271,11 +310,6 @@ export class SiteIds {
       const owed = state.owed.delete(host)
       changed = changed || handed || owed
     }
-    if (!changed) return
-    try {
-      this.save(state)
-    } catch {
-      this.log('[site-ids] the release of an integration could not be written down')
-    }
+    if (changed) this.later()
   }
 }

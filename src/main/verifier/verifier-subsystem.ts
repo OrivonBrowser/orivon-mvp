@@ -15,6 +15,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SiteIds } from './site-ids.js'
+import type { EndedIds } from '../integration-host/forget-ids.js'
 import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
@@ -287,6 +288,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   outcomeAdmitted: hostAsks.nameResolvers.admits, resolverRowOf: hostAsks.nameResolvers.rowOf,
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
+  siteIdGenerationOf: (principal, profile) => verifierStore().siteIds.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
@@ -301,9 +303,11 @@ export function verifierSiteId (space: { readonly principal: string, readonly th
   return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
 }
 
-/** What the integration hosts need of the ids of sites: each live host is told the ids a Delete ended, and an integration that is removed is owed none. */
-export const hostedSiteIds: Pick<SiteIds, 'attach' | 'released'> = {
-  attach: (host, send) => verifierStore().siteIds.attach(host, send),
+/** What the integration hosts need of the ids of sites: the ids a Delete ended that each host is owed (told by the sender of every retirement, beside the stamps), and the removal of an integration, which is owed none. */
+export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released'> = {
+  owed: (host) => verifierStore().siteIds.owedTo(host),
+  settled: (host, ids) => { verifierStore().siteIds.settled(host, ids) },
+  onEnded: (listener) => { verifierStore().siteIds.onEnded = listener },
   released: (hosts) => { verifierStore().siteIds.released(hosts) }
 }
 

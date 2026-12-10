@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { hostedPartitionOf, hostedSiteIdOf } from './hosted-partition.js'
 import type { PartitionStamp, SiteIdHand } from './hosted-partition.js'
-import type { ChannelHubDeps } from '../integration-host/channel-hub.js'
+import type { EndedIds } from '../integration-host/forget-ids.js'
 import type { HostedWiring } from './hosted-providers.js'
 
 /** The file in the profile that holds which spaces the hosted integrations were handed, so a Delete or a clear later in another run still reaches them (`../integration-host/forget-ledger.ts`). */
@@ -15,8 +15,8 @@ export interface HostedWiringDeps {
   readonly stamp: PartitionStamp
   /** Names and records the id of a site for the host a call is handed to (the verifier's `verifierSiteId`); none: no call is handed one. */
   readonly siteId?: SiteIdHand
-  /** Tells each live host the ids a Delete ended (`ChannelHubDeps.siteIds`); none: none is told. */
-  readonly siteIds?: ChannelHubDeps['siteIds']
+  /** The ids a Delete ended, told by the sender of every retirement beside the stamps; none: none is told. */
+  readonly siteIds?: EndedIds
   /** The profile's folder; none, or a private session, keeps nothing between runs. */
   readonly profileFolder: string | undefined
   readonly privateSession: boolean

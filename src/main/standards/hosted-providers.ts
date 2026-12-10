@@ -18,7 +18,8 @@ import { createForgetSender } from '../integration-host/forget-sender.js'
 import type { ForgetSender } from '../integration-host/forget-sender.js'
 import { forgetEvents } from '../verifier/forget-events.js'
 import { retiredSpaces } from '../verifier/retired-spaces.js'
-import type { ChannelHub, ChannelHubDeps } from '../integration-host/channel-hub.js'
+import type { ChannelHub } from '../integration-host/channel-hub.js'
+import type { EndedIds } from '../integration-host/forget-ids.js'
 import type { HostLogSink } from '../integration-host/channel.js'
 import { hostLabel, labelledSink } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
@@ -68,8 +69,8 @@ export interface HostedWiring {
   readonly partitionOf?: IntegrationProviderOptions['partitionOf']
   /** Names the id of the site a call serves for the host that answers it (`IntegrationProviderOptions.siteIdFor`). */
   readonly siteIdFor?: IntegrationProviderOptions['siteIdFor']
-  /** Tells each live host the ids a Delete ended (`ChannelHubDeps.siteIds`). */
-  readonly siteIds?: ChannelHubDeps['siteIds']
+  /** The ids a Delete ended, which the sender of every retirement tells beside the stamps (`createForgetSender`). */
+  readonly siteIds?: EndedIds
   readonly spacesFile?: string
   readonly replaceSalt?: () => void
 }
@@ -237,7 +238,7 @@ function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, sink: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string, replaceSalt?: () => void, siteIdFor?: IntegrationProviderOptions['siteIdFor'], siteIds?: ChannelHubDeps['siteIds']): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, sink: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string, replaceSalt?: () => void, siteIdFor?: IntegrationProviderOptions['siteIdFor'], siteIds?: EndedIds): HostedProviders {
   // The hub, its failure logs and the strikes say their lines through this: a private session's carry the host's label, never the site that offered it.
   const log = labelledSink(sink, ctx.privateSession)
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
@@ -262,7 +263,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   seatAgentFloors({ gate, counts })
   // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing. A clear a quit cut short is finished
   // here, before any call is answered: `replaceSalt` replaces the salt every stamp is made with.
-  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile, (line) => { log(line) }), (line) => { log(line) }, replaceSalt)
+  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile, (line) => { log(line) }), (line) => { log(line) }, replaceSalt, siteIds)
   // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
   // it hands is one the reader may hold data under, for the site it names and on the host that answers.
   retiredSpaces.listenHanded((principal, space, to) => { forgets.handed(principal as Principal, space, { keeping: true, ...(to.site === undefined ? {} : { site: to.site }), ...(to.route === undefined ? {} : { route: to.route }) }) })
@@ -282,7 +283,6 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   }
   const hub = createChannelHub({
     forgets,
-    ...(siteIds === undefined ? {} : { siteIds }),
     start: async (principal, route) => {
       if (ctx.integrationHost !== undefined) return await ctx.integrationHost.start(principal, route)
       // No pool to decide and log: the refusal is told here.
@@ -351,7 +351,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
         ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }), ...(route === undefined ? {} : { route }) }) } }),
-        ...(siteIdFor === undefined ? {} : { siteIdFor }),
+        // A component's host is handed none yet, so it is recorded for no id it cannot read.
+        ...(siteIdFor === undefined || hosting !== 'page' ? {} : { siteIdFor }),
         ...checkFor(ctx, entry, declaration, said),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

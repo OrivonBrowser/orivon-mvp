@@ -96,14 +96,16 @@ export function unowedPartitionOf (partitionOf: (parties: ServedParties, call: {
 
 /**
  * Whose id a call is handed (`IntegrationCallContext.siteId`): a site's own call, its own; a call an integration made inside a site's chain, the pair's of the site at the root and that integration, never the
- * root's own. None for a call the browser made for itself, for an integration's own call (a chain that began at an integration or at the browser serves no site), and for a principal that is no site.
+ * root's own; an integration's own call, the integration's own, which no site's Delete ends. None for a call the browser made for itself, for a chain that began at another integration or at the browser, and for a
+ * principal that is no site or integration.
  */
 export function siteIdOwnerOf (parties: ServedParties): SpaceOwner | undefined {
   const { caller, root } = parties
   const kind = principalKind(caller)
   if (kind === 'site') return { principal: caller }
-  if (kind !== 'integration' || root === undefined || root === caller || principalKind(root) !== 'site') return undefined
-  return { principal: root, through: caller }
+  if (kind !== 'integration') return undefined
+  if (root === undefined || root === caller) return { principal: caller }
+  return principalKind(root) === 'site' ? { principal: root, through: caller } : undefined
 }
 
 /**

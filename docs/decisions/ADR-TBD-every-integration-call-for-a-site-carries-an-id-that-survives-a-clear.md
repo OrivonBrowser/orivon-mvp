@@ -14,13 +14,19 @@ argument, `siteIds`.
 `siteId` is an opaque id of the site a call serves. A call that serves a site's own request carries the site's id; a call an
 integration makes inside a site's chain, through `IntegrationCallContext.use`, carries the id of the pair of the site and that
 integration, never the site's own. The id is the same on every call made for the site (or the pair) in this profile, it is kept
-across a Clear of the site's data, and only a Delete of the site ends it: the next call made for the site afterwards is handed
-a new id. A call the browser makes for itself, and an integration's own call, carry none. The id names no origin and cannot be
-turned back into one, and the browser never hands it to the site.
+across a Clear of the site's data, and only a Delete of the site (or the removal of the site's separate storage in one tunnel
+profile, for that profile's id) ends it: the next call made for the site afterwards is handed a new id. An integration's own
+call carries the integration's own id, made as the scope its names were kept under before this change (so what it published
+keeps its place) and ended by no site's Delete. A call the browser makes for itself carries none. The id names no origin and
+cannot be turned back into one, and the browser never hands it to the site: the router refuses and strikes an answer, a
+stream item or the words of a failure that hold the exact text of the id handed for the call.
 
-`siteIds` lists the ids a Delete ended that this integration was handed, at most 64 at a time, beside the stamps the Delete
-retired. A Clear gives it an empty list: the id outlasts the Clear, which is its point. A handler that takes two arguments
-hears no difference, and a component built against the earlier `call-context` reads no id and is told no list.
+`siteIds` lists the ids a Delete ended that this integration was handed, at most 64 at a time, in the same message as the
+stamps the Delete retired; an integration that holds no stamp the Delete retired is told the ids alone, and a handler that
+declares two arguments is not called for ids alone, since it reads none. A host asleep at the Delete hears the ids with the
+stamps it missed, in one message, when it next starts. A Clear gives it an empty list: the id outlasts the Clear, which is its
+point. A handler that takes two arguments hears no difference, and a component built against the earlier `call-context`
+reads no id and is told no list.
 
 The member is generic. The browser knows nothing of what an integration keeps under the id; the integrations decide what to
 do with it.
@@ -67,8 +73,23 @@ extra arguments, so nothing built breaks.
 - The browser must keep the id for each site for as long as the site is kept and end it at the Delete of the site, with the ids
   of the pairs made with it, and it must tell the integrations that were handed each one. That work, and the specs that prove the
   two catalogue rows, come with the change that hands the id.
-- An integration must not put the id in an answer to the asker, who may be the site. The contract says so; the browser does not
-  check an answer for it.
+- An integration must not put the id in an answer to the asker, who may be the site. The contract says so, and the browser
+  refuses and strikes an answer that holds the exact text: a tripwire for the plain mistake, not a defence against an
+  integration that changes the text on its way out.
+- The id of a call in a site's chain is the pair's, so a name an integration published from inside a site's chain before this
+  change (kept under the integration's own scope) is reached by the integration's own calls, which carry that scope as its own
+  id, and not by its chain calls. No integration in this repository publishes names from a chain.
+- The scope the node keeps a principal's names under follows the generation of the id handed for the site, so what the node
+  holds and what an integration is handed name the same site until a Delete ends both. The salt the id is made with also
+  reaches the verifier host, which makes the node's scope from it for as long as core makes that scope.
+- The record is bounded, *provisionally*: 8,192 ids for one integration, 1,024 integrations, 65,536 ids together, 4,096 ended
+  ids owed to one integration, and the generations of 65,536 deleted sites. Past a bound the oldest records are let go of and a
+  site is still handed its id, instead of refused; an integration is then not told when a Delete ends an id whose record was
+  let go of, and a deleted site long enough ago may be handed the id it had. The record is written shortly after the call
+  that makes it, in batches, and at once for a Delete.
+- `site-ids.json` keeps, across a Clear and after a Delete, a salted digest of every site that called a hosted integration,
+  with the salt in the same folder: whoever holds the profile's files can test a list of origins for "used" or "deleted". The
+  security model records it.
 
 ## Reversibility
 

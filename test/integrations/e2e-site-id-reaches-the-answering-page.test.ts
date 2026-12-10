@@ -1,7 +1,7 @@
 // The id of a site that reaches the page of an integration that answers for it, from real pages in the real shell. Two sites call the two integrations of test/apps/integrations/node-pages/site-id/ (the recorder
 // notes what each call was handed, the echo does too and can put the id into what it gives back or ask the recorder inside the call). Each page is handed one id for each site, the same on every call made for it, the
 // same after a Clear of what the browser kept, and a new one after the site is deleted, which each page that held the old one is told. A call an integration made inside a site's call carries the pair's id and its own
-// call none. The site is never handed the id: not in an answer, not in the words of a failure, not in a stream.
+// call the integration's own id, which no site's Delete ends. The site is never handed the id: not in an answer, not in the words of a failure, not in a stream.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-id-reaches-the-answering-page.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -50,6 +50,8 @@ let siteA: AppServer
 let siteB: AppServer
 const servers: AppServer[] = []
 let first: { readonly a: Ids, readonly b: Ids }
+/** The id the recorder was handed for what the echo asked for itself. */
+let echoOwn: string
 
 beforeAll(async () => {
   rig = await startRig({ v1: await withDeclaredTree(siteIdBundle()) }, {})
@@ -144,7 +146,7 @@ async function clearOnly (options: readonly string[]): Promise<void> {
   await closeSiteTab(app, chrome, settingsTab, 'orivon://settings')
 }
 
-it('[app:integration-call-carries-the-id-of-the-site-it-serves] hands each page one id for each site, the same on every call made for it, and the pair\'s own id for a call made inside it: two sites are two ids, and a call the integration made for itself and one the browser made for itself carry none', async () => {
+it('[app:integration-call-carries-the-id-of-the-site-it-serves] hands each page one id for each site, the same on every call made for it, and the pair\'s own id for a call made inside it: two sites are two ids, a call the integration made for itself carries its own id, and one the browser made for itself carries none', async () => {
   await ask(siteA, SITE_A)
   await ask(siteB, SITE_B)
   await ask(siteA, SITE_A)
@@ -165,14 +167,18 @@ it('[app:integration-call-carries-the-id-of-the-site-it-serves] hands each page 
   // Inside the echo's call the recorder is handed the id of the pair, which is neither site's own nor the other site's pair.
   expect(new Set([known.a.recorder, known.b.recorder, known.a.pair, known.b.pair]).size).toBe(4)
   expect(recorded.heard.filter((each) => each.label === `via:${SITE_A}`).length).toBeGreaterThanOrEqual(2)
-  // What the echo asked for itself serves no site: the recorder was handed none.
-  expect(recorded.heard.filter((each) => each.label === `own:${SITE_A}` || each.label === `own:${SITE_B}`).map((each) => each.siteId)).toEqual([null, null, null, null])
+  // What the echo asked for itself serves no site: the recorder was handed the echo's own id, the same on every one of those calls and no site's or pair's.
+  const own = [...new Set(recorded.heard.filter((each) => each.label === `own:${SITE_A}` || each.label === `own:${SITE_B}`).map((each) => each.siteId))]
+  expect(own, JSON.stringify(own)).toHaveLength(1)
+  expect(typeof own[0]).toBe('string')
+  expect([known.a.recorder, known.b.recorder, known.a.pair, known.b.pair, known.a.echo, known.b.echo]).not.toContain(own[0])
+  echoOwn = own[0] as string
   // A call the browser made for itself serves no site either.
   const browser = await seam<{ ok: boolean }>(app, 'routed', { code: RECORDER_CODE, fn: 'visit', args: ['browser'], provider: RECORDER })
   expect(browser).toMatchObject({ ok: true })
   expect((await stateOf(RECORDER)).heard.filter((each) => each.label === 'browser').map((each) => each.siteId)).toEqual([null])
   // The id holds nothing an origin or a name could be read from.
-  for (const id of [known.a.recorder, known.a.echo, known.a.pair, known.b.recorder, known.b.echo, known.b.pair]) expect(isOpaque(id), id).toBe(true)
+  for (const id of [known.a.recorder, known.a.echo, known.a.pair, known.b.recorder, known.b.echo, known.b.pair, echoOwn]) expect(isOpaque(id), id).toBe(true)
   first = known
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -251,6 +257,12 @@ it('[app:integration-hears-the-site-ids-a-delete-ended] [app:integration-call-ca
   expect(old.some((id) => [again.recorder, again.echo, again.pair].includes(id)), JSON.stringify([old, again])).toBe(false)
   expect(new Set([again.recorder, again.pair, first.b.recorder, first.b.pair]).size).toBe(4)
   expect(await idsOf(`${SITE_B}-again`)).toEqual(first.b)
+  // The echo's own id is no site's: the Delete did not end it, nor was any page told it ended.
+  const ownAgain = (await stateOf(RECORDER)).heard.filter((each) => each.label === `own:${SITE_A}-again`).map((each) => each.siteId)
+  expect(ownAgain.length).toBeGreaterThan(0)
+  expect(ownAgain.every((id) => id === echoOwn), JSON.stringify(ownAgain)).toBe(true)
+  // What a Delete ended arrived beside the stamps it retired, as one message.
+  for (const principal of [RECORDER, ECHO]) expect((await stateOf(principal)).told.filter((each) => each.siteIds.length > 0).every((each) => each.partitions > 0), principal).toBe(true)
   // The calls made since ended nothing: each page was told the first site's ids and no others.
   for (const [principal, ids] of Object.entries(owed)) expect(await endedAt(principal), principal).toEqual(ids)
   expect(await noNativeDialogs(app)).toEqual([])

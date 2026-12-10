@@ -1,12 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { keyScopeOf } from '../../../protocols/verifier-host/partition-key.js'
 import { PROFILES } from '../../route/site-partition.js'
 import { codePartition } from '../code-partitions.js'
-import { SITE_IDS_FILE, SiteIds, siteIdOf } from '../site-ids.js'
+import { MAX_IDS, MAX_IDS_PER_HOST, MAX_ID_HOSTS, MAX_OWED_IDS, SAVE_AFTER_MS, SITE_IDS_FILE, SiteIds, siteIdOf } from '../site-ids.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SALT = 'ab'.repeat(32)
@@ -17,7 +17,7 @@ const OTHER_MIDDLE = integrationPrincipal('https://other-middle.example', 'other
 const HOST = integrationPrincipal('https://node.example', 'node') ?? ''
 const OTHER_HOST = integrationPrincipal('https://page.example', 'page') ?? ''
 
-/** What each profile's id of `SITE` has always been, computed once with the construction the IPFS node's store was already holding a site's lasting data under: the text of a partition at generation 0, hashed with the profile's salt. */
+/** What each profile's id of `SITE` is at generation 0, computed once: the text of the site's partition at generation 0, hashed with the profile's salt as `keyScopeOf` does. */
 const GOLDEN: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, string]> = [
   [undefined, '-gJ4DPcQZPfkb3MF_PD9gQHzSV2j5u833XV4EG2SAKs'],
   ['nym', 'cSNaMUju4ZntjX96seMHRh_qTF93LS3e-R_Z4kjg0SU'],
@@ -26,9 +26,15 @@ const GOLDEN: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, str
   ['direct', 'RYTgglb5jubOO_RGwEOSlC05otLzFm_ijko1zfotPdU']
 ]
 
+/** What each profile's id of the integration `MIDDLE`'s own call is, computed once: the text of its partition at generation 0, hashed with the profile's salt as `keyScopeOf` does. */
+const GOLDEN_OWN: Record<string, string> = { shared: 'GqwceO8FAxZg2HH7wwBa3N0h6pFQ6OfxmDrl5qqnwHQ', nym: 'M_uKIeiEYtJMNnXM0BEKW1Jamf2mXTRlY97owvlh-7Y', socks5: '18-ztIzynNNrwjnzZJJaheu7kC-pd29fQIUp0sJQe-0', integration: 'rnxqmlcvaVOpro-MNddzMSfBzCf--L_nOmv4GO8IW4Q', direct: 'wqwRHGcea--4vAjKVyxxA2g5uSf3oT47Ericzm6H-0U' }
+
 let dir = ''
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'orivon-site-ids-')) })
-afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 const idsOf = (): SiteIds => new SiteIds(dir, () => SALT, () => {})
 
@@ -68,6 +74,65 @@ describe('the id of a site', () => {
   })
 })
 
+describe('the id of an integration\'s own call', () => {
+  it('is, in each profile, the scope its names were always kept under, so what it published keeps its place', () => {
+    const ids = idsOf()
+    for (const [profile] of GOLDEN) {
+      expect(ids.hand(HOST, { owner: MIDDLE, profile })).toBe(keyScopeOf(SALT, codePartition(MIDDLE, 0, profile)))
+      expect(siteIdOf(SALT, MIDDLE, 0, profile)).toBe(GOLDEN_OWN[profile ?? 'shared'])
+    }
+  })
+
+  it('is its own: another integration\'s differs, a site\'s differs, and no Delete of a site ends it', () => {
+    const ids = idsOf()
+    const own = ids.hand(HOST, { owner: MIDDLE })
+    expect(ids.hand(HOST, { owner: OTHER_MIDDLE })).not.toBe(own)
+    expect(ids.hand(HOST, { owner: SITE })).not.toBe(own)
+    expect(ids.hand(OTHER_HOST, { owner: MIDDLE })).toBe(own)
+    ids.end(SITE, undefined)
+    ids.end(MIDDLE, undefined)
+    expect(ids.hand(HOST, { owner: MIDDLE })).toBe(own)
+  })
+
+  it('is recorded for no host, since nothing ends it, and owes no host a word at any Delete', () => {
+    const ids = idsOf()
+    ids.hand(HOST, { owner: MIDDLE })
+    ids.flush()
+    expect(JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8') || '{}')).toMatchObject({ handed: {} })
+  })
+
+  it('is never the id of the pair a site and the same integration make', () => {
+    const ids = idsOf()
+    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).not.toBe(ids.hand(HOST, { owner: MIDDLE }))
+  })
+})
+
+describe('the generation of a site\'s id', () => {
+  it('is 0 until a Delete of the site ends the id in that profile, and 0 for a principal that is no site', () => {
+    const ids = idsOf()
+    expect(ids.generationOf(SITE)).toBe(0)
+    ids.end(SITE, 'nym')
+    expect(ids.generationOf(SITE, 'nym')).toBe(1)
+    expect(ids.generationOf(SITE)).toBe(0)
+    expect(ids.generationOf(OTHER_SITE, 'nym')).toBe(0)
+    ids.end(MIDDLE, undefined)
+    expect(ids.generationOf(MIDDLE)).toBe(0)
+  })
+
+  it('makes the construction the node\'s scope is made with: the id handed is the scope at the generation, so a Delete moves both together', () => {
+    const ids = idsOf()
+    expect(keyScopeOf(SALT, codePartition(SITE, ids.generationOf(SITE), undefined))).toBe(ids.hand(HOST, { owner: SITE }))
+    ids.end(SITE, undefined)
+    expect(keyScopeOf(SALT, codePartition(SITE, ids.generationOf(SITE), undefined))).toBe(ids.hand(HOST, { owner: SITE }))
+    expect(ids.generationOf(SITE)).toBe(1)
+  })
+
+  it('is refused when the file cannot be read, as no id is named then', () => {
+    writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
+    expect(() => idsOf().generationOf(SITE)).toThrow()
+  })
+})
+
 describe('a Delete of a site', () => {
   it('names the site\'s id anew, the same construction at the next generation, in the profile it retired only', () => {
     const ids = idsOf()
@@ -100,91 +165,165 @@ describe('a Delete of a site', () => {
     expect(idsOf().hand(HOST, { owner: SITE })).toBe(after)
   })
 
-  it('tells each host the ids it was handed, of the site and of its pairs, and no host an id it was not handed', () => {
+  it('owes each host the ids it was handed, of the site and of its pairs, and no host an id it was not handed', async () => {
     const ids = idsOf()
-    const told: Array<[string, string[]]> = []
-    for (const host of [HOST, OTHER_HOST]) ids.attach(host, (sent) => { told.push([host, [...sent]]); return true })
+    const ended: string[][] = []
+    ids.onEnded = (hosts) => { ended.push([...hosts]) }
     const own = ids.hand(HOST, { owner: SITE })
     const pair = ids.hand(HOST, { owner: SITE, through: MIDDLE })
     const elsewhere = ids.hand(OTHER_HOST, { owner: OTHER_SITE })
     ids.end(SITE, undefined)
-    expect(told).toHaveLength(1)
-    expect(told[0]?.[0]).toBe(HOST)
-    expect(told[0]?.[1].sort()).toEqual([own, pair].sort())
+    expect(ids.owedTo(HOST).slice().sort()).toEqual([own, pair].sort())
+    expect(ids.owedTo(OTHER_HOST)).toEqual([])
     ids.end(SITE, undefined)
-    expect(told).toHaveLength(1)
+    expect(ids.owedTo(HOST)).toHaveLength(2)
     ids.end(OTHER_SITE, undefined)
-    expect(told[1]).toEqual([OTHER_HOST, [elsewhere]])
+    expect(ids.owedTo(OTHER_HOST)).toEqual([elsewhere])
+    await Promise.resolve()
+    expect(ended).toEqual([[HOST], [OTHER_HOST]])
   })
 
-  it('ends a site\'s id with the retirement of its partition, and tells the host that was handed it', () => {
-    const store = new VerifierStore(dir)
-    const told: string[][] = []
-    store.siteIds.attach(HOST, (sent) => { told.push([...sent]); return true })
-    const own = store.siteIds.hand(HOST, { owner: SITE })
-    store.codePartitions.retire(SITE)
-    expect(told).toEqual([[own]])
-  })
-
-  it('tells no one when the principal retired is no site', () => {
+  it('asks for the telling in the turn after the Delete, so the stamps it retired are told first and carry the ids', async () => {
     const ids = idsOf()
-    const told: string[][] = []
-    ids.attach(HOST, (sent) => { told.push([...sent]); return true })
+    const order: string[] = []
+    ids.onEnded = () => { order.push('ended') }
+    ids.hand(HOST, { owner: SITE })
+    ids.end(SITE, undefined)
+    order.push('after the Delete')
+    expect(order).toEqual(['after the Delete'])
+    await Promise.resolve()
+    expect(order).toEqual(['after the Delete', 'ended'])
+  })
+
+  it('ends a site\'s id with the retirement of its partition, before the stamps are told, and owes the host that was handed it', () => {
+    const store = new VerifierStore(dir)
+    const own = store.siteIds.hand(HOST, { owner: SITE })
+    const owedWhenToldOf: string[][] = []
+    store.codePartitions.onRetired = () => { owedWhenToldOf.push([...store.siteIds.owedTo(HOST)]) }
+    store.codePartitions.retire(SITE)
+    expect(store.siteIds.owedTo(HOST)).toEqual([own])
+    expect(owedWhenToldOf.length).toBeGreaterThan(0)
+    expect(owedWhenToldOf.every((owed) => owed.length === 1 && owed[0] === own)).toBe(true)
+  })
+
+  it('owes no one when the principal retired is no site', async () => {
+    const ids = idsOf()
+    ids.onEnded = () => { throw new Error('nobody was owed') }
     ids.hand(HOST, { owner: SITE, through: MIDDLE })
     ids.end(MIDDLE, undefined)
     ids.end('internal:verifier', undefined)
-    expect(told).toEqual([])
+    await Promise.resolve()
+    expect(ids.owedTo(HOST)).toEqual([])
   })
 
-  it('tells a host that was not running when it next runs, and again at the next start while no page has received it', async () => {
+  it('keeps what a host is owed across a restart until its page has received it, and then owes it nothing', () => {
     const ids = idsOf()
     const own = ids.hand(HOST, { owner: SITE })
     ids.end(SITE, undefined)
-    const refused: string[][] = []
-    ids.attach(HOST, (sent) => { refused.push([...sent]); return false })
-    expect(refused).toEqual([[own]])
+    expect(idsOf().owedTo(HOST)).toEqual([own])
     const again = idsOf()
-    const heard: string[][] = []
-    again.attach(HOST, (sent) => { heard.push([...sent]); return Promise.resolve(true) })
-    expect(heard).toEqual([[own]])
-    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
-    const last: string[][] = []
-    idsOf().attach(HOST, (sent) => { last.push([...sent]); return true })
-    expect(last).toEqual([])
+    again.settled(HOST, [own])
+    again.flush()
+    expect(idsOf().owedTo(HOST)).toEqual([])
   })
 
-  it('tells at most 64 ids at a time', () => {
+  it('owes an integration that was removed nothing, and hands it the ids every integration is on a reinstall', () => {
     const ids = idsOf()
-    const sites = Array.from({ length: 70 }, (_, at) => `https://site${String(at)}.example`)
-    for (const site of sites) ids.hand(HOST, { owner: site })
-    const sizes: number[] = []
-    ids.attach(HOST, (sent) => { sizes.push(sent.length); return true })
-    for (const site of sites) ids.end(site, undefined)
-    expect(sizes).toEqual(Array.from({ length: 70 }, () => 1))
-    const late = idsOf()
-    for (const site of sites) late.hand(OTHER_HOST, { owner: site })
-    for (const site of sites) late.end(site, undefined)
-    const batches: number[] = []
-    late.attach(OTHER_HOST, (sent) => { batches.push(sent.length); return true })
-    expect(batches).toEqual([64, 6])
-  })
-
-  it('owes an integration that was removed nothing, and hands it ids of its own on a reinstall', () => {
-    const ids = idsOf()
-    ids.hand(HOST, { owner: SITE })
+    const own = ids.hand(HOST, { owner: SITE })
     ids.end(SITE, undefined)
     ids.released([HOST])
-    const told: string[][] = []
-    ids.attach(HOST, (sent) => { told.push([...sent]); return true })
-    expect(told).toEqual([])
+    expect(ids.owedTo(HOST)).toEqual([])
+    expect(ids.hand(HOST, { owner: OTHER_SITE })).toBe(idsOf().hand(OTHER_HOST, { owner: OTHER_SITE }))
+    expect(ids.hand(HOST, { owner: SITE })).not.toBe(own)
+  })
+})
+
+describe('what is recorded and owed is bounded', () => {
+  it('lets go of the oldest ids of a host past its room and still hands the new one, never refusing a site', () => {
+    const ids = idsOf()
+    const sites = Array.from({ length: MAX_IDS_PER_HOST + 3 }, (_, at) => `https://site${String(at)}.example`)
+    for (const site of sites) expect(() => ids.hand(HOST, { owner: site })).not.toThrow()
+    ids.end(sites[0] ?? '', undefined)
+    expect(ids.owedTo(HOST)).toEqual([])
+    ids.end(sites[3] ?? '', undefined)
+    expect(ids.owedTo(HOST)).toHaveLength(1)
+    ids.end(sites.at(-1) ?? '', undefined)
+    expect(ids.owedTo(HOST)).toHaveLength(2)
+  })
+
+  it('lets go of the host recorded for longest ago past the most hosts, and keeps handing every site its id', () => {
+    const ids = idsOf()
+    const hosts = Array.from({ length: MAX_ID_HOSTS + 2 }, (_, at) => integrationPrincipal(`https://host${String(at)}.example`, 'h') ?? '')
+    for (const host of hosts) ids.hand(host, { owner: SITE })
+    ids.end(SITE, undefined)
+    expect(ids.owedTo(hosts[0] ?? '')).toEqual([])
+    expect(ids.owedTo(hosts[1] ?? '')).toEqual([])
+    expect(ids.owedTo(hosts[2] ?? '')).toHaveLength(1)
+    expect(ids.owedTo(hosts.at(-1) ?? '')).toHaveLength(1)
+  })
+
+  it('lets go of the oldest ids of every host together past the most ids, and says so once', () => {
+    const lines: string[] = []
+    const ids = new SiteIds(dir, () => SALT, (line) => { lines.push(line) })
+    const hosts = Array.from({ length: 10 }, (_, at) => integrationPrincipal(`https://host${String(at)}.example`, 'h') ?? '')
+    const perHost = MAX_IDS_PER_HOST
+    const sites = Array.from({ length: perHost }, (_, at) => `https://site${String(at)}.example`)
+    for (const host of hosts) for (const site of sites) ids.hand(host, { owner: site })
+    expect(hosts.length * perHost).toBeGreaterThan(MAX_IDS)
+    ids.end(sites[0] ?? '', undefined)
+    expect(hosts.map((host) => ids.owedTo(host).length).reduce((sum, each) => sum + each, 0)).toBeLessThan(hosts.length)
+    expect(lines.filter((line) => line.includes('ids in all'))).toHaveLength(1)
+    expect(lines.join('\n')).not.toContain('example')
+  })
+
+  it('lets go of the oldest ids a host is owed past the most, so a page that never receives them leaves the file as it was', () => {
+    const owed = Array.from({ length: MAX_OWED_IDS }, (_, at) => `old${String(at)}`)
+    writeFileSync(join(dir, SITE_IDS_FILE), JSON.stringify({ version: 1, generations: {}, handed: {}, owed: { [HOST]: owed } }))
+    const lines: string[] = []
+    const ids = new SiteIds(dir, () => SALT, (line) => { lines.push(line) })
+    const fresh = ids.hand(HOST, { owner: SITE })
+    ids.end(SITE, undefined)
+    const now = ids.owedTo(HOST)
+    expect(now).toHaveLength(MAX_OWED_IDS)
+    expect(now.at(-1)).toBe(fresh)
+    expect(now).not.toContain('old0')
+    expect(now).toContain('old1')
+    expect(lines).toHaveLength(1)
+  })
+})
+
+describe('the file of ids is written in batches', () => {
+  it('writes once, shortly after the records of many sites, and never on the call that makes one', () => {
+    vi.useFakeTimers()
+    const ids = idsOf()
+    for (let at = 0; at < 50; at++) ids.hand(HOST, { owner: `https://site${String(at)}.example` })
+    expect(() => readFileSync(join(dir, SITE_IDS_FILE), 'utf8')).toThrow()
+    vi.advanceTimersByTime(SAVE_AFTER_MS)
+    const written = JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')) as { handed: Record<string, Record<string, string>> }
+    expect(Object.keys(written.handed[HOST] ?? {})).toHaveLength(50)
+  })
+
+  it('is written at once for a Delete, which a quit must not lose', () => {
+    vi.useFakeTimers()
+    const ids = idsOf()
+    const own = ids.hand(HOST, { owner: SITE })
+    ids.end(SITE, undefined)
+    expect(idsOf().owedTo(HOST)).toEqual([own])
+  })
+
+  it('is written by `flush`, and what was handed is then found by a Delete after a restart', () => {
+    const ids = idsOf()
+    const own = ids.hand(HOST, { owner: SITE })
+    ids.flush()
+    const restarted = idsOf()
+    restarted.end(SITE, undefined)
+    expect(restarted.owedTo(HOST)).toEqual([own])
   })
 })
 
 describe('a Clear of cached data', () => {
-  it('keeps every id and tells no host, while it retires the stamps and the generations of the partitions', () => {
+  it('keeps every id and owes no host, while it retires the stamps and the generations of the partitions', () => {
     const store = new VerifierStore(dir)
-    const told: string[][] = []
-    store.siteIds.attach(HOST, (sent) => { told.push([...sent]); return true })
     const own = store.siteIds.hand(HOST, { owner: SITE })
     const pair = store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })
     store.rotatePartitionSalt()
@@ -192,20 +331,18 @@ describe('a Clear of cached data', () => {
     expect(store.siteIds.hand(HOST, { owner: SITE })).toBe(own)
     expect(store.siteIds.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
     expect(new VerifierStore(dir).siteIds.hand(HOST, { owner: SITE })).toBe(own)
-    expect(told).toEqual([])
+    expect(store.siteIds.owedTo(HOST)).toEqual([])
   })
 
   it('leaves a site\'s id the one a Delete had named before it, and a Delete after it still ends it', () => {
     const store = new VerifierStore(dir)
-    const told: string[][] = []
-    store.siteIds.attach(HOST, (sent) => { told.push([...sent]); return true })
     store.codePartitions.retire(SITE)
     const renamed = store.siteIds.hand(HOST, { owner: SITE })
     store.rotatePartitionSalt()
     store.codePartitions.clear()
     expect(store.siteIds.hand(HOST, { owner: SITE })).toBe(renamed)
     store.codePartitions.retire(SITE)
-    expect(told).toEqual([[renamed]])
+    expect(store.siteIds.owedTo(HOST)).toEqual([renamed])
     expect(store.siteIds.hand(HOST, { owner: SITE })).not.toBe(renamed)
   })
 })

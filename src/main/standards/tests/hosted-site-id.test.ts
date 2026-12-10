@@ -40,12 +40,19 @@ describe('whose id a call is handed', () => {
     expect(new Set([direct, ...pairs]).size).toBe(3)
   })
 
-  it('is none for a call the browser made for itself, and for an integration\'s own call, whatever it passes through', () => {
+  it('is the integration\'s own for an integration\'s own call, never a site\'s', () => {
+    const idOf = hostedSiteIdOf(hand, () => {})
+    expect(siteIdOwnerOf({ caller: MIDDLE })).toEqual({ principal: MIDDLE })
+    expect(idOf({ caller: MIDDLE }, 'host')).toBe(`id:${MIDDLE}@host`)
+    expect(idOf({ caller: MIDDLE, root: MIDDLE, onBehalfOf: MIDDLE }, 'host')).toBe(`id:${MIDDLE}@host`)
+    expect(idOf({ caller: MIDDLE }, 'host')).not.toBe(idOf({ caller: SITE }, 'host'))
+    expect(idOf({ caller: MIDDLE }, 'host')).not.toBe(idOf({ caller: OTHER_MIDDLE }, 'host'))
+  })
+
+  it('is none for a call the browser made for itself, and for a chain that began at another integration or at the browser', () => {
     const idOf = hostedSiteIdOf(() => { throw new Error('not asked') }, () => {})
     expect(idOf({ caller: 'internal:verifier', onBehalfOf: SITE }, 'host')).toBeUndefined()
     expect(idOf({ caller: 'internal:verifier', root: SITE }, 'host')).toBeUndefined()
-    expect(idOf({ caller: MIDDLE }, 'host')).toBeUndefined()
-    expect(idOf({ caller: LEAF, onBehalfOf: SITE }, 'host')).toBeUndefined()
     expect(idOf({ caller: LEAF, root: MIDDLE, onBehalfOf: MIDDLE }, 'host')).toBeUndefined()
     expect(idOf({ caller: LEAF, root: 'internal:payments', onBehalfOf: SITE }, 'host')).toBeUndefined()
   })
@@ -105,12 +112,12 @@ describe('the call an integration answers', () => {
     expect(handed.map((each) => each.siteId)).toEqual([`id:${SITE}+${MIDDLE}@${LEAF}`, `id:${SITE}+${OTHER_MIDDLE}@${LEAF}`, `id:${SITE}@${LEAF}`])
   })
 
-  it('carries none for a call the browser made for itself, and none for an integration\'s own call', async () => {
+  it('carries none for a call the browser made for itself, the integration\'s own id for the integration\'s own call, and none in a chain another integration began', async () => {
     const { ask, handed } = through(() => 1)
     await ask(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE))
     await ask(topLevel(MIDDLE, Date.now(), 10_000))
     await ask(second(topLevel(MIDDLE, Date.now(), 10_000), OTHER_MIDDLE))
-    expect(handed.map((each) => each.siteId)).toEqual([undefined, undefined, undefined])
+    expect(handed.map((each) => each.siteId)).toEqual([undefined, `id:${MIDDLE}@${LEAF}`, undefined])
   })
 
   it('carries it whatever the function, a read or a write, whatever the code', async () => {
@@ -167,13 +174,22 @@ describe('an answer that holds the id the integration was handed', () => {
     expect(strikes).toEqual([])
   })
 
-  it('is looked for to a bounded depth and size, and a cycle ends the walk', () => {
+  it('is looked for in the entries of a map and the values of a set, as in any other value', () => {
+    expect(holdsText(new Map([['name', 'has x in it']]), 'x')).toBe(true)
+    expect(holdsText(new Map([['has x in it', 1]]), 'x')).toBe(true)
+    expect(holdsText(new Set(['has x in it']), 'x')).toBe(true)
+    expect(holdsText(new Map([['name', new Set(['no'])]]), 'x')).toBe(false)
+  })
+
+  it('is looked for to a bounded depth and size, a cycle ends the walk, and an answer too deep or too large to be walked is refused', () => {
     const cycle: Record<string, unknown> = { a: 1 }
     cycle['self'] = cycle
     expect(holdsText(cycle, 'x')).toBe(false)
     let deep: unknown = 'x'
     for (let level = 0; level < 100; level += 1) deep = [deep]
-    expect(holdsText(deep, 'x')).toBe(false)
+    expect(holdsText(deep, 'x')).toBe(true)
+    expect(holdsText(Array.from({ length: 200_001 }, () => 'no'), 'x')).toBe(true)
     expect(holdsText([[['x']]], 'x')).toBe(true)
+    expect(holdsText([[['y']]], 'x')).toBe(false)
   })
 })

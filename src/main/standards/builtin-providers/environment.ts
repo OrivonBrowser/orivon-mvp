@@ -8,7 +8,7 @@ import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifi
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
-import type { ChannelHubDeps } from '../../integration-host/channel-hub.js'
+import type { EndedIds } from '../../integration-host/forget-ids.js'
 import type { SiteIdHand } from '../hosted-partition.js'
 import { failedSaying } from '../failure-words.js'
 import type { CallContext } from '../../../standards/call-context.js'
@@ -18,8 +18,8 @@ import type { ProviderContext, ServedParties } from '../standard-router.js'
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'> & {
   /** Names and records the id of a site for the host a call is handed to; absent in a build with nothing to keep it in. */
   readonly verifierSiteId?: SiteIdHand
-  /** Tells each live host the ids a Delete ended. */
-  readonly siteIds?: ChannelHubDeps['siteIds']
+  /** The ids a Delete ended, which the sender of every retirement tells beside the stamps. */
+  readonly siteIds?: EndedIds
 }
 
 /** What the modules say a read of IPFS or Swarm may return. */

@@ -17,7 +17,6 @@ import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
 import { withCheckNetworks } from './check-networks.js'
 import type { ChannelDeps, ChannelDoors, HostLogSink, IntegrationChannel } from './channel.js'
-import { hostIdOf } from './host-pool.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { HostProcessAdapter } from './host-process.js'
@@ -55,8 +54,6 @@ export interface ChannelHubDeps {
   readonly agent?: (principal: Principal) => ChannelAgentDoor | undefined
   /** Where a live host is told the spaces the browser retired (`OrivonIntegrationHost.onForget`): each host's channel is attached when it is forked and detached when it exits. */
   readonly forgets?: Pick<ForgetSender, 'attach'>
-  /** Where a live host is told the ids of sites a Delete ended (`OrivonIntegrationHost.onForget`'s `siteIds`), by `hostIdOf`: attached when the host is forked and detached when it exits. */
-  readonly siteIds?: { readonly attach: (host: string, send: (ids: readonly string[]) => boolean | Promise<boolean>) => () => void }
   /** Whether `principal` answers what a website asked for, a name, an address or a record (its type is one of `ANSWERS_ON_CALL_ROUTE`): its own host makes no request on its own behalf while it answers a call in a tunnel, which only an instance on that tunnel answers. */
   readonly answersOnCallRoute?: (principal: Principal) => boolean
   /** The tunnel the sockets of `principal` leave by on the person's setting for nodes, when it is the host of a network node and they do not leave directly (`ChannelDeps.nodeRoute`); read at each call. */
@@ -197,9 +194,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     })
     channels.set(adapter, channel)
     adapter.on('message', (data) => { channel.receive(data) })
-    const detach = deps.forgets?.attach(principal, (spaces, cleared) => channel.forget(spaces, cleared), route)
-    const detachIds = deps.siteIds?.attach(hostIdOf(principal, route), (ids) => channel.forget([], undefined, ids))
-    adapter.on('exit', () => { channel.close(); detach?.(); detachIds?.() })
+    const detach = deps.forgets?.attach(principal, (spaces, cleared, siteIds) => channel.forget(spaces, cleared, siteIds), route)
+    adapter.on('exit', () => { channel.close(); detach?.() })
     return adapter
   }
 
