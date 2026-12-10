@@ -146,7 +146,6 @@
     { "prefix": "src/main/permissions", "run": ["sites"] },
     { "prefix": "src/main/preview", "run": ["integrations", "tabs", "qa", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions"] },
     { "prefix": "src/main/permissions/site-info-controller.ts", "run": ["sites", "toolbar", "web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm", "packages/search", "packages/wallet", "packages/ens"] },
-    { "prefix": "src/main/announce", "run": ["integrations", "qa", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions"] },
     { "prefix": "src/packages/swarm/publisher", "run": ["integrations", "web3", "qa", "packages/swarm"] },
     { "prefix": "src/main/publish-scan", "run": ["integrations", "qa", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions"] },
     { "prefix": "src/main/permissions/site-info-ipc.ts", "run": ["@core", "sites", "packages/ipfs", "packages/og", "packages/swarm"] },
