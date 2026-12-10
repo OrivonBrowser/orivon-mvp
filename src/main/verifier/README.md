@@ -90,7 +90,7 @@ mid-load or moved. The Settings and permissions pages run their own copy of the 
 learns nothing, so they show a name bare. The verifier host runs its own copy: its config carries the kept schemes at start, and it learns each one it chooses and forgets one that finds no records. "Clear browsing data" empties the list (`forgetNameSchemes`, with the cache and all history) and a `name-schemes` message replaces them, so the pages it serves ("Nothing here") spell a name as the address bar does.
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
-waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
+waits on the listening gate and sends the request; `verifierContentAddress` and `verifierNameContentCid` are built on it,
 and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a principal's code (`verifierIpfsGet` and its
 siblings), `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.

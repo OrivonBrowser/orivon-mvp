@@ -49,7 +49,7 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
     mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
-    resolveEthContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
+    resolveNameContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
     manifestAt: async (origin, cid) => { manifestReads.push({ origin, cid }); return { kind: 'website' } },
     now: () => clock.t,
     ...over
@@ -143,7 +143,7 @@ describe('createPageScoreLookup', () => {
   })
 
   it('resolves a .og name as it resolves a .eth one while a name resolver serves .og, and no other top-level domain', async () => {
-    const h = harness(provided(`cid:${ETH_CID}`, 4), { resolveEthContent: async (host) => host === 'scored.og' ? ETH_CID : undefined })
+    const h = harness(provided(`cid:${ETH_CID}`, 4), { resolveNameContent: async (host) => host === 'scored.og' ? ETH_CID : undefined })
     expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.og/page')).toEqual({ provider: 'Test provider', level: null })
     routeDomains('og')
     expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.og/page')).toEqual({ provider: 'Test provider', level: 4 })
@@ -151,11 +151,46 @@ describe('createPageScoreLookup', () => {
     expect(await h.lookup.websiteScore(CALLER_A, 'scored.example')).toEqual({ provider: 'Test provider', level: null })
   })
 
+  describe('a name under a top-level domain a fixture resolver serves', () => {
+    const NAME = 'scored.fixturens'
+    /** A resolver function that answers the content for two names of the fixture domain and records what it was asked. */
+    const resolving = (seen: Array<{ host: string, partition: string }>) => async (host: string, partition: string): Promise<string | undefined> => {
+      seen.push({ host, partition })
+      return host === NAME || host === 'copy.fixturens' ? ETH_CID : undefined
+    }
+
+    it('is rated as a .eth name is, through the function that resolves a name for a tab, in the partition of the caller', async () => {
+      routeDomains('eth', 'fixturens')
+      const seen: Array<{ host: string, partition: string }> = []
+      const h = harness(provided(`cid:${ETH_CID}`, 4, [NAME]), { resolveNameContent: resolving(seen) })
+      expect(await h.lookup.websiteScore(CALLER_A, `https://${NAME}/page`)).toEqual({ provider: 'Test provider', level: 4 })
+      expect(await h.lookup.websiteScore(CALLER_B, NAME)).toEqual({ provider: 'Test provider', level: 4 })
+      expect(seen).toEqual([{ host: NAME, partition: CALLER_A }, { host: NAME, partition: CALLER_B }])
+    })
+
+    it('keeps the level bound to the name it was listed for, and gives none to another name of the same content', async () => {
+      routeDomains('fixturens')
+      const h = harness(provided(`cid:${ETH_CID}`, 4, [NAME]), { resolveNameContent: resolving([]) })
+      expect(await h.lookup.websiteScore(CALLER_A, NAME)).toEqual({ provider: 'Test provider', level: 4 })
+      expect(await h.lookup.websiteScore(CALLER_A, 'copy.fixturens')).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('is not rated, and nothing is resolved for it, once no resolver serves its top-level domain', async () => {
+      routeNothing()
+      const seen: Array<{ host: string, partition: string }> = []
+      const h = harness(provided(`cid:${ETH_CID}`, 4, [NAME]), { resolveNameContent: resolving(seen) })
+      expect(await h.lookup.websiteScore(CALLER_A, NAME)).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, `https://${NAME}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(seen).toEqual([])
+      expect(h.asked.filter((url) => url.includes('/website/'))).toEqual([])
+    })
+  })
+
   describe('a judged level counts only where the content\'s manifest names the host asked about', () => {
     const resolvesBoth = async (host: string): Promise<string | undefined> => host === 'app.eth' || host === 'evil.eth' ? ETH_CID : undefined
 
     it('gives the level to the name the manifest names, and none to a name that points at the same content', async () => {
-      const h = harness(provided(`cid:${ETH_CID}`, 4), { resolveEthContent: resolvesBoth, manifestAt: async () => appNaming('app.eth') })
+      const h = harness(provided(`cid:${ETH_CID}`, 4), { resolveNameContent: resolvesBoth, manifestAt: async () => appNaming('app.eth') })
       expect(await h.lookup.websiteScore(CALLER_A, 'https://app.eth')).toEqual({ provider: 'Test provider', level: 4 })
       expect(await h.lookup.websiteScore(CALLER_A, 'evil.eth')).toEqual({ provider: 'Test provider', level: null })
     })
@@ -216,13 +251,13 @@ describe('createPageScoreLookup', () => {
     const resolvesBoth = async (host: string): Promise<string | undefined> => host === 'scored.eth' || host === 'copy.eth' ? ETH_CID : undefined
 
     it('gives the level to a listed .eth name and none to another name resolving to the same content', async () => {
-      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { resolveEthContent: resolvesBoth })
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { resolveNameContent: resolvesBoth })
       expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.eth/page')).toEqual({ provider: 'Test provider', level: 4 })
       expect(await h.lookup.websiteScore(CALLER_A, 'copy.eth')).toEqual({ provider: 'Test provider', level: null })
     })
 
     it('compares a name as the provider lists it: the capitals of the address do not matter', async () => {
-      const h = harness(provided(`cid:${ETH_CID}`, 3, ['Scored.ETH']), { resolveEthContent: resolvesBoth })
+      const h = harness(provided(`cid:${ETH_CID}`, 3, ['Scored.ETH']), { resolveNameContent: resolvesBoth })
       expect(await h.lookup.websiteScore(CALLER_A, 'SCORED.eth')).toEqual({ provider: 'Test provider', level: 3 })
     })
 
@@ -266,7 +301,7 @@ describe('createPageScoreLookup', () => {
   it('names the provider but gives no level for a name that does not resolve', async () => {
     const h = harness(provided(`cid:${ETH_CID}`, 4))
     expect(await h.lookup.websiteScore(CALLER_A, 'gone.eth')).toEqual({ provider: 'Test provider', level: null })
-    const throws = harness(provided(`cid:${ETH_CID}`, 4), { resolveEthContent: async () => { throw new Error('no light client') } })
+    const throws = harness(provided(`cid:${ETH_CID}`, 4), { resolveNameContent: async () => { throw new Error('no light client') } })
     expect(await throws.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
   })
 

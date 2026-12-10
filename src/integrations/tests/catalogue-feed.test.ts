@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CATALOGUE_FORMAT, MAX_FEED_BYTES, MAX_FEED_ENTRIES, addableUrl, contentAddress, matchCatalogues, parseCatalogueFeed, parseCatalogueFeedText, rankCandidates, serializeCatalogueFeed
+  CATALOGUE_FORMAT, MAX_FEED_BYTES, MAX_FEED_ENTRIES, addableUrl, contentAddress, isNameAddress, matchCatalogues, parseCatalogueFeed, parseCatalogueFeedText, rankCandidates, serializeCatalogueFeed
 } from '../catalogue-feed.js'
 import type { Catalogue, CatalogueEntry, CatalogueFeed } from '../catalogue-feed.js'
 
@@ -24,6 +24,7 @@ describe('the address a feed is read by', () => {
     ['a web address', 'https://feed.example/list.json', 'web'],
     ['a plain http address', 'http://feed.example/list.json', 'web'],
     ['an ENS name', 'catalogue.eth', 'name'],
+    ['a name under another top-level domain', 'catalogue.fixturens', 'name'],
     ['an ipfs:// name', 'ipfs://catalogue.orivonstack.eth', 'name'],
     ['a CID with a path', `ipfs://${CID}/list.json`, 'invalid'],
     ['a short CID', 'ipfs://bafy', 'invalid'],
@@ -38,6 +39,27 @@ describe('the address a site is added from', () => {
     expect(addableUrl('node.orivonstack.eth')).toBe('https://node.orivonstack.eth/')
     expect(addableUrl(`ipfs://${CID}`)).toBeUndefined()
     expect(addableUrl('https://node.example')).toBeUndefined()
+  })
+
+  it('is the https origin of a name under any top-level domain, by its shape alone', () => {
+    expect(addableUrl('node.fixturens')).toBe('https://node.fixturens/')
+    expect(addableUrl('deep.node.example')).toBe('https://deep.node.example/')
+    expect(addableUrl('node.xn--p1ai')).toBe('https://node.xn--p1ai/')
+  })
+
+  it.each([
+    ['a single label', 'localhost'],
+    ['an address of digits and dots', '127.0.0.1'],
+    ['a name with a port', 'node.fixturens:8080'],
+    ['a name with a path', 'node.fixturens/app'],
+    ['a name with a hyphen at the end of a label', 'node-.fixturens'],
+    ['a top-level domain that starts with a digit', 'node.1fixturens'],
+    ['upper case', 'Node.fixturens'],
+    ['a name past 253 characters', `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.${'e'.repeat(20)}.fixturens`],
+    ['nothing', '']
+  ])('is none for %s', (_what, address) => {
+    expect(isNameAddress(address)).toBe(false)
+    expect(addableUrl(address)).toBeUndefined()
   })
 })
 
@@ -145,7 +167,9 @@ describe('parsing a feed', () => {
 
   it('leaves out an entry it cannot read and keeps the rest', () => {
     const parsed = parseCatalogueFeed(feedOf(
-      { address: 'https://node.example/', name: 'A web address' },
+      { address: 'https://node.example/app', name: 'A web address with a path' },
+      { address: 'http://node.example/', name: 'A plain http address' },
+      { address: 'https://node.example:8443/', name: 'A web address with a port' },
       { address: `ipfs://${CID}/path`, name: 'A path' },
       { address: `ipfs://${CID}` },
       { address: `ipfs://${CID}`, name: 'x'.repeat(81) },
@@ -165,6 +189,16 @@ describe('parsing a feed', () => {
       { address: 'node.orivonstack.eth', name: 'Again' }
     ))
     expect(parsed.ok && parsed.feed.entries.map((item) => item.address)).toEqual(['node.orivonstack.eth', 'other.eth', 'third.eth'])
+  })
+
+  it('reads a name under any top-level domain, however the feed wrote it, and leaves it to the browser to say whether a resolver serves it', () => {
+    const parsed = parseCatalogueFeed(feedOf(
+      { address: 'node.fixturens', name: 'Bare' },
+      { address: 'ipfs://other.fixturens', name: 'As ipfs' },
+      { address: 'https://third.example/', name: 'Over https' },
+      { address: 'fourth.eth', name: 'Dot eth' }
+    ))
+    expect(parsed.ok && parsed.feed.entries.map((item) => item.address)).toEqual(['node.fixturens', 'other.fixturens', 'third.example', 'fourth.eth'])
   })
 
   it('keeps the first of two entries at one address', () => {

@@ -13,7 +13,7 @@ import { netFetchJson } from './score-provider-client.js'
 export function installPageReads (
   ctx: SubsystemContext,
   shell: Pick<ShellServices, 'settings' | 'scoreSources' | 'scoreMarks' | 'scoreProvider'>,
-  names: Pick<PageScoreDeps, 'isDevEthName' | 'resolveEthContent'>
+  names: Pick<PageScoreDeps, 'isDevEthName' | 'resolveNameContent'>
 ): PageScoreLookup & PageMarkLookup {
   // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058).
   const websiteScore = createPageScoreLookup({
@@ -22,7 +22,7 @@ export function installPageReads (
     isDevEthName: names.isDevEthName,
     fetchJson: netFetchJson,
     routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
-    resolveEthContent: names.resolveEthContent,
+    resolveNameContent: names.resolveNameContent,
     manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' },
     marksFor: shell.scoreMarks.lookup
   })

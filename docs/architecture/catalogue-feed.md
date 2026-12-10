@@ -39,7 +39,7 @@ One JSON file of at most 1 MiB:
 | `format` | yes | Exactly `orivon-catalogue/1` |
 | `name` | yes | 1 to 80 characters, counted as written (an emoji is one) |
 | `entries` | yes | At most 2000 entries; a longer list refuses the whole feed |
-| `entries[].address` | yes | The site that offers the integration, as an ENS name (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://name.eth` and `https://name.eth` are read as the name |
+| `entries[].address` | yes | The site that offers the integration, as a name under any top-level domain (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://<name>` and `https://<name>` are read as the name. A name is read by its shape alone; a name that no name resolver the person has on serves is kept in the file but is neither rated nor offered |
 | `entries[].name` | yes | 1 to 80 characters, counted as written, one line |
 | `entries[].summary` | no | At most 280 characters, counted as written, one line |
 | `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |
@@ -90,6 +90,8 @@ an entry nobody rates after the rated, ties in the feed's order. A score never m
 ahead of an earlier catalogue, and the order has no input a publisher can pay for. The sheet lists
 at most five.
 
+- An entry at a name is offered and rated only while a name resolver the person has on serves that name (`.eth` for one, any other
+  top-level domain a resolver declares for another), checked when the need is matched, so adding a resolver brings its names' entries in and turning it off takes them out. An entry at a name nothing serves is left out before any score is asked for, so the provider is never asked about it.
 - A row reads 'Add <name> to the browser', with 'from <catalogue> · Score L4' beneath and the
   shield beside it. The catalogue named is the row's name, which the person saw when they added
   it, never the name the feed gives itself.

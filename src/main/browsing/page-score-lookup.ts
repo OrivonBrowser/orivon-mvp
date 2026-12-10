@@ -38,8 +38,8 @@ const SWARM_ADDRESS = /^bzz:\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
-  /** The content CID a `.eth` host names, resolved by the verifier in `partition`; undefined or a throw when it does not resolve. */
-  readonly resolveEthContent: (host: string, partition: string) => Promise<string | undefined>
+  /** The content CID the name `host` names, resolved as a tab resolves it (through the name resolvers the person has on) in `partition`; undefined or a throw when it does not resolve. */
+  readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`), only for an evaluation that lists no names; the shield reads it the same way. */
   readonly manifestAt: (origin: string, cid: string) => Promise<ManifestAtRoot>
   /** Whether `caller` is an app the person routed: its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
@@ -117,7 +117,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
 
   /** The content's root CID, and the origin the shield would show that content at. */
   async function contentOf (named: Named, caller: string): Promise<Content | undefined> {
-    const cid = named.kind === 'cid' ? named.cid : canonicalCid(await deps.resolveEthContent(named.host, caller) ?? '')
+    const cid = named.kind === 'cid' ? named.cid : canonicalCid(await deps.resolveNameContent(named.host, caller) ?? '')
     const origin = named.kind === 'cid' ? BUILTIN_ADDRESSES.originFor(named.scheme, named.cid) : `https://${named.host}`
     return cid === undefined || origin === undefined ? undefined : { cid, origin }
   }

@@ -5,6 +5,7 @@
 // Must be listed after integrationsSubsystem and standardsSubsystem.
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller, watchCaller } from '../consent/ask-caller.js'
 import { missingProviderSheetFor } from '../consent/missing-provider-wiring.js'
@@ -35,10 +36,13 @@ export function catalogueRows (entries: readonly IntegrationEntry[]): readonly C
   return rows
 }
 
-/** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at. */
-const callerOf = (address: string): string => address.endsWith('.eth') ? `https://${address}` : address
+/** The origin of the name `address` when a name resolver serves it now, the one the shield would show the site at; undefined for any other address. */
+const servedOriginOf = (address: string): string | undefined => BUILTIN_ADDRESSES.nameOrigin(address)
 
-async function levelOfAddress (ctx: SubsystemContext, address: string): Promise<ScoreLevel | null | undefined> {
+/** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at (the address itself for a content address). */
+export const callerOf = (address: string): string => servedOriginOf(address) ?? address
+
+export async function levelOfAddress (ctx: Pick<SubsystemContext, 'websiteScore'>, address: string): Promise<ScoreLevel | null | undefined> {
   const score = await ctx.websiteScore?.(callerOf(address), address)
   if (score === undefined || score.provider === null) return undefined
   return score.level
@@ -71,6 +75,7 @@ export const catalogueSubsystem: Subsystem = {
     })
     const service = createCatalogueService({
       feeds,
+      serves: (name) => servedOriginOf(name) !== undefined,
       levelOf: async (address) => await levelOfAddress(ctx, address),
       findOne: async (code) => { await findSheet?.open({ code }) },
       findSource: async (recordType, caller) => { await findSourceSheet.open(recordType, caller) }

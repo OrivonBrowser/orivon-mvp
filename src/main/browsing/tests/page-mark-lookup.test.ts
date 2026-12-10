@@ -57,7 +57,7 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
     mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
-    resolveEthContent: async (host) => host === 'scored.eth' ? ETH_CID : undefined,
+    resolveNameContent: async (host) => host === 'scored.eth' ? ETH_CID : undefined,
     manifestAt: async () => ({ kind: 'website' }),
     marksFor: () => ({ marks: MARKS, pending: false }),
     ...over

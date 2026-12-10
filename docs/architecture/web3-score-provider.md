@@ -773,7 +773,7 @@ What follows bounds this build of Orivon, not the standard.
   provider on, or nothing to file it under. A built-in is named by its row; an installed integration, its site and its provider
   are not named.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
-  the level it judged for the content an `ipfs://` or `bzz://` address or a `.eth` name (bare or over `https`) names,
+  the level it judged for the content an `ipfs://` or `bzz://` address or a name a name resolver the person has on serves (`.eth` is one; bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects
   `denied`. The level is the provider's raw judgement for that content, 1 to 4, with none of the shield's
   display rules applied: the page applies those itself, except the one that decides whether a judged
@@ -783,11 +783,11 @@ What follows bounds this build of Orivon, not the standard.
   asked about, or the content has no manifest (a website). A name that points at judged content without
   being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be
   read, answer `level: null`. Any address that names no content (a web address,
-  a name that does not resolve, content the provider has not evaluated), a provider that does not answer,
+  a name no resolver serves, a name that does not resolve, content the provider has not evaluated), a provider that does not answer,
   and a provider description that cannot be read all answer `level: null`, naming the provider by its
   address in the last case; with no provider chosen it answers `provider: null` and asks nothing.
-- **A page's lookups are its own.** Each calling origin has its own answers kept, and a `.eth` name is
-  resolved in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
+- **A page's lookups are its own.** Each calling origin has its own answers kept, and a name is
+  resolved, as a tab resolves it, in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
   which sites the person opened or which another page asked about. Lookups are limited per origin to a
   burst of 128 refilling at 2 a second; past that the call rejects `limit`.
 
