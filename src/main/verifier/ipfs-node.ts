@@ -5,7 +5,7 @@
 // offers a load through gateways, and Settings shows the same reason.
 //
 // Publishing is the part still the browser's: the setting readers live here until the publish groups move to the package. The node's way in from the internet is the node page's own: it asks the
-// person's router for its port under its `tcp.router` grant, and what the announcer is told of that way is `ipfsRouterWay`.
+// person's router for its port under its `tcp.router` grant, and what the report is told of that way is `ipfsRouterWay`.
 
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
@@ -83,8 +83,8 @@ export function ipfsNodeState (): IpfsNodeState {
 }
 
 /**
- * What the announcer is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and tells the package how that went
- * (`../announce/node-reach-hook.ts`): the announcer reads a way that exists while the installed node is read from and its integration holds the `tcp.router` grant, and the router's answer, the port, how the node
+ * What the report is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and tells the package how that went
+ * (`../announce/node-reach-hook.ts`): the report reads a way that exists while the installed node is read from and its integration holds the `tcp.router` grant, and the router's answer, the port, how the node
  * was started and whether it was sent back from punching as the page last said them. Before the page has said anything the router is asked of nothing and no port is known. The person's yes is
  * told back to the page, which asks the router for the port only after it.
  */

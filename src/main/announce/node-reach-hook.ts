@@ -1,6 +1,6 @@
 // How core reads where the node it publishes through stands, without holding it: the package that owns the node (src/packages/ipfs/) says it each time the node's page reports, and answers when
-// the announcer asks the node to listen instead of punching. Until then, and in a unit test, nothing is reported: the router is asked of nothing, no port is known and the node was not started
-// to be reached. Core names no router and no node: it keeps what the announcer's `ReachSource` reads. The other way, core keeps the two things its announcer alone knows (the person's yes to
+// the node is asked to listen instead of punching. Until then, and in a unit test, nothing is reported: the router is asked of nothing, no port is known and the node was not started
+// to be reached. Core names no router and no node: it keeps what the report reads of it. The other way, core keeps the two things it alone knows (the person's yes to
 // publishing and whether the node holds something it announces), and the package lends them to the node's page.
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 
@@ -20,7 +20,7 @@ export interface NodeReachReport {
   readonly settled: boolean
 }
 
-/** What core's announcer alone knows of publishing: how many yeses it took in this run (one each time an announce was allowed), and whether the node holds something it announces. */
+/** What core alone knows of publishing: how many yeses it took in this run (one each time an announce was allowed), and whether the node holds something it announces. */
 export interface PublishingTold {
   readonly yes: number
   readonly held: boolean
@@ -59,12 +59,12 @@ export function sayPublishYes (): void {
   told = { ...told, yes: told.yes + 1 }
 }
 
-/** The node holds something it announces, or no longer does: what the announcer's hold of the node decides. */
+/** The node holds something it announces, or no longer does: what the hold of the node decides. */
 export function sayNodeHolds (held: boolean): void {
   told = { ...told, held }
 }
 
-/** What core's announcer has said so far, for the package to lend the node's page. */
+/** What core has said so far, for the package to lend the node's page. */
 export function publishingTold (): PublishingTold {
   return told
 }

@@ -1,4 +1,4 @@
-// How a report reads what announcing and naming did, without importing them: src/main/announce/ fills the reader once, when the announcer is
+// How a report reads what announcing and naming did, without importing them: src/main/announce/ fills the reader once, when publishing is
 // installed. Before that, and in a unit test, nothing has been announced and no relay is set. What the person's pinning service was asked is read the
 // same way through `pinning-hook.ts` and joined here, since a report states it as part of publishing.
 import type { PublishingReading } from './diagnostics-facts.js'

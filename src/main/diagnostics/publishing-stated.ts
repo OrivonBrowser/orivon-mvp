@@ -93,7 +93,7 @@ export interface PortReading {
   readonly fellBack: 'symmetric-nat' | 'no-public-relay' | 'none'
 }
 
-/** Who can open the sites, as the announcer reads it: the way to reach this computer, the last reading of whether it is reached and, when not, why. */
+/** Who can open the sites, as the node's page says it: the way to reach this computer, the last reading of whether it is reached and, when not, why. */
 export interface ReachReading extends PortReading {
   readonly portOpening: boolean
   readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'
