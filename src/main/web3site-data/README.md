@@ -154,17 +154,16 @@ those of a parent domain and of a sibling host that share a name are left alone 
 cookie the site set for its parent domain (`Domain=example.com`) is therefore not the site's to delete: other sites of that domain
 read it.
 
-**Delete retires what the site's code kept, and the node's page lets go of the files.** A site with the store group of `IPFS_0_1` pins files in a
+**Delete retires what the site's code kept; the node's page lets go of the files.** A site with the store group of `IPFS_0_1` pins files in a
 partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
 `../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
 the site's grants are gone, for the site's own principal and each integration of it that kept something and is not
 installed (an installed one is spared: its own removal retires what it kept, when it is ticked, and `removedFilesStep` and `removedFoldersStep` name
-what the browser or the disk would not let go of): it
-retires the principal's partition in the shared partition and in each profile's, whatever profile the site
-runs in now, so blocks a store holds as cache (what the site read, what an
-unpinned file leaves) are no longer under a name the site can ask for. It asks no node, no host and no pinning service: the browser tells every
-integration handed one of the stamps retired, and the IPFS node's page lets go of every pin it holds in them, in the background and written down until the node can be asked (`packages/ipfs/node/forget.ts`), so a Delete does not wait for the node. The
-step is named *files its code kept* when a partition could not be named anew, and the others are named anew even then. The Swarm chunks and the feed floors the Swarm pages kept
+what could not be): it retires the principal's partition in the shared partition and in each profile's, whatever profile the site
+runs in now, so blocks a store holds as cache (what the site read, what an unpinned file leaves) are no longer under a name the site can ask for.
+It asks no node, host or pinning service: the browser tells each integration handed a stamp retired, and the IPFS node's page lets go of every pin
+it holds there, in the background (`packages/ipfs/node/forget.ts`). The step is named *files its code kept* when a partition could not be named anew,
+and the others are named even then. The Swarm chunks and the feed floors the Swarm pages kept
 for the site (its page's partition, and each partition the step retires) are told to the pages through the browser's retirement of the site's spaces, and a page that
 sleeps hears it when it next runs; that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
