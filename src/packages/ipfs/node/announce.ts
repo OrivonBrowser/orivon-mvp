@@ -67,7 +67,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   const refusal = (reason: string): Error => marked(deps.refusal(reason), 'invalid')
   const limit = (reason: string): Error => marked(deps.limit(reason), 'limit')
   const unavailable = (words: string): Error => marked(deps.unavailable(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
-  /** The error of a call refused before anything was sent to the node: a write ends `unavailable` with it and the next provider is handed the call, and a read ends `unavailable` as with any other. */
+  /** The error of a call refused before anything was sent to the node: a write ends `unavailable` with it and no other provider is handed the call, and a read ends `unavailable` as with any other. */
   const unsent = (words: string): Error => marked(deps.unsent(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens()
   const needSwitch = (): void => { if (!deps.announcing()) throw unsent(PAUSED_WORDS) }
@@ -81,11 +81,12 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     if (failure === 'limit') throw limit('the answer is over the limit')
     throw sentNothing ? unsent(keepWordsOf(reason) ?? '') : unavailable(keepWordsOf(reason) ?? '')
   }
-  const published = async (context: IntegrationCallContext, op: Parameters<PublishOps['run']>[0]['op'], siteId = context.siteId): Promise<IpfsPublished> => {
+  /** `mayBeUnsent` is false for a call that has run `opened`: it asks the router for a port and restarts the node before the node is asked, so a refusal after it is not a call that sent nothing. */
+  const published = async (context: IntegrationCallContext, op: Parameters<PublishOps['run']>[0]['op'], siteId = context.siteId, mayBeUnsent = true): Promise<IpfsPublished> => {
     const space = context.partition
     if (space === undefined) throw refusal('a node keeps content only in the space of a site that asks')
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
-    return reply.ok ? reply.published : fails(reply.failure, reply.reason, unsentOf(reply))
+    return reply.ok ? reply.published : fails(reply.failure, reply.reason, mayBeUnsent && unsentOf(reply))
   }
   /** A call that serves no site, or one the browser gave no id: it has no name or key of its own. */
   const noId = (context: IntegrationCallContext): boolean => context.partition === undefined || context.siteId === undefined
@@ -135,7 +136,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       stopped(context)
       await opened()
       stopped(context)
-      const answer = await published(context, { op: 'provide', cid })
+      const answer = await published(context, { op: 'provide', cid }, context.siteId, false)
       if (answer.op !== 'provide') return fails('unavailable', '')
       deps.changed()
       return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
@@ -194,12 +195,14 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     if (!(await keysOf(context)).some((key) => key.label === label)) throw refused()
     if (!await keeps(context, cid)) throw refused()
     // A name for a folder not announced yet is the first word of it on the network: it needs a way to be reached, and the person's yes (the gate's) opens the port.
+    let asked = false
     if (!(await announcedRoots(context)).some((item) => item.cid === cid)) {
       if (!hasWay()) throw unsent(NO_WAY_WORDS)
       await opened()
+      asked = true
     }
     stopped(context)
-    const answer = await published(context, { op: 'name-publish', label: text(label), cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) })
+    const answer = await published(context, { op: 'name-publish', label: text(label), cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) }, context.siteId, !asked)
     if (answer.op !== 'name-publish') return fails('unavailable', '')
     deps.changed()
     // IPFS_0_2's namePublish result has no `put`: only IPFS_0_3 says how far the put got.

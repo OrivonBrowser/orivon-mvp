@@ -48,7 +48,7 @@ const msLeft = (context: IntegrationCallContext): number | undefined => Number.i
 
 /**
  * What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some.
- * A keep refused before anything was sent to the node (`unsentOf`: the node is down or lacks the feature, the space cannot be listed) is `unsent`, so a write ends `unavailable` and the next provider is handed it,
+ * A keep refused before anything was sent to the node (`unsentOf`: the node is down or lacks the feature, the space cannot be listed) is `unsent`, so a write ends `unavailable` in the page's words and no other provider is handed it,
  * and any other failure of a write that may have left stays `unavailable` here and is told `timeout` by the browser.
  */
 function failureOf (deps: Pick<ProvidedDeps, 'refusal' | 'limit' | 'unavailable'> & Partial<Pick<ProvidedDeps, 'unsent'>>, reply: Failed, keep: boolean): never {

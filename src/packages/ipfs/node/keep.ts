@@ -58,7 +58,7 @@ export interface KeepDeps {
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
 
-/** `fail` for a refusal made before anything was sent to the node, so that nothing was kept for the call: the page ends a write with such a reply `unsent` (`unsentOf`), and the next provider is handed it. */
+/** `fail` for a refusal made before anything was sent to the node, so that nothing was kept for the call: the page ends a write with such a reply `unsent` (`unsentOf`), which the asker is told as `unavailable` in the page's words, and no other provider is handed it. */
 export const failUnsent = (failure: CodeFailure, reason: string): CodeReply<never> => Object.assign(fail(failure, reason), { unsent: true as const })
 
 /** Whether `reply` is a refusal made before anything was sent to the node (`failUnsent`). */

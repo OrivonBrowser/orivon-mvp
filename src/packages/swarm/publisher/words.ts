@@ -23,9 +23,9 @@ export interface ErrorMakers {
   readonly refusal: (reason: string) => Error
   /** A reason the person can mend, in words that say what to do. */
   readonly unavailable: (words: string) => Error
-  /** A bound reached, or a refusal made before anything was sent, in words of one line: the asker is answered `limit` with them, and is never told that the write may have left. Absent, a plain error that carries the code. */
+  /** A bound reached, or a count or a key that cannot be kept, in words of one line: the asker is answered `limit` with them, and is never told that the write may have left. Absent, a plain error that carries the code. */
   readonly limit?: (words: string) => Error
-  /** A write refused before anything was sent or kept (`orivonIntegration.unsent`): the asker is answered `unavailable` with the words, as for a read, and the next provider is handed the call. Absent, as `unavailable`. */
+  /** A write refused before anything was sent or kept (`orivonIntegration.unsent`): the asker is answered `unavailable` with the words, not `timeout`, and no other provider is handed the call. Absent, as `unavailable`. */
   readonly unsent?: (words: string) => Error
 }
 
@@ -61,16 +61,16 @@ export function unavailable (words: string): never {
 }
 
 /**
- * A refusal the page knows sent nothing: a bound reached, a count or a key that cannot be kept, a node that cannot take the write yet. The asker is answered `limit` with the words, a definite answer
- * that ends the walk, where `unavailable` of a function that writes is read as a write that may have left (`timeout`), which a site or an agent may retry against a daily bound.
+ * A refusal the page knows sent nothing, for a bound reached or a count or a key that cannot be kept. The asker is answered `limit` with the words, a definite answer that ends the walk, where
+ * `unavailable` of a function that writes is read as a write that may have left (`timeout`), which a site or an agent may retry against a daily bound.
  */
-export function unsent (words: string): never {
+export function bounded (words: string): never {
   throw own('limit', (makers.limit ?? coded('limit'))(words))
 }
 
 /**
  * A refusal of a write the page knows sent nothing and kept nothing, for a reason the person can mend, in words that say what to do. The asker is answered `unavailable` with the words, as it is for a read,
- * and the router goes on to the next provider, which is handed the same call: nothing of it was sent. Anything that may have left is `unavailable` (told `timeout` for a write), and a bound reached is `unsent` above.
+ * and the router's walk ends there, so no other provider is handed the call. Anything that may have left is `unavailable` (told `timeout` for a write), and a bound reached is `bounded` above.
  */
 export function sentNothing (words: string): never {
   throw own('unavailable', (makers.unsent ?? makers.unavailable)(words))

@@ -67,7 +67,7 @@ describe('making a feed', () => {
   it('makes no key and posts nothing while there is no batch to pay for the manifest', async () => {
     const k = kit({ vault: sealedVault() })
     k.node.stampsNow = []
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('Swarm package') as string })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
     expect(await k.feeds.count(SITE)).toBe(0)
     expect(k.node.manifests).toHaveLength(0)
     expect(k.stats.reading().feedCreates).toMatchObject({ 'no-batch': 1 })
@@ -223,7 +223,7 @@ describe('updating a feed', () => {
     const k = kit({ vault: sealedVault() })
     await k.publisher.feedCreate(call(), 'site')
     k.node.stampsNow = [stamp({ utilization: 16 })]
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining('Swarm package') as string })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
     expect(k.node.updates).toHaveLength(0)
     const found = await k.feeds.find(SITE, 'site')
     expect(found.state === 'ok' && found.record.pending).toBeUndefined()

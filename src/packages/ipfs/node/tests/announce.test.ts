@@ -16,7 +16,7 @@ import { keyScopeOf } from '../../../../protocols/verifier-host/partition-key.js
 import { createAnnounced } from '../announce.js'
 import type { AnnounceDeps } from '../announce.js'
 import { createForget, createSiteForget, siteForgetHandler } from '../forget.js'
-import { PinTurns } from '../keep.js'
+import { failUnsent, PinTurns } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createPublishOps } from '../publish.js'
 import { createSiteNames } from '../site-names.js'
@@ -176,7 +176,7 @@ describe('the checks the page keeps', () => {
 
   it('end every call with announcing off, before the node is asked', async () => {
     const { fns, calls, context } = answered({ announcing: () => false })
-    // Nothing was sent, so each call ends `unsent`: a write is answered `unavailable` and the next provider is handed it.
+    // Nothing was sent, so each call ends `unsent`: a write is answered `unavailable` in the page's words and no other provider is handed it.
     await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
     await expect(fns['keyCreate']?.(context, 'blog')).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
     await expect(fns['keys']?.(context)).rejects.toThrow(`unsent: ${PAUSED_WORDS}`)
@@ -200,5 +200,24 @@ describe('the checks the page keeps', () => {
     await expect(kept.fns['provide']?.(kept.context, ROOT)).rejects.toThrow('unavailable')
     expect(order).toEqual(['yes'])
     expect(kept.calls).toEqual(['provide'])
+  })
+
+  it('tell a node\'s refusal after the person\'s yes as `unavailable`, not `unsent`: the yes asks the router for a port and starts the node before the node is asked', async () => {
+    const down = { run: async () => failUnsent('unavailable', 'the node is not running'), addresses: async () => failUnsent('unavailable', 'the node is not running') } as unknown as AnnounceDeps['node']
+    const provide = answered({ node: down })
+    await expect(provide.fns['provide']?.(provide.context, ROOT)).rejects.toThrow('unavailable')
+    // The same reply to a call that asked for no yes is a write that sent nothing.
+    const key = answered({ node: down })
+    await expect(key.fns['keyCreate']?.(key.context, 'blog')).rejects.toThrow('unsent')
+    // A name for a folder not announced yet asks for the yes before the node is asked, so its refusal is told `unavailable`; one for a folder that is announced asked for none.
+    const run = (announced: boolean) => async (request: { readonly op: { readonly op: string } }) => request.op.op === 'keys'
+      ? { ok: true, published: { op: 'keys', keys: [{ label: 'blog', name: 'k', cid: null, sequence: null, published: null }] } }
+      : request.op.op === 'provided'
+        ? { ok: true, published: { op: 'provided', provided: announced ? [{ cid: ROOT, announced: 1 }] : [], reachable: true, punch: null } }
+        : failUnsent('unavailable', 'the node is not running')
+    const fresh = answered({ node: { run: run(false), addresses: down.addresses } as unknown as AnnounceDeps['node'] })
+    await expect(fresh.fns['namePublish']?.(fresh.context, 'blog', ROOT)).rejects.toThrow('unavailable')
+    const held = answered({ node: { run: run(true), addresses: down.addresses } as unknown as AnnounceDeps['node'] })
+    await expect(held.fns['namePublish']?.(held.context, 'blog', ROOT)).rejects.toThrow('unsent')
   })
 })

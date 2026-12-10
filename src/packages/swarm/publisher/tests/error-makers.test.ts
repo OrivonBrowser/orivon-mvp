@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fail } from '../../../../broker/errors.js'
-import { asOrivonError, beforeSending, codeOf, refused, sentNothing, unavailable, unsent, useErrorMakers } from '../words.js'
+import { asOrivonError, beforeSending, bounded, codeOf, refused, sentNothing, unavailable, useErrorMakers } from '../words.js'
 
 const brokerMakers = { refusal: (reason: string) => fail('invalid', reason), unavailable: (words: string) => fail('unavailable', words) }
 
@@ -42,7 +42,7 @@ describe('the errors a call ends with are made by what runs the publisher', () =
 
   it('keeps a bound the page reached a `limit`, which `sentNothing` never is', () => {
     useErrorMakers({ ...brokerMakers, limit: (words) => fail('limit', words) })
-    expect(() => unsent('the most it may')).toThrowError(expect.objectContaining({ code: 'limit' }))
+    expect(() => bounded('the most it may')).toThrowError(expect.objectContaining({ code: 'limit' }))
   })
 
   it('ends an error that was not made here as `unavailable` with fixed words, never with what the host said', () => {

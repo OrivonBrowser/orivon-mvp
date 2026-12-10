@@ -13,7 +13,7 @@ import { REPLY_MARGIN_MS } from './ports.js'
 import type { BatchListed, FeedMade, FeedUpdated, NodeTarget, PublishCall, PublisherDeps } from './ports.js'
 import type { FeedOutcome } from './stats.js'
 import { targetOf } from './target.js'
-import { asOrivonError, beforeSending, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, refused, unavailable, unsent, writesOverWords } from './words.js'
+import { asOrivonError, beforeSending, bounded, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, refused, unavailable, writesOverWords } from './words.js'
 
 /** What a feed's manifest and one update stamp, with room to spare. */
 const FEED_STAMP_BYTES = 8 * CHUNK_BYTES
@@ -56,22 +56,22 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
 
   async function ready (target: NodeTarget): Promise<void> {
     const why = await target.ready()
-    if (why !== undefined) unsent(why)
+    if (why !== undefined) bounded(why)
   }
 
   /** Counts a write against what the caller may stamp on the batch in a day, before it is made: the words it ends with when it may not. */
   async function withinBound (call: PublishCall, batchId: string, decide: Decide): Promise<void> {
     const stamped: Stamped = await deps.feeds.stamp(call.caller, batchId, deps.now())
     if (stamped === 'ok') return
-    if (stamped === 'over') { decide('bounded'); return unsent(writesOverWords(MAX_FEED_WRITES_PER_DAY)) }
-    if (stamped === 'unreadable') { decide('unreadable'); return unsent(COUNT_UNREADABLE) }
+    if (stamped === 'over') { decide('bounded'); return bounded(writesOverWords(MAX_FEED_WRITES_PER_DAY)) }
+    if (stamped === 'unreadable') { decide('unreadable'); return bounded(COUNT_UNREADABLE) }
     decide('failed')
-    return unsent(COUNT_NOT_KEPT)
+    return bounded(COUNT_NOT_KEPT)
   }
 
   async function made (call: PublishCall, label: string, decide: Decide, target: NodeTarget): Promise<FeedMade> {
     const found = await deps.feeds.find(call.caller, label)
-    if (found.state === 'unreadable') { decide('unreadable'); return unsent(NOT_READABLE) }
+    if (found.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
     if (found.state === 'ok' && found.record.manifest !== undefined) {
       decide('again')
       return { owner: found.record.owner, topic: found.record.topic, manifest: found.record.manifest, sealed: found.record.sealed }
@@ -79,9 +79,9 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     await ready(target)
     const batch = await beforeSending(async () => await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') }))
     const key = await deps.feeds.create(call.caller, label)
-    if (key.state === 'unreadable') { decide('unreadable'); return unsent(NOT_READABLE) }
-    if (key.state === 'failed') { decide('failed'); return unsent(NOT_KEPT) }
-    if (key.state === 'full') { decide('bounded'); return unsent(feedsFullWords(MAX_FEEDS_PER_CALLER)) }
+    if (key.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
+    if (key.state === 'failed') { decide('failed'); return bounded(NOT_KEPT) }
+    if (key.state === 'full') { decide('bounded'); return bounded(feedsFullWords(MAX_FEEDS_PER_CALLER)) }
     if (key.made) deps.stats.keyStood(key.record.sealed ? 'sealed' : 'session')
     const { owner, topic } = key.record
     await withinBound(call, batch.batchId, decide)
@@ -95,7 +95,7 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     const signal = within(call)
     const found = await deps.feeds.find(call.caller, label)
     if (found.state === 'none') return refused()
-    if (found.state === 'unreadable') { decide('unreadable'); return unsent(NOT_READABLE) }
+    if (found.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
     await ready(target)
     const batch = await beforeSending(async () => await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') }))
     // One update of a feed at a time: two at once would be written at one index.
@@ -110,12 +110,12 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
           index = await nextUpdateIndex(async (at) => await target.node.updateExists(record.owner, record.topic, at, signal), hint ?? record.pending)
         } catch {
           decide('unavailable')
-          return unsent(NO_END)
+          return bounded(NO_END)
         }
       }
       await withinBound(call, batch.batchId, decide)
       deps.stats.indexFound(record.pending === undefined ? 'kept' : 'recovered')
-      if (!await deps.feeds.markPending(call.caller, label, index)) { decide('failed'); return unsent(NOT_NOTED) }
+      if (!await deps.feeds.markPending(call.caller, label, index)) { decide('failed'); return bounded(NOT_NOTED) }
       const signed = signFeedUpdate(record.key, record.topic, index, Math.floor(deps.now() / 1000), reference)
       const posted = await target.node.postUpdate(signed, batch.batchId, signal)
       // The pending mark stays: whether the update reached the network is not known, and the next call asks.
