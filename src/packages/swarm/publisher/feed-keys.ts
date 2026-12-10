@@ -70,7 +70,7 @@ function recordOf (body: Record<string, unknown>, sealed: boolean): FeedRecord |
   return { key: bytes, owner: feedOwnerOf(bytes), topic, next: BigInt(next), sealed, ...(manifest === undefined ? {} : { manifest }), ...(pending === undefined ? {} : { pending: BigInt(pending) }) }
 }
 
-export interface FeedKeys extends Pick<FeedLimits, 'stamp' | 'noteUploaded' | 'uploaded'> {
+export interface FeedKeys extends Pick<FeedLimits, 'stamp'> {
   find: (caller: string, label: string) => Promise<Found>
   /** The feed for `caller` and `label`, made when there is none and the caller has room for another; a kept record this version cannot read is never replaced. */
   create: (caller: string, label: string) => Promise<Made>
@@ -123,8 +123,6 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
 
   return {
     stamp: limits.stamp,
-    noteUploaded: limits.noteUploaded,
-    uploaded: limits.uploaded,
 
     async find (caller, label) {
       return (await read(feedIdOf(caller, label))).found

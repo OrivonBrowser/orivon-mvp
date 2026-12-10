@@ -249,19 +249,14 @@ describe('forgetting the feeds of a site', () => {
     expect((await restarted.find(OTHER, 'a')).state).toBe('ok')
   })
 
-  it('removes what the caller may spend and what it uploaded with its keys, and no other caller\'s, across a restart', async () => {
+  it('removes what the caller may spend with its keys, and no other caller\'s, across a restart', async () => {
     const vault = sealedVault()
     const keys = createFeedKeys(vault)
     await keys.create(SITE, 'a')
     await keys.stamp(SITE, 'ab'.repeat(32), 1_700_000_000_000)
-    await keys.noteUploaded(SITE, 'cd'.repeat(32))
     await keys.stamp(OTHER, 'ab'.repeat(32), 1_700_000_000_000)
-    await keys.noteUploaded(OTHER, 'cd'.repeat(32))
     expect(await keys.count(SITE)).toBe(1)
     expect(await keys.dropCaller(SITE)).toBe(1)
-    const restarted = createFeedKeys(sealedVault())
-    expect(await restarted.uploaded(SITE, 'cd'.repeat(32))).toBe(false)
-    expect(await restarted.uploaded(OTHER, 'cd'.repeat(32))).toBe(true)
     expect(sealedVault().ids()).toHaveLength(2)
   })
 
