@@ -131,8 +131,7 @@ describe('swarmEndpoints', () => {
 })
 
 describe('buildHostConfig', () => {
-  let keyScopeSalt: () => string
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => orderReading(ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },
@@ -147,7 +146,6 @@ describe('buildHostConfig', () => {
   })
 
   beforeEach(() => {
-    keyScopeSalt = () => 'key-scope-salt'
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
     vi.mocked(tunnelFront).mockResolvedValue(undefined)
@@ -246,19 +244,11 @@ describe('buildHostConfig', () => {
     expect(config).not.toHaveProperty('swarmEndpoints')
   })
 
-  it('gives the host the key scope salt beside the partition salt, each its own, so a replaced partition salt does not move the keys', async () => {
-    keyScopeSalt = () => 'scope-salt'
-    expect((await buildHostConfig(inputs('node'))).ipfsNode).toMatchObject({ partitionSalt: 'salt', keyScopeSalt: 'scope-salt' })
-  })
-
-  it('starts the host without a key scope when the salt cannot be read, so IPFS is read as before and no key is made', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-    keyScopeSalt = () => { throw new Error('the key scope salt file is not a salt; it is left as it is') }
+  it('gives the node its partition salt and no key scope: the node\'s keys are the node page\'s', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.ipfsNode).toMatchObject({ partitionSalt: 'salt' })
     expect(config.ipfsNode).not.toHaveProperty('keyScopeSalt')
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('the key scope could not be read'), expect.any(String))
-    logged.mockRestore()
+    expect(config.ipfsNode).not.toHaveProperty('siteNames')
   })
 
   it('hands the host the order it loads by, the seam\'s conversion included', async () => {

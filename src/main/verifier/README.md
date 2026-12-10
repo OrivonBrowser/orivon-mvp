@@ -281,9 +281,8 @@ sealed one back. Where no real keyring is behind the vault, in a private session
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
 that imports `electron`. The Swarm package's section of `orivon://report` ([`../../packages/swarm/README.md`](../../packages/swarm/README.md)) reads whether a plain key is left from this folder (`swarmPlainKeyLeft` in `swarm-node-subsystem.ts`).
-The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
-(`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
-whose file cannot be read starts the host without it (no key is then made or used).
+The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds. The id of each site the page keeps keys and names under is made with `VerifierStore.keyScopeSalt`
+(`key-scope-salt` in the verifier folder, read by `site-ids.ts`), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; the verifier host is never handed it.
 
 The port the IPFS node publishes through is the node page's: it asks the person's router for it under its `tcp.router` grant and starts the node the way the answer asks, in
 [`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What this folder keeps is `ipfsRouterWay` in `ipfs-node.ts`, the way the announcer is told the node can be reached through

@@ -359,7 +359,6 @@ export function boot (runtime: Runtime): void {
       portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
       ipfsLookupService: () => nodeSettings().lookupService(),
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
-      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
       routerHeld: (principal) => ctx.broker?.app.heldSync(principal, 'tcp.router') ?? true,
       settings: shell.settings,
       swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',

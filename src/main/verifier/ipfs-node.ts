@@ -23,9 +23,6 @@ const NODE_CODE = 'IPFS_0_1'
 /** The relay the person set for publishing a site, empty for none. Set once the settings are read; until then there is none, the setting's default. */
 let publishRelay: () => string = () => ''
 
-/** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
-let keepAnnounced: () => boolean = () => true
-
 /** Whether the person's IPFS node row is not Off, and whether the gateways row is On. Set once the settings are read; until then they are, the defaults. */
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
@@ -39,11 +36,10 @@ let portHolder: ((principal: string, port: number) => PortHolder | undefined) | 
 /** Whether the node's integration holds a `tcp.router` grant now, read from the broker once it exists: without one the router's port is no way to be reached. Until it is set the grant is taken as held. */
 let routerHeld: (principal: string) => boolean = () => true
 
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean }): void {
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, routerHeld?: (principal: string) => boolean }): void {
   if (options.portHolder !== undefined) portHolder = options.portHolder
   if (options.routerHeld !== undefined) routerHeld = options.routerHeld
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
-  if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
   if (options.entries !== undefined) rows = options.entries
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
@@ -92,11 +88,6 @@ export const ipfsRouterWay = {
 /** Whether the person has set a relay the node can publish through: what a page that asks to announce a site is told is missing when not. */
 export function ipfsPublishRelaySet (): boolean {
   return Object.keys(relayOptions(publishRelay())).length > 0
-}
-
-/** Whether the person keeps published sites announced: with it off nothing is announced or renewed. */
-export function ipfsKeepAnnounced (): boolean {
-  return keepAnnounced()
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

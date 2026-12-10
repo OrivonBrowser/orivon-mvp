@@ -194,17 +194,6 @@ describe('the verifier subsystem', () => {
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
-    it('starts the IPFS node with the switch for keeping published sites announced as the person has it now, on until it is read', async () => {
-      let keep = true
-      const launched = await launchWith(() => 'node')
-      expect(launched.ipfsKeepAnnounced()).toBe(true)
-      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, ipfsKeepAnnounced: () => keep })
-      keep = false
-      expect(launched.ipfsKeepAnnounced()).toBe(false)
-      keep = true
-      expect(launched.ipfsKeepAnnounced()).toBe(true)
-    })
-
     it('stops the IPFS node whether it is held or not when a setting that decides its arguments changes, and when the tunnel setting does', async () => {
       const launched = await launchWith(() => 'node')
       const { ipfsNode } = await import('../ipfs-node.js')
