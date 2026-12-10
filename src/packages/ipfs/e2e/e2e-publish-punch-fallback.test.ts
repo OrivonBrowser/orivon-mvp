@@ -117,7 +117,7 @@ it('[app:publish-punches-when-no-port-is-mapped] says nothing while the node pun
 
   // The node, listening, no longer says anything of punching, and is not reached: the report reads it as any, unreachable for the router's reason.
   node.setPunch('off')
-  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'unreachable', 75_000)).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
+  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'unreachable', 25)).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -135,7 +135,7 @@ it('[app:publish-punches-when-no-port-is-mapped] states nothing when, the node l
   node.setPunch('off')
   node.setReachable(true)
 
-  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'direct', 75_000)).toMatchObject({ reach: 'direct' })
+  expect(await publishSectionWhere(app, chrome, (section) => section.reach === 'direct', 25)).toMatchObject({ reach: 'direct' })
   expect(await reachConditionWhere(app, chrome, (words) => words?.includes('Visitors cannot open') !== true)).not.toContain('Visitors cannot open')
   expect(await questionGone(app)).toBe(true)
   const read = (await runCode(site, view, CODE, [{ fn: 'published' }])).steps[0]

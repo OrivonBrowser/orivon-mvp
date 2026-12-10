@@ -46,9 +46,9 @@ export async function readPublishSection (app: ElectronApplication, chrome: Page
 }
 
 /** The section once `ok` holds of it, for counts the page tells a moment after the call that made them. */
-export async function publishSectionWhere (app: ElectronApplication, chrome: Page, ok: (section: PublishSectionReading) => boolean): Promise<PublishSectionReading> {
+export async function publishSectionWhere (app: ElectronApplication, chrome: Page, ok: (section: PublishSectionReading) => boolean, attempts = 12): Promise<PublishSectionReading> {
   let last = await readPublishSection(app, chrome)
-  for (let attempt = 0; attempt < 12 && !ok(last); attempt++) {
+  for (let attempt = 0; attempt < attempts && !ok(last); attempt++) {
     await new Promise<void>((resolve) => { setTimeout(resolve, 1_000) })
     last = await readPublishSection(app, chrome)
   }
