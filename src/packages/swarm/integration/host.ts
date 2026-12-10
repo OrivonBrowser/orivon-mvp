@@ -14,6 +14,7 @@ import { createOwnNodeKeeper } from './own-node.js'
 import { createOwnNodeCounts } from './own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
 import { tellCounts } from './own-node-wire.js'
+import { tellFeedCounts } from './feed-report.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -187,7 +188,7 @@ const flow = createStagedUpload({
 // The feeds of the sites this page serves: each is kept in the page's secrets under the id of the site the call carries, which survives a Clear of the site's data and ends with a Delete of it. The person's yes to
 // a feed's update is the browser's gate, asked before the call arrives, so the page asks nothing of its own.
 const feeds = createFeedKeys(ownVault)
-const stats = new SwarmPublishStats(log, () => keeper.chosen(), () => counts.reading())
+const stats = new SwarmPublishStats(log, () => keeper.chosen(), () => counts.reading(), () => { const { feedCreates, feedUpdates } = stats.reading(); tellFeedCounts(feedCreates, feedUpdates) })
 const feedFlow = createFeedFlow({ node, nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN), chosen: () => keeper.chosen(), own: () => keeper.handle(), feeds, stats, now: Date.now }, () => {})
 // A feed is read only once the vault has loaded and the feeds an earlier version kept have been carried in: before that a feed of a site would look like none, and a new one would be made over it.
 const feedsSettled = async (): Promise<void> => {

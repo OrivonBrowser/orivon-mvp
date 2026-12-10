@@ -257,7 +257,7 @@ describe('forgetting the feeds of a site', () => {
     await keys.stamp(OTHER, 'ab'.repeat(32), 1_700_000_000_000)
     expect(await keys.count(SITE)).toBe(1)
     expect(await keys.dropCaller(SITE)).toBe(1)
-    expect(sealedVault().ids()).toHaveLength(2)
+    expect(sealedVault().ids()).toHaveLength(1)
   })
 
   it('throws when a key could not be removed, and has removed the rest', async () => {

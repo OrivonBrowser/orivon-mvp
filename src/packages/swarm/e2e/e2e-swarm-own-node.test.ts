@@ -59,7 +59,8 @@ afterAll(async () => {
 })
 
 async function reading (target: ElectronApplication = app): Promise<SwarmPublishingReading> {
-  return await target.evaluate(() => globalThis.__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
+  // Nothing exposes this seam now (the browser installs no publisher), so this reads nothing until the node's counts reach the report.
+  return await target.evaluate(() => (globalThis as { __orivonDevSwarmPublisher?: { stats: { reading: () => unknown } } }).__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
 }
 
 /** What the Swarm node's page keeps in its own storage: the setting of the node named, and everything else it holds there as one text, to read a token's absence from. */

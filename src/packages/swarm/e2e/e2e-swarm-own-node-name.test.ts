@@ -45,7 +45,8 @@ afterAll(async () => {
 })
 
 async function reading (): Promise<SwarmPublishingReading> {
-  return await app.evaluate(() => globalThis.__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
+  // Nothing exposes this seam now (the browser installs no publisher), so this reads nothing until the node's counts reach the report.
+  return await app.evaluate(() => (globalThis as { __orivonDevSwarmPublisher?: { stats: { reading: () => unknown } } }).__orivonDevSwarmPublisher?.stats.reading()) as SwarmPublishingReading
 }
 
 /** A connection the Swarm node's page opens with its own sockets, to `host`:`port`: how it ended, as the code the browser gave it. */

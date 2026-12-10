@@ -82,9 +82,9 @@ export class SwarmPublishStats {
 
   /**
    * `page` is what the Swarm node's page counted of the node the person named and of the uploads it made (`../integration/own-node-counts.ts`): the checks, the uploads and the
-   * read-backs go through that page, so the report adds its counts to those counted here.
+   * read-backs go through that page, so the report adds its counts to those counted here. `fed` is called after each feed making or update, so the page can tell its counts.
    */
-  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin', private readonly page: () => OwnNodeCountsReading | undefined = () => undefined) {}
+  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin', private readonly page: () => OwnNodeCountsReading | undefined = () => undefined, private readonly fed: () => void = () => {}) {}
 
   /** The counts of every upload count here; those through the node the person named count again apart, so a report can tell the two nodes' outcomes apart. */
   uploaded (outcome: UploadOutcome, node: NodeKind = 'builtin'): void {
@@ -97,12 +97,14 @@ export class SwarmPublishStats {
     this.#creates[outcome] += 1
     if (node === 'own') this.#ownCreates[outcome] += 1
     this.log(`[swarm-publish] feed create: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
+    this.fed()
   }
 
   feedUpdated (outcome: FeedOutcome, node: NodeKind = 'builtin'): void {
     this.#updates[outcome] += 1
     if (node === 'own') this.#ownUpdates[outcome] += 1
     this.log(`[swarm-publish] feed update: ${outcome}${node === 'own' ? ' (own node)' : ''}`)
+    this.fed()
   }
 
   /** What reading an answer of the node the person named back from it showed. */
