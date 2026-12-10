@@ -16,8 +16,6 @@ export type { HostProcess }
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
   ipnsSequence: (key: string, sequence: string) => void
-  /** How many IPNS names the host keeps findable for pages now (`names-kept`), said at every change and once when it starts. */
-  namesKept?: (count: number) => void
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
@@ -187,7 +185,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
-      case 'names-kept': events.namesKept?.(message.count); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break

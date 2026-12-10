@@ -106,6 +106,19 @@ describe('the keys a site makes', () => {
 })
 
 describe('the names a site keeps', () => {
+  it('say nothing of a name in what the page logs when the node does not take its record', async () => {
+    const { names, store, deps } = await rig()
+    const mine = await signed(1)
+    await names.put(SITE_A, mine.name, mine.record, 3600)
+    const lines: string[] = []
+    const refusing: Send = async (url, init) => new URL(url).pathname === '/orivon/ipns/put' ? new Response('no', { status: 500 }) : await deps.send(url, init)
+    const again = createSiteNames({ node: { ...deps, send: refusing }, store, on: () => true, log: (line) => { lines.push(line) } })
+    again.nodeReady()
+    await again.settled()
+    expect(lines.filter((line) => line.includes('500'))).toHaveLength(1)
+    expect(lines.join('\n')).not.toContain(mine.name)
+  })
+
   it('are listed for the site that put them and for no other id; a Clear keeps them, a restart finds them', async () => {
     const { names, store, deps } = await rig()
     const mine = await signed(1)

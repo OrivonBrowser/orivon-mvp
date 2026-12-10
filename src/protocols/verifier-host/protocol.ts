@@ -41,22 +41,8 @@ export * from './reader-word-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
-
-/** A pin the IPFS node holds in a partition. */
-export interface IpfsPin {
-  readonly cid: string
-  readonly blocks?: number
-  readonly bytes?: number
-}
-
-/** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
-export const INTERNAL_PARTITION = 'code:orivon-internal'
-
-/** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
-export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }
 /** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
 export const MAX_SOURCE_ID = 512
 /** The longest name a source may be given in a mount's provenance. */
@@ -310,6 +296,13 @@ export interface HostLoadChoice {
   readonly scope?: string
 }
 
+/** A pin the IPFS node holds in a partition. */
+export interface IpfsPin {
+  readonly cid: string
+  readonly blocks?: number
+  readonly bytes?: number
+}
+
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
@@ -395,7 +388,6 @@ export type FromHost =
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
-  | NamesKeptMessage
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }

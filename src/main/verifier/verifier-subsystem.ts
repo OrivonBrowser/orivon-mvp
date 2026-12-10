@@ -37,7 +37,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { hostKeeps, keptNamesCount } from './host-keeps.js'
+import { hostKeeps } from './host-keeps.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
@@ -416,7 +416,7 @@ export const verifierSubsystem: Subsystem = {
           console.error(`[verifier] ${reason}`)
           changed()
         },
-        ...hostKeeps({ store: verifierStore, changed }),
+        ...hostKeeps({ store: verifierStore }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
