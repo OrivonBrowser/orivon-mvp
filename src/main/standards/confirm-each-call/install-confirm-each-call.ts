@@ -2,22 +2,31 @@
 // book the person's yes is kept in. Called once by `install-standards.ts`. Tied to Electron through the question panel (`../../publish-scan/ask-in-tab.ts`).
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
-import type { YesBook } from '../../announce/yes-book.js'
 import { askInTab } from '../../publish-scan/ask-in-tab.js'
 import type { SubsystemContext } from '../../registry.js'
 import type { StandardsService } from '../standards-service.js'
 import { createConfirmGate } from './confirm-gate.js'
+import { YesBook } from './yes-book.js'
+
+/** What tells the process that cached data was cleared: the verifier's `forget-events.ts`, handed in by `index.ts`. */
+export interface ForgetNotices {
+  /** Cached data was cleared: the node's store is gone with every announce. Returns the unsubscribe. */
+  readonly onCleared: (listener: () => void) => () => void
+}
 
 export interface ConfirmEachCallInputs {
-  /** The book of yes answers the browser keeps, so that a Delete of a site and a clear of cached data empty these answers with the others. */
-  readonly yes: Pick<YesBook, 'has' | 'remember'>
+  /** Told when cached data was cleared: what the person said yes to is forgotten, as the files the yes was for are gone from the node. */
+  readonly forgets?: ForgetNotices | undefined
   /** Whether the person's mode answers the sheet for an AI agent (Auto does). */
   readonly answeredByMode?: AnsweredByMode | undefined
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: ((principal: string) => number) | undefined
 }
 
-export function installConfirmEachCall (ctx: SubsystemContext, standards: StandardsService, { yes, answeredByMode, retirementsOf }: ConfirmEachCallInputs): void {
+export function installConfirmEachCall (ctx: SubsystemContext, standards: StandardsService, { forgets, answeredByMode, retirementsOf }: ConfirmEachCallInputs): void {
+  // The book of the yes answers: a Delete of a site retires its partitions, which empties its answers (`retirementsOf`), and a clear of cached data empties them all.
+  const yes = new YesBook()
+  forgets?.onCleared(() => { yes.clear() })
   const gate = createConfirmGate({
     yes,
     ask: askInTab,

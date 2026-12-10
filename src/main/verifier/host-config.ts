@@ -24,7 +24,6 @@ export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   /** The sources installed integrations brought that load by asking a server, read once for each host built. */
   readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost' | 'rowsForHost'>
-  readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   /** The installed name resolvers of every namespace and of `.eth`, in the person's order; none until the standards exist. */
   readonly nameResolvers: () => readonly NameChainEntry[]
@@ -132,7 +131,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
-    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice() } }),
+    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt() } }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),

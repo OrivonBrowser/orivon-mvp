@@ -93,10 +93,6 @@ function main (): void {
       host?.then((running) => { running.node(message) }, () => {})
       return
     }
-    if (message.type === 'ipfs-lookup') {
-      host?.then((running) => { running.ipfsLookup(message.allowed) }, () => {})
-      return
-    }
     if (message.type === 'name-schemes') {
       host?.then((running) => { running.nameSchemes(message.schemes) }, () => {})
       return

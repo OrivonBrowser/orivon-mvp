@@ -1,4 +1,4 @@
-// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/main/standards/ src/main/integrations/ src/broker/ src/main/announce/ src/main/preview/
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/main/standards/ src/main/integrations/ src/broker/ src/main/preview/
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -9,7 +9,7 @@ import { ROOT, sourcesUnder } from '../../../tests/privilege-scan.js'
  * node the package's declaration lists as it reads any installed node (`src/main/verifier/page-node.ts`), so a file of these folders that named the package would be a
  * privilege the installed integration of the same type lacks. The one line that may is the import of the package's door where the standards install.
  */
-const FOLDERS = ['src/protocols/verifier-host', 'src/main/verifier', 'src/main/standards', 'src/main/integrations', 'src/broker', 'src/main/announce', 'src/main/preview']
+const FOLDERS = ['src/protocols/verifier-host', 'src/main/verifier', 'src/main/standards', 'src/main/integrations', 'src/broker', 'src/main/preview']
 const NAMES_THE_PACKAGE = /builtin:ipfs-node|\bIPFS_NODE_ID\b|\bIPFS_PACKET\b|packages\/ipfs\b|ipfs\.orivon\.eth/
 const THE_DOOR = /^\s*import\b.*packages\/ipfs\/main\/index\.js/
 const COMMENT = /^\s*(?:\/\/|\/?\*)/

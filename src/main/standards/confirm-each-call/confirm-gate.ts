@@ -7,7 +7,7 @@
 // sheet leave the next call free to ask. Calls made together share one answer only when the same caller made them for the same
 // party: another caller, or an AI agent the person's mode answers for, is never handed it, and a call that ended while it was asked answers nothing for a call that waited on it.
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
-import type { YesBook, YesNetwork } from '../../announce/yes-book.js'
+import type { YesBook, YesNetwork } from './yes-book.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { ConfirmedCall } from '../../../standards/registry.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'

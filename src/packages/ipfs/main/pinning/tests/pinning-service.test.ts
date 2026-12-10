@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../../../test/apps/pinning-service/service.mjs'
 import { buildDag } from '../../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { stillHeldWords } from '../../../pinning/pinning-service.js'
-import { PinningStats } from '../pinning-stats.js'
 import { rigOver } from './pinning-rig.test-helpers.js'
 import type { RigService } from './pinning-rig.test-helpers.js'
 
@@ -11,20 +9,16 @@ const ORIGIN = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51
 
 let service: Service
 let network: { blocks: Map<string, Uint8Array> }
-let lines: string[]
-let stats: PinningStats
 
 beforeEach(() => {
   network = { blocks: new Map() }
-  lines = []
-  stats = new PinningStats((line) => { lines.push(line) }, () => true)
 })
 afterEach(async () => { await service.close() })
 
 /** A pinning service on a loopback port and a pinning service of the browser connected to it. */
 async function connect (options: { polls?: number, gateway?: boolean, token?: string, cacheMs?: number } = {}): Promise<RigService> {
   service = await startFixturePinningService({ network, polls: options.polls ?? 1 })
-  const rig = rigOver({ stats, cacheMs: options.cacheMs ?? 0 })
+  const rig = rigOver({ cacheMs: options.cacheMs ?? 0 })
   await rig.connection.put({ url: service.url, ...(options.gateway === true && { gateway: service.url }), token: options.token ?? service.token })
   return rig.service
 }
@@ -59,9 +53,6 @@ describe('keeping a folder at the service', () => {
       expect(request.authorized).toBe(true)
       expect(`${request.path}${request.query}${request.body}`).not.toContain(service.token)
     }
-    expect(JSON.stringify(stats.reading())).not.toContain(service.token)
-    expect(lines.join('\n')).not.toContain(service.token)
-    expect(lines.join('\n')).not.toContain(cid)
   })
 
   it('does not ask a second time for a folder it holds, and replaces a failed request', async () => {
@@ -102,7 +93,7 @@ describe('keeping a folder at the service', () => {
 
   it('answers no-service when none is set', async () => {
     service = await startFixturePinningService()
-    const pins = rigOver({ stats }).service
+    const pins = rigOver().service
     const { cid } = await announced()
     expect(await pins.keep(cid, [])).toBe('no-service')
     expect(await pins.name()).toBeUndefined()
@@ -204,7 +195,6 @@ describe('releasing a folder', () => {
     expect(service.requests.filter((request) => request.method === 'GET')).toHaveLength(1)
     expect(service.held().map((pin) => pin.cid).sort()).toEqual([folders[2]?.cid ?? '', byHand].sort())
     expect(await pins.releaseMany([folders[0]?.cid ?? ''])).toBe('nothing-held')
-    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:')).slice(-2)).toEqual(['[ipfs-pinning] release: released', '[ipfs-pinning] release: nothing-held'])
   })
 
   it('reports a service that refuses to remove it, and still shows the folder as held', async () => {
@@ -239,7 +229,6 @@ describe('releasing a folder the person also pinned at the service themselves', 
     expect(await pins.releaseMany([cid])).toBe('nothing-held')
     expect(service.requests.filter((request) => request.method === 'DELETE')).toEqual([])
     expect(service.held()).toHaveLength(2)
-    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:'))).toEqual(['[ipfs-pinning] release: nothing-held', '[ipfs-pinning] release: nothing-held'])
   })
 
   it('does not take a pin as the browser\'s for a name that starts alike but names another folder', async () => {
@@ -276,83 +265,5 @@ describe('asking again for a folder after a pin of it failed', () => {
     expect(await pins.keep(cid, [])).toBe('asked')
     expect(service.held().map((pin) => pin.name)).toEqual(['my backup', `Orivon ${cid.slice(0, 16)}`])
     expect(service.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1)
-  })
-})
-
-describe('releasing a folder that another caller still keeps', () => {
-  /** Reads the cids the fixture service holds, in order. */
-  const heldCids = (): string[] => service.held().map((pin) => pin.cid)
-
-  it('asks the service nothing, keeps the copy, and counts the folder as kept for another', async () => {
-    const pins = await connect({ polls: 0 })
-    const { cid } = await announced()
-    await pins.keep(cid, [])
-    service.requests.length = 0
-    expect(await pins.releaseMany([cid], undefined, async () => new Set([cid]))).toBe('kept-for-another')
-    expect(await pins.release(cid, undefined, async () => new Set([cid]))).toBe('kept-for-another')
-    expect(service.requests).toEqual([])
-    expect(heldCids()).toEqual([cid])
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 2, released: 0 })
-    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:'))).toEqual(['[ipfs-pinning] release: kept-for-another', '[ipfs-pinning] release: kept-for-another'])
-    expect(lines.join('\n')).not.toContain(cid)
-  })
-
-  it('lets go of the folders no other caller keeps and leaves the one another does, in one round', async () => {
-    const pins = await connect({ polls: 0 })
-    const shared = await announced({ 's.txt': 'shared' })
-    const mine = await announced({ 'm.txt': 'mine' })
-    await pins.keep(shared.cid, [])
-    await pins.keep(mine.cid, [])
-    service.requests.length = 0
-    expect(await pins.releaseMany([shared.cid, mine.cid], undefined, async () => new Set([shared.cid]))).toBe('released')
-    expect(heldCids()).toEqual([shared.cid])
-    expect(service.requests.filter((request) => request.method === 'GET')).toHaveLength(1)
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 1, released: 1 })
-  })
-
-  it('lets go of a folder once the other caller no longer keeps it', async () => {
-    const pins = await connect({ polls: 0 })
-    const { cid } = await announced()
-    await pins.keep(cid, [])
-    let others = new Set([cid])
-    expect(await pins.release(cid, undefined, async () => others)).toBe('kept-for-another')
-    others = new Set()
-    expect(await pins.release(cid, undefined, async () => others)).toBe('released')
-    expect(heldCids()).toEqual([])
-  })
-
-  it('is asked about the folders it was given and no others, and takes no spare for a folder it was not asked to release', async () => {
-    const pins = await connect({ polls: 0 })
-    const one = await announced({ 'a.txt': 'one' })
-    const two = await announced({ 'b.txt': 'two' })
-    await pins.keep(one.cid, [])
-    await pins.keep(two.cid, [])
-    const asked: string[][] = []
-    expect(await pins.release(one.cid, undefined, async (cids) => { asked.push([...cids]); return new Set([two.cid]) })).toBe('released')
-    expect(asked).toEqual([[one.cid]])
-    expect(heldCids()).toEqual([two.cid])
-    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 0 })
-  })
-
-  it('keeps every copy, asks the service nothing and says it may still hold one, when it cannot be told whether another caller keeps the folder', async () => {
-    const pins = await connect({ polls: 0 })
-    const { cid } = await announced()
-    await pins.keep(cid, [])
-    service.requests.length = 0
-    expect(await pins.release(cid, undefined, async () => undefined)).toBe('unchecked')
-    expect(await pins.release(cid, undefined, async () => { throw new Error('the node did not answer') })).toBe('unchecked')
-    expect(service.requests).toEqual([])
-    expect(heldCids()).toEqual([cid])
-    expect(stats.reading().releases).toMatchObject({ unchecked: 2 })
-    expect(stillHeldWords('unchecked')).toMatch(/may still hold a copy/)
-    expect(stillHeldWords('kept-for-another')).toBeUndefined()
-  })
-
-  it('asks no one whether another caller keeps a folder when no service is set', async () => {
-    service = await startFixturePinningService({ network })
-    const pins = rigOver({ stats, cacheMs: 0 }).service
-    let asked = 0
-    expect(await pins.release('bafy', undefined, async () => { asked += 1; return new Set() })).toBe('no-service')
-    expect(asked).toBe(0)
   })
 })

@@ -1,20 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { clearNodeReach, nodeReachReported } from '../../../../../main/announce/node-reach-hook.js'
+import { describe, expect, it } from 'vitest'
+import { createPublishSection } from '../publish-section.js'
 import { createNodeSettings } from '../../node-settings/node-settings.js'
 import { reachOfReport, reportOf, WITHDRAW_ROUTER_KEY } from '../../../node-report.js'
 import type { PageReach } from '../../../node-report.js'
 import { NODE_DEFAULTS } from '../../../node-values.js'
 import { installNodeReport } from '../take-node-report.js'
 
-afterEach(() => { clearNodeReach() })
-
 const REACH: PageReach = { mapping: { state: 'mapped', port: 51234 }, via: 'port', fellBack: 'none', punchable: true, port: 51234, settled: true }
 
 function world () {
   const settings = createNodeSettings(undefined)
   const lines: string[] = []
-  const taker = installNodeReport({ settings: () => settings, log: (line) => { lines.push(line) } })
-  return { settings, lines, taker }
+  const section = createPublishSection()
+  const taker = installNodeReport({ settings: () => settings, log: (line) => { lines.push(line) }, publishing: section })
+  const wayOf = (): unknown => section.read()['way']
+  return { settings, lines, taker, wayOf }
 }
 
 describe('what the node page says of the settings', () => {
@@ -40,20 +40,20 @@ describe('what the node page says of the settings', () => {
 })
 
 describe('what the node page says of how it is reached', () => {
-  it('reaches the report\'s reach reading as the page said it', () => {
-    const { taker } = world()
-    expect(nodeReachReported()).toBeUndefined()
+  it('reaches the package\'s section as the page said it', () => {
+    const { taker, wayOf } = world()
+    expect(wayOf()).toMatchObject({ mapping: 'off', via: 'none', fellBack: 'none' })
     taker.take(reportOf(NODE_DEFAULTS, REACH))
-    expect(nodeReachReported()).toEqual(REACH)
-    taker.take(reportOf(NODE_DEFAULTS, { mapping: { state: 'none' }, via: 'punch', fellBack: 'none', punchable: true, port: undefined, settled: false }))
-    expect(nodeReachReported()).toEqual({ mapping: { state: 'none' }, via: 'punch', fellBack: 'none', punchable: true, port: undefined, settled: false })
+    expect(wayOf()).toMatchObject({ mapping: 'mapped', via: 'port', fellBack: 'none' })
+    taker.take(reportOf(NODE_DEFAULTS, { mapping: { state: 'none' }, via: 'punch', fellBack: 'symmetric-nat', punchable: true, port: undefined, settled: false }))
+    expect(wayOf()).toMatchObject({ mapping: 'none', via: 'punch', fellBack: 'symmetric-nat' })
   })
 
   it('leaves a report whose words are not the page\'s unread, and keeps the last reading', () => {
-    const { lines, taker } = world()
+    const { lines, taker, wayOf } = world()
     taker.take(reportOf(NODE_DEFAULTS, REACH))
     taker.take({ ...reportOf(NODE_DEFAULTS, REACH), via: 'teleport' })
-    expect(nodeReachReported()).toEqual(REACH)
+    expect(wayOf()).toMatchObject({ mapping: 'mapped', via: 'port' })
     expect(lines).toEqual(['[ipfs] the node page\'s report was not one this browser reads'])
     expect(reachOfReport({ ...reportOf(NODE_DEFAULTS, REACH), mapping: 'mapped', mappedPort: 0 })).toBeUndefined()
     expect(reachOfReport({ ...reportOf(NODE_DEFAULTS, REACH), fellBack: 'a cause nobody knows' })).toBeUndefined()

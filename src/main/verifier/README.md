@@ -261,7 +261,7 @@ Swarm package's is [`../../packages/swarm/main/node-subsystem.ts`](../../package
 [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared shape of asking, state and endpoint; no node runs in a process of the browser's own, so the node's page starts it at its first connection and the subsystem answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
-`hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
+`hold(true)` (the IPFS node, while it keeps a published root or name) keeps it running through both, starts nothing,
 and gives it the ten minutes again when released. A held node is stopped by `forget`, by quitting, by `reconsider` when it must not run and by
 `restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node never keeps old arguments or route:
 it stops, and while held it is started again. It does
@@ -280,8 +280,7 @@ The IPFS node's keys are the page's: it seals them under the `secrets` its integ
 (`key-scope-salt` in the verifier folder, read by `site-ids.ts`), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; the verifier host is never handed it.
 
 The port the IPFS node publishes through is the node page's: it asks the person's router for it under its `tcp.router` grant and starts the node the way the answer asks, in
-[`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What this folder keeps is `ipfsRouterWay` in `ipfs-node.ts`, the way the announcer is told the node can be reached through
-the router while its installed row is read from and holds the grant; it also tells the page the yes and what the node holds.
+[`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What the report states of that way is the IPFS package's section (`packages.ipfs`, `way`), read from the node's grant and from what the page said.
 
 Every `sendRawTransaction` the node makes passes the page's broadcast gate first ([`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)), which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
@@ -307,7 +306,7 @@ names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) oth
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
-host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
+host: the reader integration reads the switch from the values its host is lent.
 `forgetNodeData` (cached data, all history) stops the node, deletes its database once the process has
 exited, replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
 seconds at most), taking what it held in memory (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached

@@ -10,7 +10,7 @@ put here: the core's own answer asks, once, and a second question over it would 
 | File | What it is |
 |---|---|
 | `confirm-sheet.ts` | the question as data, pure: the group's `words` after "asks to", that it may not be taken back, what the call tells about the person (the group's `privacy`), the standard's title, the address the call names by both its ends, what the integration learns (`learns`), the group's risk, and the buttons Not now (first, in focus, what Escape answers) and Allow (guarded). A site is named by the panel's header and an integration that calls for itself by what it is installed as |
-| `confirm-gate.ts` | `createConfirmGate`: the person is asked in the tab the call came from; only an Allow lets the call go on. The yes is kept in the announcer's `YesBook` for the site (the root of the chain), the standard's module code and group and the address, and is forgotten with the book's other yes answers (a Delete of the site, a clear of cached data); a call that names no address keeps nothing and is asked every time. Two calls for one site and address made together by the same caller for the same party raise one question; a call that waited on one that ended is asked for itself. The panel and the book are handed in; the gate reads nothing of what the call publishes, which is the integration's to check |
+| `confirm-gate.ts` | `createConfirmGate`: the person is asked in the tab the call came from; only an Allow lets the call go on. The yes is kept in the `YesBook` (`yes-book.ts`) for the site (the root of the chain), the standard's module code and group and the address, and is forgotten with the book's other yes answers (a Delete of the site, a clear of cached data); a call that names no address keeps nothing and is asked every time. Two calls for one site and address made together by the same caller for the same party raise one question; a call that waited on one that ended is asked for itself. The panel and the book are handed in; the gate reads nothing of what the call publishes, which is the integration's to check |
 | `refusal-answer.ts` | pure: the value a refused call ends with when its function's result says a refusal as a verdict (`declined`) |
 | `install-confirm-each-call.ts` | the tied part: the question panel over the call's tab (`askInTab`), the name an integration is installed under, and the retirements a Delete of a site counts |
 
@@ -21,7 +21,7 @@ AI agent the person put in Auto, the sheet is answered by the mode (`by-mode`): 
 
 **Tied to Electron?** Only `install-confirm-each-call.ts`, through the question panel. The two other files take what they need as arguments, so a unit test hands them fakes.
 
-**What it depends on.** [`../router-types.ts`](../router-types.ts) (the shape of an ask), [`../../announce/yes-book.ts`](../../announce/yes-book.ts) (the book),
+**What it depends on.** [`../router-types.ts`](../router-types.ts) (the shape of an ask), `yes-book.ts` (the book of yes answers, built by `install-confirm-each-call.ts`, which empties it when cached data is cleared),
 [`../../publish-scan/`](../../publish-scan/) (the check and the panel's tab), [`../../shell/question/`](../../shell/question/) (the panel) and
 [`../../consent/risk-scale.ts`](../../consent/risk-scale.ts) (the level a risk is shown at).
 

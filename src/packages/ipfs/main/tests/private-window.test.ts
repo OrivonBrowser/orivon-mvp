@@ -2,9 +2,8 @@
 // as the browser's standards do (`installIpfsPackage`), in a private session made from a profile that holds the packet.
 import { readdirSync } from 'node:fs'
 import type { App } from 'electron'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { setPrivateWindows, setState } from '../../../../integrations/registry-edit.js'
-import { clearNodeSettings } from '../../../../main/announce/node-settings-hook.js'
 import { createIntegrationsService } from '../../../../main/integrations/integrations-service.js'
 import type { IntegrationsService } from '../../../../main/integrations/integrations-service.js'
 import { builtinEnv, seedBuiltins } from '../../../../main/integrations/seed-builtins.js'
@@ -14,7 +13,6 @@ import { createSubsystemContext, publishIntegrations } from '../../../../main/re
 import { IPFS_NODE_DECLARATION } from '../../node/declaration.js'
 import { installIpfsPackage } from '../index.js'
 
-afterEach(() => { clearNodeSettings() })
 
 const nodeRows = (service: IntegrationsService) => service.entries().filter((entry) => entry.type === 'network-node' && entry.declaration?.id === IPFS_NODE_DECLARATION.id)
 
@@ -38,7 +36,7 @@ describe('the node\'s rows in a private window', () => {
     expect(nodeRows(session).map((row) => row.state), 'the private session starts with the rows as the profile holds them').toEqual(['on', 'on', 'on'])
     const ctx = createSubsystemContext({} as unknown as App, true)
     publishIntegrations(ctx, session)
-    installIpfsPackage(ctx, { folder: undefined, isPrivate: true, callInternal: () => undefined })
+    installIpfsPackage(ctx, { folder: undefined, isPrivate: true })
     expect(nodeRows(session).map((row) => row.state)).toEqual(['off', 'off', 'off'])
   })
 
@@ -48,7 +46,7 @@ describe('the node\'s rows in a private window', () => {
     const session = createIntegrationsService({ userData: dir, privateSession: true, log: () => {} })
     const ctx = createSubsystemContext({} as unknown as App, true)
     publishIntegrations(ctx, session)
-    installIpfsPackage(ctx, { folder: undefined, isPrivate: true, callInternal: () => undefined })
+    installIpfsPackage(ctx, { folder: undefined, isPrivate: true })
     expect(nodeRows(session).map((row) => row.state)).toEqual(['on', 'on', 'on'])
     expect(readdirSync(dir, { recursive: true }).map(String).sort()).toEqual(before)
   })

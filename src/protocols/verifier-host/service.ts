@@ -122,8 +122,6 @@ export interface RunningHost {
   answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
   /** What main says a local node is doing. */
   node: (notice: NodeNotice) => void
-  /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
-  ipfsLookup: (allowed: boolean) => void
   /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
@@ -161,7 +159,6 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
-  const controls = { lookupService: config.ipfsNode?.lookupService !== false }
   let order = config.loadOrder ?? DEFAULT_LOAD_ORDER
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
@@ -194,7 +191,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, rowReadsIn(undefined))
+  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main by one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, askNode)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -272,7 +269,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, tunnel, rowReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, tunnel, rowReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
@@ -364,7 +361,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     fingerprint: certificate.fingerprint,
     answer,
     node: (notice) => { nodes.notice(notice) },
-    ipfsLookup: (allowed) => { controls.lookupService = allowed },
     nameSchemes: (schemes) => {
       learned.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)

@@ -66,7 +66,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     // Main says the reader's word counts, as it does for a reader nobody has rated.
     readerCounts: async () => true
   }
-  const base: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
+  const base: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT } }), ...options.config }
   const host = await startHost(base, deps)
   reader.attach(host)
   running.push(host)

@@ -158,12 +158,12 @@ describe('the verifier subsystem', () => {
   })
 
   describe('where IPFS is read from', () => {
-    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, gateways: string[] } }
+    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string }, gateways: string[] } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
 
     async function launchWith (source: () => 'node' | 'gateways') {
       const launched = await launch()
-      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()) })
       return launched
     }
 
@@ -335,19 +335,16 @@ describe('the verifier subsystem', () => {
       }
     })
 
-    it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
-      let allowed = true
+    it('leaves the running host and the light client running, and tells the host nothing, when the lookup service changes', async () => {
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, 'node'), ipfsLookupService: () => allowed })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      expect(started(0)?.config?.ipfsNode?.lookupService).toBe(true)
-      allowed = false
+      const sentBefore = forks()[0]?.sent.length
       launched.ipfsSettingsChanged('lookupService')
       expect(forks()[0]?.killed).toBe(false)
       expect(forks()).toHaveLength(1)
-      expect(forks()[0]?.sent.at(-1)).toEqual({ type: 'ipfs-lookup', allowed: false })
+      expect(forks()[0]?.sent.length).toBe(sentBefore)
     })
 
     it('hands the host a per-profile salt for the node\'s partition keys, the same at every start', async () => {

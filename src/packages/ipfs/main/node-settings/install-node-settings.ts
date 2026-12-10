@@ -5,7 +5,6 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
-import { setNodeSettings } from '../../../../main/announce/node-settings-hook.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../../main/launch/package-preferences.js'
 import { privateDirAt } from '../../../../main/launch/private-session.js'
 import { NODE_SETTINGS_FILE } from '../../node-settings-file.js'
@@ -52,6 +51,5 @@ export function installNodeSettings ({ folder, isPrivate, tmp, log = (line) => {
   const own = isPrivate && folder !== undefined ? privateDirAt(folder, tmp) : undefined
   const file = folder === undefined ? undefined : fileIn(own ?? folder)
   const settings = !isPrivate || own !== undefined ? createNodeSettings(file, log) : createNodeSettings(undefined, log, file?.read())
-  setNodeSettings(settings)
   return settings
 }

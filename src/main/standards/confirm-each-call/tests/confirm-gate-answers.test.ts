@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { YesBook } from '../../../announce/yes-book.js'
+import { YesBook } from '../yes-book.js'
 import type { QuestionResult, QuestionSpec } from '../../../shell/question/question-spec.js'
 import type { ConfirmedCall } from '../../../../standards/registry.js'
 import type { ConfirmEachCallAsk } from '../../router-types.js'

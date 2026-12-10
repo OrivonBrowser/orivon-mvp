@@ -1,7 +1,6 @@
 // What the package does with what the node's page tells it (`../../node-report.ts`): the settings the person made on the package's page reach the settings core reads, so "keep
-// announced: off" and the relay the person named hold for the browser as they hold for the page, and where the node stands in being reached reaches the report's reach reading. Nothing the page says
+// announced: off" and the relay the person named hold for the browser as they hold for the page, and where the node stands in being reached reaches the package's section of the report. Nothing the page says
 // is a command: a setting goes through the same rules the person's own change does (`set` refuses a value no setting takes), and a report whose reach words are not the page's is left unread. No Electron, so the rules run under plain vitest.
-import { reportNodeReach } from '../../../../main/announce/node-reach-hook.js'
 import type { OfferReport } from '../../../../main/integration-host/host-offer.js'
 import { KEY_OF, NODE_VALUE_KEYS } from '../../node-values.js'
 import type { NodeSetting } from '../../node-values.js'
@@ -23,7 +22,7 @@ export interface NodeReportInputs {
   /** Withdraws the node's `tcp.router` grant: how the person's earlier choice not to open a port is carried, once, when the page says it. */
   readonly withdrawRouter?: () => Promise<void>
   /** Takes the reports of what the page counted of its publishing; the report's section of the package. */
-  readonly publishing?: Pick<PublishSection, 'take'>
+  readonly publishing?: Pick<PublishSection, 'take' | 'reached'>
 }
 
 /** Takes the page's reports into core's hooks. */
@@ -39,7 +38,7 @@ export function installNodeReport ({ settings, log = (line) => { console.log(lin
         log('[ipfs] the node page\'s report was not one this browser reads')
         return
       }
-      reportNodeReach(reach)
+      publishing?.reached(reach)
       const values = valuesOfReport(report)
       for (const key of NODE_VALUE_KEYS) {
         const value = values[key]

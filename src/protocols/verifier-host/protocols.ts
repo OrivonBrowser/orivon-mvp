@@ -69,12 +69,6 @@ export function fixtureSeamOf (config: Pick<HostConfig, 'fixtures'>, deps: Pick<
   return config.fixtures === undefined || !deps.fixturesAllowed ? undefined : createFixtureSeam(config.fixtures, deps.post)
 }
 
-/** What the shell can change while the host runs. */
-export interface HostControls {
-  /** Whether a name service may be asked for an IPNS record after the IPFS node. */
-  lookupService: boolean
-}
-
 /** What a DNS name publishes that names content, read as every DNS name of a load is: through DNS over HTTPS, by `fetch` and the pace of the route the load is on. */
 export function dnsValueReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsValueOf {
   const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
@@ -130,7 +124,7 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 }
 
 /** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
-export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, _controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
