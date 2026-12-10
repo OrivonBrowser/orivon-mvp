@@ -1,0 +1,196 @@
+// What the node's page answers of the publish and address groups, against the end-to-end suite's fixture node over real loopback HTTP: the keys and names a site makes are under its id and nothing else's, a Clear of
+// its data leaves them, a Delete that ends the id takes them, the node is sent the call's id as it is (so keys made before the page answered stay in reach), and the checks the page keeps (announcing on, a way to be
+// reached, an id to keep names under) end a call before the node is asked.
+import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
+import { generateKeyPair } from '@libp2p/crypto/keys'
+import { base36 } from 'multiformats/bases/base36'
+import { CID } from 'multiformats/cid'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFixtureNetwork, startFixtureGateway } from '../../../../../test/apps/ipfs-gateway/gateway.mjs'
+import type { IntegrationCallContext } from '../../../../contracts/index.js'
+import { KEYS_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
+import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
+import { keyScopeOf } from '../../../../protocols/verifier-host/partition-key.js'
+import { createAnnounced } from '../announce.js'
+import type { AnnounceDeps } from '../announce.js'
+import { createForget, createSiteForget, siteForgetHandler } from '../forget.js'
+import { PinTurns } from '../keep.js'
+import type { Keeps, Send } from '../keep.js'
+import { createPublishOps } from '../publish.js'
+import { createSiteNames } from '../site-names.js'
+import { memoryList } from './memory-list.test-helpers.js'
+
+const SPACE_A = 'a'.repeat(43)
+const SPACE_B = 'b'.repeat(43)
+const SITE_A = 'c'.repeat(43)
+const SITE_B = 'd'.repeat(43)
+const ROOT = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
+const FEATURES = 'ipns,sealed-keys,ipns-put,ipns-put-once,ipns-put-background,addresses,provide'
+const nodes: Array<{ close: () => Promise<void> }> = []
+afterEach(async () => { for (const node of nodes.splice(0)) await node.close() })
+
+async function rig () {
+  const node = await startFixtureGateway({}, { features: FEATURES, network: createFixtureNetwork(), reachable: true })
+  nodes.push(node)
+  const sent: Array<{ readonly path: string, readonly keys: string | undefined }> = []
+  const send: Send = async (url, init) => {
+    sent.push({ path: new URL(url).pathname, keys: new Headers(init.headers).get(KEYS_HEADER) ?? undefined })
+    return await fetch(url, init)
+  }
+  const deps = { endpoint: node.url, send, readBack: { mount: async () => { throw new Error('no read-back here') } }, pinTurns: new PinTurns() }
+  const store = memoryList()
+  const names = createSiteNames({ node: deps, store, on: () => true })
+  return { deps, ops: createPublishOps(deps), names, store, sent }
+}
+
+async function signed (sequence: number): Promise<{ readonly name: string, readonly record: Uint8Array }> {
+  const key = await generateKeyPair('Ed25519')
+  return { name: CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36), record: marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${ROOT}`, BigInt(sequence), 48 * 60 * 60 * 1000)) }
+}
+
+/** The names `site` keeps, as the page lists them. */
+async function keptBy (book: ReturnType<typeof createSiteNames>, site: string): Promise<readonly string[]> {
+  const reply = await book.kept(site)
+  return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept.map((entry) => entry.name) : ['failed']
+}
+
+describe('the keys a site makes', () => {
+  it('are made under the id the call carries, as the node holds the keys of sites that made them before', async () => {
+    const { ops, sent } = await rig()
+    // The id of a site is the browser's own construction, handed over as it is: the value a key was made under before the page answered.
+    const id = keyScopeOf('11'.repeat(32), 'code:site.example#0')
+    expect(id).toBe('z2JSiTEGC7iRz02Fccnzfj0-8TqV3odTQ8_cRfNOVhM')
+    const made = await ops.run({ space: SPACE_A, siteId: id, op: { op: 'key-create', label: 'blog' } })
+    expect(made.ok).toBe(true)
+    expect(sent.filter((each) => each.path === '/orivon/ipns/keys').map((each) => each.keys)).toEqual([id])
+  })
+
+  it('are a site\'s own: another id never lists them, and a Clear (a new space, the same id) leaves them', async () => {
+    const { ops } = await rig()
+    expect((await ops.run({ space: SPACE_A, siteId: SITE_A, op: { op: 'key-create', label: 'blog' } })).ok).toBe(true)
+    const own = await ops.run({ space: SPACE_A, siteId: SITE_A, op: { op: 'keys' } })
+    expect(own.ok && own.published.op === 'keys' ? own.published.keys.map((key) => key.label) : []).toEqual(['blog'])
+    const other = await ops.run({ space: SPACE_B, siteId: SITE_B, op: { op: 'keys' } })
+    expect(other.ok && other.published.op === 'keys' ? other.published.keys : ['seen']).toEqual([])
+    const cleared = await ops.run({ space: SPACE_B, siteId: SITE_A, op: { op: 'keys' } })
+    expect(cleared.ok && cleared.published.op === 'keys' ? cleared.published.keys.map((key) => key.label) : []).toEqual(['blog'])
+  })
+
+  it('are refused for a call that carries no id', async () => {
+    const { ops, sent } = await rig()
+    const refused = await ops.run({ space: SPACE_A, op: { op: 'key-create', label: 'blog' } })
+    expect(!refused.ok && refused.failure).toBe('refused')
+    expect(sent.filter((each) => each.path.startsWith('/orivon/ipns'))).toEqual([])
+  })
+})
+
+describe('the names a site keeps', () => {
+  it('are listed for the site that put them and for no other id; a Clear keeps them, a restart finds them', async () => {
+    const { names, store, deps } = await rig()
+    const mine = await signed(1)
+    const put = await names.put(SITE_A, mine.name, mine.record, 3600)
+    expect(put.ok && put.published.op === 'name-put' && put.published.verdict).toBe('ok')
+    const listOf = async (site: string, book = names): Promise<string[]> => {
+      const reply = await book.kept(site)
+      return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept.map((entry) => entry.name) : ['failed']
+    }
+    expect(await listOf(SITE_A)).toEqual([mine.name])
+    expect(await listOf(SITE_B)).toEqual([])
+    const unkept = await names.unkeep(SITE_B, mine.name)
+    expect(unkept.ok && unkept.published.op === 'name-unkeep' && unkept.published.kept).toBe(false)
+    expect(await listOf(SITE_A)).toEqual([mine.name])
+    // A page that starts again over the same storage keeps what it answered for.
+    const again = createSiteNames({ node: deps, store, on: () => true })
+    expect(await listOf(SITE_A, again)).toEqual([mine.name])
+  })
+
+  it('go with the id a Delete ends, with the keys the node made for it, and a Clear ends neither', async () => {
+    const { names, ops, deps } = await rig()
+    const record = await signed(1)
+    await names.put(SITE_A, record.name, record.record, 3600)
+    await ops.run({ space: SPACE_A, siteId: SITE_A, op: { op: 'key-create', label: 'blog' } })
+    const pending = memoryList()
+    const keysOf = async (): Promise<readonly string[]> => {
+      const reply = await ops.run({ space: SPACE_A, siteId: SITE_A, op: { op: 'keys' } })
+      return reply.ok && reply.published.op === 'keys' ? reply.published.keys.map((key) => key.label) : ['failed']
+    }
+    const sites = createSiteForget({
+      pending,
+      letGo: async (id, space) => {
+        await names.forget(id)
+        const listed = await ops.run({ space, siteId: id, op: { op: 'keys' } })
+        if (!listed.ok || listed.published.op !== 'keys') return false
+        for (const { label } of listed.published.keys) await ops.run({ space, siteId: id, op: { op: 'key-delete', label } })
+        return true
+      }
+    })
+    const spaces = createForget({ keeps: { pins: async () => ({ ok: true, pins: [] }), pin: async () => ({ ok: true, pin: { cid: ROOT } }) } as unknown as Pick<Keeps, 'pins' | 'pin'>, reader: { forget: () => {}, forgetAll: () => {} }, pending: memoryList(), emptyStore: async () => {} })
+    const onForget = siteForgetHandler(spaces, sites)
+    // A Clear: every space is retired, and no id is told.
+    await onForget([], true, [])
+    expect(await keysOf()).toEqual(['blog'])
+    expect((await keptBy(names, SITE_A))).toHaveLength(1)
+    // A Delete of the site A ends its id: its names and its keys are let go of, the other site's are not.
+    const other = await signed(1)
+    await names.put(SITE_B, other.name, other.record, 3600)
+    await onForget([SPACE_A], false, [SITE_A])
+    // What is let go of runs in the background once the ids are written down: this waits for it.
+    await sites.retry()
+    expect(await keysOf()).toEqual([])
+    expect((await keptBy(names, SITE_A))).toEqual([])
+    expect((await keptBy(names, SITE_B))).toHaveLength(1)
+    expect(await pending.read()).toEqual([])
+    expect(deps.endpoint).toMatch(/^http/u)
+  })
+})
+
+describe('the checks the page keeps', () => {
+  function answered (over: Partial<AnnounceDeps> = {}) {
+    const calls: string[] = []
+    const deps: AnnounceDeps = {
+      node: { run: async (request) => { calls.push(request.op.op); return { ok: false, failure: 'unavailable', reason: 'no node here' } }, addresses: async () => ({ ok: false, failure: 'unavailable', reason: 'no node here' }) },
+      names: {} as AnnounceDeps['names'],
+      keeps: { pins: async () => ({ ok: true, pins: [{ cid: ROOT }] }) },
+      announcing: () => true,
+      relaySet: () => false,
+      portOpens: () => true,
+      mapping: () => ({ state: 'off' }),
+      settled: () => true,
+      yes: async () => {},
+      changed: () => {},
+      refusal: (reason) => new Error(`refusal: ${reason}`),
+      limit: (reason) => new Error(`limit: ${reason}`),
+      unavailable: (words) => new Error(`unavailable: ${words}`),
+      ...over
+    }
+    const context = { partition: SPACE_A, siteId: SITE_A, deadlineAt: Infinity, signal: new AbortController().signal } as unknown as IntegrationCallContext
+    return { fns: createAnnounced(deps).IPFS_0_3, calls, context }
+  }
+
+  it('end every call with announcing off, before the node is asked', async () => {
+    const { fns, calls, context } = answered({ announcing: () => false })
+    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(PAUSED_WORDS)
+    await expect(fns['keyCreate']?.(context, 'blog')).rejects.toThrow(PAUSED_WORDS)
+    await expect(fns['keys']?.(context)).rejects.toThrow(PAUSED_WORDS)
+    expect(calls).toEqual([])
+  })
+
+  it('end an announce that has no way to be reached before the node is asked, and a name made with no id', async () => {
+    const { fns, calls, context } = answered({ portOpens: () => false })
+    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow(NO_WAY_WORDS)
+    expect(calls).toEqual([])
+    const noId = { ...context, siteId: undefined } as unknown as IntegrationCallContext
+    await expect(answered().fns['keyCreate']?.(noId, 'blog')).rejects.toThrow('refusal')
+  })
+
+  it('announce only a folder the caller keeps, and say yes before the node is asked', async () => {
+    const order: string[] = []
+    const { fns, context } = answered({ keeps: { pins: async () => ({ ok: true, pins: [] }) }, yes: async () => { order.push('yes') } })
+    await expect(fns['provide']?.(context, ROOT)).rejects.toThrow('refusal')
+    expect(order).toEqual([])
+    const kept = answered({ yes: async () => { order.push('yes') } })
+    await expect(kept.fns['provide']?.(kept.context, ROOT)).rejects.toThrow('unavailable')
+    expect(order).toEqual(['yes'])
+    expect(kept.calls).toEqual(['provide'])
+  })
+})
