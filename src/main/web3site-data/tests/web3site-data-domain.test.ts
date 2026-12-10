@@ -55,12 +55,6 @@ describe('the web3siteData domain', () => {
     for (const value of ['all', 7, null, undefined, []]) expect(choiceOf(value).addresses).toBe(false)
   })
 
-  it('keeps the keys of the Swarm feeds unless the request ticks them with a true, and nothing else counts', () => {
-    expect(choiceOf({ feedKeys: true }).feedKeys).toBe(true)
-    for (const feedKeys of [false, 'true', 1, null, [], {}]) expect(choiceOf({ feedKeys }).feedKeys).toBeUndefined()
-    expect(choiceOf({}).feedKeys).toBeUndefined()
-  })
-
   it('bounds the ids a Delete request names', () => {
     const many = Array.from({ length: 1000 }, (_, index) => `${ORIGIN}#item${String(index)}`)
     expect(choiceOf({ integrations: many }).integrations).toHaveLength(256)

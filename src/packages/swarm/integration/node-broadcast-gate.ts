@@ -6,7 +6,7 @@
 import {
   GNOSIS_CHAIN_ID, POSTAGE_STAMP_ADDRESS, XBZZ_TOKEN_ADDRESS, SELECTORS,
   readApprove, readCreateBatch, readIncreaseDepth, readTopUp, selectorOf
-} from '../../../protocols/swarm-node/postage.js'
+} from '../node-protocol/postage.js'
 import { readSignedTransaction } from './signed-transaction.js'
 import type { SignedTransaction } from './signed-transaction.js'
 

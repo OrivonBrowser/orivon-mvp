@@ -8,6 +8,8 @@ import type { OrivonInternal } from '../shared/bridge.js'
 // the second press sends and says.
 
 const ORIGIN = 'https://site.example'
+/** What an armed Delete says first of every site. */
+const FIRST = 'Press again to delete. What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'
 const SITE = { origin: ORIGIN, appName: 'Site', display: ORIGIN, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } } as SiteRow
 const site = { display: 'https://scoresite.eth' }
 const plain: SiteDataStatus = { busy: null, filesFolder: 'none', private: false }
@@ -37,10 +39,10 @@ describe('the words of the lasting IPFS addresses in the Delete question', () =>
   it('is a question to read on its own, and in the lines over the rows with the other items', () => {
     expect(hasDeleteQuestion(withAddresses(2))).toBe(true)
     expect(hasDeleteQuestion(plain)).toBe(false)
-    expect(armedDeleteWords(site, withAddresses(2))).toBe('Press again to delete. scoresite.eth made lasting IPFS addresses on this computer, which go with it unless you untick them:')
-    expect(armedDeleteWords(site, { ...withAddresses(2), providedIntegrations: [score] })).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser stay there unless you tick them, and its lasting IPFS addresses go unless you untick them:')
-    expect(armedDeleteWords(site, { ...withAddresses(2), libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder. Its lasting IPFS addresses go unless you untick them:')
-    expect(armedDeleteWords(site, { ...plain, providedIntegrations: [score] })).toBe('Press again to delete. The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:')
+    expect(armedDeleteWords(site, withAddresses(2))).toBe(`${FIRST} scoresite.eth made lasting IPFS addresses on this computer, which go with it unless you untick them:`)
+    expect(armedDeleteWords(site, { ...withAddresses(2), providedIntegrations: [score] })).toBe(`${FIRST} The integrations and extensions scoresite.eth added to your browser stay there unless you tick them, and its lasting IPFS addresses go unless you untick them:`)
+    expect(armedDeleteWords(site, { ...withAddresses(2), libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })).toBe(`${FIRST} The libraries scoresite.eth added to your browser go with it: Shared adder. Its lasting IPFS addresses go unless you untick them:`)
+    expect(armedDeleteWords(site, { ...plain, providedIntegrations: [score] })).toBe(`${FIRST} The integrations and extensions scoresite.eth added to your browser stay there unless you tick them:`)
   })
 })
 

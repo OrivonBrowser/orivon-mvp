@@ -22,10 +22,9 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
-import { openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
+import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
-import { ROOMY, startPublishNode } from '../../../../test/integrations/swarm-publish-support.js'
-import type { PublishNode } from '../../../../test/integrations/swarm-publish-support.js'
+import { startSwarmPage } from '../../../../test/integrations/swarm-publish-support.js'
 
 const ME = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const SOMEONE = '0x00000000000000000000000000000000000000d4'
@@ -47,7 +46,7 @@ let chain: RunningEnsChain
 let node: Awaited<ReturnType<typeof startFixtureGateway>>
 let peer: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
-let swarm: PublishNode
+let swarm: Awaited<ReturnType<typeof startSwarmPage>>
 const servers: AppServer[] = []
 
 beforeAll(async () => {
@@ -55,8 +54,7 @@ beforeAll(async () => {
   node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
   peer = await startNamedGateway({}, { network })
   publicGateway = await startNamedGateway({})
-  swarm = await startPublishNode()
-  swarm.batches = [ROOMY]
+  swarm = await startSwarmPage()
   const held = OLD_HEX
   chain = await startEnsChain({
     'site.eth': { owner: ME, resolver: RESOLVER, contenthash: held },
@@ -80,8 +78,8 @@ beforeAll(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin }),
-      ORIVON_TEST_PASSWORD_KEYRING: '1'
+      ORIVON_TEST_PASSWORD_KEYRING: '1',
+      ...swarm.env
     }
   })
   app = launched.app
@@ -165,6 +163,8 @@ it('[app:names-code-set-record-points-to-the-record-page] answers unavailable fo
   const mined = chain.mined.length
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
   servers.push(opened.site)
+  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
+  expect(await useAnswers(opened.site, opened.view, 'SWARM_0_2', ['publish'], 60_000)).toBe(true)
   const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
   const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest
   expect(await setRecord(opened.site, opened.view, ['second.eth', 'contenthash', `bzz://${manifest}`])).toEqual(UNAVAILABLE)

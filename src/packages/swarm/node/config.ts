@@ -3,7 +3,7 @@
 
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
 import type { LocalNodeConfig, NodeSecret } from '../../../protocols/local-node/protocol.js'
-import { SESSION_DIR } from '../../../protocols/swarm-node/key-files.js'
+import { SESSION_DIR } from '../node-protocol/key-files.js'
 
 export const CONFIG_FILE = 'swarm-node.yaml'
 
