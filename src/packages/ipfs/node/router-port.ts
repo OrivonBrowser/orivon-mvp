@@ -81,8 +81,11 @@ export function routerMapper (deps: RouterPortDeps): Required<PortMapper> {
       if (closing !== undefined) await deps.router?.close(closing).catch(() => {})
     },
     check: async (open) => {
-      // The same ask, with no `searching` before it: a grant still held answers what it held, so a listener sees a change only when the answer is one.
+      // The same ask, with no `searching` before it: a grant still held answers what it held, so a listener sees a change only when the answer is one. It takes a turn of its own, so an ask still on its way
+      // when the grant went cannot land after this answer and clear the denial.
+      stopTimer()
       port = open
+      turn += 1
       return await ask(open, turn, REASKS)
     },
     denied: () => denied,

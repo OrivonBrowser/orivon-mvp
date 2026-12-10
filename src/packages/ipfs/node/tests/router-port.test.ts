@@ -119,4 +119,22 @@ describe('the grant the person takes back, read by asking', () => {
     await mapper.close()
     expect(r.closed).toEqual([51_000])
   })
+
+  it('lets no ask that was on its way when the grant went land after the check that read it: the denial stays, and the stale answer changes nothing', async () => {
+    const waiting: Array<(answer: RouterMapping | Error) => void> = []
+    const router: OrivonRouterPort = {
+      open: async () => await new Promise<RouterMapping>((resolve, reject) => { waiting.push((answer) => { if (answer instanceof Error) reject(answer); else resolve(answer) }) }),
+      close: async () => {}
+    }
+    const mapper = routerMapper({ router, log: () => {} })
+    const stale = mapper.open(51_000)
+    const checked = mapper.check(51_000)
+    waiting[1]?.(denial())
+    expect(await checked).toEqual({ state: 'off' })
+    expect(mapper.denied()).toBe(true)
+    waiting[0]?.({ state: 'mapped', port: 51_000 })
+    expect(await stale).toEqual({ state: 'off' })
+    expect(mapper.state()).toEqual({ state: 'off' })
+    expect(mapper.denied()).toBe(true)
+  })
 })

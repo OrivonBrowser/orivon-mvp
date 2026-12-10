@@ -316,6 +316,22 @@ describe('the checks the page keeps', () => {
     expect(back.router.denied).toBe(false)
   })
 
+  it('let a call a deadline or a cancel ended while the router was asked again make no yes: no grace is opened and no node is started for it', async () => {
+    const ended = new AbortController()
+    const said: string[] = []
+    const asked: string[] = []
+    const cancelled = answered({ node: unannounced(asked), recheck: async () => { ended.abort() }, yes: async () => { said.push('yes') } })
+    const context = { ...cancelled.context, signal: ended.signal } as IntegrationCallContext
+    await expect(cancelled.fns['namePublish']?.(context, 'blog', ROOT)).rejects.toThrow('unavailable: ')
+    expect(said).toEqual([])
+    expect(asked).toEqual(['keys', 'provided'])
+    const provided = new AbortController()
+    const folder = answered({ recheck: async () => { provided.abort() }, yes: async () => { said.push('yes') } })
+    await expect(folder.fns['provide']?.({ ...folder.context, signal: provided.signal } as IntegrationCallContext, ROOT)).rejects.toThrow('unavailable: ')
+    expect(said).toEqual([])
+    expect(folder.calls).toEqual([])
+  })
+
   it('ask no router when a relay is named: the relay is the way, whatever the grant says', async () => {
     const withdrawn = grant(false)
     const relayed = answered({ relaySet: () => true, ...withdrawn.deps })

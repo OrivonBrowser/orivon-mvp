@@ -214,6 +214,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     let asked = false
     if (!(await announcedRoots(context)).some((item) => item.cid === cid)) {
       await needWayNow()
+      stopped(context)
       await opened()
       asked = true
     }

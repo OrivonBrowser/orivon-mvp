@@ -13,7 +13,7 @@
 //     port the person forwards by hand still serves. That is remembered for the run: the node is never sent back to punching, and never started again
 //     more than once for it.
 //   - An announce that needs the port asks the router again before it goes on (`recheck`), so a grant the person took back is read at that ask, as the contract says, and one given back is read too. A router that refused
-//     (`denied`) is a port nobody asked for: no node is started for the yes.
+//     (`denied`) is a port nobody asked for: no node is started for the yes, and a start the node makes meanwhile is handed none.
 //
 // The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Beside it a second port is chosen for each
 // publishing session, held while it lasts and let go when it stops (`punch-port.ts`): the one port the node may dial from, so a visitor who dials it back
@@ -112,7 +112,8 @@ export interface PublishPort {
   readonly yes: () => Promise<void>
   /**
    * An announce that needs the router's port is about to go on: the router is asked again for the port already asked for, so a grant the person took back is read now (`denied`) and one given back is read too. A mapped port
-   * is answered as it stands and the router is asked nothing new. In a run that asked nothing yet this is the first ask a yes makes. Nothing is asked while the choice or announcing is off. Never rejects.
+   * is answered as it stands and the router is asked nothing new. In a run that asked nothing yet this is the first ask a yes makes. The yes of the same announce asks nothing more of the router this answered. A refusal in a run that asked nothing yet
+   * leaves no grace behind. Nothing is asked while the choice or announcing is off. Never rejects.
    */
   readonly recheck: () => Promise<void>
   /** Whether the router's last word was that the person took the grant back: no port is a way to be reached until an ask is answered. */
@@ -160,6 +161,8 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
   /** The router's answer to the ask in hand, and what stops listening to it. */
   let pending: Promise<unknown> | undefined
   let unsubscribe: (() => void) | undefined
+  /** Whether `recheck` has just asked the router and had an answer that was not a refusal: the yes of the same announce asks nothing more, so one announce is one search of a router that maps nothing. */
+  let justChecked = false
 
   function port (): number {
     if (chosen !== undefined) return chosen
@@ -203,12 +206,15 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     pending = deps.mapper.open(open).catch(() => {})
   }
 
-  /** The person said yes, or an announce that needs the port begins: the port is wanted for the grace period, the router is asked for it, and what nothing came of ends by itself. The port, or none when it is not wanted. */
-  function begin (): number | undefined {
+  /**
+   * The person said yes, or an announce that needs the port begins: the port is wanted for the grace period, the router is asked for it, and what nothing came of ends by itself. The port, or none when it is not wanted.
+   * `checked`: the router was asked for this port a moment ago, by the announce's own `recheck`, and said what it said: it is not asked a second time.
+   */
+  function begin (checked = false): number | undefined {
     yesUntil = now() + YES_GRACE_MS
     const open = wanted()
     if (open === undefined) return undefined
-    ask(open)
+    if (!(checked && asked === open)) ask(open)
     if (timer !== undefined) clearTimer(timer)
     timer = setTimer(() => { reconcile(true) }, YES_GRACE_MS + 1)
     return open
@@ -217,10 +223,10 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
   /** Whether the router's last word was that no grant covers the port. */
   const denied = (): boolean => deps.mapper.denied?.() === true
 
-  /** Waits for the router's answer to the ask in hand, unless it is in, but not longer than a search takes. */
+  /** Waits for the router's answer to the ask in hand, unless it is in, but not longer than a search takes. An earlier `none` is not that answer after a refusal: the ask in hand is the one that says whether the grant is back. */
   async function waitForAnswer (open: number): Promise<void> {
     const state = deps.mapper.state()
-    if (unmapped === open || (state.state === 'mapped' && state.port === open) || pending === undefined) return
+    if ((unmapped === open && !denied()) || (state.state === 'mapped' && state.port === open) || pending === undefined) return
     let timer: unknown
     await Promise.race([pending, new Promise<void>((resolve) => { timer = setTimer(resolve, ANSWER_WAIT_MS) })])
     clearTimer(timer)
@@ -228,6 +234,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
 
   function release (): void {
     asked = undefined
+    justChecked = false
     unmapped = undefined
     appliedPunch = false
     restarting = false
@@ -274,8 +281,9 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       startedAt = now()
       restarting = false
       // A node that starts with the port is one the router must be forwarding it to. A router that was asked for this port and answers `off` is one that is not asked (the browser follows a tunnel
-      // for this page, or the grant is not held): the node then has no port to listen on or dial from.
-      if (applied !== undefined && asked === applied && deps.mapper.state().state === 'off') applied = undefined
+      // for this page, or the grant is not held): the node then has no port to listen on or dial from. So is a router whose last word was that the grant went, even while the ask a start makes is under way and reads
+      // `searching`: the start does not wait for an answer a refused grant has already given.
+      if (applied !== undefined && (denied() || (asked === applied && deps.mapper.state().state === 'off'))) applied = undefined
       if (applied === undefined) {
         appliedPunch = false
         letGoPunch()
@@ -317,7 +325,9 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       try {
         if (!deps.openPort() || !deps.announcing()) return
         // The router is asked while the node starts: its first answer about being reached comes about ten seconds in, and asks again every minute.
-        const open = begin()
+        const checked = justChecked
+        justChecked = false
+        const open = begin(checked)
         if (open === undefined) return
         // The node is started once the router has said what it did, so it is started the way that answer asks.
         await waitForAnswer(open)
@@ -331,16 +341,27 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     recheck: async () => {
+      justChecked = false
       try {
         if (!deps.openPort() || !deps.announcing()) return
         if (asked === undefined) {
           // Nothing was asked in this run: the first ask a yes would make is made now, and its answer is waited for as the yes waits for it.
           const open = begin()
-          if (open !== undefined) await waitForAnswer(open)
+          if (open === undefined) return
+          await waitForAnswer(open)
+          if (!denied()) {
+            justChecked = true
+            return
+          }
+          // A refusal leaves no yes behind: the call ends and no node is started for it, so the grace this ask opened ends too, and a grant given back is asked for again by the next announce.
+          yesUntil = 0
+          if (!deps.held()) reconcile(false)
           return
         }
         // The port already asked for is asked for again, whatever the router said before: a held grant answers as it stands and a grant taken back is refused.
-        await deps.mapper.check?.(asked)
+        if (deps.mapper.check === undefined) return
+        await deps.mapper.check(asked)
+        justChecked = !denied()
       } catch (error) {
         log(`[ipfs-publish-port] asking the router again failed: ${error instanceof Error ? error.message : 'unknown'}`)
       }
@@ -369,6 +390,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       if (timer !== undefined) { clearTimer(timer); timer = undefined }
       yesUntil = 0
       asked = undefined
+      justChecked = false
       unmapped = undefined
       appliedPunch = false
       restarting = false
