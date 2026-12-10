@@ -15,6 +15,9 @@ import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
 import type { Keeps } from './keep.js'
 import type { PublishOps } from './publish.js'
 import type { SiteNames } from './site-names.js'
+import { counting } from './publish-notes.js'
+import type { PublishNotes } from './publish-notes.js'
+import type { PublishOutcome } from '../publish-report.js'
 import { canonicalCid } from './read.js'
 
 /** The most sites `published` lists. */
@@ -39,6 +42,8 @@ export interface AnnounceDeps {
   readonly yes: () => Promise<void>
   /** What the node announces or names may have changed: whoever holds the node awake can look again. Never rejects. */
   readonly changed: () => void
+  /** What the calls ended with are counted here, for the report; none counts nothing. */
+  readonly notes?: PublishNotes
   /** `orivonIntegration.refusal`, `.limit` and `.unavailable`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
@@ -54,29 +59,35 @@ const msOf = (context: IntegrationCallContext): number => Number.isFinite(contex
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 
 export function createAnnounced (deps: AnnounceDeps): Announced {
+  /** How each error this page made ended its call, so that a call counted as it ends says how: an error from anywhere else is the node's not answering. */
+  const made = new WeakMap<object, PublishOutcome>()
+  const marked = (error: Error, outcome: PublishOutcome): Error => { made.set(error, outcome); return error }
+  const refusal = (reason: string): Error => marked(deps.refusal(reason), 'invalid')
+  const limit = (reason: string): Error => marked(deps.limit(reason), 'limit')
+  const unavailable = (words: string): Error => marked(deps.unavailable(words), words === NO_WAY_WORDS ? 'no-way' : words === PAUSED_WORDS ? 'paused' : 'unavailable')
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens()
-  const needSwitch = (): void => { if (!deps.announcing()) throw deps.unavailable(PAUSED_WORDS) }
-  const needWay = (): void => { if (!hasWay()) throw deps.unavailable(NO_WAY_WORDS); needSwitch() }
-  const refused = (): Error => deps.refusal('the request was refused')
-  const stopped = (context: IntegrationCallContext): void => { if (context.signal.aborted) throw deps.unavailable('') }
+  const needSwitch = (): void => { if (!deps.announcing()) throw unavailable(PAUSED_WORDS) }
+  const needWay = (): void => { if (!hasWay()) throw unavailable(NO_WAY_WORDS); needSwitch() }
+  const refused = (): Error => refusal('the request was refused')
+  const stopped = (context: IntegrationCallContext): void => { if (context.signal.aborted) throw marked(deps.unavailable(''), 'stopped') }
 
   /** What a failed reply says to the caller: a folder or key the page does not hold is as unknown as one never made, and an `unavailable` says the page's reason only when it is one of the closed words a site can act on. */
   function fails (failure: CodeFailure, reason: string): never {
     if (failure === 'refused' || failure === 'not-found') throw refused()
-    if (failure === 'limit') throw deps.limit('the answer is over the limit')
-    throw deps.unavailable(keepWordsOf(reason) ?? '')
+    if (failure === 'limit') throw limit('the answer is over the limit')
+    throw unavailable(keepWordsOf(reason) ?? '')
   }
   const published = async (context: IntegrationCallContext, op: Parameters<PublishOps['run']>[0]['op'], siteId = context.siteId): Promise<IpfsPublished> => {
     const space = context.partition
-    if (space === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks')
+    if (space === undefined) throw refusal('a node keeps content only in the space of a site that asks')
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
     return reply.ok ? reply.published : fails(reply.failure, reply.reason)
   }
   /** A call that serves no site, or one the browser gave no id: it has no name or key of its own. */
   const noId = (context: IntegrationCallContext): boolean => context.partition === undefined || context.siteId === undefined
-  const needId = (context: IntegrationCallContext): void => { if (noId(context)) throw deps.refusal('a name is kept only for the site that asks') }
+  const needId = (context: IntegrationCallContext): void => { if (noId(context)) throw refusal('a name is kept only for the site that asks') }
   /** A call that serves no site (the browser's own test of the node at install) has no folder to announce and no name to keep: it is refused before the checks of the person's settings. */
-  const needSpace = (context: IntegrationCallContext): void => { if (context.partition === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks') }
+  const needSpace = (context: IntegrationCallContext): void => { if (context.partition === undefined) throw refusal('a node keeps content only in the space of a site that asks') }
 
   /** Whether `cid` is a root the caller keeps in its own space. A node that cannot say is `unavailable`, never "not kept". */
   async function keeps (context: IntegrationCallContext, cid: string): Promise<boolean> {
@@ -156,7 +167,10 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
           pin: { state: 'none' as const }
         }
       })
-      return { relay: deps.relaySet() && deps.announcing() ? 'set' : 'none', reachable: announced.reachable, ...reachFrom(announced, asked && !idle), sites }
+      const reach = reachFrom(announced, asked && !idle)
+      // What the report says of being reached is the last reading of a site's own call; the browser's test of the node at install serves no site and says nothing of it.
+      if (space !== undefined) deps.notes?.reached(reach)
+      return { relay: deps.relaySet() && deps.announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
     }
   }
 
@@ -177,7 +191,7 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     if (!await keeps(context, cid)) throw refused()
     // A name for a folder not announced yet is the first word of it on the network: it needs a way to be reached, and the person's yes (the gate's) opens the port.
     if (!(await announcedRoots(context)).some((item) => item.cid === cid)) {
-      if (!hasWay()) throw deps.unavailable(NO_WAY_WORDS)
+      if (!hasWay()) throw unavailable(NO_WAY_WORDS)
       await opened()
     }
     stopped(context)
@@ -249,9 +263,11 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
       }))
     }
   }
+  const outcomeOf = (error: unknown): PublishOutcome => typeof error === 'object' && error !== null ? made.get(error) ?? 'failed' : 'failed'
+  const counted = (implementation: IntegrationImplementation): IntegrationImplementation => deps.notes === undefined ? implementation : counting(implementation, deps.notes, outcomeOf)
   return {
-    IPFS_0_2: { ...publish, ...address, namePublish: namePublish(false) },
-    IPFS_0_3: { ...publish, ...address, ...address3, namePublish: namePublish(true) }
+    IPFS_0_2: counted({ ...publish, ...address, namePublish: namePublish(false) }),
+    IPFS_0_3: counted({ ...publish, ...address, ...address3, namePublish: namePublish(true) })
   }
 }
 

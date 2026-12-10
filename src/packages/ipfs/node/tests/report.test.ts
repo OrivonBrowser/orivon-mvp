@@ -7,7 +7,7 @@ import { createToldOfPublishing } from '../told.js'
 
 type Mapping = ReturnType<ReporterDeps['publishing']['mapping']>
 
-function rig (values: () => Promise<Record<string, string> | undefined> = async () => ({}), yes?: () => Promise<void>) {
+function rig (values: () => Promise<Record<string, string> | undefined> = async () => ({}), yes?: () => Promise<void>, notes?: ReporterDeps['notes']) {
   const state = { keepAnnounced: true, mapping: { state: 'searching' } as Mapping, via: 'none' as 'none' | 'port' | 'punch', fellBack: 'none' as 'none' | 'symmetric-nat', accepted: true }
   const posted: Array<{ report: Record<string, unknown> }> = []
   const failedWith: string[] = []
@@ -15,6 +15,7 @@ function rig (values: () => Promise<Record<string, string> | undefined> = async 
   const choice = { owed: false, delivered: 0 }
   const timers: Array<() => void> = []
   const reporter = createReporter({
+    ...(notes !== undefined && { notes }),
     settings: { view: () => ({ ...NODE_DEFAULTS, keepAnnounced: state.keepAnnounced }) },
     publishing: {
       mapping: () => state.mapping,
@@ -219,5 +220,25 @@ describe('the node page asking the browser to carry an earlier choice not to ope
     reporter.watch()
     await reporter.tick()
     expect(posted[0]?.report).not.toHaveProperty('withdrawRouter')
+  })
+})
+
+describe('the node page telling what it counted', () => {
+  it('says each group of counts and the state once, says again only the one that changed, and sends again what was not taken', async () => {
+    let announces = 1
+    const { state, posted, reporter } = rig(undefined, undefined, { reports: () => [{ 'pub.group': 'announces', 'pub.page': 9, 'pub.ok': announces }, { 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 0 }] })
+    reporter.watch()
+    state.accepted = false
+    await reporter.tick()
+    expect(posted).toEqual([])
+    state.accepted = true
+    await reporter.tick()
+    expect(posted.map((each) => each.report['pub.group'] ?? each.report['pub.state'] ?? 'settings').sort()).toEqual(['announces', 'now', 'settings'])
+    await reporter.tick()
+    expect(posted).toHaveLength(3)
+    announces = 2
+    await reporter.tick()
+    expect(posted).toHaveLength(4)
+    expect(posted.at(-1)?.report).toMatchObject({ 'pub.group': 'announces', 'pub.ok': 2 })
   })
 })

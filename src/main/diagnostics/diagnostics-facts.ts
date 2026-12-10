@@ -34,7 +34,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, PinningReading, ReachReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, PinningReading, PortReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import type { StallCounts } from './main-stalls.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
@@ -153,26 +153,12 @@ export interface PublishScanReading {
   readonly answers: Readonly<Record<string, number>>
 }
 
-/** What announcing and naming did in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. */
+/** What the browser knows of publishing to IPFS in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. What the node's page counted of the calls it answered is the IPFS package's section (`packages.ipfs`). */
 export interface PublishingReading {
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: boolean
-  /** Whether visitors can open the sites and, when not, why: the port switch, what the router did, and the last reading. */
-  readonly reach: ReachReading
-  /** Announces by how each ended: the verdict of the check, the person's Not now, or the way it failed. */
-  readonly announces: Readonly<Record<string, number>>
-  readonly withdrawals: Readonly<Record<string, number>>
-  readonly keys: Readonly<Record<string, number>>
-  readonly names: Readonly<Record<string, number>>
-  readonly lists: Readonly<Record<string, number>>
-  /** The puts of records sites handed in and the letting go of them, by how each ended (fixed words). */
-  readonly puts: Readonly<Record<string, number>>
-  /** How many names sites keep put again and how many sites keep one: counts, never a name or a site. */
-  readonly kept: { readonly names: number, readonly sites: number }
-  /** The verdicts of the check before publishing by kind, for the calls that reached it. */
-  readonly verdicts: Readonly<Record<string, number>>
-  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
-  readonly sheet: Readonly<Record<string, number>>
+  /** The way to reach this computer: the port switch, what the router did, and how the node was started. */
+  readonly reach: PortReading
   /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
   readonly keeping: KeepingReading
   /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */

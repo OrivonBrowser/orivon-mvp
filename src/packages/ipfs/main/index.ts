@@ -12,6 +12,7 @@ import { publishInstalledPinning } from './pinning-slot.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
+import { createPublishSection } from './node-report/publish-section.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
 import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
@@ -22,6 +23,9 @@ import { installNodeSettings } from './node-settings/install-node-settings.js'
 export { IPFS_PACKET }
 export { keepsRootThrough } from './kept-root.js'
 export type { KeepAsk, KeepsRoot } from './kept-root.js'
+
+/** The package's section of the bug report (`./node-report/publish-section.ts`): what the node's page counted of the calls of its publish and address groups, and where the node stands in being reached. Kept for the process, so a private window's registration adds to the counts a window of the profile made. */
+const publishing = createPublishSection()
 
 export interface IpfsPackageInputs extends PinningInputs {
   /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
@@ -48,7 +52,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // earlier choice the cause the announcer asked it to listen for.
   // The person's earlier choice not to open a port is carried once as a withdrawal of the node's `tcp.router` grant, through the broker's own revoke, when the page says it.
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
-  const report = installNodeReport({ settings: () => settings, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
+  publishing.install(IPFS_PACKET.name)
+  const report = installNodeReport({ settings: () => settings, publishing, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
   if (node !== null) lendHostReport(node, report.take)
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)

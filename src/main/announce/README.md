@@ -132,8 +132,8 @@ The page is told `unavailable` when an announce has no way to be reached, announ
 
 ## The report
 
-`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the lists by outcome (`idle`: the node was not started to announce), the verdicts by
-kind, the sheet's answers, whether a relay is set and who can open the sites (whether the port switch is on, where the router stands, `reach`, and its reason): counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
+`orivon://report` states whether a relay is set and the way to reach this computer (whether the port switch is on, where the router stands, how the node was started): counts and fixed words. What the node's page counted of the calls it answers in the publish
+and address groups (announces, withdrawals, lists, address makings, name publishes and puts by outcome, `paused` being announcing switched off), whether the sites are reached and why not, and how many names sites keep put again, is the IPFS package's own section of the report (`packages.ipfs`). A `keeping` block says whether announcing is on, where the secret that
 seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
 and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
 into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A `delete` block counts what the last Deletes did

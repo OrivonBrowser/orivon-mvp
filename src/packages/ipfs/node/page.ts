@@ -16,6 +16,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { createNamedReads } from './named-reads.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createAnnounced } from './announce.js'
+import { createPublishNotes } from './publish-notes.js'
 import { createProvided } from './provided.js'
 import { createPublishOps } from './publish.js'
 import { KEPT_NAMES, createSiteNames } from './site-names.js'
@@ -127,7 +128,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
   // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and is told if the announcer asks it to listen on its port.
+  const notes = createPublishNotes({ kept: () => names.count() })
   const reporter = createReporter({
+    notes,
     settings,
     publishing,
     told,
@@ -191,6 +194,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     node: publishOps,
     names,
     keeps,
+    notes,
     announcing: () => settings.view().keepAnnounced,
     relaySet: () => settings.view().publishRelay !== '',
     portOpens: () => host.router !== undefined && openChoice.on(),

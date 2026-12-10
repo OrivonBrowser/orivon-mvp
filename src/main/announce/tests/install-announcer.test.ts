@@ -11,7 +11,7 @@ import type { PublishingHold } from '../publishing-hold.js'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PASSED = { ok: true, via: 'answered', warnings: [] } as const
 
-afterEach(() => { setPublishingReader(() => ({ relaySet: false, reach: { portOpening: false, mapping: 'off' as const, reach: 'unknown' as const, reason: 'none' as const, via: 'none' as const, fellBack: 'none' as const }, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, puts: {}, kept: { names: 0, sites: 0 }, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } }, delete: {} })) })
+afterEach(() => { setPublishingReader(() => ({ relaySet: false, reach: { portOpening: false, mapping: 'off' as const, via: 'none' as const, fellBack: 'none' as const }, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } }, delete: {} })) })
 
 function rig () {
   const listeners = { changed: new Set<() => void>(), cleared: new Set<() => void>() }

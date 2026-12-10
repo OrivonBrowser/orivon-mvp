@@ -7,6 +7,8 @@
 import { PUNCH_FAILURES } from '../../../protocols/ipfs-node/reach.js'
 import type { PunchFailure } from '../../../protocols/ipfs-node/reach.js'
 import { PUNCH_FAILED_VALUE, reportOf } from '../node-report.js'
+import { reportKeyOf } from '../publish-report.js'
+import type { PublishReport } from '../publish-report.js'
 import type { PublishPort } from './publish-port.js'
 import type { OpenPortChoice } from './open-port-choice.js'
 import type { NodeSettingsStore } from './settings.js'
@@ -22,6 +24,8 @@ export interface ReporterDeps {
   readonly told: ToldOfPublishing
   /** The person's earlier choice of opening a port: while it is "off" and not yet carried, the report asks the browser to withdraw the router grant, and the choice is kept as carried once it was taken. */
   readonly portChoice: Pick<OpenPortChoice, 'pending' | 'delivered'>
+  /** What the page counts of the calls it answers, said to the package's main side beside the report, one report for each group of counts and one for the state (`../publish-report.ts`). */
+  readonly notes?: { readonly reports: () => readonly PublishReport[] }
   /** Says the report to the package's main side; false when it was not taken. Never rejects. */
   readonly post: (body: string) => Promise<boolean>
   /** The texts the main side lends this page, or undefined when they cannot be read. Never rejects. */
@@ -48,6 +52,8 @@ export function createReporter (deps: ReporterDeps): Reporter {
   const clearTimer = deps.clearTimer ?? ((timer: unknown) => { clearInterval(timer as ReturnType<typeof setInterval>) })
   /** The report the main side holds now, as text. */
   let said: string | undefined
+  /** The reports of counts the main side holds now, each by what it says (a group or the state), as text. */
+  const countsSaidBefore = new Map<string, string>()
   let running: Promise<void> | undefined
   /** Whether the page may say anything yet: not before it has taken the settings an earlier version kept, or a default it says would be read for the person's value. */
   let live = false
@@ -67,11 +73,24 @@ export function createReporter (deps: ReporterDeps): Reporter {
     const { publishing } = deps
     const withdraw = deps.portChoice.pending()
     const body = JSON.stringify({ report: reportOf(deps.settings.view(), { mapping: publishing.mapping(), via: publishing.via(), fellBack: publishing.fellBack(), punchable: publishing.punchable(), port: publishing.port(), settled: publishing.settled() }, withdraw) })
-    if (body === said) return
-    if (await deps.post(body).catch(() => false)) {
-      said = body
-      if (withdraw) deps.portChoice.delivered()
-    } else log('[ipfs-report] the report was not taken, and is sent again')
+    if (body !== said) {
+      if (await deps.post(body).catch(() => false)) {
+        said = body
+        if (withdraw) deps.portChoice.delivered()
+      } else log('[ipfs-report] the report was not taken, and is sent again')
+    }
+    await countsSaid()
+  }
+
+  /** What the page counts, said when it changed: a report that was not taken is sent again at the next look. */
+  async function countsSaid (): Promise<void> {
+    for (const report of deps.notes?.reports() ?? []) {
+      const counted = JSON.stringify({ report })
+      const key = reportKeyOf(report)
+      if (countsSaidBefore.get(key) === counted) continue
+      if (await deps.post(counted).catch(() => false)) countsSaidBefore.set(key, counted)
+      else log('[ipfs-report] the counts were not taken, and are sent again')
+    }
   }
 
   const tick = async (): Promise<void> => {

@@ -79,7 +79,9 @@ async function reachInReport (): Promise<ReachReport> {
   expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"reach"') }), text.slice(0, 300)).toBe(true)
   await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
   expect(await waitFor(() => open().length === 0)).toBe(true)
-  return (JSON.parse(text) as { diagnostics: { publishing: { reach: ReachReport } } }).diagnostics.publishing.reach
+  // What the browser knows of the way to reach this computer is the publishing block's; whether it is reached, and why not, is the IPFS package's section.
+  const { diagnostics } = JSON.parse(text) as { diagnostics: { publishing: { reach: Omit<ReachReport, 'reach' | 'reason'> }, packages: { ipfs?: { reach: string, reason: string } } } }
+  return { ...diagnostics.publishing.reach, reach: diagnostics.packages.ipfs?.reach ?? 'unknown', reason: diagnostics.packages.ipfs?.reason ?? 'none' }
 }
 
 /** How the node was last started to be reached, read from the announcer's counts at once: the fixture must change what it says before the watch asks again. */
