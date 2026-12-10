@@ -135,7 +135,7 @@ export interface IntegrationCallContext {
  * writes as for one that reads, under the rule each of them states. A function that
  * writes and throws the error made by `OrivonIntegrationHost.unsent` says that it sent
  * nothing and kept nothing: the call is answered `'unavailable'` instead of `'timeout'`,
- * and the walk goes on to the next provider.
+ * with its words, and the walk ends there: no other provider is handed the write.
  *
  * A function whose standard declares a stream (`result.kind` is `'stream'`)
  * returns an async iterable instead, such as an async generator: each value it
@@ -372,7 +372,7 @@ export interface OrivonIntegrationHost {
    * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in its own words:
    * `throw orivonIntegration.unavailable(words)`. The call ends `'unavailable'` as any failure of a function does, and the router's walk goes on to the next
    * provider as it does for any other; what `words` adds is only what the asker is told when no other provider answers. A function that writes ends `'timeout'`
-   * as any failure of it does, and the walk ends there, unless it can say it sent and kept nothing (`unsent`); the asker is told the words with that `'timeout'`. The browser cleans `words` as it does the words of `condition` (one line of
+   * as any failure of it does, and the walk ends there; the asker is told the words with that `'timeout'`, unless the function can say it sent and kept nothing (`unsent`). The browser cleans `words` as it does the words of `condition` (one line of
    * plain text, at most 80 characters, cut with an ellipsis) and tells the asker `<the integration's name>: <words>`, so they are read as the integration's and never as the
    * browser's; text that is empty once cleaned, and any value that is not a string, makes a bare `'unavailable'` (a bare `'timeout'` for a write). Never throws.
    */
@@ -380,12 +380,14 @@ export interface OrivonIntegrationHost {
 
   /**
    * Makes the error for a function that writes to throw when it can say that the write sent nothing and kept nothing: `throw orivonIntegration.unsent(words)`. The asker is answered
-   * `'unavailable'`, not `'timeout'`, and the router's walk goes on to the next provider, which is handed the same bytes. Throw it only when that is safe: nothing of the call left this integration
-   * (no request was made to a service, no file written, no record queued) and nothing was kept for it, so that a second provider's write cannot be a second write. A function that has begun to send, or that
-   * cannot tell whether anything was kept, throws `unavailable(words)` instead, which ends `'timeout'` for a write. The browser cannot check the claim; it is the integration's, as the words are.
-   * `words` are what the asker is told when no other provider answers, under the rule of `unavailable`'s: one line of plain text of at most 80 characters, cut with an ellipsis, told as
+   * `'unavailable'`, not `'timeout'`, with the words, and the router's walk ends there: no other provider is handed the write, since what a write names (a staged upload, an import, a feed's label, a
+   * key) is often held by the provider that was asked and by none other, so a second provider could only refuse it in words that hide why the first could not. Throw it only when nothing of the call left this
+   * integration (no request was made to a service, no file written, no record queued) and nothing was kept for it. A function that has begun to send, or that cannot tell whether anything was kept,
+   * throws `unavailable(words)` instead, which ends `'timeout'` for a write. The browser cannot check the claim; it is the integration's, as the words are.
+   * `words` are what the asker is told, under the rule of `unavailable`'s: one line of plain text of at most 80 characters, cut with an ellipsis, told as
    * `<the integration's name>: <words>`; text that is empty once cleaned, and any value that is not a string, makes a bare `'unavailable'`. For a function that reads, the error is
-   * `unavailable(words)`'s. A function that streams its result, and a stream that has yielded an item, end as any other failure does. A component has no such error: what it returns reads as before.
+   * `unavailable(words)`'s and the walk goes on as it does for any read. For a function that streams its result the error is `unavailable(words)`'s too, thrown before the first item or not, and
+   * ends as that function's other failures do. A stream that has yielded an item ends as any other failure does. A component has no such error: what it returns reads as before.
    * Never throws.
    */
   unsent(words: string): Error
