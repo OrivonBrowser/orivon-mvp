@@ -48,7 +48,7 @@ function answersOf (settled: () => Promise<void>): Record<string, Answers> {
   return {
     SWARM_0_2: { get, ...old } as unknown as Answers,
     SWARM_0_3: { get, feedGet, ...old } as unknown as Answers,
-    SWARM_0_4: { get, feedGet, ...publishing, ...createPin({ refusal, unavailable }) } as unknown as Answers
+    SWARM_0_4: { get, feedGet, ...publishing, ...createPin({ refusal, unavailable, unsent: unavailable }) } as unknown as Answers
   }
 }
 

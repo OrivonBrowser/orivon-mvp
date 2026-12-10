@@ -47,7 +47,7 @@ surface.provide('SWARM_0_1', { get })
 const feedGet = createFeedGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 // The fourth code: the package's own publishing, over a node that is always ready and the stand-in node a spec starts at the port the package's declaration lists. A spec moves this page's clock on
 // by setting `__orivonFixtureSkewMs` on it (`swarm-fixture.ts`), as an upload that stalls is a matter of minutes.
-useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words) })
+useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words), unsent: (words) => surface.unsent(words) })
 const skewed = (): number => Date.now() + Number((window as unknown as { __orivonFixtureSkewMs?: number }).__orivonFixtureSkewMs ?? 0)
 const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
@@ -102,8 +102,8 @@ const earlier = carryEarlierNode({
 // The feeds, kept as the package's page keeps them: in the page's vault under the id of the site each call serves.
 const feeds = createFeedKeys(vault)
 const feedFlow = createFeedFlow({ node, nodeReady: async () => undefined, chosen: () => keeper.chosen(), own: () => keeper.handle(), feeds, stats: new SwarmPublishStats(() => {}, () => keeper.chosen(), () => counts.reading()), now: skewed }, () => {})
-const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed, feeds: feedFlow, settled: async () => { await vault.ready(); await beforeNodeStarts(earlier, (words) => surface.unavailable(words)) } })
-const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed, feeds: feedFlow, settled: async () => { await vault.ready(); await beforeNodeStarts(earlier, (words) => surface.unsent(words)) } })
+const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), unsent: (words) => surface.unsent(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 const publishOld = createOldCodes(publishing)
 surface.provide('SWARM_0_2', { get, ...publishOld })

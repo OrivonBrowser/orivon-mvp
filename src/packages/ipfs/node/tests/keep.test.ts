@@ -88,7 +88,7 @@ describe('adding bytes to the node', () => {
     expect(unsentOf(failure(await lacking.keeps.add(SPACE, bytes('x'))))).toBe(true)
     const down = await started({ features: 'add,pin,car', intercept: answering(503, 'starting', /^\/health$/) })
     expect(unsentOf(failure(await down.keeps.add(SPACE, bytes('x'))))).toBe(true)
-    expect(unsentOf(failure(await down.keeps.importCar(SPACE, carOfDag(await folder()))))).toBe(true)
+    expect(unsentOf(failure(await down.keeps.pin(SPACE, down.node.roots['other'] as string, false)))).toBe(true)
     const full = await started({ features: 'add,pin,car', kept: async () => false })
     expect(unsentOf(failure(await full.keeps.add(SPACE, bytes('x'))))).toBe(true)
     // The node was asked and refused: what was sent may have been kept, so the reply does not say otherwise.
