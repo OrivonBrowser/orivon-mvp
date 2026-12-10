@@ -5,9 +5,10 @@
 // has no `window.orivon`, and a service worker has none either. Removing the extension removes what it held, and a private
 // window starts with the same codes as a copy.
 //
-// Fixture: test/apps/extensions/codes-extension/ asks for ETH_NET_0_1_READONLY, which the network node of a site answers
-// (test/apps/integrations/node-pages/eth/: a page that holds one static chain), installed from a site and placed first among the
-// providers of the code; a private window gets it as a copy, as one allowed there.
+// Fixture: test/apps/extensions/codes-extension/ asks for ETH_NET_0_1_READONLY, which the network node a developer loads from a folder
+// answers (test/apps/integrations/node-pages/eth/: a page that holds one static chain), loaded through the Unpacked view and placed first
+// among the providers of the code. A private window runs the node as a copy when its own 'Allow in private windows' switch is on, as for
+// an installed one, and answers nothing from it when that switch is off.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-codes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -22,10 +23,11 @@ import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { seam } from '../integrations/channel-support.js'
-import { ETH_NODE_ID, ethNodeOrigin, ethNodeRow, installEthNode } from '../integrations/eth-node-support.js'
+import { ETH_NODE_ID, allowEthNodeInPrivateWindows, ethNodeRow, installEthNodeFromFolder } from '../integrations/eth-node-support.js'
+import { siteFolder } from '../support/unpacked-support.js'
+import type { SiteFolder } from '../support/unpacked-support.js'
 import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { extensionPrincipal, integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -54,24 +56,26 @@ interface PageReport {
 }
 
 let rig: Rig
-/** The address the node's site is read from: a node of Ethereum cannot be served from a `.eth` name, which is read through a node. */
-let nodeOrigin = ''
+/** The folder the node is loaded from: no site, name or content store serves it, and the browser reads it once and serves it at an address of its own under `.invalid`. */
+let folder: SiteFolder | undefined
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  rig = await startRig({ node: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
-  nodeOrigin = ethNodeOrigin(rig, 'node')
+  rig = await startRig({}, {})
+  folder = siteFolder('codes-node', ethNodePageSiteFiles({ uses: [] }))
 }, 60_000)
 
 afterAll(async () => {
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await rig?.close()
+  folder?.dispose()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 const env = (): Record<string, string> => rigLaunchEnv(rig, {})
-const nodeRow = (): string => ethNodeRow(nodeOrigin)
-const nodePrincipal = (): string => integrationPrincipal(nodeOrigin, ETH_NODE_ID) ?? ''
+const nodeFolder = (): SiteFolder => folder as SiteFolder
+const nodeRow = (): string => ethNodeRow(nodeFolder().origin)
+const nodePrincipal = (): string => integrationPrincipal(nodeFolder().origin, ETH_NODE_ID) ?? ''
 
 async function launched (options: { args?: string[], reuseProfile?: string } = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
@@ -85,13 +89,14 @@ async function launched (options: { args?: string[], reuseProfile?: string } = {
   return { app, chrome: findChrome(app) }
 }
 
-/** Turns 'Allow in private windows' on for the node in a profile that is not running, as the person does it in a normal window. */
-function allowNodeInPrivate (profile: string): void {
+/** Sets the node's answer to 'Allow in private windows' to Off in a profile that is not running, as the person's switch leaves it. */
+function refuseNodeInPrivate (profile: string): void {
   const file = join(profile, 'integrations', 'installed.json')
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
   const ours = record.entries.filter((entry) => entry.id === nodeRow())
   expect(ours.map((entry) => entry.id), 'the node is among the installed rows, once').toEqual([nodeRow()])
-  for (const entry of ours) entry.privateWindows = true
+  expect(ours.map((entry) => entry.privateWindows), 'the node was allowed in private windows').toEqual([true])
+  for (const entry of ours) entry.privateWindows = false
   writeFileSync(file, JSON.stringify(record))
 }
 
@@ -125,7 +130,7 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
     await stubNativeDialogs(app)
     expect(await verifierListening(app)).toBe(true)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-    await installEthNode(app, nodeOrigin)
+    await installEthNodeFromFolder(app, chrome, nodeFolder())
 
     // The question says what the extension will use, in the words of the standard, and the install grants it.
     const { id, said } = await install(app)
@@ -202,14 +207,28 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
   }
 }, TEST_TIMEOUT_MS)
 
-it('[app:extension-orivon-key-requests-codes] a private window starts with the codes of an extension allowed there, as a copy', async () => {
+/** What the extension's own page is handed for the read code: the names of the handle, or null when nothing answers it. */
+async function readonlyHandle (app: ElectronApplication, id: string): Promise<readonly string[] | null> {
+  const contents = await openExtensionPage(app, id, 'page.html')
+  return await app.evaluate(async ({ webContents }, [contentsId]: [number]) =>
+    await webContents.fromId(contentsId)?.executeJavaScript(
+      "window.orivon.use('ETH_NET_0_1_READONLY').then(function (handle) { return handle === null ? null : Object.keys(handle).filter(function (name) { return name !== 'code' }).sort() })", true) as unknown, [contents] as [number]) as readonly string[] | null
+}
+
+/** What a private window must leave as it found it: the files the profile keeps of its integrations, of the folders loaded and of what each was allowed. */
+const profileRecords = (profile: string): Record<string, string | null> => Object.fromEntries(['installed.json', 'unpacked.json', 'grants.json'].map((name) => {
+  const file = join(profile, 'integrations', name)
+  return [name, existsSync(file) ? readFileSync(file, 'utf8') : null]
+}))
+
+it('[app:extension-orivon-key-requests-codes] [app:unpacked-integration-follows-its-private-windows-switch] a private window starts with the codes of an extension allowed there, as a copy, and runs the node loaded from a folder only while its own switch allows it', async () => {
   const first = await launched()
   let profile = ''
   let id = ''
   try {
     await stubNativeDialogs(first.app)
     profile = profileDirOf(first.app) as string
-    await installEthNode(first.app, nodeOrigin)
+    await installEthNodeFromFolder(first.app, first.chrome, nodeFolder())
     id = (await install(first.app)).id
     expect(existsSync(grantsFile(profile, id))).toBe(true)
 
@@ -219,12 +238,15 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
     await toggle.waitFor()
     await toggle.click()
     await details.waitForSelector('#section-private-windows input:checked')
+
+    // The node is let into private windows too, as the person does it in a normal one, on the page of its row: the window's copy of the registry holds what is allowed there.
+    await allowEthNodeInPrivateWindows(first.app, first.chrome, nodeFolder().origin)
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
-  // The node is let into private windows too, as the person does it in a normal one: the window's copy of the registry holds what is allowed there.
-  allowNodeInPrivate(profile)
+  const written = profileRecords(profile)
 
+  // Allowed: the folder's node answers in the private window, from the copy of its pinned files.
   const second = await launched({ args: ['--orivon-private'], reuseProfile: profile })
   try {
     expect(await verifierListening(second.app)).toBe(true)
@@ -237,6 +259,23 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
     expect(await questionGone(second.app)).toBe(true)
     expect(await seam<string[]>(second.app, 'live'), 'the copy of the node answered in the private window').toContain(nodePrincipal())
   } finally {
-    await closeElectron(second.app)
+    await closeElectron(second.app, { keepProfile: true })
   }
-}, TEST_TIMEOUT_MS)
+  expect(profileRecords(profile), 'the private window wrote nothing to the profile').toEqual(written)
+
+  // The same row with the switch Off: the private window is given no copy of it, and nothing answers the extension's page there.
+  refuseNodeInPrivate(profile)
+  const refused = profileRecords(profile)
+  const third = await launched({ args: ['--orivon-private'], reuseProfile: profile })
+  try {
+    expect(await verifierListening(third.app)).toBe(true)
+    expect(await waitFor(async () => (await loadedExtensionCount(third.app)) === 1)).toBe(true)
+    await waitRecovered(third.app)
+    expect(await readonlyHandle(third.app, id), 'nothing answers the read code in a private window the node is not allowed in').toBeNull()
+    expect(await questionGone(third.app)).toBe(true)
+    expect(await seam<string[]>(third.app, 'live'), 'the node was not started in the private window').not.toContain(nodePrincipal())
+    expect(profileRecords(profile), 'the private window wrote nothing to the profile').toEqual(refused)
+  } finally {
+    await closeElectron(third.app)
+  }
+}, TEST_TIMEOUT_MS * 2)
