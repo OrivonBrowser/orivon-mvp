@@ -82,7 +82,6 @@ export interface InstallStandardsInputs {
   /** Told when a Delete removed announces or lasting addresses and when cached data was cleared. */
   readonly forgets?: ForgetNotices
   /** What Delete did to announces and lasting addresses so far, in counts for the report. */
-  readonly deletes?: () => Readonly<Record<string, number>>
   /** Replaces the salt every stamp handed to an integration's host is made with, and sleeps a verifier host that runs so it starts again with the new one, for a start that finds a clear a quit cut short: it finishes the clear before any call is answered. Without it such a start keeps every stamp owed and the mark in place. */
   readonly replaceSalt?: () => void
   readonly now?: () => number
@@ -98,7 +97,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, publishing, retirementsOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, publishing, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const nameLookups = createNameLookupCounts()
@@ -134,7 +133,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // The book of the yes answers the gate asks, and what the report and a Delete reach of publishing.
-  const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }) })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.
   seatPublishedAddresses(publishedAddressesThrough(standards.router.forBroker))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))

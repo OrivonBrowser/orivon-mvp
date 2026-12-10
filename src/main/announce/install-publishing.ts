@@ -49,8 +49,6 @@ export interface PublishingInstall {
   readonly publishing?: PublishingHold
   /** Told when a Delete removed announces or lasting addresses, and when cached data was cleared: the node is asked again what it keeps, and after a clear what the person said yes to is forgotten. */
   readonly forgets?: ForgetNotices
-  /** What Delete did to announces and lasting addresses so far, in counts for the report. */
-  readonly deletes?: () => Readonly<Record<string, number>>
 }
 
 /** What a report says of the way to reach this computer when nothing says it. */
@@ -68,9 +66,9 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 }
 
 /** Builds the process's book of yes answers and what the report and a Delete reach, in place of any built before. The check before publishing must be installed first. */
-export function installPublishing ({ relaySet, port, publishing, forgets, deletes }: PublishingInstall): { readonly yes: YesBook } {
+export function installPublishing ({ relaySet, port, publishing, forgets }: PublishingInstall): { readonly yes: YesBook } {
   const yes = new YesBook()
-  setPublishingReader(() => ({ relaySet: relaySet(), reach: portOf(port), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
+  setPublishingReader(() => ({ relaySet: relaySet(), reach: portOf(port), keeping: publishing?.reading() ?? NOT_KEEPING }))
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
   // The files the person said yes to, and the answers they gave to the check, are gone from the node with its store: the next announce of a site is asked about again.
   forgets?.onCleared(() => { publishing?.forgotten(); yes.clear(); forgetScanAnswers() })

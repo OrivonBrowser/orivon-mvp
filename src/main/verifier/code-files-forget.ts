@@ -1,5 +1,6 @@
 // What Delete and the removal of a profile's storage let go of in the IPFS node for a principal whose code kept something there (`CodePartitions` says which
-// principals did): the pins in every partition the principal can keep in, and then the partitions named anew. A forget that could not name a partition because
+// principals did): the pins in every partition the principal can keep in, and then the partitions named anew. What the node's own page announces and names under the
+// partitions retired is the page's to withdraw (`onForget`). A forget that could not name a partition because
 // code storage is stopped as a whole is written down (`CodePartitions.owed`) and made at the host's next start, by `createForgetsPayer`; one that reached a partition whose
 // generation this build cannot read says so and owes nothing, since no later start can name that partition.
 
@@ -20,14 +21,12 @@ export interface CodeFilesDeps {
   readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /**
-   * Asks the person's pinning service to let go of the folders just listed, except those `others` says another caller still keeps or announces: undefined when it has,
+   * Asks the person's pinning service to let go of the folders just listed, except those `others` says another caller still keeps: undefined when it has,
    * or when there is none; else why it may still hold a copy. Never rejects.
    */
   readonly release?: (cids: readonly string[], others: HeldByOthers) => Promise<string | undefined>
-  /** Which folders a caller other than the one letting go still keeps or announces; without it nothing can be told, and no copy at the service is let go of. */
+  /** Which folders a caller other than the one letting go still keeps; without it nothing can be told, and no copy at the service is let go of. */
   readonly othersHolding?: OthersHolding
-  /** Stops the node announcing what the principal announces in the partition of `profile`, before its pins are let go of: undefined when nothing needed withdrawing or all was, else why something may remain. */
-  readonly withdraw?: (principal: string, profile: Profile | undefined) => Promise<Remains | undefined>
 }
 
 export interface CodeFilesForgetDeps extends CodeFilesDeps {
@@ -35,23 +34,12 @@ export interface CodeFilesForgetDeps extends CodeFilesDeps {
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
-/** Why some pins or announces may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
+/** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
 export interface Remains { readonly reason: string, readonly unavailable: boolean }
 
 /**
- * Withdraws what the principal announces in the partition of `profile`, then lets go of every pin of the principal there: an announce left under a pin
- * that is gone would be dropped by the node's own sweep, but a Delete that can ask makes the site stop being announced at once. Undefined when nothing
- * remains, else why something may. A node that cannot be asked ends the walk without trying the pins, which it could not answer either.
- */
-async function letGoOfPins (principal: string, profile: Profile | undefined, leaving: readonly (Profile | undefined)[], deps: CodeFilesDeps): Promise<Remains | undefined> {
-  const withdrawn = await deps.withdraw?.(principal, profile)
-  if (withdrawn?.unavailable === true) return withdrawn
-  return await letGoOfListedPins(principal, profile, leaving, deps) ?? withdrawn
-}
-
-/**
  * Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none, and of the copy the pinning service holds of each
- * folder listed that no other caller keeps or announces (`leaving` are the principal's partitions going together: they are not other callers); undefined when
+ * folder listed that no other caller keeps (`leaving` are the principal's partitions going together: they are not other callers); undefined when
  * nothing may remain, else why some may.
  */
 async function letGoOfListedPins (principal: string, profile: Profile | undefined, leaving: readonly (Profile | undefined)[], deps: CodeFilesDeps): Promise<Remains | undefined> {
@@ -94,7 +82,7 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
         for (const profile of profiles) {
           let left: Remains | undefined
           try {
-            left = await letGoOfPins(principal, profile, profiles, deps)
+            left = await letGoOfListedPins(principal, profile, profiles, deps)
           } catch (error) {
             remains ??= error instanceof Error ? error.message : String(error)
             break
@@ -140,7 +128,7 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
     if (!kept && originOfKeeper(principal) !== principal && !partitions.hasRead(principal)) return
     let remains: Remains | undefined
     try {
-      if (kept) remains = await letGoOfPins(principal, profile, [profile], deps)
+      if (kept) remains = await letGoOfListedPins(principal, profile, [profile], deps)
     } finally {
       partitions.retire(principal, profile)
     }

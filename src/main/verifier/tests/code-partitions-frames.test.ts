@@ -49,10 +49,9 @@ describe('a frame\'s kept files, when the page that framed it is deleted', () =>
   it('keeps its pins, its partitions and its record, while the page\'s own are let go of and retired', async () => {
     const parts = framed()
     const { pins, unpin } = node()
-    const withdraw = vi.fn(async (_principal: string) => await Promise.resolve(undefined))
-    const forget = createCodeFilesForgetter({ partitions: () => parts, pins, unpin, withdraw })
+    const forget = createCodeFilesForgetter({ partitions: () => parts, pins, unpin })
     for (const principal of parts.principalsOf(PAGE)) await forget(principal)
-    for (const call of [...pins.mock.calls, ...unpin.mock.calls, ...withdraw.mock.calls]) expect(call[0]).not.toBe(FRAME)
+    for (const call of [...pins.mock.calls, ...unpin.mock.calls]) expect(call[0]).not.toBe(FRAME)
     expect(unpin).toHaveBeenCalled()
     for (const profile of EVERY_PARTITION) {
       expect(parts.generationOf(FRAME, profile)).toBe(0)

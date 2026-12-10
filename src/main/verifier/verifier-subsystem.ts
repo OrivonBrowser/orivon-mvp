@@ -70,7 +70,6 @@ import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
-import { forgetStats } from './forgotten-stats.js'
 export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -312,8 +311,8 @@ export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released'> = {
 }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, siteIdGenerationOf: (principal, profile) => verifierStore().siteIds.generationOf(principal, profile), profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
-export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService })
+export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

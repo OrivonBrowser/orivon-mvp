@@ -112,18 +112,9 @@ export function publishScanStated ({ scans, files, bytes, clean, blocked, incomp
   return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
 }
 
-/** The words a report may use for what a Delete did, and the only keys of `PublishingReading.delete`. */
-export const DELETE_WORDS = ['unprovided', 'unprovide-failed', 'dropped', 'kept-by-choice', 'not-reachable', 'failed', 'keyed', 'owed', 'record-blocked'] as const
-
 /** A count that is a whole number a counter holds, or zero. */
 const whole = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
-
-/** What a Delete did, restated word by word and count by count: a key of the record that is not one of `DELETE_WORDS` is not carried into a report, whatever it holds. */
-function deleteStated (deleted: PublishingReading['delete'] | undefined): PublishingReading['delete'] {
-  const said: Partial<Record<string, unknown>> = typeof deleted === 'object' && deleted !== null ? deleted : {}
-  return Object.fromEntries(DELETE_WORDS.map((word) => [word, whole(said[word])]))
-}
 
 /** The keeping reading restated word by word and count by count: a word or a count the type does not name is not carried into a report. */
 function keepingStated (keeping: KeepingReading): KeepingReading {
@@ -159,8 +150,8 @@ function reachStated (reach: PortReading): PortReading {
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, reach, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, reach: reachStated(reach), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, keeping, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), keeping: keepingStated(keeping), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */

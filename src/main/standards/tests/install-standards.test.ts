@@ -185,7 +185,7 @@ describe('installing the standards', () => {
     const SAID: IpfsPublishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 } }
 
     /** The standards installed over a node that holds, in a folder of its own, with the events a verifier would tell. */
-    async function installed (deletes?: () => Record<string, number>) {
+    async function installed () {
       const folder = mkdtempSync(join(tmpdir(), 'orivon-install-forgets-'))
       const state = { said: SAID, asked: 0 }
       const node = { holds: [] as boolean[], hold: (on: boolean) => { node.holds.push(on) }, ensure: async () => {}, ready: () => true, onChange: () => () => {} }
@@ -200,7 +200,6 @@ describe('installing the standards', () => {
         publishRelaySet: () => true,
         publishing: { node, ask: async () => { state.asked += 1; return state.said }, switchOn: () => true, keyStorage: () => 'kept' },
         forgets: events,
-        ...(deletes === undefined ? {} : { deletes })
       })
       if (hold === undefined) throw new Error('no hold was made')
       return { hold, node, events, state, folder }
@@ -236,20 +235,6 @@ describe('installing the standards', () => {
       }
     })
 
-    it('reports what Delete did as the counts it was given, and nothing when it was given none', async () => {
-      const { folder } = await installed(() => ({ dropped: 2, 'not-reachable': 1 }))
-      try {
-        expect(publishingReading().delete).toEqual({ dropped: 2, 'not-reachable': 1 })
-      } finally {
-        rmSync(folder, { recursive: true, force: true })
-      }
-      const bare = await installed()
-      try {
-        expect(publishingReading().delete).toEqual({})
-      } finally {
-        rmSync(bare.folder, { recursive: true, force: true })
-      }
-    })
   })
 
   it('makes nothing to hold the node when it was not given the means', () => {

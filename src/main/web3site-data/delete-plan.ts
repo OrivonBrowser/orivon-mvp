@@ -58,8 +58,6 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     // After the grants and the removals: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated
     // again, so an integration that stays, or whose removal was refused, keeps its own.
     parts.feedKeys,
-    // After the removals: an integration that went no longer holds its lasting addresses, and one that stays keeps its own.
-    integration.addresses,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
     integration.keptDashboard,
     // After the integrations are removed: the record of calls to the person's AI models names the site and its integrations.

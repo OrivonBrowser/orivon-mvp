@@ -20,7 +20,7 @@ import { createPublishNotes } from './publish-notes.js'
 import { createProvided } from './provided.js'
 import { createPublishOps } from './publish.js'
 import { KEPT_NAMES, createSiteNames } from './site-names.js'
-import { lacksWords } from '../../../protocols/verifier-host/keep-words.js'
+import { siteLetGo, withdrawnUnder } from './let-go.js'
 import { createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
@@ -238,40 +238,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   host.provide('IPFS_0_3', provided.IPFS_0_3)
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
-  const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), before: async (space) => await withdrawn(space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
+  const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
   // The browser stops owing the spaces once they are committed, and keeps owing any the storage could not take; letting go of the pins is the retry's.
-  /** The announces under a retired space are withdrawn before the pins under them are let go of. A node that announces nothing (it was not started to publish) has none to withdraw. */
-  async function withdrawn (space: string): Promise<boolean> {
-    for (let round = 0; round < 20; round++) {
-      const listed = await publishOps.run({ space, op: { op: 'provided' }, deadlineMs: 30_000 })
-      if (!listed.ok) return listed.failure === 'refused' || (listed.failure === 'unavailable' && listed.reason === lacksWords('provide'))
-      if (listed.published.op !== 'provided' || listed.published.provided.length === 0) return true
-      let released = 0
-      for (const { cid } of listed.published.provided) {
-        const reply = await publishOps.run({ space, op: { op: 'unprovide', cid }, deadlineMs: 30_000 })
-        if (reply.ok) released++
-        else if (reply.failure !== 'not-found') return false
-      }
-      if (released === 0) return true
-    }
-    return false
-  }
-  /** What is kept under a site's id once a Delete ended it: the names it kept put again, then every key the node made for it. */
-  async function retired (id: string, space: string | undefined): Promise<boolean> {
-    await names.forget(id)
-    const listed = await publishOps.run({ space, siteId: id, op: { op: 'keys' }, deadlineMs: 30_000 })
-    if (!listed.ok) return listed.failure === 'refused'
-    if (listed.published.op !== 'keys') return false
-    let gone = true
-    for (const { label } of listed.published.keys) {
-      const reply = await publishOps.run({ space, siteId: id, op: { op: 'key-delete', label }, deadlineMs: 30_000 })
-      if (!reply.ok && reply.failure !== 'not-found') gone = false
-    }
-    void refreshHeld()
-    return gone
-  }
   // A Delete ends the ids of the sites it deletes: the names they kept put again and the keys the node made for them go with them, and the ids are written down until the node has let go of them.
-  const sites = createSiteForget({ pending: lists(PENDING_SITES), letGo: async (id, space) => await retired(id, space), log: (line) => { console.log(line) } })
+  const sites = createSiteForget({ pending: lists(PENDING_SITES), letGo: async (id, space) => await siteLetGo({ publishOps, forgetNames: async (ended) => await names.forget(ended), changed: () => { void refreshHeld() } }, id, space), log: (line) => { console.log(line) } })
   host.onForget(siteForgetHandler(forget, sites))
   // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.
   void held.then(async () => {

@@ -24,10 +24,9 @@ The integration answers `name` with nothing until the person connected a service
 ## One copy for every site that published a folder
 
 The service releases by content id, so two sites that published the same folder share one copy. `release` and `releaseMany` therefore take a question, `others`, which says
-which of the folders some other caller still keeps (pinned in its partition) or still announces; the folders it names are not asked of the integration and are counted as
+which of the folders some other caller still keeps (pinned in its partition; a folder a site announces is one it keeps); the folders it names are not asked of the integration and are counted as
 `kept-for-another` in the report, by number and never by content id. When it cannot be answered no folder is let go of, the outcome is `unchecked`, and Delete says the
-service may still hold a copy. The question comes from the verifier ([`../../../../main/verifier/copy-holders.ts`](../../../../main/verifier/copy-holders.ts)) for a Delete, and for a page that
-stopped announcing through [`../../../../main/announce/pin-after-announce.ts`](../../../../main/announce/pin-after-announce.ts).
+service may still hold a copy. The question comes from the verifier ([`../../../../main/verifier/copy-holders.ts`](../../../../main/verifier/copy-holders.ts)) for a Delete.
 
 **Tied to Electron?** No: it takes a function that asks a standard code, a log and a clock. The door it is handed in `../index.ts` is the standards router's.
 

@@ -355,28 +355,16 @@ listed. Both records are emptied with the salt. The name is built in main, so th
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
 
-**A Delete withdraws what a principal announced, and may delete its lasting addresses.** `createCodeFilesForgetter` takes a `withdraw` step
-([`withdraw-announces.ts`](withdraw-announces.ts)) that runs before it lets go of any pin: for a principal that asked the node to announce a root
-(`CodePartitions.noteAnnounced`, written before the ask, like the record of who kept something), while announcing is on, it lists the roots the node
-announces in each partition of the principal and `unprovide`s each, so a site that is deleted is not left announcing files it no longer keeps. A root the
-node does not announce counts as withdrawn; a node that cannot be asked ends the walk and the Delete says the node may still hold the files. The lasting
-addresses (IPNS keys) are a person's, not a partition's, so they live under the scope at generation 0 and a Delete or a clear does not take them. The
-principals that made one are kept in `keyed-principals.json` ([`keyed-principals.ts`](keyed-principals.ts), which a clear leaves, unlike
-`code-partitions.json`): written atomically before the node is asked for the key, at most 4096 principals with the newest kept, a principal leaving only
-when its keys were deleted, and a file that cannot be read set aside as a copy and then blocking the making of a key until it is mended. [`key-forget.ts`](key-forget.ts)
-is what the Delete question uses: `count` (the keys over the shared scope and each profile's, never starting the node), `forget` (a `key-delete` in every
-scope, an operation only main can send and a page's call is refused) and the debt. A node that cannot be asked keeps the principal recorded as owed, and
-`payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
+**A Delete lets go of the pins a principal kept, not of what the node's page announces or names.** `createCodeFilesForgetter` lists the pins in each partition of a principal that asked the node
+to keep something and lets go of them, then names the partitions anew. What the IPFS node's page announces under a retired partition, and the names and lasting addresses (IPNS keys) it
+keeps under a site's id, are the page's to let go of: the browser tells it of the retired partitions and of the ids a Delete ended (`onForget`), and it withdraws the announces, deletes the pins,
+names and keys, and keeps what it could not reach written down until the node can be asked (`packages/ipfs/node/forget.ts`).
 **A copy at the pinning service is let go of only when no other site relies on it.** One content id is one copy at the person's service, however many sites published the
-folder, so the Delete of a site (and the withdrawal of one that stopped announcing) asks [`copy-holders.ts`](copy-holders.ts) which of the folders it is about to
-release some other caller still keeps or announces, and the service is asked to let go of the rest. The walk lists the pins of each partition of each principal
-that asked the node to keep something (`CodePartitions.keepers`), and the roots it announces while the node announces; the asking principal's own partitions are
-not another caller when they are going together (a site deleted whole), and are when only one profile's storage goes. It stops as soon as every folder is found held,
-asks nothing when no other principal ever kept anything, and answers that it cannot tell, which leaves every copy where it is, when a partition would not answer
-or a minute ran out. [`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
-announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
-the announcer importing this directory. [`published-folders.ts`](published-folders.ts) lists, for the Web3sites panel, the folders a site keeps and announces in each
-profile, asking the node only while it already runs; the pinning service is read for those folders in `web3site-data/published-status.ts`.
+folder, so the Delete of a site asks [`copy-holders.ts`](copy-holders.ts) which of the folders it is about to release some other caller still keeps, and the service is asked to let go of
+the rest. The walk lists the pins of each partition of each principal that asked the node to keep something (`CodePartitions.keepers`); a root a site announces is a folder it keeps, so the
+pins hold it. The asking principal's own partitions are not another caller when they are going together (a site deleted whole), and are when only one profile's storage goes. It stops as
+soon as every folder is found held, asks nothing when no other principal ever kept anything, and answers that it cannot tell, which leaves every copy where it is, when a partition would
+not answer or a minute ran out. [`forget-events.ts`](forget-events.ts) tells that cached data was cleared, so the answers kept for a caller are forgotten.
 
 The id of a site that integrations are handed (`IntegrationCallContext.siteId`) is named in [`site-ids.ts`](site-ids.ts); why: DESIGN.md.
 

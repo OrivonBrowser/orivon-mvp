@@ -81,11 +81,10 @@ describe('what publishing does when told of a Delete or a clear', () => {
     expect(() => { tell('changed') }).not.toThrow()
   })
 
-  it('subscribes to nothing when it was told nothing to listen to, and reports what Delete did as the counts it reads', () => {
+  it('subscribes to nothing when it was told nothing to listen to', () => {
     const { listeners } = rig()
-    installPublishing({ relaySet: () => true, deletes: () => ({ dropped: 2 }) })
+    installPublishing({ relaySet: () => true })
     expect(listeners.changed.size + listeners.cleared.size).toBe(0)
-    expect(publishingReading().delete).toEqual({ dropped: 2 })
   })
 })
 

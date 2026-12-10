@@ -3,7 +3,7 @@
 **What lives here.** `web3sites-model.ts` holds the decisions (which list a site is in, the order, the words a row, its
 tunnel and its stored files are told in), `kept-records-words.ts` the words of an armed Delete about the records of a site this version cannot read, `data-transfer-words.ts` the words of an export and an import, `web3sites-part.ts` the state (what main listed, which rows are open, which
 switch waits for main's answer), `web3sites-view.ts` the lists and their rows, and `web3sites-panel.ts` the panel a row
-opens onto, with `web3sites-published.ts` drawing the folders a site published and what its pinning service holds of each, in the words of `web3sites-published-words.ts`. `web3sites.css` is the look. The section's rows are in [`../sections/apps.ts`](../sections/apps.ts); the
+opens onto. `web3sites.css` is the look. The section's rows are in [`../sections/apps.ts`](../sections/apps.ts); the
 section keeps the id `apps`, so its address does not change.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.

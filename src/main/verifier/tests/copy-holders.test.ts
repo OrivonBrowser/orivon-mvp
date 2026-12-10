@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
-import type { IpfsForgetOp } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PinningService } from '../../announce/pin-port.js'
 import { rigOver } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
@@ -31,16 +30,13 @@ function folder (): string {
   return dir
 }
 
-/** What the node holds: the cids each (principal, partition) pins and announces, the partitions it fails on, and every question it was asked. */
+/** What the node holds: the cids each (principal, partition) pins, the partitions it fails on, and every question it was asked. */
 class World {
   readonly kept = new Map<string, Set<string>>()
-  readonly provided = new Map<string, Set<string>>()
   readonly throwing = new Set<string>()
   readonly refusing = new Set<string>()
   readonly unavailable = new Set<string>()
-  readonly strange = new Set<string>()
   readonly asked: string[] = []
-  announcing = true
   clock = 0
   readonly parts = new CodePartitions(join(folder(), 'verifier'), () => 'a'.repeat(64))
 
@@ -49,11 +45,6 @@ class World {
   keeps (principal: string, profile: Profile | undefined, ...cids: string[]): void {
     this.parts.noteKept(principal)
     this.kept.set(this.key(principal, profile), new Set([...(this.kept.get(this.key(principal, profile)) ?? []), ...cids]))
-  }
-
-  announces (principal: string, profile: Profile | undefined, ...cids: string[]): void {
-    this.parts.noteAnnounced(principal)
-    this.provided.set(this.key(principal, profile), new Set(cids))
   }
 
   readonly pins = async (principal: string, profile: Profile | undefined): Promise<HostReplies['ipfs-pins']> => {
@@ -70,22 +61,12 @@ class World {
     return { ok: true, pin: { cid } }
   }
 
-  readonly publish = async (principal: string, profile: Profile | undefined, op: IpfsForgetOp): Promise<HostReplies['ipfs-publish']> => {
-    const key = this.key(principal, profile)
-    this.asked.push(`${op.op} ${key}`)
-    if (this.throwing.has(`publish ${key}`)) return { ok: false, failure: 'unavailable', reason: 'the node does not publish' }
-    if (this.strange.has(key)) return { ok: true, published: { op: 'unprovide', cid: X } }
-    if (op.op === 'provided') return { ok: true, published: { op: 'provided', provided: [...(this.provided.get(key) ?? [])].map((cid) => ({ cid, announced: 1 })), reachable: true } }
-    if (op.op === 'unprovide') { this.provided.get(key)?.delete(op.cid); return { ok: true, published: { op: 'unprovide', cid: op.cid } } }
-    return { ok: false, failure: 'refused', reason: 'not asked here' }
-  }
-
   holders (): ReturnType<typeof createCopyHolders> {
-    return createCopyHolders({ partitions: () => this.parts, profiles: EVERY, pins: this.pins, publish: this.publish, announcing: () => this.announcing, now: () => this.clock })
+    return createCopyHolders({ partitions: () => this.parts, profiles: EVERY, pins: this.pins, now: () => this.clock })
   }
 }
 
-describe('which folders another caller still keeps or announces', () => {
+describe('which folders another caller still keeps', () => {
   it('names a folder another site pins, and none of the ones only the asking caller holds', async () => {
     const w = new World()
     w.keeps(A, undefined, X, Y)
@@ -118,24 +99,6 @@ describe('which folders another caller still keeps or announces', () => {
     expect(await w.holders()({ principal: A, partitions: [undefined, 'nym'] }, [X])).toEqual(new Set([X]))
   })
 
-  it('counts a folder another site announces though its pin is gone, while the node announces', async () => {
-    const w = new World()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined)
-    w.announces(B, undefined, X)
-    expect(await w.holders()({ principal: A, partitions: [undefined] }, [X])).toEqual(new Set([X]))
-    w.announcing = false
-    expect(await w.holders()({ principal: A, partitions: [undefined] }, [X])).toEqual(new Set())
-  })
-
-  it('asks what a site announces only for a site that asked the node to announce', async () => {
-    const w = new World()
-    w.keeps(A, undefined, X)
-    w.keeps(B, undefined, Y)
-    await w.holders()({ principal: A, partitions: [undefined] }, [X])
-    expect(w.asked.some((line) => line.startsWith('provided'))).toBe(false)
-  })
-
   it('takes a partition the host refuses for one that holds nothing, and goes on to the next', async () => {
     const w = new World()
     w.keeps(A, undefined, X)
@@ -151,33 +114,21 @@ describe('which folders another caller still keeps or announces', () => {
     w.keeps(B, 'nym', Y)
     w.throwing.add(w.key(B, 'direct'))
     expect(await w.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
-    const failing = new World()
-    failing.keeps(A, undefined, X)
-    failing.keeps(B, undefined)
-    failing.announces(B, undefined)
-    failing.throwing.add(`publish ${failing.key(B, undefined)}`)
-    expect(await failing.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
   })
 
-  it('says it cannot tell when the host answers that a partition cannot be listed, or answers a list of another kind', async () => {
+  it('says it cannot tell when the host answers that a partition cannot be listed', async () => {
     const down = new World()
     down.keeps(A, undefined, X)
     down.keeps(B, undefined, Y)
     down.unavailable.add(down.key(B, undefined))
     expect(await down.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
-    const odd = new World()
-    odd.keeps(A, undefined, X)
-    odd.keeps(B, undefined)
-    odd.announces(B, undefined, Y)
-    odd.strange.add(odd.key(B, undefined))
-    expect(await odd.holders()({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
   })
 
   it('says it cannot tell when the time it is given runs out before every partition was asked', async () => {
     const w = new World()
     w.keeps(A, undefined, X)
     w.keeps(B, undefined, Y)
-    const holders = createCopyHolders({ partitions: () => w.parts, profiles: EVERY, pins: async (principal, profile) => { w.clock += 40_000; return await w.pins(principal, profile) }, publish: w.publish, announcing: () => false, now: () => w.clock })
+    const holders = createCopyHolders({ partitions: () => w.parts, profiles: EVERY, pins: async (principal, profile) => { w.clock += 40_000; return await w.pins(principal, profile) }, now: () => w.clock })
     expect(await holders({ principal: A, partitions: [undefined] }, [X])).toBeUndefined()
   })
 

@@ -161,8 +161,6 @@ export interface PublishingReading {
   readonly reach: PortReading
   /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
   readonly keeping: KeepingReading
-  /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
-  readonly delete: Readonly<Record<string, number>>
   readonly pinning: PinningReading
 }
 
