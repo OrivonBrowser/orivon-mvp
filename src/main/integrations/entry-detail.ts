@@ -232,7 +232,7 @@ const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
 
 /** What the switch 'Allow in private windows' says it does for this integration. */
-export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string, origin?: string }): string {
+export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
