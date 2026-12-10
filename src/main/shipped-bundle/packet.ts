@@ -58,11 +58,28 @@ export interface SecretCarry {
   readonly encoding?: 'hex'
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry
+/**
+ * The value of a setting an earlier build kept in the browser's settings file, which the browser lends once to one declaration's page and then puts back to its default. `setting` is the
+ * key the earlier build wrote (it is no setting of this build: the file keeps it as it was, and nothing shows or reads it but this carry). The value goes into the offer's `values` under
+ * the key, as the JSON text of what the file holds; the page keeps it only where it holds no value of its own, and says it holds what it was offered (`OFFER_DONE`); only then does the
+ * browser take the value out of the file. A setting the file holds none of (the person never changed it) is not offered, and a private session moves nothing. Core names no key: this is
+ * where a packet does.
+ */
+export interface SettingCarry {
+  readonly setting: string
+  /** The declaration of this packet whose page takes it. */
+  readonly to: string
+  /** The move this setting belongs to: the same as `FileCarry.state`. A move of its own, so a profile whose files were carried before the setting existed still carries it. */
+  readonly state?: string
+}
+
+export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry
 
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry
 export const isSecretCarry = (carry: PacketCarry): carry is SecretCarry => 'secret' in carry
+/** A row's carry also has a `setting` (the one that switched the row), but it has no `to`: a setting carried to a page is the one with both. */
+export const isSettingCarry = (carry: PacketCarry): carry is SettingCarry => 'setting' in carry && 'to' in carry
 
 /** How the row of a declaration starts once the build has added it, when it is not how any added row starts: the person's own switches decide afterwards, and a profile that already holds the row keeps them. */
 export interface PacketRowStart {
@@ -94,7 +111,7 @@ export interface PacketListing {
   readonly publisher: Publisher
   /**
    * What this packet takes over from an earlier build or from the profile: the rows of an earlier build's load order that its rows took over, each with the row that did (`RowCarry`),
-   * and the files and secrets of the profile that move once into a declaration's page (`FileCarry`, `SecretCarry`, each read by one door that names none of them).
+   * and the files, secrets and settings of the profile that move once into a declaration's page (`FileCarry`, `SecretCarry`, `SettingCarry`, each read by one door that names none of them).
    */
   readonly carries?: readonly PacketCarry[]
   /**

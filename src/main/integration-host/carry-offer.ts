@@ -1,10 +1,11 @@
-// The one door that lends a declaration's page files and secrets of the profile, once (`host-offer.ts` is the wire). A packet's listing names what it takes over (`FileCarry`,
-// `SecretCarry` in `../shipped-bundle/packet.ts`); this reads those names and knows no file: it lists the files and folders it was given, opens and seals the vault values it was given
-// for the page's principal, and offers both as one offer. What a page is offered: each file under its path in the profile (a folder's files under the folder's path), and each sealed
-// secret as a text under the name the listing wrote, so the secret is never plain on this door and only that page can open it. The earlier files are removed, and the secret's vault
-// entry forgotten, only after the page says it holds every file at its size; a move the browser cannot make leaves them where they are and the page's node down: the door answers
-// "failed" with the reason's code, never "none", and the next start looks again. While the browser cannot seal yet the move is neither tried nor recorded: the door answers "not ready"
-// and is asked again, so the page waits and never starts on empty storage beside what is coming. A page that could not finish its copy (it says so, and it took nothing) is no recorded
+// The one door that lends a declaration's page files, secrets and settings of the profile, once (`host-offer.ts` is the wire). A packet's listing names what it takes over (`FileCarry`,
+// `SecretCarry`, `SettingCarry` in `../shipped-bundle/packet.ts`); this reads those names and knows no file and no setting: it lists the files and folders it was given, opens and seals the
+// vault values it was given for the page's principal, reads the settings it was given as the settings file holds them, and offers all as one offer. What a page is offered: each file under its
+// path in the profile (a folder's files under the folder's path), each sealed secret as a text under the name the listing wrote, so the secret is never plain on this door and only that page
+// can open it, and each setting as the JSON text of its value under the key the earlier build wrote (a switch or a short text: nothing sealed). The earlier files are removed, the secret's
+// vault entry forgotten and the settings taken out of the file (which puts each back to its default), only after the page says it holds what it was offered; a move the browser cannot make
+// leaves them where they are and the page's node down: the door answers "failed" with the reason's code, never "none", and the next start looks again. While the browser cannot seal yet,
+// or has not read its settings, the move is neither tried nor recorded: the door answers "not ready" and is asked again, so the page waits and never starts on empty storage beside what is coming. A page that could not finish its copy (it says so, and it took nothing) is no recorded
 // failure: the report says why and the next start offers the same again. What is left on disk says whether there is a move to make (no flag): it runs while it is there and the move is
 // not done. The state is a small file beside them, never a secret and never a path. No Electron: the secret store, the sealing and the report are given.
 
@@ -30,6 +31,15 @@ export const WAITING_WORDS = "Waiting to carry what an integration's page is owe
 /** The note's area for the carries of one declaration's page, so a report names the page and never a file. */
 export const CARRY_AREA = 'carry'
 
+/** The longest text of a setting's value the door lends: a switch, a number or a short text; anything longer is no value a page could take. */
+const MAX_SETTING_CHARS = 2048
+
+/** The text a setting's value is offered as, or undefined for a value that is none a page could take (an object, a list, `null`, a number that is not finite, a text too long). */
+export function settingText (value: unknown): string | undefined {
+  if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.length <= MAX_SETTING_CHARS)) return JSON.stringify(value)
+  return undefined
+}
+
 /** The state file's name when a listing gives none: made from the declaration the carries go to. */
 export const stateFileOf = (declaration: string): string => `carried-${declaration.replace(/[^a-z0-9-]/gi, '-')}.json`
 
@@ -46,6 +56,18 @@ export function secretParts (secret: string): { readonly file: string, readonly 
   return match?.[1] === undefined || match[2] === undefined ? undefined : { file: match[1], id: match[2] }
 }
 
+/** The settings an earlier build kept in the browser's settings file, as the door reads them and puts them back to their defaults. */
+export interface CarriedSettings {
+  /** The keys to lend, as the earlier build wrote them. */
+  readonly keys: readonly string[]
+  /** What the settings file holds under `key`, as the file gave it; undefined when it holds none (the person never changed the setting, so there is nothing to lend). */
+  readonly read: (key: string) => unknown
+  /** Takes `key` out of the file, which puts the setting back to its default. */
+  readonly forget: (key: string) => void
+  /** Whether the file has been read: before that every key reads as none, which is no proof that nothing is owed. */
+  readonly ready: () => boolean
+}
+
 export interface CarryDeps {
   /** The profile's folder. */
   readonly folder: string
@@ -53,6 +75,8 @@ export interface CarryDeps {
   readonly files: readonly string[]
   /** The vault values to lend, each named `<vault file>#<id>`. */
   readonly secrets: readonly Pick<SecretCarry, 'secret' | 'encoding'>[]
+  /** The settings to lend. */
+  readonly settings?: CarriedSettings
   /** The file, under the profile's folder, that records how far the move went. */
   readonly state: string
   /** The vault in the profile's file `file`, opened only when the file is there. */
@@ -151,6 +175,7 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
   const stateFile = join(deps.folder, deps.state)
   const absolute = (path: string): string => join(deps.folder, ...path.split('/'))
   const secrets = deps.secrets.flatMap(({ secret, encoding }) => { const parts = secretParts(secret); return parts === undefined ? [] : [{ secret, encoding, ...parts }] })
+  const settingKeys = deps.settings?.keys ?? []
 
   const record = (state: MoveState): void => { writeFileAtomic(stateFile, JSON.stringify(state), 0o600) }
 
@@ -159,7 +184,7 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
   const wait = (): typeof OFFER_NOT_READY => {
     if (!waited) {
       waited = true
-      deps.say('[orivon][carry] a move into a page waits until the browser can seal; the page does not start before it is carried')
+      deps.say('[orivon][carry] a move into a page waits until the browser can seal and has read its settings; the page does not start before it is carried')
       deps.waiting()
     }
     return OFFER_NOT_READY
@@ -197,6 +222,7 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
     try {
       for (const path of deps.files) await rm(absolute(path), { recursive: true, force: true })
       await forgetSecrets()
+      for (const key of settingKeys) deps.settings?.forget(key)
       record({ state: 'done' })
       deps.say(`[orivon][carry] what a page was owed was moved into it (${moved}) and the earlier copies were removed`)
     } catch {
@@ -248,6 +274,10 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
         plain.fill(0)
       }
     }
+    for (const key of settingKeys) {
+      const text = settingText(deps.settings?.read(key))
+      if (text !== undefined) values[key] = text
+    }
     return { files, values }
   }
 
@@ -258,9 +288,12 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
       return undefined
     }
     if (state?.state === 'done') return undefined
+    // Before the settings file is read every key reads as none, so a setting that is owed would look like a move with nothing to make: the page waits.
+    if (settingKeys.length > 0 && deps.settings?.ready() !== true) return wait()
     let owed = false
     for (const path of deps.files) if (await exists(absolute(path))) owed = true
     for (const { file } of secrets) if (await exists(absolute(file))) owed = true
+    for (const key of settingKeys) if (deps.settings?.read(key) !== undefined) owed = true
     if (!owed) return undefined
     // A move that failed before is looked at again: what is owed is still there, and whatever kept it (a locked secret store) may be gone. A state file that cannot be read
     // is no state to retry from: when unsure nothing is moved, and the node stays down.
@@ -279,7 +312,9 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
     }
     const byPath = new Map(files.map((file) => [file.path, file.real]))
     const listed: OfferedFile[] = files.map(({ path, size }) => ({ path, size }))
-    const moved = `${String(files.length)} files, ${String(files.reduce((sum, file) => sum + file.size, 0))} bytes${Object.keys(values).length > 0 ? `, ${String(Object.keys(values).length)} sealed` : ''}`
+    const sealed = Object.keys(values).length - settingKeys.filter((key) => key in values).length
+    const lent = settingKeys.filter((key) => key in values).length
+    const moved = `${String(files.length)} files, ${String(files.reduce((sum, file) => sum + file.size, 0))} bytes${sealed > 0 ? `, ${String(sealed)} sealed` : ''}${lent > 0 ? `, ${String(lent)} settings` : ''}`
     const offer: HostOffer = {
       offered: { files: listed, values },
       read: async (path) => {

@@ -12,6 +12,7 @@ import { createCredentialVault } from '../../standards/model-providers/credentia
 import { CARRY_AREA, HELD_WORDS, WAITING_WORDS } from '../carry-offer.js'
 import { clearHostOffers, hostOfferOf } from '../host-offer-hook.js'
 import { lendCarries } from '../install-carries.js'
+import type { RetiredSettingsPort } from '../install-carries.js'
 
 vi.mock('electron', async () => ({ safeStorage: (await import('../../passwords/dev-password-storage.js')).createFakeKeyring() }))
 
@@ -169,5 +170,140 @@ describe('lending what a packet says its page takes over', () => {
     lendCarries({ folder: dir, isPrivate: false, broker: () => live, packets: [PACKET] })
     const offer = await hostOfferOf(principal)!()
     expect(offer).toMatchObject({ offered: { files: [{ path: 'settings/one.json', size: 7 }] } })
+  })
+})
+
+/** A packet that carries two settings of an earlier build's file to a page, in a move of their own, and says nothing of any real package. */
+const SETTINGS_PACKET: PacketListing = {
+  name: 'fixture',
+  address: ORIGIN,
+  ids: [PAGE],
+  publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
+  carries: [
+    { file: 'earlier-data', to: PAGE, state: 'earlier-data-move.json' },
+    { setting: 'earlier.switch', to: PAGE, state: 'earlier-settings-move.json' },
+    { setting: 'earlier.text', to: PAGE, state: 'earlier-settings-move.json' }
+  ]
+}
+
+/** The browser's settings file as the door reads it: the keys an earlier build wrote, which the settings no longer hold. */
+function fileHolding (initial: Record<string, unknown>, loaded = true): RetiredSettingsPort & { readonly held: Map<string, unknown>, readonly dropped: string[], load: () => void } {
+  const held = new Map(Object.entries(initial))
+  const dropped: string[] = []
+  let ready = loaded
+  return { held, dropped, load: () => { ready = true }, retiredValue: (key) => held.get(key), dropRetired: (key) => { dropped.push(key); held.delete(key) }, isLoaded: () => ready }
+}
+
+type Lent = { offered: { files: unknown[], values: Record<string, string> }, imported: (said: unknown) => Promise<void> }
+
+describe('lending the settings a packet says its page takes over', () => {
+  it('offers each value the settings file holds as the JSON text of what it holds, under the key the earlier build wrote, with no file to list', async () => {
+    const dir = profile()
+    const settings = fileHolding({ 'earlier.switch': false, 'earlier.text': '/ip4/203.0.113.9/tcp/4001', 'unlisted.key': true })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    const offer = await hostOfferOf(principal)!() as unknown as Lent
+    expect(offer.offered.values).toEqual({ 'earlier.switch': 'false', 'earlier.text': '"/ip4/203.0.113.9/tcp/4001"' })
+    expect(offer.offered.files.map((file) => (file as { path: string }).path).sort()).toEqual(['earlier-data/blocks.db'])
+  })
+
+  it('offers a setting the file holds none of to nobody, and records nothing: a default is never carried', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const settings = fileHolding({ 'unlisted.key': true })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    expect(await hostOfferOf(principal)!()).toBeUndefined()
+    const { existsSync } = await import('node:fs')
+    expect(existsSync(join(dir, 'earlier-settings-move.json'))).toBe(false)
+    expect(settings.dropped).toEqual([])
+  })
+
+  it('takes the setting out of the file only after the page says it holds what it was offered, and offers the same again until then', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const settings = fileHolding({ 'earlier.switch': false })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    const make = hostOfferOf(principal)!
+    const first = await make() as unknown as Lent
+    expect(settings.dropped, 'nothing is taken out before the page speaks').toEqual([])
+    await first.imported({ ok: false })
+    expect(noted).toEqual([{ area: CARRY_AREA, code: 'page-did-not-import', summary: HELD_WORDS }])
+    expect(settings.dropped, 'a page that took nothing leaves the setting where it is').toEqual([])
+    const again = await make() as unknown as Lent
+    expect(again.offered.values).toEqual({ 'earlier.switch': 'false' })
+    await again.imported({ ok: true, files: [] })
+    expect(settings.dropped, 'each key the listing names is taken out, once').toEqual(['earlier.switch', 'earlier.text'])
+    expect(await make()).toBeUndefined()
+  })
+
+  it('never carries twice: a key that comes back into the file after the move was done is not offered again', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const settings = fileHolding({ 'earlier.text': 'x' })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    const make = hostOfferOf(principal)!
+    await ((await make()) as unknown as Lent).imported({ ok: true, files: [] })
+    settings.held.set('earlier.text', 'again')
+    expect(await make()).toBeUndefined()
+    expect(settings.held.get('earlier.text'), 'the file is left as it is').toBe('again')
+  })
+
+  it('answers "not ready" until the settings file is read, recording nothing, and offers the value once it is', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const settings = fileHolding({ 'earlier.switch': false }, false)
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    const make = hostOfferOf(principal)!
+    expect(await make()).toBe(OFFER_NOT_READY)
+    expect(await make()).toBe(OFFER_NOT_READY)
+    expect(noted).toEqual([{ area: CARRY_AREA, code: 'waiting', summary: WAITING_WORDS }])
+    const { existsSync } = await import('node:fs')
+    expect(existsSync(join(dir, 'earlier-settings-move.json'))).toBe(false)
+    settings.load()
+    expect((await make() as unknown as Lent).offered.values).toEqual({ 'earlier.switch': 'false' })
+  })
+
+  it('moves nothing in a private session, and lends nothing without the settings file', async () => {
+    const settings = fileHolding({ 'earlier.switch': false })
+    lendCarries({ folder: '/profile', isPrivate: true, broker, packets: [SETTINGS_PACKET], settings })
+    expect(hostOfferOf(principal)).toBeUndefined()
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET] })
+    expect(hostOfferOf(principal), 'the files move has nothing left, and the settings move has no file to read').toBeTypeOf('function')
+    expect(await hostOfferOf(principal)!()).toBeUndefined()
+  })
+
+  it('keeps the settings move apart from the files move by its state file: a profile whose files were carried before still gets the settings', async () => {
+    const dir = profile()
+    writeFileSync(join(dir, 'earlier-data-move.json'), JSON.stringify({ state: 'done' }))
+    const settings = fileHolding({ 'earlier.switch': false })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    expect((await hostOfferOf(principal)!() as unknown as Lent).offered.values).toEqual({ 'earlier.switch': 'false' })
+  })
+
+  it('offers no value a page could not take, and lets it go: an object, a list, null and a text too long are no setting', async () => {
+    const dir = profile()
+    rmSync(join(dir, 'earlier-data'), { recursive: true })
+    const settings = fileHolding({ 'earlier.switch': { nested: true }, 'earlier.text': 'x'.repeat(5000) })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    expect(await hostOfferOf(principal)!()).toBeUndefined()
+    expect(settings.dropped.sort()).toEqual(['earlier.switch', 'earlier.text'])
+  })
+
+  it('lends the settings beside the files of another move to the same page, as one offer, and hears the page\'s word for the files and the settings apart', async () => {
+    const dir = profile()
+    const settings = fileHolding({ 'earlier.switch': false })
+    lendCarries({ folder: dir, isPrivate: false, broker, packets: [SETTINGS_PACKET], settings })
+    const offer = await hostOfferOf(principal)!() as unknown as Lent
+    expect(offer.offered.files).toHaveLength(1)
+    expect(offer.offered.values).toEqual({ 'earlier.switch': 'false' })
+    const { existsSync } = await import('node:fs')
+    await offer.imported({ ok: true, files: offer.offered.files })
+    expect(existsSync(join(dir, 'earlier-data'))).toBe(false)
+    expect(settings.dropped).toEqual(['earlier.switch', 'earlier.text'])
   })
 })
