@@ -34,7 +34,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, PinningReading, PortReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { PinningReading, PortReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import type { StallCounts } from './main-stalls.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
@@ -159,8 +159,6 @@ export interface PublishingReading {
   readonly relaySet: boolean
   /** The way to reach this computer: the port switch, what the router did, and how the node was started. */
   readonly reach: PortReading
-  /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
-  readonly keeping: KeepingReading
   readonly pinning: PinningReading
 }
 

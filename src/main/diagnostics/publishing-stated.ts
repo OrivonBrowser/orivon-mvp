@@ -1,44 +1,6 @@
 // How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
-// publishing, announcing and naming on IPFS, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
-import { PUNCH_STATES } from '../../protocols/ipfs-node/reach.js'
-import type { PunchState } from '../../protocols/ipfs-node/reach.js'
+// publishing, the way to reach this computer, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
 import type { PublishingReading, PublishScanReading } from './diagnostics-facts.js'
-
-/** What the node says of punching a hole, as a report states it: the state and four counts, never an address or a relay's identity. */
-export interface PunchReading {
-  readonly state: PunchState
-  /** The public relays the node knows, holds a place at, punched a hole through and failed to, by count. */
-  readonly relaysKnown: number
-  readonly relaysHeld: number
-  readonly punched: number
-  readonly failed: number
-}
-
-/** What a node that does not punch says. */
-export const NO_PUNCH: PunchReading = { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 }
-
-/** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
-export interface KeepingReading {
-  /** The person's switch for keeping published sites announced. */
-  readonly announcing: 'on' | 'off'
-  /** Where the secret that seals the node's keys stands: `kept` (the system's secret store), `session` (this run only) or `unused` (no start that publishes has asked yet). */
-  readonly keyStorage: 'kept' | 'session' | 'unused'
-  /** How the node said it keeps its keys the last time it answered, or `unknown` before it has. */
-  readonly nodeKeys: 'sealed' | 'memory' | 'locked' | 'unknown'
-  /** Whether a key an earlier version left unsealed was still in the node's cache when it last answered. */
-  readonly plainLeft: boolean
-  /** Whether the node is held running for what it publishes. */
-  readonly held: boolean
-  /** The roots it announces whose pin is still there, and the names whose root is, at the last answer. */
-  readonly roots: number
-  readonly names: number
-  /** Its renewals since it started, by how each ended. */
-  readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
-  /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
-  readonly record: 'ok' | 'blocked'
-  /** What it said of punching a hole at the last answer. */
-  readonly punch: PunchReading
-}
 
 /** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
 export interface PinningReading {
@@ -112,32 +74,7 @@ export function publishScanStated ({ scans, files, bytes, clean, blocked, incomp
   return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
 }
 
-/** A count that is a whole number a counter holds, or zero. */
-const whole = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
-
-/** The keeping reading restated word by word and count by count: a word or a count the type does not name is not carried into a report. */
-function keepingStated (keeping: KeepingReading): KeepingReading {
-  const again: Partial<Record<string, unknown>> = typeof keeping.republishes === 'object' && keeping.republishes !== null ? keeping.republishes : {}
-  return {
-    announcing: keeping.announcing === 'on' ? 'on' : 'off',
-    keyStorage: oneOf(keeping.keyStorage, ['kept', 'session', 'unused'], 'unused'),
-    nodeKeys: oneOf(keeping.nodeKeys, ['sealed', 'memory', 'locked', 'unknown'], 'unknown'),
-    plainLeft: keeping.plainLeft === true,
-    held: keeping.held === true,
-    roots: whole(keeping.roots),
-    names: whole(keeping.names),
-    republishes: { ok: whole(again['ok']), 'no-peer': whole(again['no-peer']), failed: whole(again['failed']), skipped: whole(again['skipped']) },
-    record: keeping.record === 'blocked' ? 'blocked' : 'ok',
-    punch: punchStated(keeping.punch)
-  }
-}
-
-/** The punch reading restated word by word and count by count: anything else the node said of it is not carried into a report. */
-export function punchStated (punch: unknown): PunchReading {
-  const said: Partial<Record<string, unknown>> = typeof punch === 'object' && punch !== null ? punch : {}
-  return { state: oneOf(said['state'], PUNCH_STATES, 'off'), relaysKnown: whole(said['relaysKnown']), relaysHeld: whole(said['relaysHeld']), punched: whole(said['punched']), failed: whole(said['failed']) }
-}
 
 /** The reach reading restated word by word: a word the type does not name is not carried into a report. */
 function reachStated (reach: PortReading): PortReading {
@@ -150,8 +87,8 @@ function reachStated (reach: PortReading): PortReading {
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, reach, keeping, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, reach: reachStated(reach), keeping: keepingStated(keeping), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */

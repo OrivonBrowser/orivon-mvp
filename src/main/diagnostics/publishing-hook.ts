@@ -3,14 +3,12 @@
 // same way through `pinning-hook.ts` and joined here, since a report states it as part of publishing.
 import type { PublishingReading } from './diagnostics-facts.js'
 import { pinningReading } from './pinning-hook.js'
-import { NO_PUNCH } from './publishing-stated.js'
 
 type Announced = Omit<PublishingReading, 'pinning'>
 
 const NOTHING: Announced = {
   relaySet: false,
-  reach: { portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' },
-  keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: NO_PUNCH }
+  reach: { portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' }
 }
 
 let reader: () => Announced = () => NOTHING

@@ -426,15 +426,12 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/private|bafy/)
   })
 
-  it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
-    const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const, punch: { state: 'ready' as const, relaysKnown: 7, relaysHeld: 2, punched: 3, failed: 1 } }
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, keeping, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' }, punch: { ...keeping.punch, relay: '/ip4/93.184.216.35/tcp/443/p2p/12D3KooX', address: '/ip4/10.0.0.2/udp/4821' } } }
+  it('states the way to reach this computer as fixed words, and copies only the fields of a reading', () => {
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
+    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'keeping', 'pinning'])
-    expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record', 'punch'])
-    expect(Object.keys(stated.keeping.punch)).toEqual(['state', 'relaysKnown', 'relaysHeld', 'punched', 'failed'])
+    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'pinning'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|10\.0\.0|12D3Koo|k51/)
   })
 
@@ -443,12 +440,6 @@ describe('buildDiagnostics', () => {
     expect(fellBack('symmetric-nat')).toBe('symmetric-nat')
     expect(fellBack('no-public-relay')).toBe('no-public-relay')
     for (const odd of ['/ip4/93.184.216.34/tcp/4821', 'ready', 'bafy', 7, undefined]) expect(fellBack(odd), String(odd)).toBe('none')
-  })
-
-  it('states the node\'s keeping of published sites by fixed words and whole counts, and a word or count it does not know as the unknown it is', () => {
-    const odd = { announcing: 'maybe', keyStorage: 'bafy', nodeKeys: 'k51q', plainLeft: 'yes', held: 1, roots: -1, names: Number.NaN, republishes: { ok: 'bafy', 'no-peer': 2.5, failed: Number.POSITIVE_INFINITY, skipped: 3 }, record: 'peeked' } as never
-    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, keeping: odd } }).publishing.keeping
-    expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {

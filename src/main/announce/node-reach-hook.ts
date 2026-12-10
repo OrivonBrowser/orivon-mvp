@@ -1,7 +1,5 @@
-// How core reads where the node it publishes through stands, without holding it: the package that owns the node (src/packages/ipfs/) says it each time the node's page reports, and answers when
-// the node is asked to listen instead of punching. Until then, and in a unit test, nothing is reported: the router is asked of nothing, no port is known and the node was not started
-// to be reached. Core names no router and no node: it keeps what the report reads of it. The other way, core keeps the two things it alone knows (the person's yes to
-// publishing and whether the node holds something it announces), and the package lends them to the node's page.
+// How core reads where the node it publishes through stands, without holding it: the package that owns the node (src/packages/ipfs/) says it each time the node's page reports. Until then, and in a unit test,
+// nothing is reported: the router is asked of nothing, no port is known and the node was not started to be reached. Core names no router and no node: it keeps what the report reads of it.
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 
 /** What the node's page says of how the node is reached. */
@@ -20,15 +18,7 @@ export interface NodeReachReport {
   readonly settled: boolean
 }
 
-/** What core alone knows of publishing: how many yeses it took in this run (one each time an announce was allowed), and whether the node holds something it announces. */
-export interface PublishingTold {
-  readonly yes: number
-  readonly held: boolean
-}
-
 let reported: NodeReachReport | undefined
-let toListen: (cause: PunchFailure) => boolean = () => false
-let told: PublishingTold = { yes: 0, held: false }
 
 /** The package says what the node's page reported last. */
 export function reportNodeReach (report: NodeReachReport | undefined): void {
@@ -40,38 +30,7 @@ export function nodeReachReported (): NodeReachReport | undefined {
   return reported
 }
 
-/** The package says how the node is asked to listen on its port instead of punching a hole. */
-export function setNodeToListen (ask: (cause: PunchFailure) => boolean): void {
-  toListen = ask
-}
-
-/** Asks the node to listen on its port because punching cannot work here; true when it is on its way. */
-export function askNodeToListen (cause: PunchFailure): boolean {
-  try {
-    return toListen(cause)
-  } catch {
-    return false
-  }
-}
-
-/** The person said yes to publishing: an announce was allowed. */
-export function sayPublishYes (): void {
-  told = { ...told, yes: told.yes + 1 }
-}
-
-/** The node holds something it announces, or no longer does: what the hold of the node decides. */
-export function sayNodeHolds (held: boolean): void {
-  told = { ...told, held }
-}
-
-/** What core has said so far, for the package to lend the node's page. */
-export function publishingTold (): PublishingTold {
-  return told
-}
-
-/** Forgets the report, the way to ask and what was told; for a test. */
+/** Forgets the report; for a test. */
 export function clearNodeReach (): void {
   reported = undefined
-  toListen = () => false
-  told = { yes: 0, held: false }
 }

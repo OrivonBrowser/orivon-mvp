@@ -54,9 +54,8 @@ export function clearNodeSettings (): void {
   current = NONE
 }
 
-/** What a change of a setting starts in core: the holds of the published sites and the node itself. */
+/** What a change of a setting starts in core: the node itself. */
 export interface NodeSettingEffects {
-  readonly publishingChanged: () => void
   readonly nodeChanged: (setting: NodeSetting) => void
 }
 
@@ -67,7 +66,6 @@ export interface NodeSettingEffects {
 export function watchNodeSettings (settings: { readonly get: (key: SettingKey) => unknown, readonly reset: (key: SettingKey) => void }, effects: NodeSettingEffects): void {
   current.carryEarlier({ get: (key) => settings.get(key as SettingKey), reset: (key) => { settings.reset(key as SettingKey) } })
   current.onChange((setting) => {
-    if (setting !== 'lookupService') effects.publishingChanged()
     effects.nodeChanged(setting)
   })
 }

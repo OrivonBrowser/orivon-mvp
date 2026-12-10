@@ -59,8 +59,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // What core reads of the node's settings (whether published sites stay announced, the relay) is read through the hook this fills, from the file an earlier version kept in the profile.
   // The node's page keeps the settings now and takes that file once (`../listing.ts` carries it), so the hook holds the defaults after the move.
   const settings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
-  // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports, and is lent beside the
-  // earlier choice the cause the announcer asked it to listen for.
+  // The page keeps the values the person sets on the package's page, so what core reads of them is what the page tells (`./node-report/`): its host takes the page's reports.
   // The person's earlier choice not to open a port is carried once as a withdrawal of the node's `tcp.router` grant, through the broker's own revoke, when the page says it.
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
   publishing.install(IPFS_PACKET.name)
@@ -75,7 +74,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
   if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF }))
   // The node's page keeps the person's earlier choice of opening a port once, at its first start: its host is lent the browser's setting until then (`./node-settings/earlier-open-port.ts`).
-  lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort, report.values)
+  lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort)
   // The names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under the id each site carries now.
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.keptNamesOwners !== undefined) lendKeptNamesCarry({ folder: inputs.folder, principal: node, ...inputs.keptNamesOwners })
   return pinning

@@ -25,9 +25,8 @@ import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
-import { installPublishing, installPublishingHold } from '../announce/install-publishing.js'
-import type { ForgetNotices, PortWay, PublishingInputs } from '../announce/install-publishing.js'
-import type { PublishingHold } from '../announce/publishing-hold.js'
+import { installPublishing } from '../announce/install-publishing.js'
+import type { ForgetNotices, PortWay } from '../announce/install-publishing.js'
 import { installIpfsPackage, keepsRootThrough, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
 import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
@@ -75,13 +74,10 @@ export interface InstallStandardsInputs {
   readonly publishPort?: PortWay
   /** The browser's earlier setting of opening a port on the router: lent once to the node page of the package that holds a router grant. */
   readonly earlierOpenPort?: () => boolean
-  /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
-  readonly publishing?: Omit<PublishingInputs, 'folder' | 'privateSession' | 'relaySet' | 'log'>
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
-  /** Told when a Delete removed announces or lasting addresses and when cached data was cleared. */
+  /** Told when cached data was cleared. */
   readonly forgets?: ForgetNotices
-  /** What Delete did to announces and lasting addresses so far, in counts for the report. */
   /** Replaces the salt every stamp handed to an integration's host is made with, and sleeps a verifier host that runs so it starts again with the new one, for a start that finds a clear a quit cut short: it finishes the clear before any call is answered. Without it such a start keeps every stamp owed and the mark in place. */
   readonly replaceSalt?: () => void
   readonly now?: () => number
@@ -96,8 +92,8 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
   return [...new Set(rows.filter((row) => row.type === 'crypto' && row.state === 'on' && !browserOnly(row.key)).map((row) => row.key))].sort()
 }
 
-/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, publishing, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+/** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const nameLookups = createNameLookupCounts()
@@ -126,14 +122,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // Whether a site keeps a folder is asked of the store the folder was kept in, as the site would ask it.
   const keeps = keepsRootThrough(standards.router.forBroker)
   installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
-  const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
   const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
   installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
-  // The book of the yes answers the gate asks, and what the report and a Delete reach of publishing.
-  const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }) })
+  // The book of the yes answers the gate asks, and what the report and a clear of cached data reach of publishing.
+  const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(forgets !== undefined && { forgets }) })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.
   seatPublishedAddresses(publishedAddressesThrough(standards.router.forBroker))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
@@ -209,7 +204,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
       return NO_SCORE
     }
   })
-  return hold
 }
 
 /** Whether the word of the installed reader behind a row counts as the check of the bytes it served: the person's Web3 Score providers rate it as they rate every source (`readerWordCounts`). */

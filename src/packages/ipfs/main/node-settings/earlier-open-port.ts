@@ -15,10 +15,9 @@ export function earlierOpenPortValues (earlierOpenPort: EarlierOpenPort = () => 
   return () => ({ [ROUTER_PORT_VALUE]: earlierOpenPort() ? ROUTER_PORT_ON : ROUTER_PORT_OFF })
 }
 
-/** Lends the node of the package installed under `origin` the earlier choice, and `beside` (values the main side keeps for the node besides it). A principal that cannot be made lends nothing: the node's page then reads no earlier choice and keeps its own default. */
-export function lendEarlierOpenPort (origin: string, earlierOpenPort?: EarlierOpenPort, beside?: OfferValues): void {
+/** Lends the node of the package installed under `origin` the earlier choice. A principal that cannot be made lends nothing: the node's page then reads no earlier choice and keeps its own default. */
+export function lendEarlierOpenPort (origin: string, earlierOpenPort?: EarlierOpenPort): void {
   const node = integrationPrincipal(origin, IPFS_NODE_DECLARATION_ID)
   if (node === null) return
-  const earlier = earlierOpenPortValues(earlierOpenPort)
-  lendHostValues(node, beside === undefined ? earlier : () => ({ ...beside(), ...earlier() }))
+  lendHostValues(node, earlierOpenPortValues(earlierOpenPort))
 }

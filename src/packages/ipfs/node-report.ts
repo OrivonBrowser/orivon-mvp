@@ -3,7 +3,7 @@
 // cause to listen for when punching cannot work, and what the announcer alone knows of publishing: the person's yes, and whether the node holds something it announces. Apart from `main/` and
 // `node/` because both read it: the page builds the report and the main side takes it apart, and neither trusts the other's shape. Plain, so both run under plain vitest.
 import type { PageReport } from '../../main/integration-host/host-offer.js'
-import type { NodeReachReport, PublishingTold } from '../../main/announce/node-reach-hook.js'
+import type { NodeReachReport } from '../../main/announce/node-reach-hook.js'
 import { PUNCH_FAILURES } from '../../protocols/ipfs-node/reach.js'
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 import { NODE_VALUE_KEYS } from './node-values.js'
@@ -16,6 +16,12 @@ export const PUNCH_FAILED_VALUE = 'punch-failed'
 export const PUBLISH_YES_VALUE = 'publish-yes'
 export const PUBLISH_HELD_VALUE = 'publish-held'
 export const PUBLISH_HELD = 'held'
+
+/** What the lent values say of publishing: the yeses taken and whether the node holds something it announces. */
+export interface PublishingTold {
+  readonly yes: number
+  readonly held: boolean
+}
 
 const MAPPINGS = ['off', 'searching', 'mapped', 'none', 'not-public'] as const
 const VIAS = ['port', 'punch', 'none'] as const
@@ -77,12 +83,7 @@ export function valuesOfReport (report: PageReport): Partial<Record<NodeValueKey
   return held
 }
 
-/** What the announcer has said of publishing, as the values the page is lent: nothing for a yes not yet taken and a node that holds nothing. */
-export function valuesOfTold (told: PublishingTold): Readonly<Record<string, string>> {
-  return { ...(told.yes > 0 && { [PUBLISH_YES_VALUE]: String(told.yes) }), ...(told.held && { [PUBLISH_HELD_VALUE]: PUBLISH_HELD }) }
-}
-
-/** What the lent values say of publishing: the yeses taken (zero when none or when the word is not a count) and whether the node holds something it announces. */
+/** What the person's yes count and the held word of the values lent say of publishing: the yeses taken (zero when none or when the word is not a count) and whether the node holds something it announces. */
 export function toldOfValues (values: Readonly<Record<string, string>>): PublishingTold {
   const count = Number(values[PUBLISH_YES_VALUE])
   return { yes: Number.isSafeInteger(count) && count > 0 ? count : 0, held: values[PUBLISH_HELD_VALUE] === PUBLISH_HELD }
