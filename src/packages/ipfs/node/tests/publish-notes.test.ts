@@ -74,6 +74,25 @@ describe('the package\'s section of the report', () => {
     clearReportSections()
   })
 
+  it('tells whoever listens only when the count of announces that ended well grew, whatever load of the page said it', () => {
+    const section = createPublishSection()
+    let heard = 0
+    const stop = section.onAnnounced(() => { heard += 1 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.invalid': 1 })
+    section.take({ 'pub.group': 'withdrawals', 'pub.page': 5, 'pub.ok': 1 })
+    section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3 })
+    expect(heard).toBe(0)
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
+    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
+    expect(heard).toBe(1)
+    // A later load counts from none: its first announce is one more than the sum so far.
+    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
+    expect(heard).toBe(2)
+    stop()
+    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 2 })
+    expect(heard).toBe(2)
+  })
+
   it('leaves a report of a group, an outcome or a reach that is not a closed word unread, and one that is not about publishing to the settings', () => {
     const section = createPublishSection()
     expect(section.take({ 'pub.group': 'a content id', 'pub.page': 5, 'pub.ok': 1 })).toBe(true)

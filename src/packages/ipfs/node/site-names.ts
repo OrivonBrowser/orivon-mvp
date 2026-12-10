@@ -10,6 +10,7 @@ import type { HeldName, IpfsKept, IpfsPublished } from '../../../protocols/verif
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../protocols/verifier-host/protocol.js'
 import type { DurableList } from './durable-list.js'
+import { KEPT_NAMES_CARRY_VERSION } from '../kept-names-file.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './keep.js'
 import type { KeepDeps } from './keep.js'
 import { SPACE, codeFailure } from './read.js'
@@ -25,6 +26,8 @@ const PAUSE_MS = 60_000
 export const SITE_PUT_FEATURES: readonly NodeFeature[] = ['ipns-put', 'ipns-put-once', 'ipns-put-background']
 /** The seconds between puts of a record when no keeper names one. */
 const DEFAULT_PUT_EVERY_SECONDS = 12 * 60 * 60
+/** The most names one carried file may hold: what the book holds at most. */
+const MAX_CARRIED = NODE_KEPT_RECORDS * 16
 /** The name of the book in the page's durable storage. */
 export const KEPT_NAMES = 'kept-names'
 
@@ -152,6 +155,8 @@ export interface SiteNames {
   readonly nodeReady: () => void
   /** How many names sites keep, for the node's hold. */
   readonly count: () => number
+  /** Keeps the names an earlier version's file held, as the browser offers them (`../kept-names-file.ts`), each under the id of the site it is for: all of them or none, and a name this page holds already is its own and is left as it is. */
+  readonly take: (text: string) => Promise<'carried' | 'failed'>
   /** Resolves when the work started so far has ended: for a test. */
   readonly settled: () => Promise<void>
 }
@@ -309,6 +314,43 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
         for (const { keep } of book.every()) latest.set(keep.name, keep)
         for (const keep of latest.values()) if (await putToNode(keep.name, keep.bytes, book.period(keep.name) ?? DEFAULT_PUT_EVERY_SECONDS)) book.taken(keep.name, keep.sequence)
       })
+    },
+    take: async (text) => {
+      await ready()
+      let offered: unknown
+      try { offered = JSON.parse(text) } catch { return 'failed' }
+      const { v, held: listed } = (isRecord(offered) ? offered : {}) as { v?: unknown, held?: unknown }
+      if (v !== KEPT_NAMES_CARRY_VERSION || !Array.isArray(listed) || listed.length > MAX_CARRIED) return 'failed'
+      const fresh: Array<HeldName & { readonly bytes: Uint8Array, readonly sequence: bigint, readonly validUntil: number }> = []
+      for (const entry of listed as unknown[]) {
+        if (!isRecord(entry)) return 'failed'
+        const { site, name, record, every } = entry
+        if (typeof site !== 'string' || !SPACE.test(site) || typeof name !== 'string' || typeof record !== 'string' || typeof every !== 'number' || !Number.isSafeInteger(every)) return 'failed'
+        try {
+          const bytes = fromBase64(record)
+          const unmarshalled = unmarshalIPNSRecord(bytes)
+          const validUntil = Date.parse(unmarshalled.validity)
+          // A name whose record has ended is nothing to put again; it goes with the file.
+          if (!Number.isFinite(validUntil) || validUntil <= now()) continue
+          fresh.push({ site, name, record, every, bytes, sequence: unmarshalled.sequence, validUntil })
+        } catch { return 'failed' }
+      }
+      // The book takes each name its site may keep; the durable list is written with the whole book, and a write that fails takes them back, so the page keeps none and the browser keeps the file.
+      const held = new Set(book.every().map(({ site, keep }) => `${site}\0${keep.name}`))
+      const added: typeof fresh = []
+      for (const entry of fresh) {
+        if (held.has(`${entry.site}\0${entry.name}`) || book.room(entry.site, entry.name) !== 'ok') continue
+        book.keep(entry.site, entry.name, entry.bytes, entry.sequence, entry.validUntil, entry.every)
+        held.add(`${entry.site}\0${entry.name}`)
+        added.push(entry)
+      }
+      try {
+        await deps.store.write(book.every().map(({ site, keep }): string => JSON.stringify({ site, name: keep.name, record: toBase64(keep.bytes), every: keep.every } satisfies HeldName)))
+      } catch {
+        for (const entry of added) book.unkeep(entry.site, entry.name)
+        return 'failed'
+      }
+      return 'carried'
     },
     count: () => book.count(),
     settled: async () => { await queue }

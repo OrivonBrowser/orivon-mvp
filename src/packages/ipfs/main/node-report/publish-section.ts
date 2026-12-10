@@ -34,6 +34,8 @@ export interface PublishSection {
   readonly take: (report: Readonly<Record<string, string | number | boolean>>) => boolean
   /** The section as it stands now. */
   readonly read: () => ReportSection
+  /** Called whenever the count of announces that ended well is larger than it was: the page tells nothing of what was announced, only that one more was. Returns the removal. */
+  readonly onAnnounced: (listener: () => void) => () => void
 }
 
 export function createPublishSection (): PublishSection {
@@ -43,6 +45,8 @@ export function createPublishSection (): PublishSection {
   /** The load of the page that `now` is from; none until a report names one. */
   let load: number | undefined
   let state: PublishState = { reach: 'unknown', reason: 'none', kept: 0 }
+  const listeners = new Set<() => void>()
+  const announced = (): number => plus(before.announces.ok ?? 0, now.announces.ok ?? 0)
 
   const read = (): ReportSection => {
     const counts = together(before, now)
@@ -64,9 +68,15 @@ export function createPublishSection (): PublishSection {
         now = none()
         load = part.page
       }
+      const was = announced()
       now[part.group] = { ...part.outcomes }
+      if (announced() > was) for (const listener of [...listeners]) listener()
       return true
     },
-    read
+    read,
+    onAnnounced: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }
   }
 }

@@ -14,6 +14,7 @@ import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-s
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
+import { siteIdOf } from './site-ids.js'
 import type { SiteIds } from './site-ids.js'
 import type { EndedIds } from '../integration-host/forget-ids.js'
 import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
@@ -301,6 +302,16 @@ export { requestHost, verifierCodePartition, verifierMountSpace, verifierContent
 export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
   const profile = space.origin === undefined ? undefined : profileOf(space.origin, space.webContentsId)
   return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
+}
+
+/** The id a call for `principal` is handed now in the shared profile, named without recording it for any host: what the records an earlier version kept for the principal are moved under. None when the id cannot be named. */
+export function verifierSiteIdNow (principal: string): string | undefined {
+  try {
+    const store = verifierStore()
+    return siteIdOf(store.keyScopeSalt(), principal, store.siteIds.generationOf(principal), undefined)
+  } catch {
+    return undefined
+  }
 }
 
 /** What the integration hosts need of the ids of sites: the ids a Delete ended that each host is owed (told by the sender of every retirement, beside the stamps), and the removal of an integration, which is owed none. */

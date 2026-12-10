@@ -44,6 +44,8 @@ import { createOpenPortChoice } from './open-port-choice.js'
 import { createPunchPort } from './punch-port.js'
 import { createPublishPort } from './publish-port.js'
 import { createReporter } from './report.js'
+import { createReachWatch } from './reach-watch.js'
+import type { NodeReach } from '../../../protocols/ipfs-node/reach.js'
 import { createToldOfPublishing } from './told.js'
 import { OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { portStoreIn } from './publish-port-store.js'
@@ -143,6 +145,28 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     log: (line) => { console.log(line) }
   })
   let stopReporting = (): void => {}
+  // While the page holds a root or a name it looks at who can reach the node and states it as the condition `reach`; the node is read through any space that keeps something, since what it says of being reached is the node's.
+  const reachNow = async (): Promise<NodeReach | undefined> => {
+    if (!lifecycle.running()) return undefined
+    const [space] = await kept.all()
+    if (space === undefined) return undefined
+    const reply = await publishOps.run({ space, op: { op: 'provided' }, deadlineMs: 20_000 })
+    return reply.ok && reply.published.op === 'provided' ? { reachable: reply.published.reachable, punch: reply.published.punch } : undefined
+  }
+  const reachWatch = createReachWatch({
+    holds: told.holds,
+    announcing: () => settings.view().keepAnnounced,
+    relaySet: () => settings.view().publishRelay !== '',
+    portOpens: () => host.router !== undefined && openChoice.on(),
+    mapping: publishing.mapping,
+    settled: publishing.settled,
+    reachNow,
+    fallBack: publishing.punchFailed,
+    condition: (id, words, options) => { host.condition(id, words, options) },
+    record: (reading) => { notes.reached(reading) },
+    log: (line) => { console.log(line) }
+  })
+  let stopReaching = (): void => {}
   // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
   // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
   // the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
@@ -153,6 +177,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     keep: (name, value) => { window.localStorage.setItem(name, value) },
     forget: (name) => { window.localStorage.removeItem(name) },
     settings: settings.take,
+    keptNames: async (text) => await names.take(text),
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
   }).then(async (end) => {
@@ -162,8 +187,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     // asks the router for the port whether or not the node has been connected to yet.
     await openChoice.take()
     stopReporting = reporter.watch()
+    stopReaching = reachWatch.watch()
   })
-  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); void publishing.stop(); void lifecycle.close() })
+  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); stopReaching(); void publishing.stop(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
@@ -188,7 +214,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (reply === undefined || !reply.ok || reply.published.op !== 'publishing') return
     const holds = reply.published.roots + reply.published.names > 0 || names.count() > 0
     try { window.localStorage.setItem(HOLDS_KEY, holds ? 'held' : '') } catch { /* the next look says it again */ }
-    if (told.hold(holds)) { publishing.changed(); lifecycle.rearm(); void reporter.tick() }
+    if (told.hold(holds)) { publishing.changed(); lifecycle.rearm(); void reporter.tick(); void reachWatch.tick() }
   }
   const announced = createAnnounced({
     node: publishOps,
