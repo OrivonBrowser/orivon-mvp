@@ -18,8 +18,7 @@ import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
-import { installedFrom, librariesOf, providedBy } from '../integrations/install-entry-points.js'
-import { installedPublisher } from '../../packages/swarm/main/index.js'
+import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
@@ -49,7 +48,6 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { feedKeysFor, feedOwners } from './feed-principals.js'
 import { installBackedDeps, installedPrincipalsOf, namedLibraries, stepsThatSpare } from './integration-steps.js'
 import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
@@ -106,15 +104,6 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     service: async () => await pinningSlot.get(ctx)?.service.name(),
     states: async (cids) => await pinningSlot.get(ctx)?.service.states(cids) ?? new Map()
   }
-  // The feeds the site publishes under: its own (the site, and the principals that kept files) and those of the integrations installed from it.
-  const feedsOf = async (origin: string): Promise<{ readonly own: number, readonly integrations: number }> => {
-    const feeds = installedPublisher()?.feeds
-    if (feeds === undefined) return { own: 0, integrations: 0 }
-    const owners = feedOwners(origin, principalsKeepingFor(origin), installedPrincipalsOf(ctx.integrations, origin))
-    const counted = async (principals: readonly string[]): Promise<number> => (await Promise.all(principals.map(async (principal) => await feeds.count(principal)))).reduce((sum, count) => sum + count, 0)
-    return { own: await counted(owners.own), integrations: await counted(owners.integrations) }
-  }
-
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
@@ -155,7 +144,6 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
       sharedLibraries,
-      feedKeys: feedKeysFor({ installed: () => installedFrom(ctx.integrations?.entries() ?? [], origin), keeping: principalsKeepingFor, drop: async (principal) => await installedPublisher()?.feeds.dropCaller(principal), choice }, origin),
       choices: choicesStep({
         schemes: services.schemeChoices,
         forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },
@@ -266,7 +254,6 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
       keptRows: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).rows,
       alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? [],
-      ...await feedsOf(origin).then(({ own, integrations }) => ({ swarmFeeds: own + integrations, ...(integrations > 0 && { integrationFeeds: integrations }) })),
       ...await publishedStatus(origin, publishedSource).then((published) => published === undefined ? {} : { published })
     }),
     openFolder: async (origin) => {

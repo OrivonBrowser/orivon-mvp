@@ -1,7 +1,7 @@
 // The words an upload the page answers is refused with. An integration's words reach the asker as one line of at most 80 characters, so each is short and says what to do.
 
-import type { FailedBecause } from '../../../protocols/swarm-node/upload-clock.js'
-import type { WhyNot } from '../../../protocols/swarm-node/upload-plan.js'
+import type { FailedBecause } from '../node-protocol/upload-clock.js'
+import type { WhyNot } from '../node-protocol/upload-plan.js'
 
 export const NODE_DOWN = 'The Swarm node could not start. Open the Swarm package to see why.'
 export const NOT_LISTED = 'The Swarm node did not list its storage. Try again in a moment.'

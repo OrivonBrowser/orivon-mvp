@@ -1,5 +1,5 @@
 // One run of the Swarm node in the package's page: its YAML written to the page's files, its WASI host over the page's sockets and files, the chain import answered by the package's
-// own call of the chain's code, and the node's component loaded from checked bytes. The pieces are the ones the node always ran with (`../../../protocols/swarm-node/`,
+// own call of the chain's code, and the node's component loaded from checked bytes. The pieces are the ones the node always ran with (`../node-protocol/`,
 // `../../../protocols/local-node/`); what differs is whose sockets and files they sit over. Nothing here is Electron's: it runs under plain vitest with a fake net and store.
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
@@ -12,7 +12,7 @@ import type { Fetcher } from '../../../protocols/local-node/kind.js'
 import type { FromNode, LocalNodeState, NodeSecret } from '../../../protocols/local-node/protocol.js'
 import { createChainImport } from '../node/chain-import.js'
 import { CONFIG_FILE, PROGRAM_NAME, nodeArguments, nodeYaml } from '../node/config.js'
-import { PLAIN_KEY_FILES, SESSION_DIR } from '../../../protocols/swarm-node/key-files.js'
+import { PLAIN_KEY_FILES, SESSION_DIR } from '../node-protocol/key-files.js'
 import { peerCountOfLog, watchReadiness } from '../node/readiness.js'
 import { SWARM_API_PORT } from './declaration.js'
 import { createNodeChain } from './chain-use.js'

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LocalNodeSubsystem } from '../local-node-subsystem.js'
-import { followNodes, noticeOf } from '../node-notices.js'
+import { followNode, noticeOf } from '../node-notices.js'
 
 // What the verifier host is told of a local node, and when.
 
@@ -30,12 +30,12 @@ describe('noticeOf', () => {
   })
 })
 
-describe('followNodes', () => {
+describe('followNode', () => {
   it('tells the host the new state on every change, and lets the shell know', () => {
     const swarm = fakeNode({ state: 'off' })
     const host = { send: vi.fn(), idle: vi.fn() }
     const changed = vi.fn()
-    followNodes(new Map([['swarm', swarm.node]]), host, changed)
+    followNode('swarm', swarm.node, host, changed)
     swarm.set({ state: 'failed', reason: 'port taken' })
     swarm.changed()
     expect(host.send).toHaveBeenCalledWith({ type: 'node', node: 'swarm', state: 'failed', reason: 'port taken' })
@@ -46,9 +46,20 @@ describe('followNodes', () => {
   it('puts the host to sleep when a node\'s endpoint moves, without a notice', () => {
     const ipfs = fakeNode({ state: 'off' })
     const host = { send: vi.fn(), idle: vi.fn() }
-    followNodes(new Map([['ipfs', ipfs.node]]), host, vi.fn())
+    followNode('ipfs', ipfs.node, host, vi.fn())
     ipfs.moved()
     expect(host.idle).toHaveBeenCalledTimes(1)
     expect(host.send).not.toHaveBeenCalled()
+  })
+
+  it('tells the host nothing more of a node once the follow is stopped', () => {
+    const swarm = fakeNode({ state: 'off' })
+    const host = { send: vi.fn(), idle: vi.fn() }
+    const stop = followNode('swarm', swarm.node, host, vi.fn())
+    stop()
+    swarm.changed()
+    swarm.moved()
+    expect(host.send).not.toHaveBeenCalled()
+    expect(host.idle).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { tarOf } from '../../../../protocols/swarm-node/site-tar.js'
-import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
+import { tarOf } from '../../node-protocol/site-tar.js'
+import type { Stamp } from '../../node-protocol/storage-plan.js'
 import type { NodeApi, PostedReference, UploadRequest } from '../node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE } from '../page-words.js'
 import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from '../own-node-page-words.js'

@@ -501,20 +501,24 @@ describe('the verifier subsystem', () => {
     expect(forks()).toHaveLength(1)
   })
 
-  it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {
+  it('puts the host to sleep when the row of a node is switched off in the load order, so what it mounted from the node does not outlive the switch', async () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
+    const { addLocalNode } = await import('../local-nodes.js')
+    const { createPageNode } = await import('../page-node.js')
     await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
-    let swarmOn = true
-    subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, swarmNodeEnabled: () => swarmOn })
+    let rowOn = true
+    let seenOn = true
+    addLocalNode({ name: 'a-node', node: createPageNode({ node: () => undefined, missing: 'not installed' }), choiceFlipped: () => { const flipped = rowOn !== seenOn; seenOn = rowOn; return flipped } })
+    subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false })
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
     subsystem.loadOrderChanged()
-    expect(forks()[0]?.killed, 'a load order change that leaves the Swarm row as it was does not sleep the host').toBe(false)
-    swarmOn = false
+    expect(forks()[0]?.killed, 'a load order change that leaves the node\'s row as it was does not sleep the host').toBe(false)
+    rowOn = false
     subsystem.loadOrderChanged()
     expect(forks()[0]?.killed).toBe(true)
   })

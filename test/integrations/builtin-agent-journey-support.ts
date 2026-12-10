@@ -24,7 +24,7 @@ import { profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { LaunchOptions, ModelRun } from './model-support.js'
-import { ROOMY, startPublishNode } from './swarm-publish-support.js'
+import { ROOMY, startSwarmPage } from './swarm-publish-support.js'
 import type { PublishNode } from './swarm-publish-support.js'
 import { cardsOf, finalStep, queueScripts } from './builtin-agent-task-support.js'
 import type { Card, Script } from './builtin-agent-task-support.js'
@@ -74,17 +74,18 @@ export interface Journey {
   readonly close: () => Promise<void>
 }
 
-/** The shell with the scripted models and fixtures for IPFS, a peer, Swarm and a chain that holds the person's name, and a relay set in Settings. */
+/** The shell with the scripted models and fixtures for IPFS, a peer, the Swarm node's page over a stand-in node and a chain that holds the person's name, and a relay set in Settings. */
 export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'args'> = {}): Promise<Journey> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const network = createFixtureNetwork()
   const node = await startFixtureGateway({ v1: tree }, { features: 'add,pin,car,provide,ipns', network })
   const peer = await startFixtureGateway({}, { network })
-  const swarm = await startPublishNode()
+  const swarmPage = await startSwarmPage()
+  const swarm = swarmPage.node
   swarm.batches = [ROOMY]
   const chain = await startEnsChain({ [NAME]: { owner: PERSON, resolver: RESOLVER, contenthash: BEFORE_HEX as `0x${string}` } })
   let run: ModelRun | undefined
-  const closeAll = async (): Promise<void> => { await Promise.all([node.close(), peer.close(), swarm.close(), chain.close()]).catch(() => {}) }
+  const closeAll = async (): Promise<void> => { await Promise.all([node.close(), peer.close(), swarmPage.close(), chain.close()]).catch(() => {}) }
   try {
     const rig = await startRig({ v1: tree }, {})
     run = await launchModels({
@@ -95,8 +96,8 @@ export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'ar
         ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
         ORIVON_TEST_ETH_RPC: chain.url,
         ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
-        ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin }),
-        ORIVON_TEST_PASSWORD_KEYRING: '1'
+        ORIVON_TEST_PASSWORD_KEYRING: '1',
+        ...swarmPage.env
       }
     })
     await run.app.evaluate((_electron, relay) => {

@@ -16,7 +16,7 @@ import { BTC_USD_FEED, ETH_USD_FEED } from '../../../packages/nodes/integration/
 import { UNISWAP_DEPLOYMENTS } from '../uniswap-contracts.js'
 
 // The address scan reads all of src/, and the whole suite runs it there; test:changed brings it for the trees that hold a pinned address today.
-// test:changed reads src/wallet/ src/protocols/ens/ src/protocols/ethfs/ src/protocols/swarm-node/ src/main/payments/dev-fake-executor.ts
+// test:changed reads src/wallet/ src/protocols/ens/ src/protocols/ethfs/ src/packages/swarm/node-protocol/ src/main/payments/dev-fake-executor.ts
 
 const SRC = resolve(import.meta.dirname, '../../..')
 
@@ -138,7 +138,8 @@ const NOT_A_PIN: ReadonlySet<string> = new Set(['0x22222222222222222222222222222
 function sourceFiles (directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'node_modules' ? [] : sourceFiles(path)
+    // A package's `e2e/` folder holds its specs and their fixtures, test code as `tests/` is.
+    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'e2e' || entry.name === 'node_modules' ? [] : sourceFiles(path)
     return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') && !entry.name.includes('test-helpers') ? [path] : []
   })
 }

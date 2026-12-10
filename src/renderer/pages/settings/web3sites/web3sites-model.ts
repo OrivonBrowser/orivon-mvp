@@ -92,10 +92,6 @@ export interface SiteDataStatus {
    * out while the IPFS node is not running or cannot say. Absent from an older answer.
    */
   readonly lastingAddresses?: { readonly count?: number }
-  /** How many Swarm feeds the site publishes under, its integrations' included: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
-  readonly swarmFeeds?: number
-  /** How many of those feeds belong to integrations installed from the site, whose keys go only with the integration the person ticks. Absent when none does, and from an older answer. */
-  readonly integrationFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -106,21 +102,7 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension' | 'kept' | 'feeds'
-}
-
-/** The row of the Delete question for the keys of a site's Swarm feeds. */
-export const FEED_KEYS_ID = 'swarm-feed-keys'
-
-function feedKeysItem (feeds: number, integrationFeeds: number): DeleteItem {
-  const own = feeds - integrationFeeds
-  const ownWords = own === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(own)} Swarm feeds`
-  return {
-    id: FEED_KEYS_ID,
-    kind: 'feeds',
-    name: integrationFeeds === 0 ? ownWords : own === 0 ? 'The keys of the Swarm feeds of the integrations ticked above' : `${ownWords}, and those of the integrations ticked above`,
-    typeWords: feeds === 1 && own === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
-  }
+  readonly kind: 'integration' | 'extension' | 'kept'
 }
 
 /** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
@@ -297,16 +279,13 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
 
 export const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
 
-/** The integrations and extensions the site added to the browser, the records of the site this version cannot read, and the keys of its Swarm feeds, in the order the Delete question lists them. */
+/** The integrations and extensions the site added to the browser, and the records of the site this version cannot read, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
   const records = keptCount(status)
-  const feeds = status?.swarmFeeds ?? 0
-  const integrationFeeds = Math.min(status?.integrationFeeds ?? 0, feeds)
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
     ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
-    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }]),
-    ...(feeds > 0 ? [feedKeysItem(feeds, integrationFeeds)] : [])
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
   ]
 }
 
@@ -320,29 +299,26 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
   return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || status?.lastingAddresses !== undefined
 }
 
-/** The line over the rows of an armed Delete of a site that added something to the browser or made lasting IPFS addresses, or undefined when it did neither. */
-export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
+/** What an armed Delete says first of every site, whatever it added: what integrations keep for it goes with it, and an address that goes can never be updated again. It names no service. */
+const INTEGRATIONS_KEEP_WORDS = 'What integrations keep for the site goes with it too, including lasting addresses, which can then never be updated again.'
+
+/** The line over the rows of an armed Delete: the first words of every site, then what it added to the browser or the lasting IPFS addresses it made, when it did. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string {
+  const first = `Press again to delete. ${INTEGRATIONS_KEEP_WORDS}`
   const addresses = status?.lastingAddresses !== undefined
   const items = deleteItems(status)
   const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
-  const feeds = items.some((item) => item.kind === 'feeds')
   const records = keptCount(status) > 0
-  // What the site added, said once: the Swarm feeds' keys share the sentence of the rows they stay in, and the addresses end it.
-  const lead = added && feeds
-    ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again`
-    : added
-      ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
-      : records && feeds
-        ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it, and publishes under Swarm feeds whose keys stay unless you tick them. Without a key nobody can update that address again`
-        : records
-          ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
-          : feeds
-            ? `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again`
-            : undefined
-  if (lead !== undefined) return addresses ? `${lead}${feeds ? '.' : ','} ${feeds ? 'Its' : 'and its'} lasting IPFS addresses go unless you untick them:` : `${lead}:`
+  // What the site added, said once: the addresses end the sentence.
+  const lead = added
+    ? `${first} The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
+    : records
+      ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
+      : undefined
+  if (lead !== undefined) return addresses ? `${lead}, and its lasting IPFS addresses go unless you untick them:` : `${lead}:`
   const libraries = status?.libraries ?? []
-  if (libraries.length === 0) return addresses ? `Press again to delete. ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : undefined
-  return `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
+  if (libraries.length === 0) return addresses ? `${first} ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : first
+  return `${first} The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
 }
 
 /** The line of the Delete question for the site's lasting IPFS addresses, or undefined when it made none: a count, never a name or a label. */
@@ -380,13 +356,12 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site. The lasting IPFS addresses go unless the person unticked them (`keepAddresses`).
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepAddresses = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly addresses: boolean, readonly feedKeys: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepAddresses = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly addresses: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
   const kept = chosen.filter((item) => item.kind === 'kept')
-  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   // The addresses are ticked unless the person unticked them: they are the person's, and the question only lists them when the site made some.
   const addresses = status?.lastingAddresses !== undefined && !keepAddresses
@@ -396,8 +371,7 @@ export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlyS
     libraries: libraries.map((library) => library.id),
     keptRecords: kept.length > 0,
     addresses,
-    feedKeys,
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(feedKeys ? ['the keys of its Swarm feeds'] : []), ...(addresses ? ['its lasting IPFS addresses'] : [])]
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(addresses ? ['its lasting IPFS addresses'] : [])]
   }
 }
 

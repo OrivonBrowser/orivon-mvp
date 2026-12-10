@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lightClientView } from '../status-view.js'
 import type { VerifierFacts } from '../status-view.js'
 
-const ENDPOINTS = { gateways: ['https://gw'], swarmEndpoints: ['https://bzz'], ipnsNameServices: ['https://names'], dnsOverHttps: ['https://doh'] }
+const ENDPOINTS = { gateways: ['https://gw'], lent: [{ label: 'Swarm node, on this computer', urls: ['https://bzz'] }], ipnsNameServices: ['https://names'], dnsOverHttps: ['https://doh'] }
 
 function facts (overrides: Partial<VerifierFacts>): VerifierFacts {
   return { endpoints: ENDPOINTS, ...overrides }
@@ -16,6 +16,10 @@ describe('lightClientView', () => {
       { label: 'IPNS name services', urls: ['https://names'] },
       { label: 'DNS-over-HTTPS, for DNSLink', urls: ['https://doh'] }
     ])
+  })
+
+  it('lists a row for each node a package lent and none for a node nobody did', () => {
+    expect(lightClientView(facts({ endpoints: { ...ENDPOINTS, lent: [] } })).endpoints.map((row) => row.label)).toEqual(['IPFS gateways', 'IPNS name services', 'DNS-over-HTTPS, for DNSLink'])
   })
 
   it('carries no state, summary, checkpoint or block of a light client, whose state is its package\'s page', () => {

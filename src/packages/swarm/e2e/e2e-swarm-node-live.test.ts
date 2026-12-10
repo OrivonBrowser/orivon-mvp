@@ -13,7 +13,7 @@ import { evaluateRetrying, findViewShowing, waitFor, waitForTab } from '../../..
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
-import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
+import { SWARM_NODE_IDENTITY } from '../node-protocol/protocol.js'
 import { verifyArtifact } from '../../../main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../../main/verifier/local-node-artifact.js'
 import { READY_PEERS } from '../node/readiness.js'

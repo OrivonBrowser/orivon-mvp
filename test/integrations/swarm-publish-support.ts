@@ -13,7 +13,7 @@ import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { tarOf } from '../../src/protocols/swarm-node/site-tar.js'
+import { tarOf } from '../../src/packages/swarm/node-protocol/site-tar.js'
 import { SWARM_API_PORT } from '../../src/packages/swarm/integration/declaration.js'
 import { BATCH } from '../support/swarm-storage-support.js'
 import { listSwarmNode } from '../support/swarm-fixture.js'
@@ -149,7 +149,6 @@ export async function startWorld (): Promise<World> {
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin }),
       ORIVON_TEST_PASSWORD_KEYRING: '1'
     },
     close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]) }
@@ -195,24 +194,29 @@ export const GRANTS_NEW = [
  * publishes to and the browser's own feeds reach, and the fixture packet takes the package's place. One runs at a time, as the only node there is on this computer.
  */
 export async function startPageWorld (): Promise<World> {
-  const node = await startPublishNode(SWARM_API_PORT)
+  const page = await startSwarmPage()
   const ipfs = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
   const gateway = await startNamedGateway({})
-  const listing = await listSwarmNode()
   return {
-    node,
+    node: page.node,
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
       ...ipfsGatewayEnv(gateway),
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin }),
       ORIVON_TEST_PASSWORD_KEYRING: '1',
-      ...listing.env
+      ...page.env
     },
-    close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]); listing.dispose() }
+    close: async () => { await Promise.all([page.close(), ipfs.close(), gateway.close()]) }
   }
+}
+
+/** The Swarm node's page of a spec that needs one and nothing else of a publishing world: the stand-in node at the port the package's declaration lists, and the environment that takes the fixture packet's place. */
+export async function startSwarmPage (): Promise<{ readonly node: PublishNode, readonly env: Record<string, string>, readonly close: () => Promise<void> }> {
+  const node = await startPublishNode(SWARM_API_PORT)
+  const listing = await listSwarmNode()
+  return { node, env: listing.env, close: async () => { await node.close(); listing.dispose() } }
 }
 
 const PIECE = 900_000

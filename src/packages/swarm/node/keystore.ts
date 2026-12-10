@@ -1,12 +1,12 @@
 // The node's key as a Web3 Secret Storage v3 keystore (`keys/swarm.key`) in the page's own storage, which is the one way the node reads its key that is encrypted: without one
-// it writes the key as plain hex beside its state, which the page never stores. Written with the page's WebCrypto; `../../../protocols/swarm-node/node-key.ts` reads and writes the
+// it writes the key as plain hex beside its state, which the page never stores. Written with the page's WebCrypto; `../node-protocol/node-key.ts` reads and writes the
 // same format with Node's, and a test opens each one's keystore with the other. The password that opens it is `secret.ts`'s.
 
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
 import type { PageStore } from '../integration/page-store.js'
-import { KEYS_DIR, KEYSTORE_FILE } from '../../../protocols/swarm-node/key-files.js'
+import { KEYS_DIR, KEYSTORE_FILE } from '../node-protocol/key-files.js'
 
 export const KEYSTORE_PATH = `${KEYS_DIR}/${KEYSTORE_FILE}`
 /** The standard's own default for `pbkdf2`, which the node derives with when it opens the keystore. The password is 192 random bits, so the cost protects nothing more than it must. */
