@@ -15,25 +15,32 @@ table says a name resolver the person has on serves its top-level domain now, an
 
 - **A score is asked for any such name.** `orivon.trust.websiteScore` and `<orivon-mark of>` read `https://<name>` and a bare
   `<name>` for a name a resolver serves (`.eth` is one such domain, as any other a resolver declares), besides `ipfs://` and
-  `bzz://`. The name is resolved to its content by the function a tab loads it with, in a partition of the caller's own, never by
-  a second path. A name no resolver serves names nothing: the answer is `level: null` and no provider is asked.
+  `bzz://`. The name is resolved to its content through the person's name resolvers as a tab's load resolves a name, in a
+  partition of the caller's own, never by a second path. The record an installed site pinned does not steer that read, so for a
+  site installed from a text record the level can be for the content another record names. A name no resolver serves names
+  nothing: the answer is `level: null` and no provider is asked.
 - **A score stays bound to the name it was given for.** The rule of
   [ADR-TBD](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md) is unchanged: a level counts at the names the
   evaluation lists and at the content's own address.
 - **A catalogue entry may be at any name.** The `address` of an entry in an `orivon-catalogue/1` feed is `ipfs://<cid>` or a
   name under any top-level domain (`ipfs://<name>` and `https://<name>` read as the name), not only `.eth`. The format keeps its
   name: a feed that lists only `.eth` names reads as it did, and an older reader leaves out the entries at other names.
-- **An entry at a name is offered and rated only while a resolver serves it.** Reading a feed checks the shape of the name and
-  nothing else; the catalogue service leaves out an entry whose name no installed resolver serves before any score is asked for,
-  so such an entry is neither rated nor offered. It stays in the file the feed was kept as, and is offered again when a resolver
-  that serves it is added.
+- **An entry at a name is offered and rated only while a resolver serves it.** A resolver serves a name when the group of the
+  name's own top-level domain holds a name resolver the person has on, asked ahead of the built-in engine. A resolver that is off,
+  stopped or revoked does not, nor does one the person placed for every other name, nor a table that could not be read, so an
+  ordinary web address in a feed is never offered or rated. Provisional: an explicit group the person made for an Internet
+  top-level domain counts like any other; the owner's confirmation settles it. Reading a feed checks the shape of the name and
+  nothing else; the catalogue service leaves out an entry whose name no resolver serves before any score is asked for, so such an
+  entry is neither rated nor offered. It stays in the file the feed was kept as, and is offered again when a resolver that serves
+  it is added. A feed kept by an earlier reader of the format is fetched again, since that reader left out the entries it could
+  not read.
 
 ## Context
 
-The core kept three `.eth` tests from the time `.eth` was the only name the browser served: the caller a score lookup is made
-as, the function that resolved a name for a score, and the pattern a catalogue entry's address had to match. A name another
-resolver serves could be opened in a tab but not rated or offered in a catalogue, which is a Rule 25 leftover: the core knew one
-integration's top-level domain.
+The core kept three `.eth` tests from the time `.eth` was the only name the browser served: the caller a catalogue's score lookup
+is made as, the function that resolved a name for a score, and the pattern a catalogue entry's address had to match. A name
+another resolver serves could be opened in a tab but not offered in a catalogue or rated by it, which is a Rule 25 leftover: the
+core knew one integration's top-level domain. A page's `websiteScore` already read the address table for the names it accepted.
 
 ## Alternatives considered
 

@@ -787,9 +787,11 @@ What follows bounds this build of Orivon, not the standard.
   and a provider description that cannot be read all answer `level: null`, naming the provider by its
   address in the last case; with no provider chosen it answers `provider: null` and asks nothing.
 - **A page's lookups are its own.** Each calling origin has its own answers kept, and a name is
-  resolved, as a tab resolves it, in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
-  which sites the person opened or which another page asked about. Lookups are limited per origin to a
-  burst of 128 refilling at 2 a second; past that the call rejects `limit`.
+  resolved through the person's name resolvers, as a tab's load resolves a name, in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
+  which sites the person opened or which another page asked about. The record an installed site pinned does not steer that read,
+  so for a site installed from a text record the level can be for the content another record names. Lookups are limited per origin to a
+  burst of 128 refilling at 2 a second; past that the call rejects `limit`. The browser's own catalogue rates the entries it lists by
+  the same lookup, as the site an entry names, so those lookups draw on that site's allowance and share its answers.
 
 ## Several providers
 

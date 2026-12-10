@@ -23,8 +23,16 @@ export interface OrivonTrust {
    * `bzz://<reference>[/...]`, `https://<name>[/...]`, or a bare `<name>`,
    * where `<name>` is a name under a top-level domain a name resolver the
    * person has on serves now (`.eth` is one). A name is resolved to its
-   * content first, which a cold light client can take seconds to tens of
-   * seconds to do; a name no resolver serves names nothing.
+   * content first, through the person's name resolvers as a tab's load
+   * resolves a name, which a cold light client can take seconds to tens of
+   * seconds to do; the record an installed site pinned does not steer that
+   * read, so for a site installed from a text record the level can be for
+   * the content another record names. A name no resolver serves names
+   * nothing.
+   *
+   * The browser's own catalogue rates the entries it lists the same way, as
+   * the site an entry names: those lookups draw on that site's allowance and
+   * share its answers.
    *
    * Never rejects because the providers could not help: no provider on,
    * an address that names no content, no evaluation, providers that are
