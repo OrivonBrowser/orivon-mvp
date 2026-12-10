@@ -1,7 +1,7 @@
 // Visual QA of publishing a site to Swarm, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the browser's sheet that asks for the person's yes before the Swarm node's page uploads the folder
-// a site handed it, over the site's page; the upload under way on the Swarm package page; the same upload waiting for the network's credit; the same upload done; and the sheet that
-// asks before a feed is pointed at a reference the site did not upload here. The Swarm node is a stand-in of the suite and the site's address is a port that changes with
+// a site handed it, over the site's page; the upload under way on the Swarm package page; the same upload waiting for the network's credit; the same upload done; and the same gate's
+// sheet when it asks before a feed is pointed at a reference. The Swarm node is a stand-in of the suite and the site's address is a port that changes with
 // every run, so the places it is drawn are left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -62,7 +62,7 @@ async function rest (settings: Page): Promise<void> {
 const upload = async (site: AppServer, view: Page, id: string): Promise<StepOutcome> => (await runCode(site, view, 'SWARM_0_4', [{ fn: 'upload', args: [id] }], { words: true })).steps[0] as StepOutcome
 
 for (const scheme of SCHEMES) {
-  it(`publishing to Swarm shows the gate's sheet that asks, the upload under way, waiting and done on the Swarm package page, and the sheet before a feed is pointed at a reference not uploaded here (${scheme})`, async () => {
+  it(`publishing to Swarm shows the gate's sheet that asks, the upload under way, waiting and done on the Swarm package page, and the gate's sheet before a feed is pointed at a reference (${scheme})`, async () => {
     const world = await startPageWorld()
     const { app, chrome } = await launchShell({ scheme, env: world.env })
     const servers: AppServer[] = []
@@ -126,22 +126,24 @@ for (const scheme of SCHEMES) {
           action: 'Released the stand-in node\'s answer; the upload ended well.'
         })
 
-        // A feed pointed at a reference this site did not upload from this computer: the sheet that asks first, over the site's page.
+        // A feed pointed at a reference: the gate asks first, over the site's page, on the sheet every marked call has.
         await chrome.locator(`.tab[data-id="${siteTab}"]`).click()
         const made = await runCode(site, view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
         check('the feed was made', made.steps[0]?.ok === true)
-        const pointing = runCode(site, view, 'SWARM_0_2', [{ fn: 'feedUpdate', args: ['my-site', 'cd'.repeat(32)] }])
+        const reference = 'cd'.repeat(32)
+        const pointing = runCode(site, view, 'SWARM_0_2', [{ fn: 'feedUpdate', args: ['my-site', reference] }])
         const target = await waitQuestion(app)
         await target.waitForSelector('.q:not(.arming)')
         const asked = await readQuestion(target)
-        check('the sheet asks about a reference not uploaded here and offers Not now or Point the feed', asked.title === 'Point this feed at something not uploaded here?' && asked.buttons.join('|') === 'Not now|Point the feed' && asked.facts.length === 3, JSON.stringify(asked))
+        check('the sheet is the gate\'s: it names the standard and the reference in short, says what it does may not be possible to take back, and offers Not now or Allow', asked.title === 'Allow this?' && asked.warning && asked.buttons.join('|') === 'Not now|Allow' && asked.facts.length === 3 && asked.facts[0] === 'Standard: Swarm' && asked.facts[1] === `Address: ${reference.slice(0, 14)}...${reference.slice(-10)}` && /Publish files to Swarm[\s\S]*cannot be taken back/.test(`${asked.message} ${asked.detail}`), JSON.stringify(asked))
+        check('the sheet shows the reference in short only', !JSON.stringify(asked).includes(reference), JSON.stringify(asked))
         const targetFit = await panelFits(target)
         check('the card sits inside its view', targetFit.fits, targetFit.detail)
-        await state(check, app, `swarm-publish-feed-target-${scheme}`, {
-          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: the first, "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm" (the line is left out of the comparison, the feed\'s owner being new each run), then "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off. In the address pill the page\'s progress chip "Asking your Swarm node..." with a turning mark sits left of the "Web2" chip (left out of the comparison): the site\'s call waits for the answer.',
-          action: 'The site made a feed and asked to point it at a reference it never uploaded; the sheet\'s guard has run out.',
+        await state(check, app, `swarm-publish-feed-gate-${scheme}`, {
+          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Allow this?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour with a "High" risk pill at its right, "This site asks to: Publish files to Swarm. What it does may not be possible to take back."; then four lines: "Standard:" in the muted colour and "Swarm" in the ordinary colour; "Address:" in the muted colour and, in the ordinary colour, the start of the reference "cdcdcdcdcdcdcd", three dots and its last ten characters "cdcdcdcdcd" (the whole reference is never shown); and "What the integration learns:" in the muted colour with, in the ordinary colour, the folders the site publishes and when, the references and feed addresses it gets and how much storage is left, in that site\'s own space on this computer, never another site\'s nor a batch\'s number; and "What this tells about you:" with, in the muted colour, that this computer uploads these files to the Swarm network and pays for it with the storage you bought, and that what is uploaded stays fetchable until that storage expires and cannot be taken back; two buttons at the bottom right, "Not now" with the focus ring and "Allow" in the primary colour. Nothing is cut off. In the address pill the page\'s progress chip "Asking your Swarm node..." with a turning mark sits left of the "Web2" chip (left out of the comparison): the site\'s call waits for the answer.',
+          action: 'The site made a feed and asked to point it at a reference; the gate drew its sheet and the sheet\'s guard has run out.',
           pointer: 'keep',
-          ignore: [SITE_ADDRESS, PROGRESS_CHIP, await rectIn(app, target, '.q-origin', 'overlay=question'), await rectIn(app, target, '.q-fact', 'overlay=question')]
+          ignore: [SITE_ADDRESS, PROGRESS_CHIP, await rectIn(app, target, '.q-origin', 'overlay=question')]
         })
         await answerQuestion(app, 'Not now')
         check('Not now sent nothing to the feed', (await pointing).steps[0]?.ok === false && world.node.posts('/soc').length === 0)

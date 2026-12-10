@@ -347,6 +347,8 @@ describe('the feeds an earlier version made, carried from the profile into the n
     expect(new SiteIds(other, () => 'cd'.repeat(32), () => {}).hand(NODE, { owner: GARDEN })).toBe('4uKAC9q-BIxogrpmsOwZOrsVC0TpWEQtc1jXwiRg3kg')
     expect(idOf(GARDEN)).not.toBe(idOf(SHOP))
     expect(idOf(GARDEN)).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(idOf(GARDEN)).not.toContain('garden')
+    expect(idOf(GARDEN)).not.toContain(SALT)
 
     const profile = await earlierProfile()
     const taking = page()
