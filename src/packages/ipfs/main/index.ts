@@ -15,6 +15,8 @@ import { installNodeReport } from './node-report/take-node-report.js'
 import { createPublishSection } from './node-report/publish-section.js'
 import { createPinAfterPublish } from './pin-after-publish.js'
 import { lendKeptNamesCarry } from './lend-kept-names-carry.js'
+import { lendKeyedCarry } from './lend-keyed-principals-carry.js'
+import type { LendKeyedCarry } from './lend-keyed-principals-carry.js'
 import { lendPublishingCarry } from './lend-publishing-carry.js'
 import type { KeptNamesOwners } from './kept-names-carry.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -45,6 +47,8 @@ export interface IpfsPackageInputs extends PinningInputs {
   }
   /** The principals the browser knows and the id a call for each is handed, for the one-time move of the names sites kept put again that an earlier version wrote in the profile. Without it they stay where they are. */
   readonly keptNamesOwners?: KeptNamesOwners
+  /** What the one-time move of who made a lasting address in the node, which an earlier version wrote in the profile, records the ids of each principal with. Without it the file stays where it is. */
+  readonly earlierOwners?: Pick<LendKeyedCarry, 'siteIdsOf'>
 }
 
 /** Starts the browser's side of the person's pinning service in `ctx`, and lets Delete ask it to let go of a site's folders. */
@@ -78,6 +82,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort)
   // The names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under the id each site carries now.
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.keptNamesOwners !== undefined) lendKeptNamesCarry({ folder: inputs.folder, principal: node, ...inputs.keptNamesOwners })
+  // Who made a lasting address in the node, which an earlier version wrote in the profile, is moved the same way: every id of each principal is recorded for the page, and the ids a Delete owed it are offered.
+  if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.earlierOwners !== undefined) lendKeyedCarry({ folder: inputs.folder, principal: node, ...inputs.earlierOwners })
   // Whether the node held something published when an earlier version last asked it is moved into the node's page the same way: the page starts the node at launch while it says "held".
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate) lendPublishingCarry({ folder: inputs.folder, principal: node })
   return pinning

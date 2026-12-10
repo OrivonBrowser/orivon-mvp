@@ -299,12 +299,26 @@ export function verifierSiteId (space: { readonly principal: string, readonly th
   return verifierStore().siteIds.hand(host, { owner: space.principal, ...(space.through === undefined ? {} : { through: space.through }), profile })
 }
 
-/** What the integration hosts need of the ids of sites: the ids a Delete ended that each host is owed (told by the sender of every retirement, beside the stamps), and the removal of an integration, which is owed none. */
-export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released'> = {
+/** The id a call for `principal` is handed in the shared profile, recorded for no host. Throws when it cannot be named. */
+export function verifierSiteIdNamed (principal: string): string {
+  return verifierStore().siteIds.idOf(principal)
+}
+
+/** Every id each principal has had, recorded for `host`: for the one-time move of what an earlier build kept under the scope of a principal (`SiteIds.handEvery`). */
+export function verifierSiteIdsOf (principals: readonly string[], host: string): string[][] {
+  return verifierStore().siteIds.handEvery(host, principals)
+}
+
+/**
+ * What the integration hosts need of the ids of sites: the ids a Delete or a removal ended that each host is owed (told by the sender of every retirement, beside the stamps), the removal of an integration as a host,
+ * which is owed none, and the removal of an integration as a caller, which ends the id of its own calls.
+ */
+export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
   owed: (host) => verifierStore().siteIds.owedTo(host),
   settled: (host, ids) => { verifierStore().siteIds.settled(host, ids) },
   onEnded: (listener) => { verifierStore().siteIds.onEnded = listener },
-  released: (hosts) => { verifierStore().siteIds.released(hosts) }
+  released: (hosts) => { verifierStore().siteIds.released(hosts) },
+  endOwn: (principal) => { verifierStore().siteIds.endOwn(principal) }
 }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */

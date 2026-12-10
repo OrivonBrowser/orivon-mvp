@@ -249,6 +249,42 @@ describe('what a removal leaves owed to the integration it removes', () => {
   })
 })
 
+describe('the id the integration\'s own calls were handed', () => {
+  it('ends once the row is unlisted and the files were let go of, for the integration removed only', async () => {
+    const { made } = await installedTwo()
+    const events: string[] = []
+    const result = await removeIntegration(depsOf(made, {
+      forgetKept: async () => { events.push('kept') },
+      forgetFiles: async () => { events.push('files') },
+      forgetIds: (principal) => { events.push(`ids ${principal === SOL ? 'of sol' : 'of another'}`) }
+    }), `${ORIGIN}#sol`)
+    expect(result).toEqual({ ok: true, bundleReleased: false })
+    expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#sol`)).toBe(false)
+    expect(events).toEqual(['kept', 'files', 'ids of sol'])
+  })
+
+  it('ends also when the node could not let go of what the integration kept or its folder could not be deleted, since no call is made as it any more', async () => {
+    const { made } = await installedTwo()
+    const forgetIds = vi.fn()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await removeIntegration(depsOf(made, { forgetIds, forgetFiles: async () => { throw new Error('EBUSY') } }), `${ORIGIN}#sol`)).toMatchObject({ ok: true, folderRemains: true })
+    expect(await removeIntegration(depsOf(made, { forgetIds, forgetKept: async () => { throw new Error('the IPFS node is off') } }), `${ORIGIN}#moon`)).toMatchObject({ ok: true, keptFilesRemain: true })
+    expect(forgetIds).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  it('is left alone by a removal that is refused, and by one of an integration the registry does not hold', async () => {
+    const { made } = await installedTwo()
+    const forgetIds = vi.fn()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await removeIntegration(depsOf(made, { forgetIds, endHost: async () => { throw new Error('still running') } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'host-running' })
+    expect(await removeIntegration(depsOf(made, { forgetIds, broker: { forgetOrigin: async () => { throw new Error('EACCES') } } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'not-saved' })
+    expect(await removeIntegration(depsOf(made, { forgetIds }), `${ORIGIN}#nothing`)).toEqual({ ok: false, reason: 'unknown' })
+    expect(forgetIds).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
 describe('a library', () => {
   const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
   const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration

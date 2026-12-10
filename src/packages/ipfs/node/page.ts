@@ -8,7 +8,7 @@ import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
 import { emptyStore } from './clear-store.js'
 import { durableLists } from './durable-list.js'
-import { PENDING_SITES, createForget, createSiteForget, PENDING_FORGETS, siteForgetHandler, storeEmptiedAfter } from './forget.js'
+import { PENDING_SITES, createForget, createSiteForget, PENDING_FORGETS, siteForgetHandler, storeEmptiedAfter, takeEndedIds } from './forget.js'
 import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
@@ -177,6 +177,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     settings: settings.take,
     publishing: (text) => takeEarlierHolds(text, window.localStorage, (now) => { told.hold(now) }),
     keptNames: async (text) => await names.take(text),
+    keyed: async (text) => await takeEndedIds(text, sites),
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
   }).then(async (end) => {

@@ -21,7 +21,7 @@ describe('lending the names sites kept to the node\'s page', () => {
   it('asks the id of each principal for the node\'s own host, and offers the names of the ids it names', async () => {
     const asked: Array<readonly [string, string]> = []
     writeFileSync(join(folder, KEPT_NAMES_FILE), JSON.stringify({ version: 1, held: [{ site: 'id-of-garden', name: 'k51one', record: 'r', every: 3600 }] }))
-    lendKeptNamesCarry({ folder, principal: NODE, principals: () => [GARDEN], siteIdOf: (principal, host) => { asked.push([principal, host]); return 'id-of-garden' } })
+    lendKeptNamesCarry({ folder, principal: NODE, principals: () => [GARDEN], idOf: () => 'id-of-garden', siteIdOf: (principal, host) => { asked.push([principal, host]); return 'id-of-garden' } })
     const make = hostOfferOf(NODE)
     expect(make).toBeDefined()
     const offer = await make?.()

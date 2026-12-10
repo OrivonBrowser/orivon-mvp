@@ -1,11 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Imported } from '../../../../integrations/host-offer-wire.js'
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { PUBLISHING_CARRY_PATH, PUBLISHING_CARRY_STATE, PUBLISHING_FILE } from '../../publishing-file.js'
-import { PUBLISHING_NOT_KEPT, publishingCarryOffer } from '../publishing-carry.js'
+import { PUBLISHING_CARRY_FAILED, PUBLISHING_NOT_KEPT, publishingCarryOffer } from '../publishing-carry.js'
 
 let folder = ''
 const folders: string[] = []
@@ -107,5 +107,55 @@ describe('the browser moving whether the node held something published into the 
     symlinkSync(join(folder, 'elsewhere.json'), earlier())
     expect(await offerOf().make()).toBeUndefined()
     expect(existsSync(join(folder, 'elsewhere.json'))).toBe(true)
+  })
+})
+
+// A folder that takes no change stands for a file another program holds (an indexer or antivirus on Windows): the removal throws, and the move must neither keep the node down nor fail the carries lent with it.
+const cannotChange = process.platform === 'win32' || process.getuid?.() === 0
+
+describe('a move the browser cannot make', () => {
+  it.skipIf(cannotChange)('answers no offer, notes it, and leaves the earlier file, when the removal of a word that says nothing was held throws', async () => {
+    writeEarlier(false)
+    chmodSync(folder, 0o500)
+    try {
+      const { make, said, refused } = offerOf()
+      expect(await make()).toBeUndefined()
+      expect(refused).toEqual([PUBLISHING_CARRY_FAILED])
+      expect(said).toHaveLength(1)
+    } finally {
+      chmodSync(folder, 0o700)
+    }
+    expect(existsSync(earlier())).toBe(true)
+    // The next start finds the folder free and ends the move.
+    expect(await offerOf().make()).toBeUndefined()
+    expect(existsSync(earlier())).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it.skipIf(cannotChange)('answers no offer, notes it, and finishes at the next start, when the removal of a file the page already holds the word of throws', async () => {
+    writeEarlier(true)
+    writeFileSync(join(folder, PUBLISHING_CARRY_STATE), JSON.stringify({ state: 'imported' }))
+    chmodSync(folder, 0o500)
+    try {
+      const { make, refused } = offerOf()
+      expect(await make()).toBeUndefined()
+      expect(refused).toEqual([PUBLISHING_CARRY_FAILED])
+    } finally {
+      chmodSync(folder, 0o700)
+    }
+    expect(existsSync(earlier())).toBe(true)
+    expect(await offerOf().make()).toBeUndefined()
+    expect(existsSync(earlier())).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it('never rejects with the page\'s word, and notes it, when the state cannot be written once the page holds the word; the earlier file stays and the next start offers it again', async () => {
+    writeEarlier(true)
+    const { make, refused } = offerOf()
+    const offer = await make() as HostOffer
+    mkdirSync(join(folder, PUBLISHING_CARRY_STATE))
+    await expect(offer.imported(confirm(offer))).resolves.toBeUndefined()
+    expect(refused).toEqual([PUBLISHING_CARRY_FAILED])
+    expect(existsSync(earlier())).toBe(true)
   })
 })

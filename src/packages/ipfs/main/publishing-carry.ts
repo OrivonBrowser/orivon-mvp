@@ -15,6 +15,8 @@ import { PUBLISHING_CARRY_PATH, PUBLISHING_CARRY_STATE, PUBLISHING_CARRY_VERSION
 export const PUBLISHING_NOT_MOVED_WORDS = 'Whether the IPFS node held something an earlier version published was left where it is, and the IPFS node\'s page does not know it yet'
 /** The code the note gives when the page did not keep the word. */
 export const PUBLISHING_NOT_KEPT = 'publishing-not-kept'
+/** The code the note gives when the move itself failed (the earlier file could not be removed, or the state written): the next start offers it again. */
+export const PUBLISHING_CARRY_FAILED = 'publishing-carry-failed'
 /** A file past this is not one an earlier version wrote: a version and one boolean. */
 const MAX_BYTES = 4096
 const BOM = [0xef, 0xbb, 0xbf]
@@ -59,7 +61,13 @@ export function publishingCarryOffer (deps: PublishingCarryDeps): OfferMaker {
   const statePath = join(deps.folder, PUBLISHING_CARRY_STATE)
   const record = (state: State): void => { writeFileAtomic(statePath, JSON.stringify({ state }), 0o600) }
 
-  return async () => {
+  const failed = (): undefined => {
+    deps.say('[orivon][carry] whether the node held something published could not be moved; the earlier file stays and the next start tries again')
+    deps.refuse(PUBLISHING_CARRY_FAILED)
+    return undefined
+  }
+
+  const make: OfferMaker = async () => {
     const state = readState(statePath)
     if (state === 'done' || state === 'unreadable') return undefined
     // The page said it holds the word and the file was not yet removed when the browser quit: it goes now.
@@ -87,12 +95,26 @@ export function publishingCarryOffer (deps: PublishingCarryDeps): OfferMaker {
           deps.refuse(PUBLISHING_NOT_KEPT)
           return
         }
-        record('imported')
-        await rm(earlierPath, { force: true })
-        record('done')
-        deps.say('[orivon][carry] whether the node held something published was moved into the page and the earlier file removed')
+        try {
+          record('imported')
+          await rm(earlierPath, { force: true })
+          record('done')
+          deps.say('[orivon][carry] whether the node held something published was moved into the page and the earlier file removed')
+        } catch {
+          // The page has the word: a start that finds the state `imported` removes the file.
+          failed()
+        }
       }
     }
     return offer
+  }
+
+  // A move that fails is the carry's own: it is noted and answered as no offer, so the node's page starts and the next start tries again, and no other carry lent with it fails with it.
+  return async () => {
+    try {
+      return await make()
+    } catch {
+      return failed()
+    }
   }
 }

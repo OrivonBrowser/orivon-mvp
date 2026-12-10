@@ -56,6 +56,21 @@ async function keptBy (book: ReturnType<typeof createSiteNames>, site: string): 
   return reply.ok && reply.published.op === 'name-kept' ? reply.published.kept.map((entry) => entry.name) : ['failed']
 }
 
+describe('the keys the page lets go of when it holds no space for the Delete', () => {
+  it('lists and deletes the keys under an id with no space at all, as a page that started again after the Delete asks', async () => {
+    const { ops } = await rig()
+    expect((await ops.run({ space: SPACE_A, siteId: SITE_A, op: { op: 'key-create', label: 'blog' } })).ok).toBe(true)
+    expect((await ops.run({ space: SPACE_B, siteId: SITE_B, op: { op: 'key-create', label: 'blog' } })).ok).toBe(true)
+    const listed = await ops.run({ space: undefined, siteId: SITE_A, op: { op: 'keys' } })
+    expect(listed.ok && listed.published.op === 'keys' ? listed.published.keys.map((key) => key.label) : ['failed']).toEqual(['blog'])
+    expect((await ops.run({ space: undefined, siteId: SITE_A, op: { op: 'key-delete', label: 'blog' } })).ok).toBe(true)
+    const after = await ops.run({ space: undefined, siteId: SITE_A, op: { op: 'keys' } })
+    expect(after.ok && after.published.op === 'keys' ? after.published.keys : ['failed']).toEqual([])
+    const other = await ops.run({ space: undefined, siteId: SITE_B, op: { op: 'keys' } })
+    expect(other.ok && other.published.op === 'keys' ? other.published.keys.map((key) => key.label) : ['failed']).toEqual(['blog'])
+  })
+})
+
 describe('the keys a site makes', () => {
   it('are made under the id the call carries, as the node holds the keys of sites that made them before', async () => {
     const { ops, sent } = await rig()

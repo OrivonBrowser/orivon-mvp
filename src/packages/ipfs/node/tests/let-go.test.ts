@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
-import { createSiteForget } from '../forget.js'
+import { createForget, createSiteForget, siteForgetHandler, takeEndedIds } from '../forget.js'
+import type { Keeps } from '../keep.js'
 import { siteLetGo, withdrawnUnder } from '../let-go.js'
 import type { PublishOps } from '../publish.js'
 import { memoryList } from './memory-list.test-helpers.js'
@@ -124,7 +125,7 @@ describe('what the page lets go of for an id a Delete ended', () => {
     const first = createSiteForget({ pending: written, letGo })
     expect(await first.record([SITE_A], [SPACE])).toBe(true)
     await first.retry()
-    expect(await written.read()).toEqual([SITE_A])
+    expect(await written.read()).toEqual([`${SITE_A}|${SPACE}`])
     expect(node.keys.get(SITE_A)).toEqual(['blog'])
     // The page starts again over the same storage, and the node answers.
     reachable = true
@@ -132,5 +133,107 @@ describe('what the page lets go of for an id a Delete ended', () => {
     await second.retry()
     expect(await written.read()).toEqual([])
     expect(node.keys.get(SITE_A)).toEqual([])
+  })
+})
+
+const INTEGRATION = 'e'.repeat(43)
+
+/** The page's `onForget`, over a node that holds keys under the ids it names. */
+function pageWith (node: ReturnType<typeof fakeNode>, pending = memoryList(), letGoSpaces: Array<string | undefined> = []) {
+  const sites = createSiteForget({
+    pending,
+    letGo: async (id, space) => {
+      letGoSpaces.push(space)
+      return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, id, space)
+    }
+  })
+  const spaces = createForget({ keeps: { pins: async () => ({ ok: true, pins: [] }), pin: async () => ({ ok: true, pin: { cid: ROOT } }) } as unknown as Pick<Keeps, 'pins' | 'pin'>, reader: { forget: () => {}, forgetAll: () => {} }, pending: memoryList(), emptyStore: async () => {} })
+  return { sites, onForget: siteForgetHandler(spaces, sites), pending }
+}
+
+describe('what the page lets go of for the id of an integration that was removed', () => {
+  it('is told alone, with no stamp, and lets go of the names and every key under it as for a site, and no other id\'s', async () => {
+    const node = fakeNode()
+    node.keys.set(INTEGRATION, ['blog', 'docs'])
+    node.keys.set(SITE_A, ['blog'])
+    const spaces: Array<string | undefined> = []
+    const page = pageWith(node, memoryList(), spaces)
+    await page.onForget([], false, [INTEGRATION])
+    await page.sites.retry()
+    expect(node.keys.get(INTEGRATION)).toEqual([])
+    expect(node.keys.get(SITE_A)).toEqual(['blog'])
+    expect(await page.pending.read()).toEqual([])
+    expect(spaces).toEqual([undefined])
+  })
+
+  it('keeps it written down while the node cannot be asked, and lets go of it at the page\'s next start', async () => {
+    let reachable = false
+    const node = fakeNode({ down: () => !reachable })
+    node.keys.set(INTEGRATION, ['blog'])
+    const first = pageWith(node)
+    await first.onForget([], false, [INTEGRATION])
+    await first.sites.retry()
+    expect(await first.pending.read()).toEqual([INTEGRATION])
+    reachable = true
+    const second = pageWith(node, first.pending)
+    await second.sites.retry()
+    expect(node.keys.get(INTEGRATION)).toEqual([])
+    expect(await first.pending.read()).toEqual([])
+  })
+})
+
+describe('the space an ended id is let go of in', () => {
+  it('is the space of the Delete that ended it, for each id, and is still there after the page started again', async () => {
+    let unreachable = true
+    const node = fakeNode({ down: () => unreachable })
+    const pending = memoryList()
+    const first: string[] = []
+    const forget = createSiteForget({ pending, letGo: async (id, space) => { first.push(`${id}@${String(space)}`); return false } })
+    expect(await forget.record([SITE_A], [SPACE])).toBe(true)
+    expect(await forget.record([SITE_B], ['b'.repeat(43), SPACE])).toBe(true)
+    expect(await forget.record([INTEGRATION], [])).toBe(true)
+    await forget.retry()
+    expect(first).toEqual([`${SITE_A}@${SPACE}`, `${SITE_B}@${'b'.repeat(43)}`, `${INTEGRATION}@undefined`])
+    unreachable = false
+    const again: string[] = []
+    const restarted = createSiteForget({ pending, letGo: async (id, space) => { again.push(`${id}@${String(space)}`); return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, id, space) } })
+    await restarted.retry()
+    expect(again).toEqual(first)
+    expect(await pending.read()).toEqual([])
+  })
+
+  it('reads a list an earlier build wrote, which holds the ids alone, and lets go of each with no space', async () => {
+    const pending = memoryList()
+    await pending.write([SITE_A, SITE_B])
+    const spaces: Array<string | undefined> = []
+    const sites = createSiteForget({ pending, letGo: async (_id, space) => { spaces.push(space); return true } })
+    await sites.retry()
+    expect(spaces).toEqual([undefined, undefined])
+    expect(await pending.read()).toEqual([])
+  })
+})
+
+describe('the ids of an earlier version\'s Delete that the browser hands the page once', () => {
+  it('are written down as pending, with no space, and let go of; the answer is carried only once they are committed', async () => {
+    const node = fakeNode()
+    node.keys.set(SITE_A, ['blog'])
+    const spaces: Array<string | undefined> = []
+    const page = pageWith(node, memoryList(), spaces)
+    expect(await takeEndedIds(JSON.stringify({ v: 1, ended: [SITE_A, SITE_B] }), page.sites)).toBe('carried')
+    await page.sites.retry()
+    expect(node.keys.get(SITE_A)).toEqual([])
+    expect(await page.pending.read()).toEqual([])
+    expect(spaces).toEqual([undefined, undefined])
+  })
+
+  it('are refused, and nothing is written, when the text is not the browser\'s, names a text that is no id, or the list cannot take them', async () => {
+    const node = fakeNode()
+    const page = pageWith(node)
+    for (const text of ['not json', '[]', JSON.stringify({ v: 2, ended: [SITE_A] }), JSON.stringify({ v: 1, ended: 'x' }), JSON.stringify({ v: 1, ended: ['short'] }), JSON.stringify({ v: 1, ended: [7] })]) {
+      expect(await takeEndedIds(text, page.sites)).toBe('failed')
+    }
+    expect(await page.pending.read()).toEqual([])
+    const blocked = createSiteForget({ pending: { read: async () => [], write: async () => { throw new Error('the disk is full') } }, letGo: async () => true })
+    expect(await takeEndedIds(JSON.stringify({ v: 1, ended: [SITE_A] }), blocked)).toBe('failed')
   })
 })

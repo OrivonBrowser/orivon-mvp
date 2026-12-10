@@ -4,6 +4,7 @@ import type { Imported, Offered } from '../../../../integrations/host-offer-wire
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { KEPT_NAMES_CARRY_PATH } from '../../kept-names-file.js'
 import { NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
+import { KEYED_CARRY_PATH } from '../../keyed-principals-file.js'
 import { PUBLISHING_CARRY_PATH } from '../../publishing-file.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
@@ -357,5 +358,35 @@ describe('importing the word of whether the node held something published', () =
     const words: Imported[] = []
     expect(await importOffered({ ...deps({ ...lent, offered: both, words }), publishing: () => true })).toBe('imported')
     expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }, { path: PUBLISHING_CARRY_PATH, size: wordText.length }] }])
+  })
+})
+
+describe('importing the ids a Delete of an earlier version could not let go of', () => {
+  const endedText = JSON.stringify({ v: 1, ended: ['a'.repeat(43)] })
+  const lent = { files: { ...files, [KEYED_CARRY_PATH]: text(endedText) } }
+  const only: Offered = { files: [{ path: KEYED_CARRY_PATH, size: endedText.length }], values: {} }
+
+  it('gives the ids to the page, not to the node\'s storage, and says what it holds', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const taken: string[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), keyed: async (value) => { taken.push(value); return 'carried' } })).toBe('imported')
+    expect(taken).toEqual([endedText])
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: true, files: [{ path: KEYED_CARRY_PATH, size: endedText.length }] }])
+  })
+
+  it('lets the node start, and leaves the file with the browser, when the page cannot write them down or has no way to or the file does not arrive', async () => {
+    for (const keyed of [async (): Promise<'failed'> => 'failed', async (): Promise<never> => { throw new Error('the storage is blocked') }, undefined]) {
+      const { backend, deps } = page()
+      const words: Imported[] = []
+      expect(await importOffered({ ...deps({ ...lent, offered: only, words }), ...(keyed !== undefined && { keyed }) })).toBe('none')
+      expect(words).toEqual([{ ok: false }])
+      expect(backend.files.size).toBe(0)
+    }
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ files: {}, offered: only, words }), keyed: async () => 'carried' })).toBe('none')
+    expect(words).toEqual([{ ok: false }])
   })
 })

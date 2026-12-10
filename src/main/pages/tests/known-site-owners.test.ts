@@ -9,7 +9,12 @@ vi.mock('../../verifier/verifier-subsystem.js', () => ({
     if (cannotName) throw new Error('the id of the site this call serves cannot be named')
     handed.push({ space, host })
     return `id:${space.principal}`
-  }
+  },
+  verifierSiteIdNamed: (principal: string) => {
+    if (cannotName) throw new Error('the id cannot be named')
+    return `named:${principal}`
+  },
+  verifierSiteIdsOf: (principals: readonly string[], host: string) => principals.map((principal) => [`every:${host}:${principal}`])
 }))
 
 const { knownSiteOwners } = await import('../known-site-owners.js')
@@ -43,5 +48,23 @@ describe('who may own what an earlier version kept for a site', () => {
     } finally {
       cannotName = false
     }
+  })
+
+  it('names the id a call is handed with no host recorded for it, and none while the browser cannot name it', () => {
+    const owners = knownSiteOwners({ origins: () => [], integrations: { entries: () => [] } })
+    handed.length = 0
+    expect(owners.idOf('https://garden.example')).toBe('named:https://garden.example')
+    expect(handed).toEqual([])
+    cannotName = true
+    try {
+      expect(owners.idOf('https://garden.example')).toBeUndefined()
+    } finally {
+      cannotName = false
+    }
+  })
+
+  it('hands every id of each principal to the host asked, one list for each', () => {
+    const owners = knownSiteOwners({ origins: () => [], integrations: { entries: () => [] } })
+    expect(owners.siteIdsOf(['one', 'two'], 'the-node-host')).toEqual([['every:the-node-host:one'], ['every:the-node-host:two']])
   })
 })
