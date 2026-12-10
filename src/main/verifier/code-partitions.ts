@@ -1,10 +1,7 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
-// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
-// the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
-// database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
-// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
-// generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
+// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
+// the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
+// cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
 // version, stops code storage for every principal until the clear, for the same reason, whatever the copy beside it and whatever it holds: no zero is made of
 // a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasAnnounced`, `hasRead` and `principalsOf` answer from doubt and a Delete
@@ -203,7 +200,6 @@ export class CodePartitions {
 
   /** Called with the stamp of each space `retire` names anew, on the direct route and on each tunnel's, for the sender of what the browser retired (`retired-spaces.ts`). */
   onRetired: ((stamp: string) => void) | undefined
-
   /** Called with each principal and profile `retire` names anew, once the new generation is written: the site's id in that profile ends with its partition (`site-ids.ts`). */
   onRetire: ((principal: string, profile: Profile | undefined) => void) | undefined
 
@@ -350,7 +346,6 @@ export class CodePartitions {
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
     this.save()
-    // Only a retirement ends what is told per site: `clear` never does.
     this.onRetire?.(principal, profile)
   }
 
