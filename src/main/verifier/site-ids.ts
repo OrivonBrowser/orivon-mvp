@@ -1,5 +1,5 @@
 // The id of the site a call serves (`IntegrationCallContext.siteId`): named here, recorded for the host it is handed to, and ended by a Delete of the site.
-// - A site's own id is made over the site's principal and its generation in the profile it runs in, as every id the IPFS node's store held a site's lasting data under has been made (`keyScopeOf`, generation 0),
+// - A site's own id is made over the site's principal and its generation in the profile it runs in, as every id the IPFS node's store held a site's lasting data under has been made (`verifier-host/partition-key.ts`, generation 0),
 //   so a site's id is the one it has always had until it is deleted; the next is the same construction at the next generation. A pair (the site at the root of a chain, the integration that made a call inside it)
 //   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never another integration's.
 // - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the
@@ -85,7 +85,7 @@ export class SiteIds {
   private readonly path: string
   private readonly live = new Map<string, Set<SiteIdSend>>()
 
-  /** @param salt what ids and owner tags are made with (`VerifierStore.keyScopeSalt`): made once per profile, replaced by nothing. */
+  /** @param salt what ids and owner tags are made with (the salt the verifier store keeps once per profile): replaced by nothing, so a clear leaves it. */
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly log: (line: string) => void = (line) => { console.warn(line) }) {
     this.path = join(dir, SITE_IDS_FILE)
   }
@@ -176,9 +176,9 @@ export class SiteIds {
     const next = (state.generations.get(tag) ?? 0) + 1
     state.generations.delete(tag)
     state.generations.set(tag, next)
-    for (const key of [...state.generations.keys()]) {
+    for (const oldest of [...state.generations.keys()]) {
       if (state.generations.size <= MAX_ID_GENERATIONS) break
-      state.generations.delete(key)
+      state.generations.delete(oldest)
     }
     const told: string[] = []
     for (const [host, ids] of state.handed) {
