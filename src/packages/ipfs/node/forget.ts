@@ -32,6 +32,8 @@ export interface ForgetDeps {
   /** Told first of each space the node is to let go of: the announces under it are withdrawn before the pins are let go of. False leaves the space pending. */
   readonly before?: (space: string) => Promise<boolean>
   readonly log?: (line: string) => void
+  /** Told how long the list of pending spaces is, each time it is read or written, for the report. */
+  readonly counted?: (pending: number) => void
 }
 
 export interface Forget {
@@ -53,12 +55,16 @@ export function createForget (deps: ForgetDeps): Forget {
 
   /** The spaces still pending, or none when the storage cannot be read: it is then neither written over nor taken for an empty list. */
   const pending = async (): Promise<string[] | undefined> => {
-    try { return [...new Set(await deps.pending.read())] } catch { deps.log?.('[ipfs-node] the retired spaces could not be read'); return undefined }
+    try {
+      const held = [...new Set(await deps.pending.read())]
+      deps.counted?.(held.length)
+      return held
+    } catch { deps.log?.('[ipfs-node] the retired spaces could not be read'); return undefined }
   }
   /** Whether the spaces were committed: a list longer than `MAX_PENDING` is not, as nothing is let go of unlisted. */
   const write = async (spaces: readonly string[]): Promise<boolean> => {
     if (spaces.length > MAX_PENDING) { deps.log?.('[ipfs-node] too many retired spaces are still waiting for the node'); return false }
-    try { await deps.pending.write(spaces); return true } catch { deps.log?.('[ipfs-node] the retired spaces could not be written down'); return false }
+    try { await deps.pending.write(spaces); deps.counted?.(spaces.length); return true } catch { deps.log?.('[ipfs-node] the retired spaces could not be written down'); return false }
   }
   /** Each change of the list runs after the one before it, so a read-and-write never crosses another's. */
   let turn: Promise<unknown> = Promise.resolve()
@@ -184,6 +190,8 @@ export interface SiteForgetDeps {
   /** Lets go of what is kept under `id`: its names, and the keys the node made for it, asked in `space`, the one of the Delete that ended the id (none for an id told without a stamp). False when the node could not be asked: the id stays pending. */
   readonly letGo: (id: string, space: string | undefined) => Promise<boolean>
   readonly log?: (line: string) => void
+  /** Told how long the list of pending ids is, each time it is read or written, for the report. */
+  readonly counted?: (pending: number) => void
 }
 
 export interface SiteForget {
@@ -203,7 +211,15 @@ export function createSiteForget (deps: SiteForgetDeps): SiteForget {
     return next
   }
   const read = async (): Promise<string[] | undefined> => {
-    try { return [...new Set(await deps.pending.read())] } catch { deps.log?.('[ipfs-node] the ended sites could not be read'); return undefined }
+    try {
+      const held = [...new Set(await deps.pending.read())]
+      deps.counted?.(held.length)
+      return held
+    } catch { deps.log?.('[ipfs-node] the ended sites could not be read'); return undefined }
+  }
+  const write = async (ids: readonly string[]): Promise<void> => {
+    await deps.pending.write(ids)
+    deps.counted?.(ids.length)
   }
   async function sweep (): Promise<void> {
     for (const entry of (await read()) ?? []) {
@@ -212,7 +228,7 @@ export function createSiteForget (deps: SiteForgetDeps): SiteForget {
       try { done = await deps.letGo(id, space) } catch { /* the next sweep asks again */ }
       if (done) await serial(async () => {
         const held = await read()
-        if (held !== undefined) await deps.pending.write(held.filter((each) => each !== entry)).catch(() => { deps.log?.('[ipfs-node] the ended sites could not be written down') })
+        if (held !== undefined) await write(held.filter((each) => each !== entry)).catch(() => { deps.log?.('[ipfs-node] the ended sites could not be written down') })
       })
     }
   }
@@ -224,7 +240,7 @@ export function createSiteForget (deps: SiteForgetDeps): SiteForget {
         if (held === undefined) return false
         const next = [...new Set([...held, ...ids.map((id) => entryOf(id, spaces[0]))])]
         if (next.length > MAX_PENDING_SITES) { deps.log?.('[ipfs-node] too many ended sites are still waiting for the node'); return false }
-        try { await deps.pending.write(next); return true } catch { deps.log?.('[ipfs-node] the ended sites could not be written down'); return false }
+        try { await write(next); return true } catch { deps.log?.('[ipfs-node] the ended sites could not be written down'); return false }
       })
     },
     retry: async () => {

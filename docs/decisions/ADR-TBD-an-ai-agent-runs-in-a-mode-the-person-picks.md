@@ -27,8 +27,7 @@ cannot, and the agent may be told its mode but never given a way to change it.
 | Call of an `own-sheet` floor (the Account, a payment) | plan, then that sheet | plan, then that sheet | refused, no question | that sheet only |
 | Read of an address or a reference the model composed | asks | asks | asks | goes |
 | The browser's question about reading a website | asks | asks | asks | goes, kept nowhere |
-| The sheets "Publish this site?" (IPFS) and "Publish this site to Swarm?", and the one that points a Swarm feed at something not uploaded here | asks | asks | asks | goes, kept nowhere |
-| The check before publishing, when it found something | asks | asks | asks | goes back to the agent, nothing published |
+| The sheet before a call of a function its standard marks confirm each call | asks | asks | asks | goes, kept nowhere |
 
 - **Manual** is what the floors always were.
 - **Edit automatically** lets a call go when it changes nothing outside this computer: the function's own declared effect
@@ -48,18 +47,15 @@ and the payment sheet (`src/main/wallet/sign-flow.ts` and `src/main/payments/ask
 for any other), and the grant of a group (Integrations). Auto lets an `own-sheet` call past the agent floor, and those sheets
 still ask. Auto never signs, pays or grants on the person's behalf.
 
-**What Auto answers in the person's place besides the agent's own questions** is five questions of the providers the
+**What Auto answers in the person's place besides the agent's own questions** is two questions of the providers the
 browser itself ships, each for a caller the registry says is an AI agent and the person put in Auto, and for no other
 caller (`src/main/agent-floor/answered-by-mode.ts` is the one place that decides it): the website a page read is made of
-(`WEB_FETCH_0_1` `fetchText`), "Publish this site?" (IPFS_0_2 `provide`, and a name of a folder not announced yet),
-"Publish this site to Swarm?", "Point this feed at something not uploaded here?", and the check before publishing. The
-first four are answered with their yes. The check is answered with Ask the agent: it hands the findings back to the agent
-and publishes nothing, and it is never answered with Publish anyway. A scan that finds a key or private data in a folder
-means publishing is permanent and the person was not asked, so the one answer that cannot leak is the one the mode gives;
-the agent fixes the folder and calls again. The built-in agent's card for that call says the folder was not published and counts it as refused by a rule, never as the person's no, because nobody was asked. An Auto answer is kept nowhere: not in the answers of websites, nor in the
-book of yeses, nor in the scan's answers, so the person who switches the agent back to Manual is asked about the same
+(`WEB_FETCH_0_1` `fetchText`), and the sheet the browser puts before a call of a function its standard marks confirm each call
+(publishing to IPFS and Swarm and pointing a feed are such calls). Both are answered with their yes. The browser runs no scan of what an
+integration publishes, so nothing is answered with Ask the agent. An Auto answer is kept nowhere: not in the answers of websites, nor in the
+book of yeses, so the person who switches the agent back to Manual is asked about the same
 website or folder, and a refusal the person gave earlier still refuses. Every other check a call goes through is kept
-(the way to be reached, that the folder is the caller's own, the scan, the port opened after a yes), and a site, an
+(the way to be reached, that the folder is the caller's own, the port opened after a yes), and a site, an
 integration and an agent in any other mode are asked exactly as before.
 
 **Choosing Auto for an agent the first time asks once**, in the browser's words, what it allows: a page the agent reads
@@ -96,8 +92,8 @@ by Edit automatically because nothing in it asked) is not kept as accepted, so a
   again under the same principal starts in Manual and asks Auto's first question again.
 - **What a report says (`orivon://report`).** Each agent's mode by its declaration id (one of four fixed words), and, per
   mode and section, how many plans and calls the mode answered itself (`went`, `refused`), beside the questions that were
-  asked; the reads Auto let go, by kind; and how many times Auto answered each of the five questions above, under the words
-  `website-read`, `ipfs-publish`, `swarm-publish`, `swarm-feed` and `scan-to-agent`. Counts only: never an address, an
+  asked; the reads Auto let go, by kind; and how many times Auto answered each of the questions above, under the words
+  `website-read` and `confirmed-call`. Counts only: never an address, an
   argument, a function, a site, a content id or a word of a card.
 
 ## Context

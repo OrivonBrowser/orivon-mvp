@@ -1,7 +1,7 @@
 // Whether a folder a caller is letting go of is still kept by another caller. One content id is one copy at the person's pinning service, however
 // many sites published the folder, so a copy may be let go of only when no other caller relies on it: the pins of each partition of each principal that
-// asked the node to keep something. A folder a site announces is one it keeps in its own partition (the node's page announces only a folder the caller keeps),
-// so the pins hold every announced root as well. The asking caller's own partitions are not "another": a site that is deleted whole is not another caller of
+// asked the node to keep something. A folder a site announces is one it keeps in its own partition (the node's page announces only a folder the caller keeps and
+// unpins none it still announces), so the pins hold every announced root as well. The asking caller's own partitions are not "another": a site that is deleted whole is not another caller of
 // itself, but one that loses the storage of one profile still has the rest. A partition that cannot be asked, or a record of a keeper that cannot be read, leaves
 // the answer unknown, which spares every folder. Durable: no Electron.
 

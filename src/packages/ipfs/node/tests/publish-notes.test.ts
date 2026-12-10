@@ -16,7 +16,7 @@ const coded = (code: string) => (words: string): Error => Object.assign(new Erro
 const context = (extra: Partial<IntegrationCallContext> = {}): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal, partition: 'a'.repeat(43), ...extra } as unknown as IntegrationCallContext)
 
 function rig (over: Partial<AnnounceDeps> = {}) {
-  const notes = createPublishNotes({ kept: () => 2, load: () => 77 })
+  const notes = createPublishNotes({ kept: () => 2, held: () => false, load: () => 77 })
   const node = { run: async () => ({ ok: false as const, failure: 'unavailable' as const, reason: '' }), addresses: async () => { throw new Error('no') } } as unknown as PublishOps
   const deps: AnnounceDeps = {
     node, names: {} as SiteNames, keeps: { pins: async () => ({ ok: true as const, pins: [{ cid: ROOT }] }) }, notes,
@@ -57,7 +57,35 @@ describe('the counts of the node page\'s publish and address calls', () => {
       expect(name).toMatch(/^pub\.[a-z-]+$/)
       expect(JSON.stringify(value)).not.toContain(ROOT)
     }
-    expect(notes.reports().at(-1)).toEqual({ 'pub.state': 'now', 'pub.reach': 'unknown', 'pub.reason': 'none', 'pub.kept': 2 })
+    expect(notes.reports().at(-1)).toEqual({ 'pub.state': 'now', 'pub.reach': 'unknown', 'pub.reason': 'none', 'pub.kept': 2, 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })
+  })
+})
+
+describe('what the page says of what the node holds and what it still owes', () => {
+  const state = (notes: ReturnType<typeof createPublishNotes>) => notes.reports().at(-1)
+
+  it('says whether the node is held awake, how it keeps its keys, how many roots and names it keeps, and what is still to be let go of, as whole numbers and closed words', () => {
+    let held = false
+    const notes = createPublishNotes({ kept: () => 1, held: () => held, load: () => 77 })
+    expect(state(notes)).toMatchObject({ 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })
+    expect(Object.keys(state(notes)!)).not.toContain('pub.pending-sites')
+    held = true
+    notes.holding({ keys: 'locked', roots: 2, names: 1 })
+    notes.owing({ sites: 3 })
+    notes.owing({ spaces: 0 })
+    expect(state(notes)).toEqual({ 'pub.state': 'now', 'pub.reach': 'unknown', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'locked', 'pub.roots': 2, 'pub.names': 1, 'pub.pending-sites': 3, 'pub.pending-spaces': 0 })
+    notes.owing({ sites: 0 })
+    expect(state(notes)).toMatchObject({ 'pub.pending-sites': 0, 'pub.pending-spaces': 0 })
+  })
+
+  it('says nothing an id, a name, a key or a content id could be read from: every value is a whole number, a closed word or 0 or 1', () => {
+    const notes = createPublishNotes({ kept: () => 1, held: () => true, load: () => 77 })
+    notes.holding({ keys: 'sealed', roots: 4, names: 4 })
+    notes.owing({ sites: 1, spaces: 1 })
+    for (const [name, value] of Object.entries(state(notes)!)) {
+      expect(name).toMatch(/^pub\.[a-z-]+$/)
+      expect(typeof value === 'number' ? Number.isSafeInteger(value) && value >= 0 : ['now', 'unknown', 'none', 'sealed'].includes(value)).toBe(true)
+    }
   })
 })
 
@@ -69,8 +97,8 @@ describe('the package\'s section of the report', () => {
     const first = { 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2, 'pub.invalid': 1 }
     expect(section.take(first)).toBe(true)
     expect(section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })).toBe(true)
-    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3 })).toBe(true)
-    expect(packageSections().ipfs).toEqual({ reach: 'direct', reason: 'none', kept: 3, announces: { ok: 3, invalid: 1 }, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} })
+    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3, 'pub.held': 1, 'pub.keys': 'locked', 'pub.roots': 2, 'pub.names': 1, 'pub.pending-sites': 4, 'pub.pending-spaces': 0 })).toBe(true)
+    expect(packageSections().ipfs).toEqual({ reach: 'direct', reason: 'none', kept: 3, holds: { any: true, roots: 2, names: 1, keys: 'locked' }, owes: { sites: 4, spaces: 0 }, announces: { ok: 3, invalid: 1 }, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} })
     clearReportSections()
   })
 
@@ -80,7 +108,7 @@ describe('the package\'s section of the report', () => {
     const stop = section.onAnnounced(() => { heard += 1 })
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.invalid': 1 })
     section.take({ 'pub.group': 'withdrawals', 'pub.page': 5, 'pub.ok': 1 })
-    section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3 })
+    section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3, 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })
     expect(heard).toBe(0)
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
@@ -114,8 +142,10 @@ describe('the package\'s section of the report', () => {
   it('leaves a report of a group, an outcome or a reach that is not a closed word unread, and one that is not about publishing to the settings', () => {
     const section = createPublishSection()
     expect(section.take({ 'pub.group': 'a content id', 'pub.page': 5, 'pub.ok': 1 })).toBe(true)
-    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'somewhere', 'pub.reason': 'none', 'pub.kept': 1 })).toBe(true)
-    expect(section.read()).toMatchObject({ reach: 'unknown', announces: {} })
+    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'somewhere', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })).toBe(true)
+    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'a key', 'pub.roots': 0, 'pub.names': 0 })).toBe(true)
+    expect(section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 1, 'pub.held': 1, 'pub.keys': 'sealed', 'pub.roots': -1, 'pub.names': 0 })).toBe(true)
+    expect(section.read()).toMatchObject({ reach: 'unknown', holds: { any: false, keys: 'unknown' }, owes: {}, announces: {} })
     expect(section.take({ keepAnnounced: true, mapping: 'off' })).toBe(false)
   })
 })

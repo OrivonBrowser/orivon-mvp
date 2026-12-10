@@ -1,6 +1,6 @@
 // How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
 // publishing, the way to reach this computer, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
-import type { PublishingReading, PublishScanReading } from './diagnostics-facts.js'
+import type { PublishingReading } from './diagnostics-facts.js'
 
 /** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
 export interface PinningReading {
@@ -68,11 +68,6 @@ export interface ReachReading extends PortReading {
 }
 
 const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
-
-/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
-  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
-}
 
 const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
 
