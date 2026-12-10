@@ -48,7 +48,7 @@ export interface IntegrationStepsDeps {
   readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'namedUnreadPrincipalsOf' | 'holdsUnreadable'> | undefined
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
-  /** Lets go of what a principal's code kept in the IPFS node and names its partitions anew; with `keepId` the id of the site is not ended. */
+  /** Lets go of what a principal's code kept and names its partitions anew; with `keepId` the id of the site is not ended. */
   readonly forgetCodeFiles: (principal: string, options?: { readonly keepId?: boolean }) => Promise<void>
   /** Whether the person unticked the box that ends the site's id: the Delete then names the partitions anew and tells every integration the stamps, and ends no id. */
   readonly keepId?: boolean
