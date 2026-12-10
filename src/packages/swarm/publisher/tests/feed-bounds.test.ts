@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { callerHash, DAY_MS, MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from '../../../publisher/feed-limits.js'
-import type { FeedVault } from '../../../publisher/feed-keys.js'
-import { BATCH, call, fakeNode, kit, SITE, stamp, uploadedBefore } from './kit.js'
+import { callerHash, DAY_MS, MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
+import type { FeedVault } from '../feed-keys.js'
+import { BATCH, call, fakeNode, kit, SITE, stamp } from './kit.js'
 import type { Kit } from './kit.js'
 
 const TARGET = 'cd'.repeat(32)
@@ -23,7 +23,6 @@ const memoryVault = (): FeedVault => {
 /** A kit whose caller has a feed, one manifest already counted, and the target uploaded, so every update that follows is one write. */
 async function withFeed (options: Parameters<typeof kit>[0] = {}): Promise<Kit> {
   const k = kit({ vault: memoryVault(), ...options })
-  await uploadedBefore(k, TARGET)
   await k.publisher.feedCreate(call(), 'site')
   return k
 }
@@ -65,7 +64,6 @@ describe('how often a site may write to its feeds', () => {
     const k = await withFeed()
     await spendTo(k, MAX_FEED_WRITES_PER_DAY)
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
-    await k.feeds.noteUploaded(OTHER_SITE, TARGET)
     await k.publisher.feedCreate(call({ caller: OTHER_SITE }), 'site')
     expect((await k.publisher.feedUpdate(call({ caller: OTHER_SITE }), 'site', TARGET)).index).toBe(0)
   })
@@ -108,7 +106,6 @@ describe('how often a site may write to its feeds', () => {
     const vault = memoryVault()
     await vault.put(`fb-${callerHash(SITE)}`, 'a count from a later version')
     const k = kit({ vault })
-    await uploadedBefore(k, TARGET)
     await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('cannot read') as string })
     expect(k.node.manifests).toHaveLength(0)
     expect(await vault.get(`fb-${callerHash(SITE)}`)).toBe('a count from a later version')
@@ -128,7 +125,6 @@ describe('how often a site may write to its feeds', () => {
     k.chosen = 'own'
     k.ownNode.stampsNow = [stamp()]
     await k.publisher.feedCreate(call(), 'blog')
-    await uploadedBefore(k, TARGET)
     for (let i = 2; i < MAX_FEED_WRITES_PER_DAY; i += 1) await k.publisher.feedUpdate(call(), 'blog', TARGET)
     await expect(k.publisher.feedUpdate(call(), 'blog', TARGET)).rejects.toMatchObject({ message: expect.stringContaining('times') as string })
     expect(k.ownNode.updates).toHaveLength(MAX_FEED_WRITES_PER_DAY - 2)

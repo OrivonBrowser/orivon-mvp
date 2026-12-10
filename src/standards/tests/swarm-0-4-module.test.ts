@@ -57,10 +57,24 @@ describe('SWARM_0_4: the files go in, never an IPFS content id', () => {
     expect(registry.riskOf('SWARM_0_4', 'publish')).toBe(7)
   })
 
-  it('keeps the older Swarm codes as they are: their publish stays the browser\'s, and they name a content id', () => {
+  it('marks the feedUpdate of every Swarm code that has feeds for the gate, by the reference it points at, and answers no publish in the browser', () => {
+    const reference = 'ab'.repeat(32)
+    for (const code of ['SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4']) {
+      const publish = registry.lookup(code)?.groups['publish'] as GroupSpec
+      expect(publish.confirmEachCall?.functions, code).toContain('feedUpdate')
+      expect(publish.confirmEachCall?.address, code).toBe('reference')
+      expect(registry.confirmFor(code, 'feedUpdate', ['site', reference]), code).toMatchObject({ group: 'publish', risk: 7, address: reference })
+      expect(registry.isCoreAnswered(code, 'publish'), code).toBe(false)
+      expect(registry.isBrowserOnly(code, 'publish'), code).toBe(false)
+      for (const fn of ['feedCreate', 'batches']) expect(registry.confirmFor(code, fn, fn === 'batches' ? [] : ['site']), `${code} ${fn}`).toBeNull()
+    }
+  })
+
+  it('marks no upload of the older codes, which take no content id and publish nothing any more', () => {
+    const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     for (const code of ['SWARM_0_2', 'SWARM_0_3']) {
-      expect(registry.isCoreAnswered(code, 'publish'), code).toBe(true)
-      expect((registry.lookup(code)?.groups['publish'] as GroupSpec).confirmEachCall?.address).toBe('cid')
+      expect((registry.lookup(code)?.groups['publish'] as GroupSpec).confirmEachCall?.functions, code).toEqual(['feedUpdate'])
+      expect(registry.confirmFor(code, 'upload', [cid]), code).toBeNull()
     }
   })
 })

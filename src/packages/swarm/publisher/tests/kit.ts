@@ -1,35 +1,29 @@
-// A publisher over fakes: a node that records what it is sent, a sheet the test answers, and a real feed-key store over a fake keyring. Each test builds its own, so
-// nothing is shared between them.
+// A publisher over fakes: a node that records what it is sent and a real feed-key store over a fake keyring. The person's yes to a feed update is the browser's gate, asked before the call
+// reaches the publisher, so none is asked here. Each test builds its own, so nothing is shared between them.
 
-import { expect, vi } from 'vitest'
-import type { AnsweredByMode } from '../../../../../standards/agent-modes.js'
-import { feedUpdateAddress } from '../../../../../protocols/swarm/chunk.js'
-import type { SignedUpdate } from '../../../../../protocols/swarm/feed-update.js'
-import type { Stamp } from '../../../../../protocols/swarm-node/storage-plan.js'
-import { YesBook } from '../../../../../main/announce/yes-book.js'
-import { createFakeKeyring } from '../../../../../main/passwords/dev-password-storage.js'
-import type { QuestionResult, QuestionSpec } from '../../../../../main/shell/question/question-spec.js'
-import { createFeedKeys } from '../../../publisher/feed-keys.js'
-import type { FeedKeys, FeedVault } from '../../../publisher/feed-keys.js'
-import type { NodeApi, Posted, PostedReference, UploadRequest } from '../../../publisher/node-api.js'
-import type { NodeKind, PublishCall, PublisherDeps } from '../../../publisher/ports.js'
-import { createSwarmPublisher } from '../../../publisher/publisher.js'
-import { SwarmPublishStats } from '../../../publisher/stats.js'
-import { createConfirm } from '../confirm.js'
-import { createNotifier } from '../notifier.js'
-import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
-import { fail } from '../../../../../broker/errors.js'
-import { useErrorMakers } from '../../../publisher/words.js'
-import { createCredentialVault } from '../../../../../main/standards/model-providers/credential-vault.js'
+import { vi } from 'vitest'
+import { feedUpdateAddress } from '../../../../protocols/swarm/chunk.js'
+import type { SignedUpdate } from '../../../../protocols/swarm/feed-update.js'
+import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
+import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
+import { createFeedKeys } from '../feed-keys.js'
+import type { FeedKeys, FeedVault } from '../feed-keys.js'
+import type { NodeApi, Posted, PostedReference, UploadRequest } from '../node-api.js'
+import type { NodeKind, PublishCall, PublisherDeps } from '../ports.js'
+import { createSwarmPublisher } from '../publisher.js'
+import { SwarmPublishStats } from '../stats.js'
+import { fail } from '../../../../broker/errors.js'
+import { useErrorMakers } from '../words.js'
+import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 
-useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (words) => fail('unavailable', words), denied: (words) => fail('denied', words) })
+useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (words) => fail('unavailable', words) })
 
 export const BATCH = 'ab'.repeat(32)
 export const REFERENCE = 'ef'.repeat(32)
 export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 export const SITE = 'code:https://garden.example'
 export const DAY = 86_400
-/** How the node the person named is shown on the sheet. */
+/** How the node the person named is shown. */
 export const OWN_SHOWN = 'http://192.168.1.20:1633'
 
 export const stamp = (over: Partial<Stamp> = {}): Stamp => ({ batchId: BATCH, usable: true, propagating: false, exists: true, depth: 20, bucketDepth: 16, utilization: 0, ttlSeconds: 41 * DAY, ...over })
@@ -93,28 +87,16 @@ export interface Kit {
   readonly ownNode: FakeNode
   readonly feeds: FeedKeys
   readonly vault: FeedVault
-  readonly yes: YesBook
   readonly stats: SwarmPublishStats
-  readonly asked: QuestionSpec[]
   readonly clock: { now: number }
-  /** What the next sheet is answered with: Publish by default. */
-  answer: number
   nodeWords: string | undefined
   chosen: NodeKind
   ownNamed: boolean
   ownWords: string | undefined
-  retirements: number
-  /** What the person's mode answers in the person's place: nothing by default. */
-  answeredBy: AnsweredByMode | undefined
-  /** Runs when a sheet is put to the person, before it is answered. */
-  onAsk: ((spec: QuestionSpec) => void) | undefined
-  /** A sheet that cannot be shown: the question rejects. */
-  askFails: boolean
 }
 
 export interface KitOptions {
   readonly vault?: FeedVault
-  readonly yes?: YesBook
   readonly node?: FakeNode
   readonly ownNode?: FakeNode
 }
@@ -124,41 +106,22 @@ export function kit (options: KitOptions = {}): Kit {
   const ownNode = options.ownNode ?? fakeNode()
   const vault = options.vault ?? createCredentialVault({ path: '/nonexistent/never-written.json', storage: createFakeKeyring() })
   const feeds = createFeedKeys(vault)
-  const yes = options.yes ?? new YesBook()
   const clock = { now: 1_700_000_000_000 }
   const stats = new SwarmPublishStats(() => {}, () => state.chosen)
   const state: Kit = {
     publisher: undefined as unknown as Kit['publisher'],
-    node, ownNode, feeds, vault, yes, stats, asked: [], clock,
-    answer: PUBLISH,
+    node, ownNode, feeds, vault, stats, clock,
     nodeWords: undefined,
     chosen: 'builtin',
     ownNamed: true,
-    ownWords: undefined,
-    retirements: 0,
-    answeredBy: undefined,
-    onAsk: undefined,
-    askFails: false
-  }
-  const ask = async (_sender: number | undefined, spec: QuestionSpec): Promise<QuestionResult> => {
-    state.asked.push(spec)
-    state.onAsk?.(spec)
-    if (state.askFails) throw new Error('the panel could not be shown')
-    return state.answer === NOT_NOW ? { response: NOT_NOW, checkboxChecked: false } : { response: state.answer, checkboxChecked: false, clicked: true }
+    ownWords: undefined
   }
   const now = (): number => clock.now
-  const confirm = createConfirm({
-    ask, yes, stats,
-    answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false,
-    retirementsOf: () => state.retirements
-  })
   const deps: PublisherDeps = {
     node,
     nodeReady: async () => state.nodeWords,
     chosen: () => state.chosen,
     own: () => state.ownNamed ? { node: ownNode, ready: async () => state.ownWords, shown: OWN_SHOWN } : undefined,
-    ...confirm,
-    notify: createNotifier({ ask, now, stats }),
     feeds, stats,
     now
   }
@@ -172,9 +135,4 @@ export function gate<T> (): { promise: Promise<T>, open: (value: T) => void } {
   let open: (value: T) => void = () => {}
   const promise = new Promise<T>((resolve) => { open = resolve })
   return { promise, open }
-}
-
-/** Notes `references` as ones SITE got from a finished upload, so a feed may be pointed at them with no question. */
-export async function uploadedBefore (k: Pick<Kit, 'feeds'>, ...references: string[]): Promise<void> {
-  for (const reference of references) expect(await k.feeds.noteUploaded(SITE, reference)).toBe(true)
 }
