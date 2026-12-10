@@ -43,6 +43,8 @@ export interface SiteDataStatus {
   readonly swarmFeeds: number
   /** How many of those feeds belong to integrations installed from the site; absent when none does. */
   readonly integrationFeeds?: number
+  /** True when some integration was handed the site's id and no Delete has ended it: the question then holds the box that keeps the id, ticked unless the person unticks it. Absent when none was, and in a private window. */
+  readonly knownToIntegrations?: true
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -65,11 +67,14 @@ const MAX_CHOSEN = 256
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length <= 2048).slice(0, MAX_CHOSEN) : []
 
-/** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and the records this version cannot read. */
+/**
+ * What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item, every library and the records this version cannot read; and it keeps no id, since only a
+ * request that says so (`keepId: true`, the box unticked) keeps the site's id: a Delete the page did not word ends it.
+ */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries, keptRecords, feedKeys } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown, feedKeys?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true, ...(feedKeys === true ? { feedKeys: true } : {}) }
+  const { integrations, extensions, libraries, keptRecords, feedKeys, keepId } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, keptRecords?: unknown, feedKeys?: unknown, keepId?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), keptRecords: keptRecords === true, ...(feedKeys === true ? { feedKeys: true } : {}), ...(keepId === true ? { keepId: true } : {}) }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {

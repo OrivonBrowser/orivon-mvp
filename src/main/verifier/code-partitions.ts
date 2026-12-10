@@ -319,9 +319,10 @@ export class CodePartitions {
   /**
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
    * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) puts `RETIRED_SHARE` in place of the site's digest in every record that carries it: each stays, counted in its list's total and in no site's share.
+   * With `keepId` the site's id is not ended: the partition is named anew and the stamps are told as always, but `onRetire` is not called, so no host is owed an id and the site added again is handed the one it had (a Delete the person left the id box unticked on).
    * Throws when that cannot be written.
    */
-  retire (principal: string, profile?: Profile): void {
+  retire (principal: string, profile?: Profile, options: { readonly keepId?: boolean } = {}): void {
     const key = this.keyOf(principal, profile)
     const { generations, kept, announced, read } = this.loaded()
     this.assertNamed(key)
@@ -329,7 +330,7 @@ export class CodePartitions {
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
-    this.onRetire?.(principal, profile)
+    if (options.keepId !== true) this.onRetire?.(principal, profile)
     // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
     for (const route of ['direct', ...TUNNEL_KINDS] as const) this.onRetired?.(partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)

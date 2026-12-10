@@ -7,7 +7,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
-import { CodePartitions, codePartition } from '../code-partitions.js'
+import { CodePartitions, EVERY_PARTITION, codePartition } from '../code-partitions.js'
 import { TUNNEL_KINDS } from '../../route/route-state.js'
 
 const SITE = 'https://tracker.example'
@@ -34,6 +34,23 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     expect(parts.generationOf(SITE, 'socks5')).toBe(1)
     expect(parts.generationOf(SITE)).toBe(0)
     expect(parts.generationOf(SITE, 'nym')).toBe(0)
+  })
+
+  it('names every partition of a principal anew and tells the stamps when told to keep the site\'s id, and reaches the hook that ends an id for none; told nothing, it reaches it for each', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    const ended: string[] = []
+    const told: string[] = []
+    parts.onRetire = (principal) => { ended.push(principal) }
+    parts.onRetired = (stamp) => { told.push(stamp) }
+    const forget = createCodeFilesForgetter({ partitions: () => parts, pins: idle, unpin })
+    await forget(SITE, { keepId: true })
+    for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(1)
+    expect(told.length).toBe(EVERY_PARTITION.length * (1 + TUNNEL_KINDS.length))
+    expect(ended).toEqual([])
+    await forget(SITE)
+    for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(2)
+    expect(ended).toEqual(EVERY_PARTITION.map(() => SITE))
   })
 
   it('reaches an integration that only read Swarm content when the site is deleted, asking the node for no pin', async () => {

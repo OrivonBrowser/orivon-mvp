@@ -25,7 +25,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { modelsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -128,6 +128,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       owed: connectionsOwed,
       setAsideChosen: choice.keptRecords,
       setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: false }),
+      keepId: choice.keepId === true,
       choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
@@ -249,6 +250,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
       keptRows: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).rows,
       alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? [],
+      ...(!services.isPrivate && siteIdHandedFor(origin) ? { knownToIntegrations: true as const } : {}),
       ...await feedsOf(origin).then(({ own, integrations }) => ({ swarmFeeds: own + integrations, ...(integrations > 0 && { integrationFeeds: integrations }) }))
     }),
     openFolder: async (origin) => {

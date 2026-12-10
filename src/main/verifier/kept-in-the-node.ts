@@ -5,7 +5,7 @@
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from './code-files-forget.js'
-import type { CodeFilesDeps, ForgetsPayer } from './code-files-forget.js'
+import type { CodeFilesDeps, ForgetOptions, ForgetsPayer } from './code-files-forget.js'
 import { EVERY_PARTITION } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
 import { createCopyHolders } from './copy-holders.js'
@@ -35,8 +35,8 @@ export interface KeptInTheNodeDeps {
 export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   /** The principals of the site at `origin` whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
   readonly principalsKeepingFor: (origin: string) => string[]
-  /** Every partition of a principal. */
-  readonly forgetCodeFiles: (principal: string) => Promise<void>
+  /** Every partition of a principal; with `keepId` the id of the site is not ended (a Delete the person left the id box unticked on). */
+  readonly forgetCodeFiles: (principal: string, options?: ForgetOptions) => Promise<void>
   /** One profile of a site. */
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>
   /**

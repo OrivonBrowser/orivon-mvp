@@ -304,6 +304,11 @@ export function verifierSiteIdNamed (principal: string): string {
   return verifierStore().siteIds.idOf(principal)
 }
 
+/** Whether some integration was handed an id of the site `origin` that no Delete has ended: the Delete question offers to keep the id only then. False when the file of ids cannot be used. */
+export function siteIdHandedFor (origin: string): boolean {
+  return verifierStore().siteIds.handedFor(origin)
+}
+
 /** Every id each principal has had, recorded for `host`: for the one-time move of what an earlier build kept under the scope of a principal (`SiteIds.handEvery`). */
 export function verifierSiteIdsOf (principals: readonly string[], host: string): string[][] {
   return verifierStore().siteIds.handEvery(host, principals)

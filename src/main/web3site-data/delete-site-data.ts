@@ -149,9 +149,14 @@ export interface DeleteChoice {
   readonly keptRecords: boolean
   /** Whether the keys of the Swarm feeds the site publishes under go with it. Absent is no: without the key the address cannot be updated again. */
   readonly feedKeys?: boolean
+  /**
+   * Whether the Delete keeps the site's id (`IntegrationCallContext.siteId`): the person unticked the box that ends it. Absent is no, and the Delete ends the id as it always did, so what every integration kept for
+   * the site under it is let go of; kept, no integration is told to, and the site added again is handed the id it had.
+   */
+  readonly keepId?: boolean
 }
 
-/** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
+/** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. It still ends the site's id, which only an unticked box keeps. */
 export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
 
 /**

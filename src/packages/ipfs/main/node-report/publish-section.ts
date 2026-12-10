@@ -34,16 +34,12 @@ export interface PublishSection {
   readonly take: (report: Readonly<Record<string, string | number | boolean>>) => boolean
   /** The section as it stands now. */
   readonly read: () => ReportSection
-  /** Called whenever the count of announces that ended well is larger than it was: the page tells nothing of what was announced, only that one more was. Returns the removal. */
-  readonly onAnnounced: (listener: () => void) => () => void
 }
 
 export function createPublishSection (): PublishSection {
   /** What each load of the page counted, by the stamp it reports under (none for a report with no stamp): two loads that are live at once keep apart, so a report of one never adds the whole count of the other again. */
   const loads = new Map<number | undefined, Counted>()
   let state: PublishState = { reach: 'unknown', reason: 'none', kept: 0, held: false, keys: 'unknown', roots: 0, names: 0 }
-  const listeners = new Set<() => void>()
-  const announced = (): number => [...loads.values()].reduce((sum, counted) => plus(sum, counted.announces.ok ?? 0), 0)
 
   const read = (): ReportSection => {
     const counts = [...loads.values()].reduce(together, none())
@@ -68,15 +64,9 @@ export function createPublishSection (): PublishSection {
         state = part.state
         return true
       }
-      const was = announced()
       loads.set(part.page, { ...loads.get(part.page) ?? none(), [part.group]: { ...part.outcomes } })
-      if (announced() > was) for (const listener of [...listeners]) listener()
       return true
     },
-    read,
-    onAnnounced: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    }
+    read
   }
 }

@@ -102,40 +102,17 @@ describe('the package\'s section of the report', () => {
     clearReportSections()
   })
 
-  it('tells whoever listens only when the count of announces that ended well grew, whatever load of the page said it', () => {
-    const section = createPublishSection()
-    let heard = 0
-    const stop = section.onAnnounced(() => { heard += 1 })
-    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.invalid': 1 })
-    section.take({ 'pub.group': 'withdrawals', 'pub.page': 5, 'pub.ok': 1 })
-    section.take({ 'pub.state': 'now', 'pub.reach': 'direct', 'pub.reason': 'none', 'pub.kept': 3, 'pub.held': 0, 'pub.keys': 'unknown', 'pub.roots': 0, 'pub.names': 0 })
-    expect(heard).toBe(0)
-    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
-    section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 1 })
-    expect(heard).toBe(1)
-    // A later load counts from none: its first announce is one more than the sum so far.
-    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
-    expect(heard).toBe(2)
-    stop()
-    section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 2 })
-    expect(heard).toBe(2)
-  })
-
   it('keeps two loads of the page that report in turn apart: each counts its own, and a report adds only what its own load changed', () => {
     const section = createPublishSection()
-    let heard = 0
-    section.onAnnounced(() => { heard += 1 })
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
     section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
-    expect(heard).toBe(2)
-    // The first load reports again, as a window's registration that shares the page does: the sum is what each load counted, and nothing is told for a report that changed no count.
+    expect(section.read()).toMatchObject({ announces: { ok: 3 } })
+    // The first load reports again, as a window's registration that shares the page does: the sum is what each load counted.
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
     section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 1 })
     section.take({ 'pub.group': 'announces', 'pub.page': 5, 'pub.ok': 2 })
-    expect(heard).toBe(2)
     expect(section.read()).toMatchObject({ announces: { ok: 3 } })
     section.take({ 'pub.group': 'announces', 'pub.page': 6, 'pub.ok': 2 })
-    expect(heard).toBe(3)
     expect(section.read()).toMatchObject({ announces: { ok: 4 } })
   })
 

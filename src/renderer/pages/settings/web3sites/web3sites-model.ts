@@ -88,6 +88,8 @@ export interface SiteDataStatus {
   readonly swarmFeeds?: number
   /** How many of those feeds belong to integrations installed from the site, whose keys go only with the integration the person ticks. Absent when none does, and from an older answer. */
   readonly integrationFeeds?: number
+  /** True when some integration was handed the site's id and no Delete has ended it: the question holds one more box, ticked unless the person unticks it, that ends the id with the Delete. Absent when none was, in a private window and from an older answer. */
+  readonly knownToIntegrations?: true
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -307,12 +309,15 @@ export function firstTicked (status: SiteDataStatus | undefined): ReadonlySet<st
   return new Set(keptCount(status) === 0 ? [] : [KEPT_RECORDS_ID])
 }
 
-/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, or a library that goes with the site. */
+/** Whether the armed Delete holds the box that ends the site's id: some integration was handed it. */
+export const asksAboutId = (status: SiteDataStatus | undefined): boolean => status?.knownToIntegrations === true
+
+/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, a library that goes with the site, or the box that ends the site's id. */
 export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean {
-  return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0
+  return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || asksAboutId(status)
 }
 
-/** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
+/** The line over the rows of an armed Delete of a site that added something to the browser or that integrations know, or undefined when neither. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
   const items = deleteItems(status)
   const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
@@ -330,10 +335,23 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
           : feeds
             ? `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again`
             : undefined
-  if (lead !== undefined) return `${lead}:`
+  // The box that ends the site's id is one more row of the same question: said once after what the site added.
+  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} forget it with the Delete unless you untick the last box` : undefined
+  if (lead !== undefined) return id === undefined ? `${lead}:` : `${lead}. ${id}:`
   const libraries = status?.libraries ?? []
-  if (libraries.length === 0) return undefined
-  return `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
+  const libraryLine = libraries.length === 0 ? undefined : `The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
+  if (libraryLine === undefined) return id === undefined ? undefined : `Press again to delete. ${id}:`
+  return id === undefined ? `Press again to delete. ${libraryLine}` : `Press again to delete. ${libraryLine} ${id}:`
+}
+
+/** The text of the box that ends the site's id with the Delete: what the integrations that know the site do when it is ticked. */
+export const ID_ROW_WORDS = 'Forget it in every integration that knows it (what they kept for it goes with it)'
+
+/** What the line under that box says of the id, ticked or not: unticked, the integrations that know the site can recognise it again, which is the cost of keeping what they kept. */
+export function idWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {
+  return kept
+    ? `Orivon keeps the site's id and tells the integrations nothing. What they kept for ${domainOf(site)} stays, and every integration it used can recognise it if you add it again.`
+    : `Orivon ends the site's id and tells the integrations that know it to let go of what they kept under it. None will recognise ${domainOf(site)} if you add it again.`
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
@@ -355,9 +373,9 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
 /**
  * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, the ids of the libraries it showed when they go,
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
- * none), since a library goes with the last integration of its site.
+ * none), since a library goes with the last integration of its site. The id of the site ends unless the person unticked its box (`keepId`).
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly feedKeys: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepId = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly feedKeys: boolean, readonly keepId: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
@@ -371,6 +389,8 @@ export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlyS
     libraries: libraries.map((library) => library.id),
     keptRecords: kept.length > 0,
     feedKeys,
+    // The id is kept only when the box was shown and the person unticked it: a site no integration was handed an id for has nothing to keep.
+    keepId: asksAboutId(status) && keepId,
     names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(feedKeys ? ['the keys of its Swarm feeds'] : [])]
   }
 }
