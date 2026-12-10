@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { checkProvides } from '../../../../main/integrations/conformance-at-install.js'
 import type { ConformanceDeps } from '../../../../main/integrations/conformance-at-install.js'
+import type { ConformanceReport } from '../../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../../standards/registry.js'
 import { createFeedFlow } from '../../publisher/feed-flow.js'
@@ -63,21 +64,24 @@ function depsFor (answers: Record<string, Answers>): ConformanceDeps {
   }
 }
 
-describe('the Swarm node page, tested at install and update through the vectors of the codes it provides', () => {
-  const declaration = { ...SWARM_NODE_DECLARATION, codes: ['SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4'] } as typeof SWARM_NODE_DECLARATION
+/** What the install's test reported, or the words of its refusal as a failure of the test. */
+async function reportFor (answers: Record<string, Answers>): Promise<ConformanceReport> {
+  const checked = await checkProvides({ ...SWARM_NODE_DECLARATION, codes: ['SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4'] }, SWARM_NODE_NAME, depsFor(answers))
+  if ('refusal' in checked) throw new Error(String(checked.refusal.words))
+  if (checked.report === undefined) throw new Error('the install\'s test ran no vector')
+  return checked.report
+}
 
+describe('the Swarm node page, tested at install and update through the vectors of the codes it provides', () => {
   it('passes every vector of SWARM_0_2, SWARM_0_3 and SWARM_0_4 for a caller that carries no site id', async () => {
-    const checked = await checkProvides(declaration, SWARM_NODE_NAME, depsFor(answersOf(async () => {})))
-    expect(checked).toHaveProperty('report')
-    const report = (checked as { report: { failed: unknown[], passed: number, ran: number } }).report
+    const report = await reportFor(answersOf(async () => {}))
     expect(report.failed).toEqual([])
     expect(report.ran).toBeGreaterThan(0)
     expect(report.passed).toBe(report.ran)
   })
 
   it('answers the shape of a wrong feed argument before the feeds can be read: the vault still loading does not turn it into another answer', async () => {
-    const checked = await checkProvides(declaration, SWARM_NODE_NAME, depsFor(answersOf(async () => { throw unavailable('The feeds are still being moved in.') })))
-    expect(checked).toHaveProperty('report')
-    expect((checked as { report: { failed: unknown[] } }).report.failed).toEqual([])
+    const report = await reportFor(answersOf(async () => { throw unavailable('The feeds are still being moved in.') }))
+    expect(report.failed).toEqual([])
   })
 })
