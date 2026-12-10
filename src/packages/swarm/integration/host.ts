@@ -85,7 +85,8 @@ void ownVault.ready().then(async () => { await relay.tell() }, () => {})
  * leaves the node down for the same reason, and the condition says why; the next start asks again.
  */
 const earlier = carryEarlierNode({
-  feeds: createFeedCarry({ vault: ownVault, secrets: surface.secrets }),
+  // A feed the page already holds under the id and label of one the browser offers is the page's own: the browser keeps its record, and the page counts it as a key left there (the count, never the feed).
+  feeds: createFeedCarry({ vault: ownVault, secrets: surface.secrets, left: (count) => { for (let each = 0; each < count; each += 1) stats.keyStood('left') } }),
   fetch: async (input, init) => await fetch(input, init),
   store,
   secrets: surface.secrets,

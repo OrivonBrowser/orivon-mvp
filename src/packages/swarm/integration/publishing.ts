@@ -4,6 +4,7 @@
 // carries no id serves no site and owns no feed.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { batchView } from '../../../protocols/swarm-node/upload-plan.js'
+import { FEED_LABEL, FEED_REFERENCE } from '../publisher/feed-arguments.js'
 import type { FeedFlow } from '../publisher/feed-flow.js'
 import { REPLY_MARGIN_MS } from '../publisher/ports.js'
 import type { PublishCall } from '../publisher/ports.js'
@@ -67,6 +68,16 @@ export function createPublishing (deps: PublishingDeps): Publishing {
     if (context.siteId === undefined) return unavailable(NO_SITE_WORDS)
     return { caller: context.siteId, origin: undefined, sender: undefined, ms: msOf(context), signal: context.signal }
   }
+  /**
+   * A feed call with a wrong argument is refused as `invalid` first, whoever asks and whatever the page has loaded: the standard's vectors expect it of a caller that serves no site, as the install's own
+   * test is, and before the feeds can be read. One that serves a site still goes through the flow, which refuses it before it reads anything and counts it. A right one waits for the feeds, then goes on.
+   */
+  const feedCall = async <T>(context: IntegrationCallContext, shaped: boolean, run: (call: PublishCall) => Promise<T>): Promise<T> => {
+    if (!shaped) return context.siteId === undefined ? refused() : await run(siteCall(context))
+    const call = siteCall(context)
+    await deps.settled()
+    return await run(call)
+  }
   return {
     uploadBegin: async (context, id, total) => {
       const began = deps.staging.begin(spaceOf(context), String(id), Number(total))
@@ -105,15 +116,11 @@ export function createPublishing (deps: PublishingDeps): Publishing {
     // A label or a reference that is no text is refused before anything is read or made: the flow checks its shape, not its type.
     feedCreate: async (context, label) => {
       if (typeof label !== 'string') return refused()
-      const call = siteCall(context)
-      await deps.settled()
-      return await deps.feeds.create(call, label)
+      return await feedCall(context, FEED_LABEL.test(label), async (call) => await deps.feeds.create(call, label))
     },
     feedUpdate: async (context, label, reference) => {
       if (typeof label !== 'string' || typeof reference !== 'string') return refused()
-      const call = siteCall(context)
-      await deps.settled()
-      return await deps.feeds.update(call, label, reference)
+      return await feedCall(context, FEED_LABEL.test(label) && FEED_REFERENCE.test(reference), async (call) => await deps.feeds.update(call, label, reference))
     }
   }
 }
