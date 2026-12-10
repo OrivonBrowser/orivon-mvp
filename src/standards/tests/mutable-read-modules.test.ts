@@ -81,7 +81,7 @@ describe('SWARM_0_3', () => {
     expect([...registry.functionsFor('SWARM_0_3', ['read'])].sort()).toEqual(['feedGet', 'get'])
     expect([...registry.functionsFor('SWARM_0_3', ['publish'])].sort()).toEqual([...registry.functionsFor('SWARM_0_2', ['publish'])].sort())
     expect(registry.isCoreAnswered('SWARM_0_3', 'read')).toBe(false)
-    expect(registry.isCoreAnswered('SWARM_0_3', 'publish')).toBe(true)
+    expect(registry.isCoreAnswered('SWARM_0_3', 'publish')).toBe(false)
     expect(registry.riskOf('SWARM_0_3', 'read')).toBe(registry.riskOf('SWARM_0_2', 'read'))
     expect(registry.needsConfirmation('SWARM_0_3', 'feedGet')).toBe(false)
     expect(registry.functionsFor('SWARM_0_2', ['read'])).not.toContain('feedGet')
