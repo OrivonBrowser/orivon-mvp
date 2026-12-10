@@ -168,7 +168,7 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page sta
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-publish-needs-storage] answers `timeout` with the page\'s words that say what to do and sends nothing when the node holds no storage, tells a feed\'s maker why, and lists the batches without their ids', async () => {
+it('[app:swarm-code-publish-needs-storage] answers an upload with the page\'s words that say what to do and sends nothing when the node holds no storage, answers a feed\'s maker `limit` with words of one line, and lists the batches without their ids', async () => {
   const { site, view } = await newSite('swarm-no-batch')
   const staged = await stageFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
   const before = node.posts('/bzz').length
@@ -185,11 +185,11 @@ it('[app:swarm-code-publish-needs-storage] answers `timeout` with the page\'s wo
     expect(none).toMatchObject({ ok: false, code: 'timeout' })
     expect(refusedWords(none)).toMatch(/No storage to publish on: open the Swarm package, use a node of your own/)
     expect(await questionGone(app)).toBe(true)
-    // A feed's maker is told too, in the words of the node's storage, and nothing is made or sent: the browser draws no notice of its own for it.
+    // A feed's maker is told too, in the words of the node's storage, and nothing is made or sent: the browser draws no notice of its own for it. The page knows it sent nothing, so the answer is the definite
+    // `limit`, never `timeout`, and its words are one line of at most 80 characters that begin with what the person has to do.
     const made = await callOnce(site, view, 'feedCreate', ['no-storage'], FEEDS, true)
-    expect(made).toMatchObject({ ok: false, code: 'timeout' })
-    // An integration's words reach the asker as one line of at most 80 characters, so the line is cut where it ends; what it says first is what the person has to do.
-    expect(refusedWords(made)).toMatch(/holds no storage to publish onto\. Open the Swarm/)
+    expect(made).toMatchObject({ ok: false, code: 'limit' })
+    expect(refusedWords(made)).toMatch(/Choose a node of your own in the Swarm package: this one has no storage\.$/)
     expect(await questionGone(app)).toBe(true)
     expect(node.posts('/bzz')).toHaveLength(before)
     expect(node.posts('/feeds')).toHaveLength(0)
@@ -331,12 +331,12 @@ it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may
   const manifests = node.posts('/feeds').length
   const updates = node.posts('/soc').length
 
-  // The most feeds a site may have are made, and the next label is refused with no key and no manifest: a refused write reads `timeout` to the site, with the words that name the bound.
+  // The most feeds a site may have are made, and the next label is refused with no key and no manifest: the page knows it sent nothing, so a refusal reads `limit` to the site, with the words that name the bound.
   const labels = Array.from({ length: MAX_FEEDS_PER_CALLER + 1 }, (_, i) => `feed-${String(i)}`)
   const made = await runCode(site, view, FEEDS, labels.map((label) => ({ fn: 'feedCreate', args: [label] })), { words: true })
   expect(made.steps.map((step) => step.ok)).toEqual([...Array.from({ length: MAX_FEEDS_PER_CALLER }, () => true), false])
-  expect(made.steps.at(-1)).toMatchObject({ ok: false, code: 'timeout' })
-  expect(refusedWords(made.steps.at(-1) as StepOutcome)).toContain(`${String(MAX_FEEDS_PER_CALLER)} Swarm feeds`)
+  expect(made.steps.at(-1)).toMatchObject({ ok: false, code: 'limit' })
+  expect(refusedWords(made.steps.at(-1) as StepOutcome)).toContain(`the most it may, ${String(MAX_FEEDS_PER_CALLER)}`)
   expect(node.posts('/feeds')).toHaveLength(manifests + MAX_FEEDS_PER_CALLER)
 
   // What is left of the day's writes is spent on updates (the reference is asked about once), and the one after it stamps nothing.
@@ -344,7 +344,7 @@ it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may
   await callAnswering(site, view, 'feedUpdate', ['feed-0', OTHER_REFERENCE], 'Allow')
   const written = await runCode(site, view, FEEDS, Array.from({ length: room }, () => ({ fn: 'feedUpdate', args: ['feed-0', OTHER_REFERENCE] })), { words: true })
   expect(written.steps.slice(0, room - 1).every((step) => step.ok)).toBe(true)
-  expect(written.steps.at(-1)).toMatchObject({ ok: false, code: 'timeout' })
+  expect(written.steps.at(-1)).toMatchObject({ ok: false, code: 'limit' })
   expect(refusedWords(written.steps.at(-1) as StepOutcome)).toContain(`${String(MAX_FEED_WRITES_PER_DAY)} times`)
   expect(node.posts('/soc')).toHaveLength(updates + room)
   expect(await noNativeDialogs(app)).toEqual([])
