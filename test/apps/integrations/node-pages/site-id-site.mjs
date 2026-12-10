@@ -47,7 +47,7 @@ export function siteIdBundle ({ version = '1.0.0' } = {}) {
       name: 'Site ids site',
       version,
       entry: 'index.html',
-      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      assets: Object.entries(files).map(([path]) => path).filter((path) => path !== 'index.html'),
       capabilities: {},
       standards: [RECORDER_CODE, ECHO_CODE],
       integrations: siteIdIntegrations()
