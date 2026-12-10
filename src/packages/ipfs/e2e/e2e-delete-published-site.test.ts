@@ -179,36 +179,6 @@ it('deletes the keys a site made and stops the peer finding what it announced wh
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:site-delete-keeps-the-id-when-unticked] keeps the site\'s id when its box is unticked: the announce stops, the keys stay, and the site added again finds its key and names the folder with it again', async () => {
-  const { site, cid, key, car } = await publishedSite('delete-kept', 'Orchard site')
-  const before = keyCount()
-  expect(before).toBeGreaterThan(0)
-  const settings = await openSettings(app, chrome, '/apps')
-  const { row, remove } = await armed(settings, 'Orchard site')
-  expect(await row.locator('#w3s-remove-id input').isChecked()).toBe(true)
-  await row.locator('#w3s-remove-id input').uncheck()
-  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon keeps the site's id\. What integrations kept for .+ under it stays, and every integration it used can recognise it if you add it again\.$/)
-  await remove.click()
-  expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Orchard site' }).count() === 0, 60_000)).toBe(true)
-  expect(await deletedLine(settings)).not.toMatch(/lasting addresses|Removed from your browser too/)
-  // The announce stops with the retired space; the id is not ended, so the node's page is told no id and the keys stay.
-  expect(await waitFor(async () => !(await peerHas(cid)), 60_000)).toBe(true)
-  expect(keyCount()).toBe(before)
-
-  // Added again at the same address, the site is handed the id it had: the key it made is still its own, and the folder is named with it again.
-  const view = await readded(site, 'delete-kept')
-  const listed = (await callOnce(site, view, 'keys', [], NAMES) as { value: Array<{ label: string, name: string }> }).value
-  expect(listed.map((each) => [each.label, each.name])).toEqual([['my-site', key]])
-  // The Delete let go of the folder's copy and named the site's space anew, so the node keeps the folder in no space the site has now: the folder is imported again, and the kept key names it.
-  expect(await importFolder(site, view, car, cid)).toMatchObject({ ok: true, value: { cid } })
-  const naming = callOnce(site, view, 'namePublish', ['my-site', cid])
-  await waitQuestion(app)
-  await answerQuestion(app, 'Allow')
-  expect(await naming).toMatchObject({ ok: true, value: { verdict: 'ok', name: key } })
-  expect(keyCount()).toBe(before)
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
 it('keeps the keys while the node cannot be asked, finishes the Delete without a word about them, and deletes them once it can', async () => {
   await publishedSite('delete-locked', 'Cellar site')
   const before = keyCount()
@@ -307,5 +277,36 @@ it('keeps the name a site made and the names it keeps put again through a Clear 
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Lasting site' }).count() === 0, 60_000)).toBe(true)
   expect(await waitFor(() => keyCount() === 0, 60_000)).toBe(true)
   expect(await waitFor(() => node.requests.some((path: string) => path.startsWith(`/orivon/ipns/kept/${kept}`)), 60_000), 'the node was told to let go of the name kept put again').toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+// Last: the key it keeps stays in the node on purpose, and the legs above read the node's keys down to none.
+it('[app:site-delete-keeps-the-id-when-unticked] keeps the site\'s id when its box is unticked: the announce stops, the keys stay, and the site added again finds its key and names the folder with it again', async () => {
+  const { site, cid, key, car } = await publishedSite('delete-kept', 'Orchard site')
+  const before = keyCount()
+  expect(before).toBeGreaterThan(0)
+  const settings = await openSettings(app, chrome, '/apps')
+  const { row, remove } = await armed(settings, 'Orchard site')
+  expect(await row.locator('#w3s-remove-id input').isChecked()).toBe(true)
+  await row.locator('#w3s-remove-id input').uncheck()
+  expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon keeps the site's id\. What integrations kept for .+ under it stays, and every integration it used can recognise it if you add it again\.$/)
+  await remove.click()
+  expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Orchard site' }).count() === 0, 60_000)).toBe(true)
+  expect(await deletedLine(settings)).not.toMatch(/lasting addresses|Removed from your browser too/)
+  // The announce stops with the retired space; the id is not ended, so the node's page is told no id and the keys stay.
+  expect(await waitFor(async () => !(await peerHas(cid)), 60_000)).toBe(true)
+  expect(keyCount()).toBe(before)
+
+  // Added again at the same address, the site is handed the id it had: the key it made is still its own, and the folder is named with it again.
+  const view = await readded(site, 'delete-kept')
+  const listed = (await callOnce(site, view, 'keys', [], NAMES) as { value: Array<{ label: string, name: string }> }).value
+  expect(listed.map((each) => [each.label, each.name])).toEqual([['my-site', key]])
+  // The Delete let go of the folder's copy and named the site's space anew, so the node keeps the folder in no space the site has now: the folder is imported again, and the kept key names it.
+  expect(await importFolder(site, view, car, cid)).toMatchObject({ ok: true, value: { cid } })
+  const naming = callOnce(site, view, 'namePublish', ['my-site', cid])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow')
+  expect(await naming).toMatchObject({ ok: true, value: { verdict: 'ok', name: key } })
+  expect(keyCount()).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
