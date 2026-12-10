@@ -107,6 +107,7 @@ describe('the IPFS package\'s door lends the node when the standards install', (
     const node = list.localNode('ipfs-node')
     expect(node, 'the door lent the node').toBeDefined()
     expect(node?.endpoint()).toBe(`http://127.0.0.1:${String(NODE_API_PORT)}`)
+    expect(list.localNodeEndpoint('ipfs-node'), 'the host reads the node\'s declared port through the list').toBe(`http://127.0.0.1:${String(NODE_API_PORT)}`)
     expect(node?.state()).toEqual({ state: 'ready', peers: 0 })
     expect(list.localNodeChoicesFlipped()).toBe(false)
     expect(service.change((rows) => setState(rows, { id: IPFS_NODE_ROW, key: 'ipfs' }, 'off')).ok).toBe(true)

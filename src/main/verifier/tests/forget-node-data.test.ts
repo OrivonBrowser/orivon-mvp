@@ -27,7 +27,7 @@ describe('forgetting what the host kept', () => {
     expect(over).toBe(true)
   })
 
-  it('says the clear has begun before it deletes anything or replaces the salt, so a quit between the two still owes the hosts the clear', async () => {
+  it('says the clear has begun before it replaces the salt, so a quit between the two still owes the hosts the clear', async () => {
     const events: string[] = []
     await forgetNodeData({ ...deps(events), clearing: () => { events.push('clear begun') }, cleared: () => { events.push('cleared') } })
     expect(events).toEqual(['clear begun', 'salt replaced', 'host asleep', 'host exited', 'cleared'])

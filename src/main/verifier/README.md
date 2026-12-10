@@ -349,8 +349,7 @@ The id of a site that integrations are handed (`IntegrationCallContext.siteId`) 
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.nodeLightClient` changes, so its next start builds the config afresh; the person's
-setting is read at each start (`configureVerifier`), and the environment's force-off still wins. A host that sleeps stops the IPFS
-and Swarm nodes with it, as it does after ten idle minutes, and each starts again at the next ask. The Swarm node's switch is its row of the load order
+setting is read at each start (`configureVerifier`), and the environment's force-off still wins. The Swarm node's switch is its row of the load order
 (`modeOfEarlier`, read by the package), and the IPFS node's is its node row (`ipfsNodeRowUsed`, read by the package); `loadOrderChanged` asks every node in [`local-nodes.ts`](local-nodes.ts) whether the person's choice flipped (`localNodeChoicesFlipped`), which makes the node read its `disabled` hook again (`reconsider`), and sleeps the host, so nothing
 mounted from a node outlives a switch-off: a node that must not run is stopped and says why (the Swarm node's `SWARM_SWITCHED_OFF`), and one that may run again is asked for as usual. Every supervisor can say its running process (`processInfo`: the
 process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from

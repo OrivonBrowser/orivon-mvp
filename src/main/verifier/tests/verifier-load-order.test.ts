@@ -191,6 +191,21 @@ describe('the verifier subsystem and the load order', () => {
       })
     })
 
+    it('does not read a choice carried to the node row before the verifier was configured as a flip at the first change of the order', async () => {
+      let order = DEFAULT_WITH_IPFS
+      const launched = await launch()
+      await lendIpfsNodeOver(() => order, () => ipfsRowSources(true))
+      order = withIpfsRows(DEFAULT_WITH_IPFS, 'gateways')
+      launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order })
+      void launched.request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      order = setMode(order, 'https', 'ask')
+      launched.loadOrderChanged()
+      expect(forks()[0]?.killed, 'the node row was already Off when the verifier was configured').toBe(false)
+      expect(sentOrders()).toEqual([{ type: 'load-order', order }])
+    })
+
     it('does not restart the host when the node row only goes between On and Ask', async () => {
       const { loadOrderChanged, set } = await launchOrdered(DEFAULT_WITH_IPFS)
       set(setMode(DEFAULT_WITH_IPFS, IPFS_NODE, 'ask'))

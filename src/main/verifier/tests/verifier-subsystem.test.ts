@@ -205,7 +205,7 @@ describe('the verifier subsystem', () => {
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
-    it('stops the IPFS node whether it is held or not when the tunnel setting changes', async () => {
+    it('asks the IPFS node to recycle, and does not tell it the host slept, when the tunnel setting changes', async () => {
       const launched = await launchWith(() => 'node')
       const recycled = vi.spyOn(launched.ipfs.ipfsNode, 'recycle')
       const slept = vi.spyOn(launched.ipfs.ipfsNode, 'verifierIdle')
