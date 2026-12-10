@@ -123,7 +123,6 @@ describe('buildHostConfig', () => {
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => orderReading(ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },
-    ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     nameResolvers: () => [],
     namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine', found: [] }),

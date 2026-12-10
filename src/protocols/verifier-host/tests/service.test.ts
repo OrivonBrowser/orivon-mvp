@@ -327,7 +327,7 @@ describe('startProtocols', () => {
     const reads = (): SchemeReads => { asked += 1; return NO_SCHEME_READS }
     const row = 'https://web3.example#fixture@web3'
     const source = { row, record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'Fixture' }
-    const rows = startProtocols(config({ protocolRows: [source, source] }), deps(), undefined, undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((each) => each.row === row)
+    const rows = startProtocols(config({ protocolRows: [source, source] }), deps(), undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((each) => each.row === row)
     expect(rows).toHaveLength(1)
     expect(asked).toBe(0)
     const record: NameRecord = { type: 'web3', key: 'contentcontract', pointer: { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }, provenance: { via: 'fixture' } }

@@ -307,7 +307,7 @@ names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) oth
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
-host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
+host: the reader integration reads the switch from the values its host is lent.
 `forgetNodeData` (cached data, all history) stops the node, deletes its database once the process has
 exited, replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
 seconds at most), taking what it held in memory (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached

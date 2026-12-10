@@ -203,8 +203,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
     readonly endpoint: string
     /** Per-profile random bytes in hex that the partition keys the node's store by are made with (`partition-key.ts`). Never sent anywhere else. */
     readonly partitionSalt: string
-    /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
-    readonly lookupService: boolean
   }
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
@@ -357,8 +355,6 @@ export type ToHost =
   /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
   | { readonly type: 'cancel', readonly id: number }
   | NodeNotice
-  /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
-  | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
