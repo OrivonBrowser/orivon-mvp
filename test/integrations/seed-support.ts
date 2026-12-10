@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
+import { parseCatalogueFeedText, serializeCatalogueFeed } from '../../src/integrations/catalogue-feed.js'
 import { keysOf } from '../../src/integrations/registry-model.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { FEEDS_DIR } from '../../src/main/integrations/catalogue-feeds.js'
@@ -46,13 +47,14 @@ export function seedFixtureProtocol (userData: string): void {
 }
 
 /**
- * Keeps a catalogue feed in the profile as a fetch of it would have, and returns the `ipfs://` address a catalogue declaration names it by.
- * A profile that holds the file has nothing for the browser to fetch, so a seeded catalogue row never reaches for the network.
+ * Keeps a catalogue feed in the profile as a fetch of it would have (the parsed feed, marked with the reader that kept it, which is what the browser writes), and returns the `ipfs://` address a
+ * catalogue declaration names it by. A profile that holds the file has nothing for the browser to fetch, so a seeded catalogue row never reaches for the network.
  */
 export async function keepCatalogueFeed (userData: string, text: string): Promise<string> {
   const cid = await feedCid(text)
   const folder = join(userData, INTEGRATIONS_DIR, FEEDS_DIR)
   await mkdir(folder, { recursive: true })
-  await writeFile(join(folder, `${cid}.json`), text)
+  const parsed = parseCatalogueFeedText(text)
+  await writeFile(join(folder, `${cid}.json`), parsed.ok ? serializeCatalogueFeed(parsed.feed) : text)
   return `ipfs://${cid}`
 }

@@ -10,6 +10,11 @@ import { HIDDEN_CHARACTERS, LINE_BREAKS } from '../standards/decoders/hidden-cha
 import { isPackageName } from './package-name.js'
 
 export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
+/**
+ * The reader that made a kept file, written into it. A reader that comes to keep what an earlier one left out (an entry at a name under another top-level domain) raises it, so a file
+ * the earlier reader kept is fetched again instead of staying short for good.
+ */
+export const FEED_READER = 2
 export const MAX_FEED_ENTRIES = 2000
 /** The most a feed may weigh, as text. */
 export const MAX_FEED_BYTES = 1024 * 1024
@@ -187,9 +192,23 @@ export function parseCatalogueFeedText (text: string): FeedParse {
   }
 }
 
-/** The text a parsed feed is kept as. It parses back to the same feed. */
+/** The text a parsed feed is kept as. It parses back to the same feed, and names the reader that made it. */
 export function serializeCatalogueFeed (feed: CatalogueFeed): string {
-  return JSON.stringify({ format: CATALOGUE_FORMAT, name: feed.name, entries: feed.entries })
+  return JSON.stringify({ format: CATALOGUE_FORMAT, name: feed.name, entries: feed.entries, reader: FEED_READER })
+}
+
+/** A kept file read back: the feed, and whether this reader made the file (`current`) or an earlier one did, which left out the entries it could not read. */
+export type KeptFeedParse =
+  | { readonly ok: true, readonly feed: CatalogueFeed, readonly current: boolean }
+  | { readonly ok: false, readonly reason: string }
+
+/** `parseCatalogueFeedText` for a file this browser kept. */
+export function parseKeptFeedText (text: string): KeptFeedParse {
+  const parsed = parseCatalogueFeedText(text)
+  if (!parsed.ok) return parsed
+  // The text is JSON and an object: it just parsed as a feed.
+  const kept = (JSON.parse(text) as Record<string, unknown>)['reader']
+  return { ok: true, feed: parsed.feed, current: kept === FEED_READER }
 }
 
 /** What a need is: one code, record type, namespace or integration type to find a provider for. */

@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
+import { parseCatalogueFeedText, serializeCatalogueFeed } from '../../src/integrations/catalogue-feed.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -101,7 +102,8 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
       seed: (dir) => {
         seedInstalled(dir, [installedRow(catalogue, 'catalogue', 'https://catalogue.example')], [], [])
         mkdirSync(join(dir, 'integrations', 'feeds'), { recursive: true })
-        writeFileSync(join(dir, 'integrations', 'feeds', `${cid}.json`), feed)
+        const parsed = parseCatalogueFeedText(feed)
+        writeFileSync(join(dir, 'integrations', 'feeds', `${cid}.json`), parsed.ok ? serializeCatalogueFeed(parsed.feed) : feed)
       }
     })
     await stubNativeDialogs(app)

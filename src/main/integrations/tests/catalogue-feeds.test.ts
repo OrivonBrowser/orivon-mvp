@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { CATALOGUE_FORMAT } from '../../../integrations/catalogue-feed.js'
+import { CATALOGUE_FORMAT, FEED_READER } from '../../../integrations/catalogue-feed.js'
 import type { CatalogueFeed } from '../../../integrations/catalogue-feed.js'
 import type { FetchedJson } from '../../browsing/score-provider-client.js'
 import { createCatalogueFeeds, FEEDS_DIR } from '../catalogue-feeds.js'
@@ -117,6 +117,78 @@ describe('reading the feeds ahead of a need', () => {
     await feeds.refresh()
     expect(await feeds.catalogues()).toEqual([])
     expect(existsSync(folderOf(userData))).toBe(false)
+  })
+
+  describe('a file an earlier reader kept', () => {
+    const keptFile = (userData: string): string => join(folderOf(userData), `${CID}.json`)
+    const earlierReaderKept = (userData: string, ...addresses: string[]): void => {
+      mkdirSync(folderOf(userData), { recursive: true })
+      // What a reader kept before the mark: the parsed feed alone, short of the entries that reader could not read.
+      writeFileSync(keptFile(userData), JSON.stringify(body('Fixture', ...addresses)))
+    }
+    const addressesOf = async (feeds: ReturnType<typeof createCatalogueFeeds>): Promise<string[]> => ((await feeds.catalogues())[0]?.feed.entries ?? []).map((entry) => entry.address)
+
+    it('is offered as it is, then fetched again, and the file kept after is this reader\'s: a later run asks for nothing', async () => {
+      const { make, asked, userData } = rig([row('a', `ipfs://${CID}`)], () => ok(body('Fixture', 'one.eth', 'node.fixturens')))
+      earlierReaderKept(userData, 'one.eth')
+      const feeds = make()
+      expect(await addressesOf(feeds)).toEqual(['one.eth'])
+      expect(asked).toEqual([])
+      await feeds.refresh()
+      expect(asked).toEqual([`ipfs://${CID}`])
+      expect(await addressesOf(feeds)).toEqual(['one.eth', 'node.fixturens'])
+      expect(JSON.parse(readFileSync(keptFile(userData), 'utf8'))).toMatchObject({ reader: FEED_READER })
+      const later = make()
+      await later.refresh()
+      expect(asked).toHaveLength(1)
+      expect(await addressesOf(later)).toEqual(['one.eth', 'node.fixturens'])
+    })
+
+    it('goes on being offered while the fetch fails, and is asked for again after the wait', async () => {
+      let up = false
+      const { make, asked, clock, userData } = rig([row('a', `ipfs://${CID}`)], () => up ? ok(body('Fixture', 'one.eth', 'node.fixturens')) : { kind: 'failed', reason: 'down' })
+      earlierReaderKept(userData, 'one.eth')
+      const feeds = make()
+      await feeds.refresh()
+      await feeds.refresh()
+      expect(asked).toHaveLength(1)
+      expect(await addressesOf(feeds)).toEqual(['one.eth'])
+      up = true
+      clock.now += 10 * 60_000 + 1
+      await feeds.refresh()
+      expect(asked).toHaveLength(2)
+      expect(await addressesOf(feeds)).toEqual(['one.eth', 'node.fixturens'])
+    })
+
+    it('is offered as it is when what is fetched is no catalogue, and the file is left', async () => {
+      const { make, asked, userData } = rig([row('a', `ipfs://${CID}`)], () => ok({ format: 'other' }))
+      earlierReaderKept(userData, 'one.eth')
+      const feeds = make()
+      await feeds.refresh()
+      expect(asked).toHaveLength(1)
+      expect(await addressesOf(feeds)).toEqual(['one.eth'])
+      expect(JSON.parse(readFileSync(keptFile(userData), 'utf8'))).not.toHaveProperty('reader')
+    })
+
+    it('is not fetched while its row is off, and is dropped with the row that declared it', async () => {
+      const { make, asked, rows, userData } = rig([row('a', `ipfs://${CID}`, false)])
+      earlierReaderKept(userData, 'one.eth')
+      const feeds = make()
+      await feeds.refresh()
+      expect(asked).toEqual([])
+      rows[0] = row('a', `ipfs://${CID_B}`)
+      await feeds.refresh()
+      expect(readdirSync(folderOf(userData))).toEqual([`${CID_B}.json`])
+    })
+
+    it('is read again at once in a private session, which keeps and reads no file', async () => {
+      const { make, asked, userData } = rig([row('a', `ipfs://${CID}`)])
+      earlierReaderKept(userData, 'one.eth')
+      const feeds = make(null)
+      await feeds.refresh()
+      expect(asked).toHaveLength(1)
+      expect(readFileSync(keptFile(userData), 'utf8')).not.toContain('reader')
+    })
   })
 
   it('fetches again a kept file that has been damaged', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CATALOGUE_FORMAT, MAX_FEED_BYTES, MAX_FEED_ENTRIES, addableUrl, contentAddress, isNameAddress, matchCatalogues, parseCatalogueFeed, parseCatalogueFeedText, rankCandidates, serializeCatalogueFeed
+  CATALOGUE_FORMAT, FEED_READER, MAX_FEED_BYTES, MAX_FEED_ENTRIES, addableUrl, contentAddress, isNameAddress, matchCatalogues, parseCatalogueFeed, parseCatalogueFeedText, parseKeptFeedText, rankCandidates, serializeCatalogueFeed
 } from '../catalogue-feed.js'
 import type { Catalogue, CatalogueEntry, CatalogueFeed } from '../catalogue-feed.js'
 
@@ -234,6 +234,28 @@ describe('parsing a feed', () => {
   it('parses what it serialised to the same feed', () => {
     const feed: CatalogueFeed = { name: 'Round', entries: [entry(`ipfs://${CID}`, { codes: ['BTC_NET_0_1'] }), entry('node.eth', { recordTypes: ['arw'] })] }
     expect(parseCatalogueFeedText(serializeCatalogueFeed(feed))).toEqual({ ok: true, feed })
+  })
+
+  describe('a kept file', () => {
+    const feed: CatalogueFeed = { name: 'Kept', entries: [entry('node.eth', { codes: ['BTC_NET_0_1'] })] }
+
+    it('names the reader that made it, and is read back as made by this one', () => {
+      expect(JSON.parse(serializeCatalogueFeed(feed))).toMatchObject({ format: CATALOGUE_FORMAT, reader: FEED_READER })
+      expect(parseKeptFeedText(serializeCatalogueFeed(feed))).toEqual({ ok: true, feed, current: true })
+    })
+
+    it('is read back as made by an earlier reader when it names none or another one, and the feed is still read', () => {
+      const earlier = { format: CATALOGUE_FORMAT, name: 'Kept', entries: feed.entries }
+      expect(parseKeptFeedText(JSON.stringify(earlier))).toEqual({ ok: true, feed, current: false })
+      expect(parseKeptFeedText(JSON.stringify({ ...earlier, reader: FEED_READER - 1 }))).toEqual({ ok: true, feed, current: false })
+      expect(parseKeptFeedText(JSON.stringify({ ...earlier, reader: String(FEED_READER) }))).toEqual({ ok: true, feed, current: false })
+    })
+
+    it('is refused as a feed is, and the mark of a feed a publisher wrote is no mark: only a kept file is read for it', () => {
+      expect(parseKeptFeedText('{')).toMatchObject({ ok: false, reason: 'the feed is not JSON' })
+      expect(parseKeptFeedText(' '.repeat(MAX_FEED_BYTES + 1))).toMatchObject({ ok: false })
+      expect(parseCatalogueFeed({ ...(feedOf() as object), reader: FEED_READER })).toEqual({ ok: true, feed: { name: 'Fixture', entries: [] } })
+    })
   })
 })
 
