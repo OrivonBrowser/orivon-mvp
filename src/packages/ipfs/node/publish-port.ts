@@ -65,7 +65,7 @@ export interface PublishPortDeps {
   readonly openPort: () => boolean
   /** Whether the person keeps published sites announced. */
   readonly announcing: () => boolean
-  /** Whether the node reports something it keeps: the hold of `publishing-hold.ts`. */
+  /** Whether the node holds something it announces or names: the page's own word (`told.ts`). */
   readonly held: () => boolean
   readonly mapper: PortMapper
   readonly node: PublishedNode
