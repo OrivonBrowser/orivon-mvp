@@ -10,7 +10,6 @@ import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryR
 import { settleEngineFirst } from '../../integrations/engine-order.js'
 import { findEntry, isEngineRow, providersFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
@@ -470,8 +469,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       }
       return result
     },
-    // A folder loaded for testing is the developer's own code and never runs in a private window, so there is no answer to give.
-    setPrivateWindows: (id, allowed) => privateSession ? refused('private-session') : rows.some((entry) => entry.id === id && entry.origin !== undefined && isUnpackedOrigin(entry.origin)) ? refused('wrong-state') : apply(setPrivateWindows(rows, id, allowed)),
+    setPrivateWindows: (id, allowed) => privateSession ? refused('private-session') : apply(setPrivateWindows(rows, id, allowed)),
     revocations: () => revoked.list,
     reachOf,
     revocationOf: (entry) => revocationReasonOf(revoked, entry),

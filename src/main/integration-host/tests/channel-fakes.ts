@@ -58,6 +58,8 @@ export interface RigOptions {
   readonly principal?: string
   /** The host is the one an install tests the integration with. */
   readonly installCheck?: true
+  /** The channel serves a private session (`ChannelDeps.privateSession`). */
+  readonly privateSession?: true
   readonly granted?: boolean
   readonly declared?: ChannelDeps['declared']
   readonly provideWaitMs?: number
@@ -135,6 +137,7 @@ export function rig (options: RigOptions = {}): Rig {
     strike: (reason) => { strikes.push(reason) },
     log: (message, level) => { logged.push(message); levels.push(level ?? 'warn') },
     ...(options.installCheck === true ? { installCheck: true as const } : {}),
+    ...(options.privateSession === true ? { privateSession: true as const } : {}),
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
     condition: (id, words, standing) => { conditions.push(standing === true ? { id, words, standing } : { id, words }) },

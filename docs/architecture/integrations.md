@@ -649,7 +649,7 @@ Four places lead to the one install above, and none adds anything itself.
   no resolver routes: the slug is the folder's name and the first digits of the hash of its real path, so two folders never share an origin. The install
   runs its own plan, checks, question and writes over those files, and the question says the source is a folder on this computer that no site publishes. Only
   the lookup of a public address is not run, since the folder has none. The origin is refused on every other route, so no page, message or address names it, and
-  an integration loaded from a folder never runs in a private window. What runs is the copy pinned at that moment, never the live folder.
+  an integration loaded from a folder runs in a private window only while its own 'Allow in private windows' switch is on, as an installed one does (off until the person turns it on). What runs is the copy pinned at that moment, never the live folder: a private window is given a copy of the pinned files, holds no folder and adds, reloads or removes none.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 

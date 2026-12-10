@@ -317,7 +317,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
           heard: (call, value) => agentReads()?.heard(principal, call, value) ?? value
         }
       : undefined,
-    log
+    log,
+    privateSession: ctx.privateSession
   })
   hubs.set(standards, hub)
   senders.set(standards, forgets)
