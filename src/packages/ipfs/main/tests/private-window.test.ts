@@ -38,7 +38,7 @@ describe('the node\'s rows in a private window', () => {
     expect(nodeRows(session).map((row) => row.state), 'the private session starts with the rows as the profile holds them').toEqual(['on', 'on', 'on'])
     const ctx = createSubsystemContext({} as unknown as App, true)
     publishIntegrations(ctx, session)
-    installIpfsPackage(ctx, { folder: undefined, isPrivate: true, callInternal: () => undefined })
+    installIpfsPackage(ctx, { folder: undefined, isPrivate: true })
     expect(nodeRows(session).map((row) => row.state)).toEqual(['off', 'off', 'off'])
   })
 
@@ -48,7 +48,7 @@ describe('the node\'s rows in a private window', () => {
     const session = createIntegrationsService({ userData: dir, privateSession: true, log: () => {} })
     const ctx = createSubsystemContext({} as unknown as App, true)
     publishIntegrations(ctx, session)
-    installIpfsPackage(ctx, { folder: undefined, isPrivate: true, callInternal: () => undefined })
+    installIpfsPackage(ctx, { folder: undefined, isPrivate: true })
     expect(nodeRows(session).map((row) => row.state)).toEqual(['on', 'on', 'on'])
     expect(readdirSync(dir, { recursive: true }).map(String).sort()).toEqual(before)
   })

@@ -1,32 +1,16 @@
-# `src/packages/ipfs/main/pinning/`: core's pinning service, asked of the pinning integration
+# `src/packages/ipfs/main/pinning/`: the pinning page's section of the bug report
 
-**What lives here.** The browser's side of letting go of a folder at the person's pinning service, which nothing in the browser asks now. The port is in
-[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) (`release`, `releaseMany`, `name`); this folder fills that port by asking the
-standard code `PINNING_0_1`, which the packet's `ipfs-pinning` declaration answers ([`../../pinning/README.md`](../../pinning/README.md)). The browser holds no token, makes no call to the service
-and keeps no vault: the declaration's page does, in its own session, with its own `secrets`.
+**What lives here.** The browser's side of what the pinning page says of itself. The page (`../../pinning/`, the `ipfs-pinning` declaration that answers `PINNING_0_1`) tells its host, through the report door (`OFFER_REPORT`),
+whether a service is set and how each of its own connect and forget calls ended, by a closed word; `pinning-section.ts` keeps what it said and states it as the package's second section of the bug report, `packages.ipfs-pinning`
+(`service`: `set`, `none` or `unknown` before the page has said; `setups`: the count of each outcome). Nothing in the browser asks the service anything: a publish sends it nothing and a Delete asks it nothing. The browser holds no token,
+makes no call to the service and keeps no vault: the page does, in its own session, with its own `secrets`.
 
 | File | What it is |
 |---|---|
-| `pinning-client.ts` | The service the port asks for, over one `ask(fn, args, signal)`: it turns the integration's answers into the port's outcomes, and holds the `others` question that keeps a copy another site still has |
-| `install-pinning.ts` | Builds the client over the standards router's internal door (`callInternal` as `internal:browser`, in the background), fills the report's reader and refresher; the one file here that knows the code's name |
-| `pinning-stats.ts` | What the report and the log say: counts of how a release ended, by fixed words. Whether a service is set follows every answer that tells it, and a report that is built starts one ask and does not wait for it, so a service the person set on the package's page shows in the next build |
+| `pinning-section.ts` | Registers the section, takes the page's reports (one whole count for each load of the page, which it adds up) and states the section: closed words and counts, never an address, a token or a content id |
 
-The wire, the connection record, the acts and the setup are in [`../../pinning/`](../../pinning/), on the integration's side; core asks of a service only what
-[`../../../../main/announce/pin-port.ts`](../../../../main/announce/pin-port.ts) states. A Delete asks the service nothing.
+The section is apart from the node's (`../node-report/publish-section.ts`) because the node's counts can take most of the keys a section may hold.
 
-## When there is no service
+**Tied to Electron?** No: it takes the reports the host hands it.
 
-The integration answers `name` with nothing until the person connected a service, and `release` with `no-service`. The client then returns the port's own
-"no service" outcome: nothing is asked of any address. When the integration is not installed or does not answer `name`, a `release` ends in `no-service`; a service that is named and then
-fails a `release` ends in a failure kind, never in a throw.
-
-## One copy for every site that published a folder
-
-The service releases by content id, so two sites that published the same folder share one copy. `release` and `releaseMany` therefore take a question, `others`, which says
-which of the folders some other caller still keeps (pinned in its partition; a folder a site announces is one it keeps); the folders it names are not asked of the integration and are counted as
-`kept-for-another` in the report, by number and never by content id. When it cannot be answered no folder is let go of, the outcome is `unchecked`. Nothing in the browser asks a release now: a Delete asks the service nothing.
-
-**Tied to Electron?** No: it takes a function that asks a standard code, a log and a clock. The door it is handed in `../index.ts` is the standards router's.
-
-**What it depends on.** [`../../pinning/`](../../pinning/) (the words and types of the wire), [`../../../../main/diagnostics/`](../../../../main/diagnostics/) (`pinning-hook.ts`),
-[`../../../../protocols/ipfs/names.ts`](../../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../../main/announce/`](../../../../main/announce/) only `pin-port.ts`.
+**What it depends on.** [`../../pinning/pinning-report.ts`](../../pinning/pinning-report.ts) (the words and the shape of a report), [`../../../../main/diagnostics/package-sections.ts`](../../../../main/diagnostics/package-sections.ts) (the guard that closes the section's keys and words).

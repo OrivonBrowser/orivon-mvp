@@ -1,10 +1,10 @@
-// The one door core uses to reach the IPFS package's main side: it starts the package's pinning client when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
+// The one door core uses to reach the IPFS package's main side: it starts the package's report sections and the lends of its pages when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
 // outside it but that listing, which the build's list of packets reads in plain Node. Tied to Electron through the service it starts.
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { SubsystemContext } from '../../../main/registry.js'
 import { IPFS_PACKET } from '../listing.js'
-import { installPinning } from './pinning/install-pinning.js'
-import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
+import { createPinningSection } from './pinning/pinning-section.js'
+import { relayOptions } from '../../../protocols/ipfs-node/relay.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
@@ -17,6 +17,7 @@ import type { KeptNamesOwners } from './kept-names-carry.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
 import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
+import { IPFS_PINNING_DECLARATION_ID } from '../pinning/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
@@ -27,7 +28,10 @@ export { publishedAddressesThrough } from './published-roots.js'
 /** The package's section of the bug report (`./node-report/publish-section.ts`): what the node's page counted of the calls of its publish and address groups, and where the node stands in being reached. Kept for the process, so a private window's registration adds to the counts a window of the profile made. */
 const publishing = createPublishSection()
 
-export interface IpfsPackageInputs extends PinningInputs {
+/** The package's second section: whether the person's pinning service is set and how the pinning page's own setup calls ended, apart from the first because its counts can take most of the keys a section may hold. */
+const pinning = createPinningSection()
+
+export interface IpfsPackageInputs {
   /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
   readonly folder: string | undefined
   readonly isPrivate: boolean
@@ -39,9 +43,8 @@ export interface IpfsPackageInputs extends PinningInputs {
   readonly earlierOwners?: Pick<LendKeyedCarry, 'siteIdsOf'>
 }
 
-/** Starts the browser's side of the person's pinning service in `ctx`. */
-export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageInputs): InstalledPinning {
-  const pinning = installPinning(inputs)
+/** Starts the browser's side of the IPFS package in `ctx`. */
+export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageInputs): void {
   // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. The row that reads for a
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
@@ -53,6 +56,12 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // The person's earlier choice not to open a port is carried once as a withdrawal of the node's `tcp.router` grant, through the broker's own revoke, when the page says it.
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
   publishing.install(IPFS_PACKET.name)
+  // The relay is the person's setting, and the router's port is a way only while the node's integration holds its grant, read from the broker when the report is made, as the broker starts after the standards.
+  publishing.follow({ relaySet: () => Object.keys(relayOptions(settings.publishRelay())).length > 0, portOpens: () => node !== null && (ctx.broker?.app.heldSync(node, 'tcp.router') ?? true) })
+  // The pinning page says whether a service is set, and how its own setup calls ended, through the door its host is lent.
+  const pinned = integrationPrincipal(originOf(IPFS_PACKET), IPFS_PINNING_DECLARATION_ID)
+  pinning.install(`${IPFS_PACKET.name}-pinning`)
+  if (pinned !== null) lendHostReport(pinned, pinning.take)
   const report = installNodeReport({ settings: () => settings, publishing, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
   if (node !== null) lendHostReport(node, report.take)
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
@@ -66,5 +75,4 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.earlierOwners !== undefined) lendKeyedCarry({ folder: inputs.folder, principal: node, ...inputs.earlierOwners })
   // Whether the node held something published when an earlier version last asked it is moved into the node's page the same way: the page starts the node at launch while it says "held".
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate) lendPublishingCarry({ folder: inputs.folder, principal: node })
-  return pinning
 }

@@ -4,14 +4,10 @@
 // read from the node unless the person chose public gateways; when no node is installed or the person turned it off, the page that asked fails with that reason and
 // offers a load through gateways, and Settings shows the same reason.
 //
-// Publishing is the part still the browser's: the setting readers live here until the publish groups move to the package. The node's way in from the internet is the node page's own: it asks the
-// person's router for its port under its `tcp.router` grant, and what the report is told of that way is `ipfsRouterWay`.
+// The node's way in from the internet is the node page's own: it asks the person's router for its port under its `tcp.router` grant, and the report of it is the IPFS package's section.
 
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
-import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
-import { nodeReachReported } from '../announce/node-reach-hook.js'
-import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
 import type { PortHolder } from './page-node.js'
@@ -19,9 +15,6 @@ import { ethTestSeam } from './test-seam.js'
 
 /** The code the node answers: the installed row that does is the node. */
 const NODE_CODE = 'IPFS_0_1'
-
-/** The relay the person set for publishing a site, empty for none. Set once the settings are read; until then there is none, the setting's default. */
-let publishRelay: () => string = () => ''
 
 /** Whether the person's IPFS node row is not Off, and whether the gateways row is On. Set once the settings are read; until then they are, the defaults. */
 let readFromNode: () => boolean = () => true
@@ -33,13 +26,8 @@ let rows: () => readonly IntegrationEntry[] = () => []
 /** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
 let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
 
-/** Whether the node's integration holds a `tcp.router` grant now, read from the broker once it exists: without one the router's port is no way to be reached. Until it is set the grant is taken as held. */
-let routerHeld: (principal: string) => boolean = () => true
-
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, routerHeld?: (principal: string) => boolean }): void {
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined }): void {
   if (options.portHolder !== undefined) portHolder = options.portHolder
-  if (options.routerHeld !== undefined) routerHeld = options.routerHeld
-  if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.entries !== undefined) rows = options.entries
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
@@ -66,28 +54,6 @@ export const ipfsNode = createPageNode({
 
 export function ipfsNodeState (): IpfsNodeState {
   return ipfsNode.state()
-}
-
-/**
- * What the report is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and tells the package how that went
- * (`../announce/node-reach-hook.ts`): the report reads a way that exists while the installed node is read from and its integration holds the `tcp.router` grant, and the router's answer, how the node
- * was started and whether it was sent back from punching as the page last said them. Before the page has said anything the router is asked of nothing.
- */
-export const ipfsRouterWay = {
-  opens: (): boolean => {
-    const node = readFromNode() ? declaredNodeOf(rows(), NODE_CODE) : undefined
-    return node !== undefined && (node.principal === undefined || routerHeld(node.principal))
-  },
-  reach: {
-    mapping: (): MappingState => nodeReachReported()?.mapping ?? { state: 'off' },
-    via: (): 'port' | 'punch' | 'none' => nodeReachReported()?.via ?? 'none',
-    fellBack: (): PunchFailure | 'none' => nodeReachReported()?.fellBack ?? 'none'
-  }
-}
-
-/** Whether the person has set a relay the node can publish through: what a page that asks to announce a site is told is missing when not. */
-export function ipfsPublishRelaySet (): boolean {
-  return Object.keys(relayOptions(publishRelay())).length > 0
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

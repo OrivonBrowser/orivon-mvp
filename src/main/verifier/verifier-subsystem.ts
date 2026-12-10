@@ -65,10 +65,9 @@ import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
 import { addLocalNode, configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { configureIpfsNode, ipfsNode, ipfsPublishRelaySet, ipfsRouterWay } from './ipfs-node.js'
+import { configureIpfsNode, ipfsNode } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
-export { ipfsPublishRelaySet, ipfsRouterWay } from './ipfs-node.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
@@ -141,7 +140,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Gives the verifier the places it reads the person's choices from. */
-export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsPublishRelay?: () => string, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -156,7 +155,7 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key, call) => rowOf(handle, scheme, chosenFor(key), call))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
+  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   configureLocalNodes({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { holder: options.portHolder.of }) })
   options.portHolder?.onChange(() => { if (refreshLocalNodes()) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)

@@ -39,8 +39,6 @@ import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
-import { refreshPinningReading } from './pinning-hook.js'
-import { publishingReading } from './publishing-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -104,8 +102,6 @@ function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeo
 
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   await refreshAgentReading()
-  // Starts the ask whether a pinning service is set and does not wait for it: a report is never held up by an integration, and the build after this one carries the answer.
-  refreshPinningReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -167,7 +163,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     models: modelReadings(),
     webFetch: webFetchReading(),
     hostedRoads: hostedRoadsReading(),
-    publishing: publishingReading(),
     packages: packageSections(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],

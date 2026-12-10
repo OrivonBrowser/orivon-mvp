@@ -29,6 +29,6 @@
 | `gui/` | The package's own page (`gui.html`, named by the manifest's `package.gui` and drawn in the session of the node's declaration, `package.guiHost`): the node's three settings as rows in a card, which its script asks the node's page for over the channel of the origin (`client.ts`), and the pinning service section, which it sets up by calling `PINNING_0_1` through the `use` the browser gives a page the node's declaration draws (`pinning-client.ts`). The token leaves its box for the call and is kept nowhere; the page has no `provide`, `net`, `secrets` or report | No: DOM code, and the page's own `use` |
 
 **What it may import.** Core's generic machinery: the standards router's door, the internal domain type, the shared page kit and Settings' row kit. It takes what core asks of it from
-[`../../main/announce/pin-port.ts`](../../main/announce/pin-port.ts) and [`../../main/announce/node-settings-hook.ts`](../../main/announce/node-settings-hook.ts) and fills `../../main/announce/node-settings-hook.ts` and `../../main/diagnostics/pinning-hook.ts`.
+[`../../main/announce/node-settings-hook.ts`](../../main/announce/node-settings-hook.ts) and fills it.
 
-**What it must never import.** Another package, and `../../main/announce/` beyond those four files. **What core must never import** of it: anything but `main/index.ts` and `renderer/index.ts`.
+**What it must never import.** Another package, and `../../main/announce/` beyond that file. **What core must never import** of it: anything but `main/index.ts` and `renderer/index.ts`.

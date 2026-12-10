@@ -51,4 +51,4 @@ reads `nothing-held`. `states` reads every pin of the folder, the person's inclu
 **Tied to Electron?** No: the page uses `fetch`, `secrets`, `net.connect` and its own storage, all of the integration host's surface.
 
 **What it depends on.** [`../../../protocols/ipfs/names.ts`](../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../protocols/servers/endpoint-mask.ts`](../../../protocols/servers/endpoint-mask.ts)
-(the host name shown, the local-address test), the type of core's port in [`../../../main/announce/pin-port.ts`](../../../main/announce/pin-port.ts). It never imports `../main/`.
+(the host name shown, the local-address test), the shared words of its report in `pinning-report.ts`. It never imports `../main/`.

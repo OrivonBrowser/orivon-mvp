@@ -8,6 +8,7 @@ import { heldTo } from './held-fetch.js'
 import { createPinningConnection } from './pinning-connection.js'
 import type { CipherStore } from './pinning-connection.js'
 import { createPinningService } from './pinning-service.js'
+import { reportingSetup } from './pinning-report.js'
 import { createPinningSetup } from './pinning-setup.js'
 import { createPinningProvided } from './provided.js'
 import { createTcpFetch } from './tcp-fetch.js'
@@ -28,9 +29,11 @@ const senders = { https: async (url: string, init?: RequestInit) => await fetch(
 const fetchFor = (url: string): ReturnType<typeof heldTo> => heldTo(url, senders)
 const connection = createPinningConnection({ secrets: surface.secrets, store })
 const acts = createPinningService({ connection, fetchFor, now: Date.now })
-const setup = createPinningSetup({ connection, fetchFor })
+// Whether a service is set, and how each connect or forget ended, are told to the browser's side of the package for the bug report.
+const setup = reportingSetup(createPinningSetup({ connection, fetchFor }), async (url, init) => await fetch(url, init))
 
 surface.provide(PINNING_CODE, createPinningProvided({ acts, setup, refusal: surface.refusal }))
+void setup.start().catch(() => undefined)
 
 // What an earlier version kept in the browser's vault, if the packet's listing carries it: taken in once, the browser then lets go of it. The wait ends when the browser has answered.
 void askUntilAnswered({

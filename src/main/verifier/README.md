@@ -280,8 +280,7 @@ The IPFS node's keys are the page's: it seals them under the `secrets` its integ
 (`key-scope-salt` in the verifier folder, read by `site-ids.ts`), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; the verifier host is never handed it.
 
 The port the IPFS node publishes through is the node page's: it asks the person's router for it under its `tcp.router` grant and starts the node the way the answer asks, in
-[`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What this folder keeps is `ipfsRouterWay` in `ipfs-node.ts`, the way the announcer is told the node can be reached through
-the router while its installed row is read from and holds the grant; it also tells the page the yes and what the node holds.
+[`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What the report states of that way is the IPFS package's section (`packages.ipfs`, `way`), read from the node's grant and from what the page said.
 
 Every `sendRawTransaction` the node makes passes the page's broadcast gate first ([`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)), which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies

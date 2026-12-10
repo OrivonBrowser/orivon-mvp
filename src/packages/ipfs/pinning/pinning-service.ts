@@ -2,13 +2,14 @@
 // in a throw: ask the service to keep a folder (after the announce has succeeded), ask it to let one go, and read what it holds. `pinned` is shown only
 // when the service lists a pin for exactly that content id as pinned and, if the person gave the service's gateway, the gateway serves the folder's first block.
 
-import { CID_BATCH, FAILURE_WORDS, createPinWire, madeByOrivon } from './pin-wire.js'
-import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
+import { CID_BATCH, createPinWire, madeByOrivon } from './pin-wire.js'
+import type { FailureKind, Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
 import type { PinningConnection, PinningSettings } from './pinning-connection.js'
-import type { PinFailureKind, ReleaseOutcome } from '../../../main/announce/pin-port.js'
 
-export type KeepOutcome = 'asked' | 'already-held' | 'different-content' | 'no-service' | PinFailureKind
+export type KeepOutcome = 'asked' | 'already-held' | 'different-content' | 'no-service' | FailureKind
+/** How a request to let go of folders ended: `released` when any pin was removed, `nothing-held` when the service listed none of the browser's, or why it could not be asked. */
+export type ReleaseOutcome = 'released' | 'nothing-held' | 'no-service' | FailureKind
 export type PinState = 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
 
 /** What is shown of one folder: its state at the service, and in words why, when the state needs them. */
@@ -28,9 +29,8 @@ export const GATEWAY_WRONG_WORDS = "the service's gateway answered other bytes t
 export const GATEWAY_WAIT_WORDS = "the service says it holds this folder, and its gateway has not served the first block yet"
 export const TOO_MANY_WORDS = 'too many folders to read the service about at once'
 const FAILED_WORDS = 'the service could not keep it'
-export const UNCHECKED_WORDS = 'it could not be checked whether another site still keeps it'
 
-/** What the page answers to the browser's asks: the acts of `PINNING_0_1`, each ending in a word and never in a throw. Which folders another site still keeps is the browser's to say, so `release` takes only the folders it has cleared. */
+/** What the page answers to the browser's asks: the acts of `PINNING_0_1`, each ending in a word and never in a throw. */
 export interface PinningActs {
   /** The host of the service, or undefined when none is set. */
   name: () => Promise<string | undefined>
@@ -47,12 +47,6 @@ export interface PinningServiceDeps {
   readonly now: () => number
   /** Replaces how long a reading stays, for a test. */
   readonly cacheMs?: number
-}
-
-/** What would be said when the service may still hold a copy of a folder it was asked to let go of; undefined when it does not. Nothing in the browser asks a release now. */
-export function stillHeldWords (outcome: ReleaseOutcome): string | undefined {
-  if (outcome === 'released' || outcome === 'nothing-held' || outcome === 'no-service' || outcome === 'kept-for-another') return undefined
-  return `the pinning service may still hold a copy: ${outcome === 'unchecked' ? UNCHECKED_WORDS : FAILURE_WORDS[outcome]}`
 }
 
 const RANK: Readonly<Record<PinStatusName, number>> = { failed: 0, queued: 1, pinning: 2, pinned: 3 }

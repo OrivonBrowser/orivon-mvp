@@ -119,7 +119,6 @@ const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, integrationScores: [] }),
   (d) => ({ ...d, models: [] }),
   (d) => ({ ...d, networks: [] }),
-  (d) => ({ ...d, publishing: { ...d.publishing, pinning: { ...d.publishing.pinning, releases: {} } } }),
   (d) => ({ ...d, problems: [] })
 ]
 

@@ -3,7 +3,6 @@
 // which is cut to plain text first. Pure over the `fetch` it is given.
 
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
-import type { PinFailureKind } from '../../../main/announce/pin-port.js'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -20,7 +19,9 @@ const DEFAULT_TIMEOUT_MS = 15_000
 const STATUSES = ['queued', 'pinning', 'pinned', 'failed'] as const
 export type PinStatusName = typeof STATUSES[number]
 
-export type FailureKind = PinFailureKind
+/** Why a request to a service did not end well: the kinds of failure each answer is read for. */
+export const FAILURE_KINDS = ['token', 'funds', 'refused', 'rate', 'server', 'network', 'timeout', 'shape', 'redirect', 'local-address'] as const
+export type FailureKind = typeof FAILURE_KINDS[number]
 export interface WireFailure {
   readonly kind: FailureKind
   readonly words: string

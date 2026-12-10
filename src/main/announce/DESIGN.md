@@ -5,7 +5,7 @@ The README is the map; this holds the reasons for the decisions there, to read w
 ## The page answers, the browser keeps only what the page cannot
 
 The node's page holds the folders, keys and names of each site under the id the browser hands its calls, so a Clear of a site's data leaves them and a Delete that ends the id takes them, and it keeps the node running
-while it announces or names something. The browser keeps the book of yes answers because a Delete of a site and a clear of cached data must empty it with the others (the gate and the Swarm publisher share it).
+while it announces or names something. The book of yes answers is the gate's (`../standards/confirm-each-call/`): a Delete of a site and a clear of cached data empty it with the others (the gate and the Swarm publisher share it).
 
 ## The names a site keeps are the page's alone
 

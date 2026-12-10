@@ -11,6 +11,7 @@ import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { installConfirmEachCall } from './confirm-each-call/install-confirm-each-call.js'
+import type { ForgetNotices } from './confirm-each-call/install-confirm-each-call.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
@@ -25,8 +26,6 @@ import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
-import { installPublishing } from '../announce/install-publishing.js'
-import type { ForgetNotices, PortWay } from '../announce/install-publishing.js'
 import { installIpfsPackage, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
 import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
@@ -67,10 +66,6 @@ export interface InstallStandardsInputs {
   readonly windows?: Pick<WindowRegistry, 'findOwner'>
   /** Shows a folder a site keeps in a preview tab, and runs one it keeps or hands in in a view nobody sees; without it `previewOpen`, `previewInspect` and `previewInspectFolder` are unavailable. */
   readonly previews?: PreviewAccess
-  /** Whether the person has named a relay the node publishes through; without it none is. */
-  readonly publishRelaySet?: () => boolean
-  /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
-  readonly publishPort?: PortWay
   /** The browser's earlier setting of opening a port on the router: lent once to the node page of the package that holds a router grant. */
   readonly earlierOpenPort?: () => boolean
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
@@ -92,7 +87,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, earlierOpenPort, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const nameLookups = createNameLookupCounts()
@@ -119,11 +114,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.countLookups(nameLookups.note)
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
   const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
-  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
+  installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
-  // The book of the yes answers the gate asks, and what the report and a clear of cached data reach of publishing.
-  const { yes } = installPublishing({ relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), ...(forgets !== undefined && { forgets }) })
   // The signing sheet of a name system's call reads the addresses published for the site that asks, as the site itself would list them through the router.
   seatPublishedAddresses(publishedAddressesThrough(standards.router.forBroker))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
@@ -165,7 +158,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
   // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes, or the person's Auto mode says it for an AI agent.
-  installConfirmEachCall(ctx, standards, { yes, answeredByMode, retirementsOf })
+  installConfirmEachCall(ctx, standards, { answeredByMode, retirementsOf, ...(forgets !== undefined && { forgets }) })
   // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
   if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 

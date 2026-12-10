@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -415,31 +415,6 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['models', 'sign-in', 'pinning'])
     expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
-  })
-
-  it('states the way to reach this computer as fixed words, and copies only the fields of a reading', () => {
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, via: 'none' as const, fellBack: 'none' as const }, pinning: { serviceSet: true, releases: { released: 1 } } }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', reach: { ...reading.reach, reach: 'unreachable', reason: 'blocked', lastAddress: '/ip4/93.184.216.36/tcp/1' } }
-    const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'pinning'])
-    expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|10\.0\.0|12D3Koo|k51/)
-  })
-
-  it('states why the node fell back from punching by one of its two words, and any other word as none', () => {
-    const fellBack = (word: unknown): unknown => buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, reach: { ...FACTS.publishing.reach, fellBack: word as never } } }).publishing.reach.fellBack
-    expect(fellBack('symmetric-nat')).toBe('symmetric-nat')
-    expect(fellBack('no-public-relay')).toBe('no-public-relay')
-    for (const odd of ['/ip4/93.184.216.34/tcp/4821', 'ready', 'bafy', 7, undefined]) expect(fellBack(odd), String(odd)).toBe('none')
-  })
-
-  it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { serviceSet: true, releases: { released: 1, 'nothing-held': 1, funds: 1 } }
-    const wider = { ...reading, lastCid: 'bafy', address: 'https://pins.example.com/psa', token: 'tk_live_8f3a91c2d7e04b65a1f0', releases: { ...reading.releases, broken: Number.NaN } }
-    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, pinning: wider } }).publishing.pinning
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['serviceSet', 'releases'])
-    expect(JSON.stringify(stated)).not.toMatch(/bafy|pins\.example|tk_live/)
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
