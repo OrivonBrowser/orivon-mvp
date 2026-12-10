@@ -1,5 +1,5 @@
 // The browser's half of the one-time move of the feeds an earlier version made into the Swarm node's page: each site's feeds were sealed in one credential file under a hash of the principal that made them, and
-// the page keeps them under the id of the site the call serves. This reads that file, finds the principals the browser knows among the hashes, re-names each record by the id its principal now has, seals the records
+// the page keeps them under the id of the site the call serves. This reads that file, finds the principals the browser knows among the hashes, re-names each record by the id a call for its principal is handed, seals the records
 // for the page's principal and offers them as one file the page reads, which the page confirms at its size once it holds them all. Only then are those records forgotten here, and the file removed when nothing is left in
 // it. Records no known principal owns are left where they are. A move the browser cannot make never keeps the node down (the feeds wait, and the next start offers them again): that is the one thing that
 // differs from the earlier node's carry. Electron-free: the vault, the sealing and the report are given.
@@ -19,13 +19,16 @@ export const FEEDS_NOT_MOVED_WORDS = "The feeds an earlier version made were lef
 /** The records that name their site by a hash: a feed (`fk-<site>-<label>`) and the count of a site's writes (`fb-<site>`). The list of references a site uploaded (`fu-`) is not carried. */
 const RECORD = /^(fk|fb)-([0-9a-f]{24})(-[0-9a-f]{24})?$/
 
-/** What the browser lends the move: the principals that may hold a feed, and the id each now has. */
+/** What the browser lends the move: the principals that may hold a feed, and the id a call for each is handed. */
 export interface FeedOwners {
   readonly principals: () => Promise<readonly string[]>
-  readonly siteIdOf: (principal: string) => string | undefined
+  /** The id a call for `principal` is handed by the host `host`, recorded for it so a Delete of the site tells it: none when the browser cannot name it now. */
+  readonly siteIdOf: (principal: string, host: string) => string | undefined
 }
 
-export interface FeedCarryDeps extends FeedOwners {
+export interface FeedCarryDeps extends Pick<FeedOwners, 'principals'> {
+  /** The id a call for `principal` is handed by the page the move is for. */
+  readonly siteIdOf: (principal: string) => string | undefined
   readonly folder: string
   readonly vault: (file: string) => Pick<CredentialVault, 'get' | 'has' | 'remove' | 'ids'>
   /** Seals bytes for the page's principal; rejects with `notReady` while the browser cannot. */

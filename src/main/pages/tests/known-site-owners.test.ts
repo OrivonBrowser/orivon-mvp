@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const kept: Record<string, string[]> = { 'https://garden.example': ['a-keeping-principal'], 'https://shop.example': [] }
+const handed: Array<{ space: { principal: string, origin?: string, through?: string }, host: string }> = []
+let cannotName = false
 vi.mock('../../verifier/verifier-subsystem.js', () => ({
   principalsKeepingFor: (origin: string) => kept[origin] ?? [],
-  siteIdOf: (principal: string) => `id:${principal}`
+  verifierSiteId: (space: { principal: string, origin?: string, through?: string }, host: string) => {
+    if (cannotName) throw new Error('the id of the site this call serves cannot be named')
+    handed.push({ space, host })
+    return `id:${space.principal}`
+  }
 }))
 
 const { knownSiteOwners } = await import('../known-site-owners.js')
@@ -21,8 +27,21 @@ describe('who may own what an earlier version kept for a site', () => {
     expect(await knownSiteOwners({ origins: () => [], integrations: { entries: () => [] } }).principals()).toEqual([])
   })
 
-  it('names the id each principal carries by the browser\'s own function for it', () => {
+  it('names the id each principal is handed by the function every call is handed its id by, in the shared profile and for the host asked', () => {
     const owners = knownSiteOwners({ origins: () => [], integrations: { entries: () => [] } })
-    expect(owners.siteIdOf('https://garden.example')).toBe('id:https://garden.example')
+    handed.length = 0
+    expect(owners.siteIdOf('https://garden.example', 'the-node-host')).toBe('id:https://garden.example')
+    // No origin and no chain: the shared profile's id of the principal itself, as a call made for it is handed.
+    expect(handed).toEqual([{ space: { principal: 'https://garden.example' }, host: 'the-node-host' }])
+  })
+
+  it('names no id while the browser cannot name one, so the record it would have carried stays where it is', () => {
+    const owners = knownSiteOwners({ origins: () => [], integrations: { entries: () => [] } })
+    cannotName = true
+    try {
+      expect(owners.siteIdOf('https://garden.example', 'the-node-host')).toBeUndefined()
+    } finally {
+      cannotName = false
+    }
   })
 })

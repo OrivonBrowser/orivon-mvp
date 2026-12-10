@@ -1,11 +1,12 @@
 // Who may own something an earlier version kept for a site, for a package's one-time move of it into its page: every principal the browser knows (the sites it keeps, the integrations installed from them, the principals
-// that kept files for a site), each with the id its calls carry now.
-import { principalsKeepingFor, siteIdOf } from '../verifier/verifier-subsystem.js'
+// that kept files for a site), each with the id a call for it is handed, which is made by the function every call is handed its id by.
+import { principalsKeepingFor, verifierSiteId } from '../verifier/verifier-subsystem.js'
 
-/** The principals that may own what an earlier version kept, and the id each now carries. */
+/** The principals that may own what an earlier version kept, and the id a call for each is handed. */
 export interface SiteOwners {
   readonly principals: () => Promise<readonly string[]>
-  readonly siteIdOf: (principal: string) => string | undefined
+  /** The id a call for `principal` is handed by the host `host`, recorded for that host so a Delete of the site tells it; none when it cannot be named now. */
+  readonly siteIdOf: (principal: string, host: string) => string | undefined
 }
 
 export interface KnownSites {
@@ -20,6 +21,13 @@ export function knownSiteOwners ({ origins, integrations }: KnownSites): SiteOwn
       const installed = integrations.entries().flatMap(({ principal }) => principal === undefined ? [] : [principal])
       return [...new Set([...sites, ...sites.flatMap((origin) => principalsKeepingFor(origin)), ...installed])]
     },
-    siteIdOf
+    // The same shared-profile id a call made for the principal is handed; an id that cannot be named now leaves the record where it is, and the next start offers it again.
+    siteIdOf: (principal, host) => {
+      try {
+        return verifierSiteId({ principal }, host)
+      } catch {
+        return undefined
+      }
+    }
   }
 }

@@ -1,13 +1,15 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../integrations/host-offer-wire.js'
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
-import { siteIdOfPrincipal } from '../../../../main/verifier/site-id.js'
+import { integrationPrincipal } from '../../../../broker/policy/principal.js'
+import { SiteIds } from '../../../../main/verifier/site-ids.js'
 import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_RECORDS_FILE } from '../../integration/declaration.js'
+import { forgetFeeds } from '../../integration/forget-feeds.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import { importOffered } from '../../node/import-offered.js'
 import type { ImportDeps } from '../../node/import-offered.js'
@@ -24,7 +26,13 @@ const GARDEN = 'https://garden.example'
 const SHOP = 'https://shop.example'
 const STRANGER = 'https://stranger.example'
 const BATCH = 'ee'.repeat(32)
-const idOf = (principal: string): string => siteIdOfPrincipal(SALT, principal)
+/** The host the node's page is, and another integration's: an id is the same whichever host a call for the site is made to. */
+const NODE = integrationPrincipal('https://swarm.example', 'swarm-node') ?? ''
+const ELSEWHERE = integrationPrincipal('https://elsewhere.example', 'page') ?? ''
+
+/** The browser's function that hands every call its id, over the file the profile keeps them in: the carry names a record with what it hands, never with a construction of its own. */
+let ids: SiteIds
+const idOf = (principal: string): string => ids.hand(NODE, { owner: principal })
 
 const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
 const pageSecrets: SecretsApi = { available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }
@@ -32,6 +40,11 @@ const pageSecrets: SecretsApi = { available: async () => true, encrypt: async (p
 class Waiting extends Error {}
 
 const folders: string[] = []
+beforeEach(() => {
+  const folder = mkdtempSync(join(tmpdir(), 'orivon-swarm-feed-ids-'))
+  folders.push(folder)
+  ids = new SiteIds(folder, () => SALT, () => {})
+})
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
 })
@@ -323,5 +336,63 @@ describe('the feeds an earlier version made, carried from the profile into the n
     const gardenOnPage = await taking.feeds.find(idOf(GARDEN), 'main')
     const shop = await profile.feeds.find(SHOP, 'main')
     expect(gardenOnPage.state === 'ok' && shop.state === 'ok' && gardenOnPage.record.owner !== shop.record.owner).toBe(true)
+  })
+
+  it('names each record by the id a call for its principal is handed, whichever host the call is made to, and by the vectors the ids were always made with', async () => {
+    // Vectors made once from the construction an earlier version scoped a site's names by: every feed that version kept is carried under these ids, so a change to the function that hands them would strand the feeds.
+    expect(idOf(GARDEN)).toBe('F1BAsHDh5X94gCz07FF21lHbxqZ4Ja70iMBTjlCRi5g')
+    expect(idOf(SHOP)).toBe('C56XvqkLALvU8fjNxRok7m8bjsJzEFPjEseOdgNQL7Y')
+    const other = mkdtempSync(join(tmpdir(), 'orivon-swarm-feed-ids-'))
+    folders.push(other)
+    expect(new SiteIds(other, () => 'cd'.repeat(32), () => {}).hand(NODE, { owner: GARDEN })).toBe('4uKAC9q-BIxogrpmsOwZOrsVC0TpWEQtc1jXwiRg3kg')
+    expect(idOf(GARDEN)).not.toBe(idOf(SHOP))
+    expect(idOf(GARDEN)).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+    const profile = await earlierProfile()
+    const taking = page()
+    expect(await importOffered(taking.deps(await offerOf(browserOf(profile.folder))))).toBe('imported')
+    await taking.vault.ready()
+    for (const principal of [GARDEN, SHOP]) {
+      // The page is handed one id for the site on every call it makes for it, from any host, and finds the feed the carry left there.
+      const handed = ids.hand(ELSEWHERE, { owner: principal })
+      expect(handed).toBe(idOf(principal))
+      expect(await taking.feeds.count(handed)).toBe(2)
+      const found = await taking.feeds.find(handed, 'main')
+      const before = await profile.feeds.find(principal, 'main')
+      expect(found.state === 'ok' && before.state === 'ok' && found.record.owner === before.record.owner && found.record.topic === before.record.topic).toBe(true)
+    }
+  })
+
+  it('is told to the page by a Delete of the site: the id each carried feed landed under is owed to the node\'s page, which drops those feeds and no other site\'s', async () => {
+    const profile = await earlierProfile()
+    const taking = page()
+    expect(await importOffered(taking.deps(await offerOf(browserOf(profile.folder))))).toBe('imported')
+    await taking.vault.ready()
+    const [garden, shop] = [idOf(GARDEN), idOf(SHOP)]
+    // The carry named the ids for the node's page, so a site deleted before it made another call is still told to it.
+    expect(ids.owedTo(NODE)).toEqual([])
+    ids.end(GARDEN)
+    expect(ids.owedTo(NODE)).toEqual([garden])
+    expect(ids.owedTo(ELSEWHERE)).toEqual([])
+    await forgetFeeds(taking.feeds, ids.owedTo(NODE))
+    expect(await taking.feeds.count(garden)).toBe(0)
+    expect((await taking.feeds.find(garden, 'main')).state).toBe('none')
+    expect(await taking.feeds.count(shop)).toBe(2)
+    // The same site opened again is handed another id, which holds no feed of the earlier one.
+    expect(idOf(GARDEN)).not.toBe(garden)
+    expect(await taking.feeds.count(idOf(GARDEN))).toBe(0)
+  })
+
+  it('carries the records of the principals whose id can be named and leaves the others where they are, for the next start', async () => {
+    const profile = await earlierProfile()
+    const taking = page()
+    const browser = browserOf(profile.folder, [GARDEN, SHOP], { siteIdOf: (principal) => principal === GARDEN ? undefined : idOf(principal) })
+    expect(await importOffered(taking.deps(await offerOf(browser)))).toBe('imported')
+    await taking.vault.ready()
+    expect(await taking.feeds.count(idOf(SHOP))).toBe(2)
+    expect(await taking.feeds.count(idOf(GARDEN))).toBe(0)
+    expect(recordsOf(profile, GARDEN)).toHaveLength(3)
+    expect(recordsOf(profile, SHOP)).toEqual([])
+    expect(browser.refused).toEqual([])
   })
 })

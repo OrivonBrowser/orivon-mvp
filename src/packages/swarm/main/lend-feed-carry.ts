@@ -7,6 +7,7 @@ import { noteProblem } from '../../../main/diagnostics/problem-hook.js'
 import { noteSecret } from '../../../main/diagnostics/secret-scrub.js'
 import { CARRY_AREA, NotReady } from '../../../main/integration-host/carry-offer.js'
 import { lendHostOffer } from '../../../main/integration-host/host-offer-hook.js'
+import { hostIdOf } from '../../../main/integration-host/host-pool.js'
 import { devPasswordStorage } from '../../../main/passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { feedCarryOffer, FEEDS_NOT_MOVED_WORDS } from './feed-carry.js'
@@ -26,8 +27,10 @@ export function lendFeedCarry ({ folder, principal, broker, principals, siteIdOf
     if (live === undefined) throw new NotReady()
     return live.secrets
   }
+  // The ids are handed to the node's own host: a Delete of a site that ends one tells that page, so it drops the feeds it holds under it.
+  const host = hostIdOf(principal)
   lendHostOffer(principal, feedCarryOffer({
-    folder, principals, siteIdOf,
+    folder, principals, siteIdOf: (site) => siteIdOf(site, host),
     vault: (file) => createCredentialVault({ path: join(folder, file), storage: devPasswordStorage() ?? safeStorage }),
     seal: async (plain) => await secrets().encrypt(principal, plain),
     open: async (sealed) => await secrets().decrypt(principal, sealed),
