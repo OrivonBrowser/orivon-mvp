@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNodeChoicesFlipped, localNodeInputs, localNodes, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
+import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNode, localNodeChoicesFlipped, localNodeInputs, eachLocalNode, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
 import { createPageNode, declaredNodeOf } from '../page-node.js'
 import type { EthTestSeam } from '../test-seam.js'
 
@@ -20,7 +20,8 @@ describe('the list of local nodes', () => {
     stop()
     addLocalNode({ name: 'third', node: nodeOf() })
     expect(heard).toEqual(['first', 'second'])
-    expect([...localNodes.keys()]).toEqual(['first', 'second', 'third'])
+    expect(['first', 'second', 'third', 'fourth'].map((name) => localNode(name) !== undefined)).toEqual([true, true, true, false])
+    expect(eachLocalNode()).toHaveLength(3)
   })
 
   it('reads every node again when the rows or the port holders it is given change, and says whether any answer changed', () => {
@@ -53,7 +54,8 @@ describe('the list of local nodes', () => {
     addLocalNode({ name: 'b', node: nodeOf() })
     expect(lentEndpointRows(undefined)).toEqual([{ label: 'A node, on this computer', urls: ['http://127.0.0.1:24242'] }])
     expect(lentEndpointRows(SEAM)).toEqual([{ label: 'A node, on this computer', urls: [] }])
-    expect(lentEndpointNames()).toEqual({ 'http://127.0.0.1:24242': "Orivon's A node" })
+    expect(lentEndpointNames(undefined)).toEqual({ 'http://127.0.0.1:24242': "Orivon's A node" })
+    expect(lentEndpointNames(SEAM)).toEqual({})
   })
 
   it('tells the followers of a node once, however often the same node is added', () => {
@@ -65,11 +67,31 @@ describe('the list of local nodes', () => {
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
-  it('replaces a node added again under the same name', () => {
+  it('replaces a node added again under the same name, and moves its followers to the new one', () => {
     const one = nodeOf()
     const two = nodeOf()
+    const followed: string[] = []
+    const stopped: string[] = []
+    followLocalNodes((name, node) => {
+      followed.push(`${name}:${node === one ? 'one' : 'two'}`)
+      return () => { stopped.push(`${name}:${node === one ? 'one' : 'two'}`) }
+    })
+    addLocalNode({ name: 'a', node: one })
     addLocalNode({ name: 'a', node: one })
     addLocalNode({ name: 'a', node: two })
-    expect(localNodes.get('a')).toBe(two)
+    expect(localNode('a')).toBe(two)
+    expect(followed).toEqual(['a:one', 'a:two'])
+    expect(stopped).toEqual(['a:one'])
+  })
+
+  it('stops what a follower holds for each node when the follower is removed', () => {
+    const stopped: string[] = []
+    addLocalNode({ name: 'a', node: nodeOf() })
+    const remove = followLocalNodes((name) => () => { stopped.push(name) })
+    addLocalNode({ name: 'b', node: nodeOf() })
+    remove()
+    expect(stopped.sort()).toEqual(['a', 'b'])
+    addLocalNode({ name: 'c', node: nodeOf() })
+    expect(stopped).toHaveLength(2)
   })
 })

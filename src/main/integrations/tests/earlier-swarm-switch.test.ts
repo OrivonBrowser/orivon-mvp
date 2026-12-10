@@ -1,7 +1,7 @@
-// What a person's Swarm switch of an earlier build means once the Swarm package's row took over from it: with the switch off, a bzz:// load is not served by the package, its node is
-// not asked to run, and the load says why. Real registry, the real listing of the Swarm package, the real walk of the load order and the real controller of the node; only the reader
-// the walk would ask is a stand-in that counts its calls.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// What a person's Swarm switch of an earlier build means once the Swarm package's row took over from it: with the switch off, a bzz:// load is not served by the package and the load says why.
+// Real registry, the real listing of the Swarm package and the real walk of the load order; only the reader the walk would ask is a stand-in that counts its calls. The node's own controller
+// following the same row is `src/packages/swarm/main/tests/node-subsystem.test.ts`.
+import { beforeEach, describe, expect, it } from 'vitest'
 import { setState } from '../../../integrations/registry-edit.js'
 import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swarm/integration/declaration.js'
 import { SWARM_PACKET } from '../../../packages/swarm/listing.js'
@@ -14,7 +14,7 @@ import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../install-entry-points.js'
-import { loadOrderOf, modeOfEarlier } from '../builtins/loading.js'
+import { loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateCarriedSettings } from '../migrate-carried-settings.js'
@@ -128,9 +128,9 @@ describe('a bzz:// load for a person whose Swarm switch was off', () => {
   const walk = async (order: WalkRequest['order']): Promise<unknown> => await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: SWARM, gatherer: reader, installed: { type: 'bzz', name: 'Swarm' } }] })])
     .walk('a.eth', [record], { order, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, loading: () => {} }).catch((error: unknown) => error)
 
-  beforeEach(() => { calls.length = 0; vi.resetModules() })
+  beforeEach(() => { calls.length = 0 })
 
-  it('is not served by the package, and the node is not asked to run: the row is Off, the node says why, and the load says it found no row to load from', async () => {
+  it('is not served by the package: the row is Off, and the load says it found no row to load from', async () => {
     const service = started()
     migrateCarriedSettings({ service, settings: retired({ [SWITCH]: false }), carries: CARRIES })
     const order = loadOrderOf(service.entries())
@@ -139,11 +139,6 @@ describe('a bzz:// load for a person whose Swarm switch was off', () => {
     expect(calls, 'the package\'s reader is never asked').toEqual([])
     expect(refused).toBeInstanceOf(ResolutionError)
     expect(String((refused as Error).message)).not.toBe('')
-    // The node's controller follows the same row, as main gives it.
-    const swarm = await import('../../../packages/swarm/main/node-subsystem.js')
-    swarm.configureSwarmNode({ enabled: () => modeOfEarlier(service.entries(), CARRIES, 'swarm-node') !== 'off' })
-    expect(swarm.swarmNode.state()).toEqual({ state: 'off', reason: swarm.SWARM_SWITCHED_OFF })
-    expect(await swarm.swarmNode.ensure()).toEqual({ state: 'off', reason: swarm.SWARM_SWITCHED_OFF })
   })
 
   it('is served by the package while the row is On, so the stand-in reader is what the walk asks', async () => {

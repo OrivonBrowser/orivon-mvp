@@ -51,4 +51,15 @@ describe('followNode', () => {
     expect(host.idle).toHaveBeenCalledTimes(1)
     expect(host.send).not.toHaveBeenCalled()
   })
+
+  it('tells the host nothing more of a node once the follow is stopped', () => {
+    const swarm = fakeNode({ state: 'off' })
+    const host = { send: vi.fn(), idle: vi.fn() }
+    const stop = followNode('swarm', swarm.node, host, vi.fn())
+    stop()
+    swarm.changed()
+    swarm.moved()
+    expect(host.send).not.toHaveBeenCalled()
+    expect(host.idle).not.toHaveBeenCalled()
+  })
 })

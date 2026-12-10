@@ -24,9 +24,12 @@ export interface LocalNodeInputs {
   readonly holder: (principal: string, port: number) => PortHolder | undefined
 }
 
-const entries = new Map<string, LocalNodeEntry>()
-const nodes = new Map<string, PageNode>()
-const followers = new Set<(name: string, node: PageNode) => void>()
+/** Hears of a node, and gives back what stops it hearing of that node's changes: asked again when the name is added with another node, and when the follower is removed. */
+export type NodeFollower = (name: string, node: PageNode) => (() => void) | void
+
+const known = new Map<string, LocalNodeEntry>()
+/** Each follower with the removal it was given for each name. */
+const followers = new Map<NodeFollower, Map<string, () => void>>()
 let inputs: Partial<LocalNodeInputs> = {}
 
 /** The rows and the port holders the nodes read, as the shell last gave them: no rows and no holder until it has. */
@@ -35,8 +38,11 @@ export const localNodeInputs: LocalNodeInputs = {
   holder: (principal, port) => inputs.holder?.(principal, port)
 }
 
-/** The nodes by the name the verifier host asks them by: a live view, so a node added later is asked for too. */
-export const localNodes: ReadonlyMap<string, PageNode> = nodes
+/** The node the verifier host asks for by `name`, if one is known: read at each ask, so a node added later is found too. */
+export const localNode = (name: string): PageNode | undefined => known.get(name)?.node
+
+/** Every node known now. */
+export const eachLocalNode = (): PageNode[] => [...known.values()].map((entry) => entry.node)
 
 /** Sets what the nodes read, and reads every node again. Anything not given stays as it was. */
 export function configureLocalNodes (next: Partial<LocalNodeInputs>): void {
@@ -44,50 +50,62 @@ export function configureLocalNodes (next: Partial<LocalNodeInputs>): void {
   refreshLocalNodes()
 }
 
-/** Adds a node, tells whoever follows the nodes, and reads it once. A name added again replaces its node, and its followers hear of it only when the node is another one. */
+/** Hands `follow` the node of `name`, after taking back what the follower held for the node it had under that name. */
+function followedBy (follow: NodeFollower, held: Map<string, () => void>, name: string, node: PageNode): void {
+  held.get(name)?.()
+  const stop = follow(name, node)
+  if (typeof stop === 'function') held.set(name, stop)
+  else held.delete(name)
+}
+
+/** Adds a node, tells whoever follows the nodes, and reads it once. A name added again replaces its node, and its followers are moved to it only when the node is another one. */
 export function addLocalNode (entry: LocalNodeEntry): void {
-  const known = nodes.get(entry.name) === entry.node
-  entries.set(entry.name, entry)
-  nodes.set(entry.name, entry.node)
-  if (!known) for (const follow of [...followers]) follow(entry.name, entry.node)
+  const same = known.get(entry.name)?.node === entry.node
+  known.set(entry.name, entry)
+  if (!same) for (const [follow, held] of [...followers]) followedBy(follow, held, entry.name, entry.node)
   entry.node.refresh()
 }
 
-/** Calls `follow` for every node known now and for each one added later. Returns the removal. */
-export function followLocalNodes (follow: (name: string, node: PageNode) => void): () => void {
-  for (const [name, node] of [...nodes]) follow(name, node)
-  followers.add(follow)
-  return () => { followers.delete(follow) }
+/** Calls `follow` for every node known now and for each one added later, and again for a name whose node is replaced. Returns the removal, which also stops what the follower was given for each node. */
+export function followLocalNodes (follow: NodeFollower): () => void {
+  const held = new Map<string, () => void>()
+  followers.set(follow, held)
+  for (const [name, entry] of [...known]) followedBy(follow, held, name, entry.node)
+  return () => {
+    followers.delete(follow)
+    for (const stop of held.values()) stop()
+    held.clear()
+  }
 }
 
 /** Reads every node again, and answers whether what any of them says of its state or endpoint changed. */
 export function refreshLocalNodes (): boolean {
   let changed = false
-  for (const node of [...nodes.values()]) if (node.refresh()) changed = true
+  for (const node of eachLocalNode()) if (node.refresh()) changed = true
   return changed
 }
 
 /** Reads the person's choice again for every node that keeps one, and answers whether any flipped. */
 export function localNodeChoicesFlipped (): boolean {
   let flipped = false
-  for (const entry of [...entries.values()]) if (entry.choiceFlipped?.() === true) flipped = true
+  for (const entry of [...known.values()]) if (entry.choiceFlipped?.() === true) flipped = true
   return flipped
 }
 
 /** The popover's rows for the nodes that give one: the row's words and the node's endpoint. A test build runs no node, so it shows the row with none. */
 export function lentEndpointRows (seam: EthTestSeam | undefined): ReadonlyArray<{ readonly label: string, readonly urls: readonly string[] }> {
-  return [...entries.values()].flatMap((entry) => entry.endpointRow === undefined ? [] : [{ label: entry.endpointRow, urls: seam === undefined ? [entry.node.endpoint()] : [] }])
+  return [...known.values()].flatMap((entry) => entry.endpointRow === undefined ? [] : [{ label: entry.endpointRow, urls: seam === undefined ? [entry.node.endpoint()] : [] }])
 }
 
-/** What a site's evidence calls each node's endpoint: only an ordinary build runs the nodes (a test build's endpoints are fixtures and keep their own address). */
-export function lentEndpointNames (): Readonly<Record<string, string>> {
-  return Object.fromEntries([...entries.values()].flatMap((entry) => entry.endpointName === undefined ? [] : [[entry.node.endpoint(), entry.endpointName] as const]))
+/** What a site's evidence calls each node's endpoint: only an ordinary build runs the nodes (a test build's endpoints are fixtures and keep their own address), so a test build's seam gives none. */
+export function lentEndpointNames (seam: EthTestSeam | undefined): Readonly<Record<string, string>> {
+  if (seam !== undefined) return {}
+  return Object.fromEntries([...known.values()].flatMap((entry) => entry.endpointName === undefined ? [] : [[entry.node.endpoint(), entry.endpointName] as const]))
 }
 
 /** Forgets every node: for a test that starts from nothing. */
 export function resetLocalNodes (): void {
-  entries.clear()
-  nodes.clear()
+  known.clear()
   followers.clear()
   inputs = {}
 }

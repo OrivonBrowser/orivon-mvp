@@ -64,14 +64,13 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { addLocalNode, configureLocalNodes, followLocalNodes, localNodeChoicesFlipped, localNodes, refreshLocalNodes } from './local-nodes.js'
+import { addLocalNode, configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import { forgetStats } from './forgotten-stats.js'
 export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
-import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
@@ -111,8 +110,6 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
-/** The nodes the host may ask for, by name: the list of `local-nodes.ts`, to which a package adds the node it ships. */
-const NODES: ReadonlyMap<string, LocalNodeSubsystem> = localNodes
 addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode })
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
@@ -140,7 +137,7 @@ let routesOf: () => RouteService | undefined = () => undefined
 export function tunnelDefaultChanged (): void {
   idleHost()
   // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped, and a held node too: it starts again on the other path.
-  for (const node of NODES.values()) node.recycle()
+  for (const node of eachLocalNode()) node.recycle()
   nodeServingChanged() // what an instance opened while the nodes served a tunnel does not outlive it
   changed()
 }
@@ -313,7 +310,7 @@ const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartiti
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
-const ledger = new TrafficLedger({ has: (node) => NODES.has(node) })
+const ledger = new TrafficLedger({ has: (node) => localNode(node) !== undefined })
 
 export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } { return ledger.read(node) }
 
@@ -376,7 +373,7 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsks.hostGone()
           hostAsleep = true
-          for (const node of NODES.values()) node.verifierIdle()
+          for (const node of eachLocalNode()) node.verifierIdle()
           noteVerifierListening(false)
           // Whoever asks next starts it, and waits for it to listen.
           listeningGate.starting()
@@ -417,8 +414,8 @@ export const verifierSubsystem: Subsystem = {
     })
     supervisor = host
     const responder = serveShell(host)
-    const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
-    followLocalNodes((name, node) => { followNode(name, node, host, changed) })
+    const asks = createNodeAsks(localNode, (notice) => { host.send(notice) })
+    followLocalNodes((name, node) => followNode(name, node, host, changed))
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

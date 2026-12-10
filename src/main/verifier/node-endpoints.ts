@@ -6,6 +6,7 @@ import { ipfsNodeEndpoint } from './ipfs-node.js'
 
 /** The nodes' own endpoints, by the name the popover gives them: only an ordinary build runs them (a test build's endpoints are fixtures and keep their own address). */
 export function nodeEndpointNames (): Readonly<Record<string, string>> {
-  if (ethTestSeam() !== undefined) return {}
-  return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", ...lentEndpointNames() }
+  const seam = ethTestSeam()
+  if (seam !== undefined) return {}
+  return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", ...lentEndpointNames(seam) }
 }
