@@ -34,11 +34,7 @@ export interface NameGroup {
 /** How the front answered a host: with content the verifier serves, with an address to connect to, or by letting the engine take it. */
 export type NameDecision = 'content' | 'address' | 'engine'
 
-/**
- * The route a decision was made on: the tunnel profile whose front asked the chain, or undefined for every front on no tunnel profile (the name front, the relay, the front of the
- * whole browser's tunnel), which the host answers on its own road. It is the route the question was asked on, so two fronts that asked the same chain share a decision and no
- * others do.
- */
+/** The route a decision was made on: the tunnel profile whose front asked the chain, or undefined for every front on no tunnel profile (the name front, the relay, the front of the whole browser's tunnel), which the host answers on its own road. It is the route the question was asked on, so two fronts that asked the same chain share a decision and no others do. */
 export type DecisionRoute = TunnelRoute | undefined
 
 /** What the router holds of the answer to a host on a route: the decision, the rows that could have given it when it was an address, and `provedBy`, the handles main gave the providers that resolver's own reads went through (absent when it named none). */
@@ -48,10 +44,7 @@ export interface HostAnswer {
   readonly provedBy?: readonly string[]
 }
 
-/**
- * Where the router's table came from: `waiting` before any table was given, `fed` once groups or paths were, `closed` while it is the table that carries every name to the front for lack of a registry to read.
- * Every reader before the first table would read an empty one, which puts each name on the engine path.
- */
+/** Where the router's table came from: `waiting` before any table was given, `fed` once groups or paths were, `closed` while it is the table that carries every name to the front for lack of a registry to read. Every reader before the first table would read an empty one, which puts each name on the engine path. */
 export type NameTable = 'waiting' | 'fed' | 'closed'
 
 /** What a bug report holds of the router: the sets, which table they are and a count, never a host. */
@@ -343,11 +336,7 @@ export class NameRouter {
     return this.#sets.other
   }
 
-  /**
-   * Whether a name resolver the person has on is asked for `host`: the group of its own top-level domain holds an integration row that is on, above the engine row and above any row
-   * stopped or revoked (`askedRows`). Never the group of `*`: a resolver placed for every other name serves no name in particular. `pathOf` is not this: a group stays on the integration
-   * path when its resolvers are off, stopped or revoked or its engine row is off, and after `failClosed`, so that no name reaches DNS. A table that arrived as sets (`setPaths`) holds no rows, so it is false there.
-   */
+  /** Whether a name resolver the person has on is asked for `host`: the group of its own top-level domain holds an integration row that is on, above the engine row and above any row stopped or revoked (`askedRows`), never the group of `*`, which serves no name in particular. `pathOf` is not this: a group of resolvers that are off, stopped or revoked, a closed group and the table of `failClosed` stay on the integration path so that no name reaches DNS. False for a table that arrived as sets (`setPaths`), which holds no rows. */
   hasResolverFor (host: string): boolean {
     const domain = topLevelDomainOf(host)
     return domain !== undefined && askedRows(this.#rows.get(domain) ?? []).length > 0
