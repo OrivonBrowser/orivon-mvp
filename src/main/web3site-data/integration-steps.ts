@@ -13,8 +13,6 @@ import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import { ConnectionsNotRead, ConnectionsOwed } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
-import { addressesStep } from './address-steps.js'
-import type { AddressesDeps } from './address-steps.js'
 import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, removedFoldersStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval, SetAsideDone } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
@@ -76,8 +74,6 @@ export interface IntegrationStepsDeps {
   readonly releaseIfLast: (origin: string) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there, which `releaseIfLast` lets go of with the last integration. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
-  /** The lasting IPFS addresses the site and its integrations made: whether the person ticked them, and the verifier's side of deleting them. `principalsOf` is told the principals of installed integrations to spare. */
-  readonly lastingAddresses: Omit<AddressesDeps, 'principalsOf'> & { readonly principalsOf: (origin: string, spare: readonly string[]) => readonly string[] }
 }
 
 /**
@@ -202,8 +198,6 @@ export interface IntegrationSteps {
   readonly removedFiles: DeleteStep
   /** Says so when the files folder of a removed integration could not be deleted. */
   readonly removedFolders: DeleteStep
-  /** Deletes, when ticked, the lasting IPFS addresses of the site and of the integrations that went; an integration that stays keeps its own. */
-  readonly addresses: DeleteStep
   /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
   readonly keptDashboard: DeleteStep
 }
@@ -301,7 +295,6 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     }),
     removedFiles: removedFilesStep(filesRemain),
     removedFolders: removedFoldersStep(foldersRemain),
-    addresses: addressesStep({ ...deps.lastingAddresses, principalsOf: (origin) => deps.lastingAddresses.principalsOf(origin, installedPrincipals(origin)) }),
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
       const broker = deps.broker()

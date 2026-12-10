@@ -1,34 +1,22 @@
 // Visual QA of keeping a published site at a pinning service, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the form of the IPFS package's own page (drawn in the node declaration's session, its pinning
 // section scrolled into view) before a service is named; the form after a
-// service did not take the token, with the refusal under the token and what was typed in the address kept; the section once a service is connected; the
-// sheet that asks for the person's yes and names the service; and a site's row in Settings > Web3sites with one published folder in each state the
-// service can hold it in. The service, the IPFS node and the site are stand-ins of the suite, and every place a port is drawn is left out of the comparison.
+// service did not take the token, with the refusal under the token and what was typed in the address kept; and the section once a service is connected. The service and the IPFS node are stand-ins of the suite, and every place a port is drawn is left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { yesSheet } from '../../../main/announce/yes-sheet.js'
-import { createFixtureNetwork } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
-import { openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
-import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
-import { keepFolder } from '../../../../test/integrations/swarm-publish-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, SCHEMES } from '../../../../test/support/qa-visual.js'
 import type { Check, Rect, StateSpec } from '../../../../test/support/qa-visual.js'
-import { answerQuestion, askDevQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { answerQuestion } from '../../../../test/support/question-support.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { activeTabId, closeSiteTab } from '../../../../test/support/web3site-data-support.js'
-import { openWeb3site } from '../../../../test/support/web3sites-support.js'
-import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { IPFS_GUI } from '../gui/paths.js'
@@ -37,10 +25,6 @@ import { IPFS_PACKET } from '../listing.js'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TALL = { width: 1280, height: 1000 }
-const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const SHORT = `${CID.slice(0, 8)}...${CID.slice(-6)}`
-const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
-const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }]
 const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
 
 /** The package's own page, drawn in the node declaration's session over the package page's body: its pinning section is the form, once the pinning integration has said what it keeps. */
@@ -147,126 +131,6 @@ for (const scheme of SCHEMES) {
     } finally {
       await closeElectron(app)
       await Promise.all([service.close(), standIn.close()])
-    }
-  }, QA_TEST_TIMEOUT_MS)
-}
-
-for (const scheme of SCHEMES) {
-  it(`the sheet before announcing a folder names the pinning service and says the person pays it (${scheme})`, async () => {
-    const { app } = await launchShell({ scheme })
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the sheet that names a pinning service', async (check) => {
-        await askDevQuestion(app, yesSheet(CID, 'https://garden.example', 'pins.example.org'))
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the sheet says a copy will be kept and names the service', said.message.includes('Your pinning service will also be asked to keep a copy'), said.message)
-        check('it says the service holds everything in the folder and that the person pays it', said.facts.some((fact) => fact.includes('A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it')), JSON.stringify(said.facts))
-        check('the folder is named in its short form and the two answers are there', said.facts[0] === `Folder: ${SHORT}` && said.buttons.join('|') === 'Not now|Publish', JSON.stringify([said.facts, said.buttons]))
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
-        await state(check, app, `announce-sheet-pinning-${scheme}`, {
-          expected: `A question panel floats under the address pill with a warning look and the site garden.example in its header. The heading reads "Publish this site?"; the sentence under it ends "Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off." Four short lines follow: "Folder: ${SHORT}"; "Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it"; the Linkable line; and "It cannot be taken back: copies other people fetch stay with them". A link "Open a preview of what will be published" sits under them, then a muted paragraph "Visitors do not see this computer's internet address, but the relay you set does, and every visit.", and the buttons Not now (outlined, carrying the focus ring) and Publish (filled). The long second line wraps inside the card and nothing is cut or scrolls.`,
-          action: 'Asked the panel the sheet the announcer draws when a pinning service is set, through the test hook.',
-          pointer: 'keep'
-        })
-        await answerQuestion(app, 'Not now')
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-}
-
-const FOLDERS: ReadonlyArray<{ mode: 'funds' | 'freeze-queued' | 'freeze-pinning' | 'normal', files: Record<string, string> }> = [
-  { mode: 'funds', files: { 'index.html': '<!doctype html><title>no funds</title>' } },
-  { mode: 'freeze-queued', files: { 'index.html': '<!doctype html><title>queued</title>' } },
-  { mode: 'freeze-pinning', files: { 'index.html': '<!doctype html><title>pinning</title>' } },
-  { mode: 'normal', files: { 'index.html': '<!doctype html><title>kept</title>' } }
-]
-
-const call = async (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> => (await runCode(site, view, 'IPFS_0_2', [{ fn, args }])).steps[0] as StepOutcome
-
-for (const scheme of SCHEMES) {
-  it(`a site's row in Settings shows each folder it published and what the pinning service holds of it: failed, queued, fetching and kept (${scheme})`, async () => {
-    const network = createFixtureNetwork()
-    const node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
-    const publicGateway = await startNamedGateway({})
-    const service = await startFixturePinningService({ network })
-    const { app, chrome } = await launchShell({
-      scheme,
-      seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
-      env: {
-        ORIVON_TEST_PASSWORD_KEYRING: '1',
-        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-        ...ipfsGatewayEnv(publicGateway),
-        ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
-        ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
-      }
-    })
-    const servers: AppServer[] = []
-    try {
-      await stubNativeDialogs(app)
-      expect(await verifierListening(app)).toBe(true)
-      await runPhase('visual state of a site row with a folder in each pin state', async (check) => {
-        const form = await openSection(app, chrome)
-        await form.fill('#pinning-url', service.url)
-        await form.fill('#pinning-gateway-url', service.url)
-        await form.fill('#pinning-token', service.token)
-        await form.click('#pinning-connect')
-        await answerQuestion(app, 'Allow')
-        expect(await waitFor(async () => await form.locator('#pinning-connected').isVisible())).toBe(true)
-        await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://integrations/GUI/')
-
-        const { site, view } = await openSite(app, chrome, 'qa-pins', GRANTS)
-        servers.push(site)
-        const cids: string[] = []
-        for (const [index, folder] of FOLDERS.entries()) {
-          const cid = await keepFolder(site, view, folder.files)
-          cids.push(cid)
-          service.behave(folder.mode)
-          const asking = call(site, view, 'provide', [cid])
-          const panel = await waitQuestion(app)
-          await panel.waitForSelector('.q:not(.arming)')
-          await answerQuestion(app, 'Publish')
-          expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok' } })
-          expect(await waitFor(() => service.requests.filter((request) => request.method === 'POST').length === index + 1)).toBe(true)
-        }
-        service.behave('normal')
-        const states = async (): Promise<string[]> => {
-          const answer = await call(site, view, 'published')
-          const sites = answer.ok ? (answer.value as { sites: Array<{ cid: string, pin: { state: string } }> }).sites : []
-          return cids.map((cid) => sites.find((one) => one.cid === cid)?.pin.state ?? 'missing')
-        }
-        const settled = await waitFor(async () => (await states()).join('|') === 'failed|queued|pinning|pinned', 30_000)
-        check('the page reads failed, queued, pinning and pinned for the four folders', settled, (await states()).join('|'))
-
-        const page = await openSettings(app, chrome, '/apps')
-        const row = await openWeb3site(page, 'Behaviour qa-pins')
-        check('the row lists the four folders', await waitFor(async () => (await row.locator('.w3s-published-folder').count()) === 4), String(await row.locator('.w3s-published-folder').count()))
-        const host = `127.0.0.1:${new URL(service.url).port}`
-        const words = (await row.locator('.w3s-pin').allTextContents()).sort()
-        check('each folder says what the service holds of it, in words', JSON.stringify(words) === JSON.stringify([`${host} is fetching it`, `Kept at ${host}`, `Not kept at ${host}: the service says the account has no funds left`, `Queued at ${host}`].sort()), JSON.stringify(words))
-        check('the row says this computer must stay on until every folder is kept', (await row.locator('.w3s-published-note').textContent())?.includes('Keep this computer on') === true)
-        await page.evaluate(() => {
-          document.querySelector('.w3s-published')?.scrollIntoView({ block: 'center' })
-          const active = document.activeElement
-          if (active instanceof HTMLElement) active.blur()
-        })
-        await page.mouse.move(1270, 20)
-        await state(check, app, `web3site-row-pinning-${scheme}`, {
-          expected: 'orivon://settings/apps with the row of the site "Behaviour qa-pins" open and scrolled to its "Published from this computer" block. Four lines, each a short content id in code type, the muted word "Announced" and a coloured line about the pinning service: one "Not kept at 127.0.0.1:... : the service says the account has no funds left" in the problem colour, one "Queued at 127.0.0.1:..." and one "127.0.0.1:... is fetching it" in the waiting colour, and one "Kept at 127.0.0.1:..." in the good colour. Under the list a muted line says to keep this computer on until a folder shows as kept. Nothing is cut off, overlapping or unreadable in either scheme.',
-          action: 'Connected the stand-in pinning service on the IPFS package page, published four folders of one site while the service refused the first for funds, left the second queued, left the third fetching and kept the fourth, then opened the site\'s row. The ports, which the OS picks, are left out of the comparison.',
-          ignore: [...await rectsOf(app, page, '.w3s-domain'), ...await rectsOf(app, page, '.w3s-pin')]
-        })
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-      await Promise.all([...servers.map(async (server) => { await server.close() }), node.close(), publicGateway.close(), service.close()])
     }
   }, QA_TEST_TIMEOUT_MS)
 }

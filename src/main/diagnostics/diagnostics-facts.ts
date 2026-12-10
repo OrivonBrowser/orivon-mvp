@@ -33,8 +33,8 @@ import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
-import { publishingStated, publishScanStated } from './publishing-stated.js'
-import type { KeepingReading, PinningReading, PortReading } from './publishing-stated.js'
+import { publishingStated } from './publishing-stated.js'
+import type { PinningReading, PortReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import type { StallCounts } from './main-stalls.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
@@ -134,35 +134,12 @@ export interface HostSleepReading {
   readonly lineMb: number
 }
 
-/** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
-export interface PublishScanReading {
-  readonly scans: number
-  readonly files: number
-  readonly bytes: number
-  /** Scans that found nothing a person must answer for. */
-  readonly clean: number
-  /** Scans that found a blocking finding, so a sheet was shown. */
-  readonly blocked: number
-  /** Scans a bound cut short, or that could not read a file. */
-  readonly incomplete: number
-  /** Asked to scan and could not, by fixed reason. */
-  readonly notScanned: Readonly<Record<string, number>>
-  /** Findings by kind. */
-  readonly findings: Readonly<Record<string, number>>
-  /** The sheet's answers by fixed word, and answers kept from before. */
-  readonly answers: Readonly<Record<string, number>>
-}
-
 /** What the browser knows of publishing in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. What a node's page counted of the calls it answered is that package's own section of the report. */
 export interface PublishingReading {
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: boolean
   /** The way to reach this computer: the port switch, what the router did, and how the node was started. */
   readonly reach: PortReading
-  /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
-  readonly keeping: KeepingReading
-  /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
-  readonly delete: Readonly<Record<string, number>>
   readonly pinning: PinningReading
 }
 
@@ -313,7 +290,6 @@ export interface DiagnosticsFacts {
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   readonly hostedRoads: HostedRoadsReading
-  readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
   /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
   readonly packages: Readonly<Record<string, ReportSection>>
@@ -353,8 +329,6 @@ export interface Diagnostics {
   readonly webFetch: WebFetchReading
   /** The requests to a hosted service that were refused for where its server is, by road and reason. */
   readonly hostedRoads: HostedRoadsReading
-  /** What the scans before publishing found and what the person answered, as counts. */
-  readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
   /** What each package that adds a section says of itself, by package name in order: counts, switches and fixed words, never an address, a name or a site's data. Absent for a package that has none or whose section could not be read. */
@@ -439,7 +413,6 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
-    publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
     packages: statedSections(facts.packages),
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),

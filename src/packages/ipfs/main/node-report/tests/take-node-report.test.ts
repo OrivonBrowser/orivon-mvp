@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { askNodeToListen, clearNodeReach, nodeReachReported, sayNodeHolds, sayPublishYes } from '../../../../../main/announce/node-reach-hook.js'
+import { clearNodeReach, nodeReachReported } from '../../../../../main/announce/node-reach-hook.js'
 import { createNodeSettings } from '../../node-settings/node-settings.js'
-import { PUBLISH_HELD, PUBLISH_HELD_VALUE, PUBLISH_YES_VALUE, PUNCH_FAILED_VALUE, reachOfReport, reportOf, WITHDRAW_ROUTER_KEY } from '../../../node-report.js'
+import { reachOfReport, reportOf, WITHDRAW_ROUTER_KEY } from '../../../node-report.js'
 import type { PageReach } from '../../../node-report.js'
 import { NODE_DEFAULTS } from '../../../node-values.js'
 import { installNodeReport } from '../take-node-report.js'
@@ -18,7 +18,7 @@ function world () {
 }
 
 describe('what the node page says of the settings', () => {
-  it('reaches the settings the announcer reads, so keep announced off and a relay hold', () => {
+  it('reaches the settings core reads, so keep announced off and a relay hold', () => {
     const { settings, taker } = world()
     const changed: string[] = []
     settings.onChange((setting) => { changed.push(setting) })
@@ -28,7 +28,7 @@ describe('what the node page says of the settings', () => {
     expect(changed.sort()).toEqual(['announce', 'relay'])
   })
 
-  it('changes nothing, and notifies nobody, for what the announcer already reads', () => {
+  it('changes nothing, and notifies nobody, for what core already reads', () => {
     const { settings, taker } = world()
     const changed: string[] = []
     settings.onChange((setting) => { changed.push(setting) })
@@ -45,7 +45,7 @@ describe('what the node page says of the settings', () => {
 })
 
 describe('what the node page says of how it is reached', () => {
-  it('reaches the announcer\'s reach source as the page said it', () => {
+  it('reaches the report\'s reach reading as the page said it', () => {
     const { taker } = world()
     expect(nodeReachReported()).toBeUndefined()
     taker.take(reportOf(NODE_DEFAULTS, REACH))
@@ -62,51 +62,6 @@ describe('what the node page says of how it is reached', () => {
     expect(lines).toEqual(['[ipfs] the node page\'s report was not one this browser reads'])
     expect(reachOfReport({ ...reportOf(NODE_DEFAULTS, REACH), mapping: 'mapped', mappedPort: 0 })).toBeUndefined()
     expect(reachOfReport({ ...reportOf(NODE_DEFAULTS, REACH), fellBack: 'a cause nobody knows' })).toBeUndefined()
-  })
-})
-
-describe('asking the node to listen on its port instead of punching', () => {
-  const PUNCHING: PageReach = { mapping: { state: 'none' }, via: 'punch', fellBack: 'none', punchable: true, port: 51234, settled: true }
-
-  it('is on its way for a node started to punch, and the page is lent the cause until it says it listens', () => {
-    const { taker } = world()
-    taker.take(reportOf(NODE_DEFAULTS, PUNCHING))
-    expect(taker.values()).toEqual({})
-    expect(askNodeToListen('symmetric-nat')).toBe(true)
-    expect(taker.values()).toEqual({ [PUNCH_FAILED_VALUE]: 'symmetric-nat' })
-    taker.take(reportOf(NODE_DEFAULTS, { ...PUNCHING, via: 'port', fellBack: 'symmetric-nat' }))
-    expect(taker.values()).toEqual({})
-  })
-
-  it('is not on its way for a node that was not punching, or was sent back already, and lends nothing', () => {
-    const { taker } = world()
-    expect(askNodeToListen('no-public-relay')).toBe(false)
-    taker.take(reportOf(NODE_DEFAULTS, REACH))
-    expect(askNodeToListen('no-public-relay')).toBe(false)
-    taker.take(reportOf(NODE_DEFAULTS, { ...PUNCHING, via: 'port', fellBack: 'no-public-relay' }))
-    expect(askNodeToListen('no-public-relay')).toBe(false)
-    expect(taker.values()).toEqual({})
-  })
-})
-
-describe('what the announcer says of publishing', () => {
-  it('lends the page nothing before a yes while the node holds nothing', () => {
-    const { taker } = world()
-    expect(taker.values()).toEqual({})
-  })
-
-  it('lends the page the yeses and whether the node holds something as the announcer says them, beside the cause to listen for', () => {
-    const { taker } = world()
-    sayPublishYes()
-    expect(taker.values()).toEqual({ [PUBLISH_YES_VALUE]: '1' })
-    sayPublishYes()
-    sayNodeHolds(true)
-    expect(taker.values()).toEqual({ [PUBLISH_YES_VALUE]: '2', [PUBLISH_HELD_VALUE]: PUBLISH_HELD })
-    taker.take(reportOf(NODE_DEFAULTS, { mapping: { state: 'none' }, via: 'punch', fellBack: 'none', punchable: true, port: 51234, settled: true }))
-    expect(askNodeToListen('symmetric-nat')).toBe(true)
-    expect(taker.values()).toEqual({ [PUNCH_FAILED_VALUE]: 'symmetric-nat', [PUBLISH_YES_VALUE]: '2', [PUBLISH_HELD_VALUE]: PUBLISH_HELD })
-    sayNodeHolds(false)
-    expect(taker.values()).toEqual({ [PUNCH_FAILED_VALUE]: 'symmetric-nat', [PUBLISH_YES_VALUE]: '2' })
   })
 })
 

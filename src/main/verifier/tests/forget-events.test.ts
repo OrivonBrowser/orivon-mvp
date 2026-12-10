@@ -4,20 +4,6 @@ import { ForgetEvents } from '../forget-events.js'
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('what is told after a forget', () => {
-  it('tells each listener of a change, and a clear to the ones that asked for it only', () => {
-    const events = new ForgetEvents()
-    const changed = vi.fn()
-    const cleared = vi.fn()
-    events.onChanged(changed)
-    events.onCleared(cleared)
-    events.changed()
-    expect(changed).toHaveBeenCalledTimes(1)
-    expect(cleared).not.toHaveBeenCalled()
-    events.cleared()
-    expect(cleared).toHaveBeenCalledTimes(1)
-    expect(changed).toHaveBeenCalledTimes(1)
-  })
-
   it('tells the salt a clear replaced to the ones that asked for it, between the clear beginning and its end', () => {
     const events = new ForgetEvents()
     const told: string[] = []
@@ -44,9 +30,9 @@ describe('what is told after a forget', () => {
   it('stops telling a listener that unsubscribed', () => {
     const events = new ForgetEvents()
     const listener = vi.fn()
-    const off = events.onChanged(listener)
+    const off = events.onCleared(listener)
     off()
-    events.changed()
+    events.cleared()
     expect(listener).not.toHaveBeenCalled()
   })
 

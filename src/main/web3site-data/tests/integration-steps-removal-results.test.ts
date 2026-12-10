@@ -22,7 +22,6 @@ function deletes (chosen: readonly string[], results: Readonly<Record<string, Go
   const installed = [row(SCORE), row(FEED)]
   const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), list: () => [] }
   const steps = integrationSteps({
-    lastingAddresses: { chosen: false, blocked: () => false, principalsOf: () => [], forget: async () => 'gone', kept: () => {} },
     chosen,
     integrations: () => ({ entries: () => installed, privateSession: false, namedUnreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
     principalsKeepingFor: () => [],

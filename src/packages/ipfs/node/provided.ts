@@ -99,7 +99,10 @@ export function createProvided (deps: ProvidedDeps): Provided {
       return reply.ok ? { cid: reply.pin.cid, bytes: reply.pin.bytes ?? 0 } : fails(reply, true)
     },
     unpin: async (context: IntegrationCallContext, cid: unknown) => {
-      const reply = await deps.keeps.pin(spaceOf(context), text(cid), true, context.signal, msLeft(context))
+      const named = spaceOf(context)
+      // The pin is what keeps an announced folder: one the node still announces is withdrawn (`unprovide`) before it is let go of, so a pin never goes while its root is still put to the network.
+      if (await deps.announced?.announces(context, cid) === true) throw deps.refusal('the folder is still announced: withdraw it first')
+      const reply = await deps.keeps.pin(named, text(cid), true, context.signal, msLeft(context))
       if (!reply.ok && reply.failure === 'not-found') return false
       return reply.ok ? true : fails(reply, true)
     },

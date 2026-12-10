@@ -12,11 +12,11 @@ export interface LendKeptNamesCarry extends KeptNamesOwners {
   readonly principal: string
 }
 
-export function lendKeptNamesCarry ({ folder, principal, principals, siteIdOf }: LendKeptNamesCarry): void {
+export function lendKeptNamesCarry ({ folder, principal, principals, idOf, siteIdOf }: LendKeptNamesCarry): void {
   // The ids are handed to the node's own host: a Delete of a site that ends one tells that page, so it drops the names it holds under it.
   const host = hostIdOf(principal)
   lendHostOffer(principal, keptNamesCarryOffer({
-    folder, principals, siteIdOf: (site) => siteIdOf(site, host),
+    folder, principals, idOf, siteIdOf: (site) => siteIdOf(site, host),
     say: (line) => { console.log(line) },
     refuse: (why) => { noteProblem({ area: CARRY_AREA, code: why, summary: KEPT_NAMES_NOT_MOVED_WORDS }) }
   }))

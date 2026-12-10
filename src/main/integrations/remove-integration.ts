@@ -63,6 +63,11 @@ export interface RemoveDeps {
    * refused, or that could not let go of what the integration kept or delete its folder, leaves it owed, so an integration installed again under the principal is told what it may still hold. Absent in a build with no sender.
    */
   readonly forgetOwed?: (principal: Principal) => void
+  /**
+   * Ends the id the integration's own calls were handed (`IntegrationCallContext.siteId`): every host that was handed it is owed it, so the page that kept something under it lets go of it. Runs once the row is
+   * unlisted and the grants are gone, whether or not the files could be let go of, since no call is made as the integration any more. Absent in a build with no ids.
+   */
+  readonly forgetIds?: (principal: Principal) => void
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
   /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
@@ -169,6 +174,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     const code = (error as { readonly code?: unknown } | null)?.code
     noteProblem({ area: 'integration', summary: FOLDER_REMAINS_NOTE, code: 'integration-folder-remains', detail: `${principal}: ${typeof code === 'string' ? code : 'the folder could not be deleted'}` })
   }
+  deps.forgetIds?.(principal)
   if (!keptFilesRemain && !folderRemains) deps.forgetOwed?.(principal)
   return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}), ...(folderRemains ? { folderRemains: true as const } : {}), ...(wallet === 'owed' ? { walletOwed: true as const } : {}) }
 }

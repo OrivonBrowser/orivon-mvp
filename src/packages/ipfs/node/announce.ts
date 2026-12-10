@@ -55,6 +55,8 @@ export interface AnnounceDeps {
 export interface Announced {
   readonly IPFS_0_2: IntegrationImplementation
   readonly IPFS_0_3: IntegrationImplementation
+  /** Whether the node announces `cid` for the caller's space now. A node that cannot be asked is `unavailable`; one that runs without having been started to publish announces nothing. */
+  readonly announces: (context: IntegrationCallContext, cid: unknown) => Promise<boolean>
 }
 
 const msOf = (context: IntegrationCallContext): number => Number.isFinite(context.deadlineAt) ? Math.max(1, context.deadlineAt - Date.now()) : CALL_MS
@@ -274,7 +276,12 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
   const counted = (implementation: IntegrationImplementation): IntegrationImplementation => deps.notes === undefined ? implementation : counting(implementation, deps.notes, outcomeOf)
   return {
     IPFS_0_2: counted({ ...publish, ...address, namePublish: namePublish(false) }),
-    IPFS_0_3: counted({ ...publish, ...address, ...address3, namePublish: namePublish(true) })
+    IPFS_0_3: counted({ ...publish, ...address, ...address3, namePublish: namePublish(true) }),
+    announces: async (context, raw) => {
+      const cid = canonicalCid(text(raw))
+      if (cid === undefined || context.partition === undefined) return false
+      return (await announcedRoots(context)).some((item) => item.cid === cid)
+    }
   }
 }
 

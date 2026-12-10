@@ -1,156 +1,39 @@
-# `src/main/announce/`: announcing a kept folder, and naming it
+# `src/main/announce/`: what the browser keeps of publishing
 
-**What lives here.** `provide`, `unprovide`, `published`, `publishedAddresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s and `IPFS_0_3`'s `publish` and `address` groups, and the names a site keeps (`name-keeping.ts`) (groups
-only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no integration is asked). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
-Announcing cannot be taken back, so the order of the checks is the design.
+**What lives here.** The IPFS node's page answers the `publish` and `address` groups of `IPFS_0_2` and `IPFS_0_3` ([`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md)): it announces a folder a site kept, makes
+and lists its keys, keeps the names it puts again, and holds the node running while it announces or names something, all under the id the browser hands each call. The person's yes to such a call is the gate's
+(`../standards/confirm-each-call/`), and the check of what is published is the answering integration's own. What is left here is the browser's part: the book of the yes answers the gate asks and the reading the report
+states the way to be reached from.
 
 | File | What it is |
 |---|---|
-| `published-addresses.ts` | `publishedAddresses`: what this computer published for a site (keys, folders, Swarm feeds), and `spelledAsContenthash` |
-| `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
-| `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
-| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. |
-| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` |
-| `node-reach-hook.ts` | What the node's page said of its reach, the way to ask it to listen, and the yes and hold told back to it: the package fills it |
-| `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
-| `stops.ts` | How a call ends without an answer and is counted: `stop`, `failedWith` (a closed word of the node's reason is kept) |
-| `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
-| `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
-| `pin-port.ts`, `release-hook.ts` | The service as announce asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
-| `stats.ts` | What the report and the log say of announcing |
-| `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
-| `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how an unreadable file is treated |
-| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check, the question panel and the hold, and acts on what a Delete or a clear of cached data tells it; imports `electron` through `../publish-scan/ask-in-tab.ts` |
+| `yes-book.ts` | The yes answers kept per (caller, content id, network); `clear()` forgets them all |
+| `install-publishing.ts` | Builds the book and the reader the report states the way to be reached from, and forgets the yes answers when cached data is cleared |
+| `node-settings-hook.ts` | The settings the person made on the package's page, as core reads them: the package fills it |
+| `node-reach-hook.ts` | What the node's page said of its reach: the package fills it |
+| `pin-port.ts`, `release-hook.ts` | The pinning service as core asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
 
-## The order
+## The yes book
 
-`provide(cid)` does these, in this order, and the call ends at the first that says no:
-
-1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (its announce switch). A way is the
-   router's port (the IPFS package's `tcp.router` grant) or a relay the person named (its relay, no default). With neither the call is
-   `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
-   instead, and announcing is checked first.
-2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
-   are all `invalid`, the answer for a folder never imported, so a site cannot probe another's space. A node that cannot say what the caller
-   keeps is `unavailable`, never "not kept".
-3. The check before publishing (`../publish-scan/`). Its verdict is the function's value, never an error that varies by reason: `ok`;
-   `exclude` with the paths to leave out; `ask-agent` with the kinds of what was found; `dismissed`; `unscanned` with a fixed reason. Only
-   `ok` goes on. A check that throws has not scanned the folder and reads as `unscanned`.
-4. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site in the panel's header, the folder in its short form, where it will
-   be reachable, whose address visitors and the network will see (this computer's, when the router's port is a way, and the relay's, to the visitors who come through
-   it; when the build can punch, the sheet adds that a hole is punched in a router that opens no port), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
-   Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. The node's page asks the router for its port itself, at each start of the node (`../../packages/ipfs/node/publish-port.ts`). A Not now, a held-back folder and an unkept one open nothing; a name of a folder
-   not yet announced is asked the same way, so it opens the port too. Publish anyway on the check's own sheet is not that yes: the check's sheet
-   serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
-   follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
-   sheet announces nothing. With a service set the
-   sheet names it, says it keeps a copy of everything in the folder and that the person pays it. A yes given on a sheet that named a service also
-   covers announcing with none, and a yes given on one that named none does not cover a service. Two calls for one folder raise one sheet. `ASK_BEFORE_ANNOUNCE` is the named constant that turns the sheet off in a test;
-   it is on.
-5. The node announces. Its answer is read for its shape; a failure is `unavailable` and has announced nothing the caller was not told of.
-6. Only after that, and only when the service set now is the one the sheet named, the pinning service is asked once to keep the folder, with the
-   addresses the node says it can be fetched from. The page's call has already been answered: the ask is not waited for, and what it ends in (asked,
-   already held, no funds, token refused, unreachable) is a state `published()` reads and a count the report keeps, never an error of the announce.
-7. After a successful announce the node is watched for who can open the site (`reach-watch.ts`): every 15 seconds, up to ten minutes, the browser reads the router's
-   answer and the node's (`reach.ts`), and once the node has run long enough (two minutes) and still no visitor can dial it, a sheet says so, why, and what can be
-   done, in order (`reach-sheet.ts`). It is shown once per reason in a run, and it is a notice, never a question: nothing waits on it.
-   A node that says punching cannot work is started again to listen on a port, once per run, and the notice then names the steps that need one ([`DESIGN.md`](DESIGN.md)).
-
-A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
-`namePublish(label, cid, lifetime?)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps, the lifetime 1 s to a year, `name-lifetime.ts`), and, when the
-folder is not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
-node under the caller's key scope, one key per label. `published()` lists what the caller keeps, where it is held, whether it
-is announced or named, whether a relay is set, whether the node can be reached by peers, and who can open the sites (`reach`: `direct`, `punch`, `relay`, `checking`,
-`unreachable` or `off`, with a `reason` for `unreachable`; `punch` is the node's word that a hole is punched in a router that maps no port, and `no-public-relay` and
-`symmetric-nat` are its words for a hole that cannot be, read from `GET /orivon/provided` by [`reach.ts`](../../protocols/ipfs-node/reach.ts) each time and so following it with no
-restart; [`reach-watch.ts`](reach-watch.ts) keeps looking while the node says `checking`), and for each folder it announced what the pinning service holds of it
-(`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
-service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
-one content id at a time, what it holds; with announcing off or no way to be reached every one reads `none`. `namePublish` does not ask the service. `unprovide` asks the service to let go of a folder only when the node
-confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `publishedAddresses()` is for the browser's own
-use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
-points can say whether the new value was published here (`../names/`); it is not counted in the report.
-
-## Where the keys are
-
-A site's IPNS keys are kept in the node under a scope of their own, not under the partition its folders are pinned in. Clearing cached data deletes the node's pins and
-replaces the partition salt, and a Delete retires the partition, but a key is a site's lasting address and neither takes it: `verifierIpfsPublish` names the scope
-from the caller's partition at generation 0, and the verifier host makes the node's header from it and a salt that nothing replaces
-([`../../protocols/verifier-host/partition-key.ts`](../../protocols/verifier-host/partition-key.ts) `keyScopeOf`). The node keeps the keys sealed
-([`../../protocols/ipfs-node/README.md`](../../protocols/ipfs-node/README.md)). What the node says of its keys and its republishing is asked by `verifierIpfsPublishing`, which
-is not among the operations a page's call can reach (`IpfsPageOp` has no such operation).
+A yes is for one caller, one content id and one network (`ipfs`, `swarm`, `swarm-own`, or a standard's group), lasts for the run, and is forgotten when the caller stops announcing the folder, when a Delete retires the site's
+partitions and when cached data is cleared. The gate keeps it; so does the Swarm publisher beside it.
 
 ## What clearing cached data reaches
 
-Clearing cached files deletes the node's pins and the roots announced for them, so a site published from this computer is offline until it is published again;
-the words of the Cached files option say so. The keys and the node's identity are kept, so publishing again gives the same address, and the record of which
-sites made a key ([`../verifier/keyed-principals.ts`](../verifier/keyed-principals.ts)) is not emptied. What is forgotten with the cache is what was
-answered about it: the yes answers (`yes-book.ts` `clear()`), so announcing the same folder is a new question, the scan's answers kept for a content id, and
-the hold's record of what the node said last, which is read again from the node when it next answers. `install-announcer.ts` learns of the clear through
-`ForgetNotices`, a structural type the process hands in, so this directory imports nothing from the verifier. The words of the option and their test are in
-[`../../renderer/pages/settings/clear-data.ts`](../../renderer/pages/settings/clear-data.ts).
-
-## What a Delete does to what was announced
-
-A Delete of a site withdraws each root the site's code announced (`unprovide`), in every profile it ran in, before the pins under them are let go of
-([`../verifier/withdraw-announces.ts`](../verifier/withdraw-announces.ts)); a node that cannot be asked, or a root it will not withdraw, makes the Delete
-report that the files may still be held, and the hold asks the node again afterwards (`ForgetNotices.onChanged`). The site's lasting addresses are a
-question of their own on the armed Delete, ticked unless the person unticks it, with a count and no name: ticked deletes every key the site's principals made,
-in the shared scope and in each profile's; unticked keeps them, and the site can use them again. A Delete that cannot reach the node keeps the keys and the
-record of who made them and writes the debt down (`keyed-principals.json`), and the next start that finds the node ready pays it
-([`../verifier/key-forget.ts`](../verifier/key-forget.ts)). The yes answers and the scan's answers are kept with the number of times the site's partitions were retired, so after a Delete the same folder is asked about and checked again.
-
-## Keeping the node running
-
-A site announced from this computer is reachable only while the node runs, and a name lapses unless the node renews it (every 4 hours; a root is
-announced again every 12). So the node is held while something is published ([`publishing-hold.ts`](publishing-hold.ts), and
-[`../verifier/local-node-subsystem.ts`](../verifier/local-node-subsystem.ts) `hold`): the ten minutes with no ask and the verifier host's sleep do
-not put it to sleep, and releasing it gives it the ten minutes again. Holding starts nothing.
-
-- **Only the node's answer decides.** `refresh()` asks the node what it keeps (`verifierIpfsPublishing`: counts only) and holds it while the
-  roots it announces plus the names it keeps are more than none. A page's call is only the occasion to ask: the announcer's `onChange` runs after
-  an announce, a withdrawal, a key made and a name published, and the hold also asks when the node becomes ready and when the switch or the relay
-  changes. A node that cannot answer, or is not running (asking would start it), changes nothing: a held node stays held.
-- **Resumed at launch.** `ipfs-publishing.json` in the profile folder holds `{ version: 1, held }`: what the node said last time. At launch, when
-  it says held, announcing is on and a relay is set, the node is started after a quiet time, the verifier host is started if it is not running (the
-  node's answer travels through it, and `verifierIpfsPublishing` starts none), and the node is asked. The record never holds anything by
-  itself. A file that is not JSON is copied aside byte for byte and the record starts over; JSON of a shape or version this build does not know,
-  a file past 4 KiB and one that cannot be read are copied where they can be, read as not held, and never written over. Unknown members of a
-  readable file are carried by a write.
-- **The switch.** Off, nothing is held, announced or renewed, the node is started again without `--publish`, and nothing is forgotten: the keys,
-  the pins and the announce records stay, and the record keeps what it said, so turning it on again resumes. `published().relay` reads `none` and
-  the pins read as not announced, as with no relay; a page is told `unavailable`.
-- **A private session** holds nothing and keeps no record.
-
-## What a page can learn
-
-The page is told `unavailable` when an announce has no way to be reached, announcing is off, or the node cannot do what was asked, in the closed set of words of
-[`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) and never the node's own detail (`../standards/failure-words.ts` tells them); `published().relay` and
-`.reach` say the rest. `published()` is never `unavailable` for a node that runs: until the first yes it is not started to publish, so each folder the caller keeps reads
-`held: 'this-computer'`, `announced: 'no'`, and the report counts the list `idle`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
+Clearing cached files deletes the node's pins and the roots announced for them, so a site published from this computer is offline until it is published again. The keys and the node's identity are kept. What is forgotten
+with the cache is what was answered about it: the yes answers kept for a content id. `install-publishing.ts` learns of the clear through `ForgetNotices`, a structural type the process hands in, so
+this directory imports nothing from the verifier.
 
 ## The report
 
-`orivon://report` states whether a relay is set and the way to reach this computer (the port switch, where the router stands, how the node was started): counts and fixed words. What the node's page counted of its publish and address calls
-by outcome, whether the sites are reached and why not, and how many names are kept, is the IPFS package's section (`packages.ipfs`). A `keeping` block says whether announcing is on, where the secret that
-seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
-and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
-into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A `delete` block counts what the last Deletes did
-by outcome (`unprovided`, `unprovide-failed`, `dropped`, `kept-by-choice`, `not-reachable`, `failed`), how many principals have a lasting address, how many are owed for
-removal and whether the record of them is unreadable ([`../verifier/forgotten-stats.ts`](../verifier/forgotten-stats.ts)). A content id, a key, a name and the
-relay's address are not in the report, and not in the log line each outcome writes (`[ipfs-announce] <kind>: <outcome>`, `[ipfs-announce] hold:
-held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report reads it.
+`orivon://report` states whether a relay is set and the way to reach this computer (the port switch, where the router stands, how the node was started). Counts and fixed words only: a content id, a key, a name and the
+relay's address are not in the report or the log. What the node's page counted of its calls, whether the sites are reached and why not, what the node holds and how many names are kept is the IPFS package's section
+(`packages.ipfs`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report reads the reader this directory fills.
 
-**Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks, the node
-to hold, the record and the log.
+**Tied to Electron?** No. It takes what the process hands in.
 
-**What it depends on.** `pin-port.ts` (the service's types, nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
-(the pin and publish request types), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),
-[`../shell/question/`](../shell/question/) (the question's shape), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical
-content id), [`../../protocols/verifier-host/keep-protocol.ts`](../../protocols/verifier-host/keep-protocol.ts) (the operations and their answers).
+**What it depends on.** `pin-port.ts` (the service's types), [`../diagnostics/`](../diagnostics/) (the report's readings).
 
-**What it must never import.** `electron` outside `install-announcer.ts`; the verifier subsystem (the requests are handed in); anything that
-opens a connection of its own. Nothing here announces a content id the caller was not shown a sheet for, or one the check did not pass.
+**What it must never import.** `electron`; the verifier subsystem (what it needs is handed in); anything that opens a connection of its own.
 
 **Owner stream.** `broker`.

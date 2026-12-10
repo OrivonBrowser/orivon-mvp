@@ -13,7 +13,6 @@ const ORIGIN = 'https://site.example'
 
 function stepsOver (connections: { forget: (origin: string, keeping?: readonly string[]) => void, forgetPrincipals: (principals: readonly string[]) => void }) {
   return integrationSteps({
-    lastingAddresses: { chosen: false, blocked: () => false, principalsOf: () => [], forget: async () => 'gone', kept: () => {} },
     chosen: [],
     integrations: () => undefined,
     principalsKeepingFor: () => [],

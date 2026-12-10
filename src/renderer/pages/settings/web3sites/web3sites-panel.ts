@@ -10,12 +10,11 @@ import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
 import { budgetItem } from '../../shared/budget-row.js'
-import { BUDGET_REFUSED, addressesLine, addressesWords, armedDeleteWords, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { BUDGET_REFUSED, armedDeleteWords, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import { noExportWords, noImportWords } from './data-transfer-words.js'
 import { keptRecordsWords } from './kept-records-words.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
-import { renderPublished } from './web3sites-published.js'
 
 /** One row of the panel: what the permission is, in words, and the switch that gives or takes it. */
 function switchRow (icon: SVGSVGElement, message: string, options: { on: boolean, disabled: boolean, busy?: boolean, warning: boolean, focusKey: string, note?: string, problem?: string }, change: (on: boolean) => void): HTMLElement {
@@ -175,22 +174,6 @@ function deleteChoices (site: SiteRow, part: Web3sitesPart): HTMLElement {
   }))
 }
 
-/** The entry of the Delete question for the site's lasting IPFS addresses: ticked unless the person unticks it, with a line under it for what happens to them. */
-function addressesChoice (site: SiteRow, part: Web3sitesPart, line: string): HTMLElement {
-  const kept = part.addressesKept.has(site.origin)
-  const input = h('input', { type: 'checkbox', checked: !kept })
-  input.dataset['focusKey'] = `${site.origin}|remove|addresses`
-  input.dataset['removeKind'] = 'addresses'
-  input.addEventListener('change', () => {
-    // A click leaves the box focused, and a focused input that is not settled holds every redraw (main.ts).
-    input.dataset['settled'] = 'true'
-    part.tickAddresses(site.origin, input.checked)
-  })
-  return h('div', {},
-    h('ul', { className: 'w3s-remove-list', id: 'w3s-remove-addresses' }, h('li', {}, h('label', { className: 'check' }, input, h('span', { textContent: line })))),
-    h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-addresses', textContent: addressesWords(site, kept) }))
-}
-
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (part.armedDelete === site.origin) {
@@ -198,13 +181,11 @@ function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
     const armed = armedDeleteWords(site, status)
     const libraries = libraryWords(site, status, part.ticked.get(site.origin))
     const kept = keptRecordsWords(site, status, part.ticked.get(site.origin))
-    const addresses = addressesLine(status)
     return h('div', { className: 'w3s-status-block' },
       h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }),
       deleteItems(status).length === 0 ? null : deleteChoices(site, part),
       kept === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-kept', textContent: kept }),
-      libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }),
-      addresses === undefined ? null : addressesChoice(site, part, addresses))
+      libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }))
   }
   const problem = part.dataProblem.get(site.origin)
   if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
@@ -231,7 +212,6 @@ export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HT
     routeRow(site, part),
     h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),
     site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }),
-    renderPublished(part.dataStatus.get(site.origin)),
     actionsBar(site, part),
     actionStatus(site, part))
   return panel
