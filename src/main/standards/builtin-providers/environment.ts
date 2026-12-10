@@ -18,8 +18,6 @@ import type { ProviderContext, ServedParties } from '../standard-router.js'
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'> & {
   /** Names and records the id of a site for the host a call is handed to; absent in a build with nothing to keep it in. */
   readonly verifierSiteId?: SiteIdHand
-  /** The id a call for a principal is handed now, named without recording it for any host. */
-  readonly verifierSiteIdNow?: (principal: string) => string | undefined
   /** The ids a Delete ended, which the sender of every retirement tells beside the stamps. */
   readonly siteIds?: EndedIds
 }

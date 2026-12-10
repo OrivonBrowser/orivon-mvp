@@ -335,11 +335,16 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
           fresh.push({ site, name, record, every, bytes, sequence: unmarshalled.sequence, validUntil })
         } catch { return 'failed' }
       }
-      // The book takes each name its site may keep; the durable list is written with the whole book, and a write that fails takes them back, so the page keeps none and the browser keeps the file.
+      // The book takes each name its site may keep; the durable list is written with the whole book, and a write that fails takes them back, so the page keeps none and the browser keeps the file. A name the book
+      // has no room for is never dropped with the file: the move answers `failed` and takes back what it added, so every name stays in the browser's file until the book can hold them all.
       const held = new Set(book.every().map(({ site, keep }) => `${site}\0${keep.name}`))
       const added: typeof fresh = []
       for (const entry of fresh) {
-        if (held.has(`${entry.site}\0${entry.name}`) || book.room(entry.site, entry.name) !== 'ok') continue
+        if (held.has(`${entry.site}\0${entry.name}`)) continue
+        if (book.room(entry.site, entry.name) !== 'ok') {
+          for (const done of added) book.unkeep(done.site, done.name)
+          return 'failed'
+        }
         book.keep(entry.site, entry.name, entry.bytes, entry.sequence, entry.validUntil, entry.every)
         held.add(`${entry.site}\0${entry.name}`)
         added.push(entry)

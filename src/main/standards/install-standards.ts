@@ -31,7 +31,8 @@ import type { PortWay } from '../announce/install-announcer.js'
 import { keptNames } from '../announce/kept-names-store.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
-import { installIpfsPackage, keepsRootThrough, publishedRootsThrough } from '../../packages/ipfs/main/index.js'
+import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/index.js'
+import { knownSiteOwners } from '../pages/known-site-owners.js'
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
@@ -138,9 +139,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
   keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  // The sites the browser knows: what the package's copy at the pinning service and its move of the names sites kept are made over.
-  const knownSites = (): readonly string[] => [...new Set(ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [])]
-  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, sites: { callers: knownSites, announced: publishedRootsThrough(standards.router.forBroker) }, ...(verifier.verifierSiteIdNow !== undefined && { keptNamesOwners: { principals: knownSites, siteIdOf: verifier.verifierSiteIdNow } }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
+  // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
+  const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
+  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(keptNamesOwners !== undefined && { keptNamesOwners }), ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.

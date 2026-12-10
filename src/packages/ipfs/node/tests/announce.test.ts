@@ -8,6 +8,8 @@ import { CID } from 'multiformats/cid'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../../test/apps/ipfs-gateway/gateway.mjs'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
+import { codePartition } from '../../../../main/verifier/code-partitions.js'
+import { siteIdOf } from '../../../../main/verifier/site-ids.js'
 import { KEYS_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
 import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
 import { keyScopeOf } from '../../../../protocols/verifier-host/partition-key.js'
@@ -57,9 +59,13 @@ async function keptBy (book: ReturnType<typeof createSiteNames>, site: string): 
 describe('the keys a site makes', () => {
   it('are made under the id the call carries, as the node holds the keys of sites that made them before', async () => {
     const { ops, sent } = await rig()
-    // The id of a site is the browser's own construction, handed over as it is: the value a key was made under before the page answered.
-    const id = keyScopeOf('11'.repeat(32), 'code:site.example#0')
-    expect(id).toBe('z2JSiTEGC7iRz02Fccnzfj0-8TqV3odTQ8_cRfNOVhM')
+    // The id of a site is the browser's own construction, handed over as it is: the value a key was made under before the page answered. Both constructions, the id a call carries now and the scope the host's own
+    // publish door derives from the site's partition (`keyScopeOf` over `codePartition`, which is what it sent the node as the keys header), come to the one literal, so a key made before is still in reach.
+    const SALT = '11'.repeat(32)
+    const GOLDEN = 'iWMosO8mMDceFNELG0JULIu4zkDErp5AbLqLZAAjfj8'
+    expect(siteIdOf(SALT, 'https://site.example', 0)).toBe(GOLDEN)
+    expect(keyScopeOf(SALT, codePartition('https://site.example', 0))).toBe(GOLDEN)
+    const id = GOLDEN
     const made = await ops.run({ space: SPACE_A, siteId: id, op: { op: 'key-create', label: 'blog' } })
     expect(made.ok).toBe(true)
     expect(sent.filter((each) => each.path === '/orivon/ipns/keys').map((each) => each.keys)).toEqual([id])

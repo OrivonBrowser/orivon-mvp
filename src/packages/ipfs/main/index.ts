@@ -37,12 +37,12 @@ export interface IpfsPackageInputs extends PinningInputs {
   readonly isPrivate: boolean
   /** The browser's earlier setting of opening a port on the router, lent once to the node's page; on when absent. */
   readonly earlierOpenPort?: () => boolean
-  /** The sites the browser knows and the roots each announces now, as the site itself would list them: what the copy at the person's pinning service is made from once the node's page counts an announce. Without it no copy is asked for. */
+  /** The sites the browser knows and the roots each announces now, as the site itself would list them: what the copy at the person's pinning service is made from once the node's page counts an announce. Without it no copy is asked for, and core passes none until the sheet of a publish names the service. */
   readonly sites?: {
     readonly callers: () => readonly string[]
     readonly announced: (caller: string, signal: AbortSignal) => Promise<readonly string[]>
   }
-  /** The principals the browser knows and the id each now carries, for the one-time move of the names sites kept put again that an earlier version wrote in the profile. Without it they stay where they are. */
+  /** The principals the browser knows and the id a call for each is handed, for the one-time move of the names sites kept put again that an earlier version wrote in the profile. Without it they stay where they are. */
   readonly keptNamesOwners?: KeptNamesOwners
 }
 
