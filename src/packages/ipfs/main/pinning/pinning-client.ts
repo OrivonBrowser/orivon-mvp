@@ -3,8 +3,6 @@
 // that could not be asked, told as a word and never as a throw, and no word carries the service's text. Every answer that tells whether a service is set (a name, a request that found none, a view) is told on to `standing`, which the report reads.
 import type { KeptByOthers, KeepOutcome, PinReading, PinState, PinningService, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
 import type { FailureKind } from '../../pinning/pin-wire.js'
-import type { ConnectInput, PinningSetup, SetupAnswer } from '../../pinning/pinning-setup.js'
-import type { PinningView } from '../../pinning/pinning-connection.js'
 import type { PinningStats } from './pinning-stats.js'
 
 /** Asks one function of PINNING_0_1; rejects with the error the router makes when no integration answers. */
@@ -13,9 +11,7 @@ export type AskPinning = (fn: string, args: readonly unknown[], signal?: AbortSi
 /** The most folders one call names, as the code's shape allows. */
 const MOST_CIDS = 256
 export const UNREADABLE_WORDS = 'the pinning service could not be read'
-const NOT_ASKED = 'the pinning service could not be asked'
 
-const NOT_SET: PinningView = { set: false, persistent: false }
 const STATES: readonly PinState[] = ['none', 'queued', 'pinning', 'pinned', 'failed', 'unknown']
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -34,7 +30,6 @@ function readingOf (value: unknown): { readonly cid: string, readonly reading: P
 
 export interface PinningClient {
   readonly service: PinningService
-  readonly setup: PinningSetup
   /** Asks the integration whether a service is set and tells `standing` what it answered; an ask that fails leaves what `standing` last held. Never rejects. */
   readonly refresh: () => Promise<void>
 }
@@ -129,39 +124,11 @@ export function createPinningClient ({ ask, stats, standing }: { readonly ask: A
     }
   }
 
-  const unasked = (outcome: FailureKind): SetupAnswer => ({ ok: false, outcome, field: 'service', reason: NOT_ASKED })
-  const answered = (answer: unknown): SetupAnswer | undefined => {
-    if (!isRecord(answer) || typeof answer['ok'] !== 'boolean' || typeof answer['outcome'] !== 'string') return undefined
-    return answer as unknown as SetupAnswer
-  }
-  async function settled (run: () => Promise<unknown>): Promise<SetupAnswer> {
-    let answer: SetupAnswer
-    try {
-      answer = answered(await run()) ?? unasked('shape')
-    } catch (error) {
-      answer = unasked(failureOf(error))
-    }
-    if (answer.ok) standing(answer.view.set)
-    return answer
-  }
-
-  const setup: PinningSetup = {
-    view: async () => {
-      try {
-        const view = await ask('view', [])
-        return isRecord(view) && typeof view['set'] === 'boolean' ? view as unknown as PinningView : NOT_SET
-      } catch {
-        return NOT_SET
-      }
-    },
-    connect: async (input: ConnectInput, signal) => await settled(async () => await ask('connect', [{ url: input.url, gateway: input.gateway, token: input.token }], signal)),
-    forget: async () => await settled(async () => await ask('forget', []))
-  }
   const refresh = async (): Promise<void> => {
     try {
       const view = await ask('view', [])
       if (isRecord(view) && typeof view['set'] === 'boolean') standing(view['set'])
     } catch { /* the integration could not be asked: what was held stays */ }
   }
-  return { service, setup, refresh }
+  return { service, refresh }
 }

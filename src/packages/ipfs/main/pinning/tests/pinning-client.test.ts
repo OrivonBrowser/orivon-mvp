@@ -24,8 +24,6 @@ describe('the browser\'s side when the integration cannot be asked', () => {
     expect(await client.service.release(CID, undefined, async () => new Set())).toBe('no-service')
     expect(await client.service.keep(CID, [])).toBe('network')
     expect((await client.service.states([CID])).get(CID)).toEqual({ state: 'unknown', reason: 'the pinning service could not be read' })
-    expect(await client.setup.view()).toEqual({ set: false, persistent: false })
-    expect(await client.setup.connect({ url: 'https://pins.example', gateway: '', token: 'tk_live_8f3a91c2d7e04b65a1f0' })).toMatchObject({ ok: false, outcome: 'network', field: 'service' })
     expect(stats.reading().keeps).toMatchObject({ network: 1 })
   })
 

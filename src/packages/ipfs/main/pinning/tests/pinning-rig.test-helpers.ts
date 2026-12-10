@@ -6,7 +6,6 @@ import { createPinningConnection } from '../../../pinning/pinning-connection.js'
 import type { CipherStore, PinningConnection, SecretsApi } from '../../../pinning/pinning-connection.js'
 import { createPinningService } from '../../../pinning/pinning-service.js'
 import { createPinningSetup } from '../../../pinning/pinning-setup.js'
-import type { PinningSetup } from '../../../pinning/pinning-setup.js'
 import { createPinningProvided } from '../../../pinning/provided.js'
 import { createPinningClient } from '../pinning-client.js'
 import type { AskPinning } from '../pinning-client.js'
@@ -27,7 +26,6 @@ export interface Rig {
   readonly connection: PinningConnection
   readonly store: ReturnType<typeof memoryStore>
   readonly service: PinningService
-  readonly setup: PinningSetup
   readonly asked: Array<{ readonly fn: string, readonly args: readonly unknown[] }>
 }
 
@@ -45,6 +43,6 @@ export function rigOver (options: { readonly stats: PinningStats, readonly cache
     if (call === undefined) throw new Error(`no function ${fn}`)
     return await call({ signal: signal ?? new AbortController().signal } as IntegrationCallContext, ...args)
   }
-  const { service, setup } = createPinningClient({ ask, stats: options.stats, standing: () => undefined })
-  return { connection, store, service, setup, asked }
+  const { service } = createPinningClient({ ask, stats: options.stats, standing: () => undefined })
+  return { connection, store, service, asked }
 }
