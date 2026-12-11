@@ -64,6 +64,14 @@ export const MAX_INSTANCES = 16
 export const COMPACT_AFTER = 4096
 
 
+/** What a sender owes its hosts: counts only, never a host, a stamp or a site (`orivon://report` states them). */
+export interface OwedCounts {
+  /** The hosts that have not heard a retirement they were owed, whether the spaces one by one or the one clear. */
+  readonly hosts: number
+  /** The retired spaces owed one by one, over every host. A host owed the clear holds none here: it is told the clear instead. */
+  readonly spaces: number
+}
+
 export interface ForgetSender {
   /**
    * `space` was handed to `principal` in a call's context, to its host on `route` or to its own host when none: a space not handed to that host before is written down in the ledger before this returns, so before the
@@ -99,6 +107,8 @@ export interface ForgetSender {
   readonly saltReplaced: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
+  /** What is owed to the hosts now, as counts: the report states it, so a Delete made while a host's page is not running shows what it left owed. */
+  readonly owing: () => OwedCounts
   /**
    * Whether a host that held data under one of `spaces` (a keep) was not reached when it was retired: it does not run, or its page took no handler, so it hears the space at its next start and lets go of
    * nothing before. A space a host only read is not one, and one the host has heard since is not.
@@ -453,6 +463,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true
       return false
+    },
+    owing () {
+      let spaces = 0
+      for (const spacesOf of owed.values()) spaces += spacesOf.size
+      return { hosts: new Set([...owed.keys(), ...owedAll]).size, spaces }
     },
     owesAsleep (spaces) {
       for (const asleep of unheard.values()) for (const space of spaces) if (asleep.has(space)) return true

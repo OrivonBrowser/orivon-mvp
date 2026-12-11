@@ -267,7 +267,7 @@ export class CodePartitions {
    * the next start (`createForgetsPayer`, `code-files-forget.ts`). Emptied by the clear, which deletes the node's database.
    */
   owed (): ReleasesOwed {
-    this.debts ??= createOwedList(join(this.dir, CODE_FORGETS_OWED_FILE), { store: 'code-forgets-owed', what: 'The forgets owed to the IPFS node', file: CODE_FORGETS_OWED_FILE }, this.sink)
+    this.debts ??= createOwedList(join(this.dir, CODE_FORGETS_OWED_FILE), { store: 'code-forgets-owed', what: 'The forgets owed to the integrations that keep files for sites', file: CODE_FORGETS_OWED_FILE }, this.sink)
     return this.debts
   }
 

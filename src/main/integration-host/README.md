@@ -108,7 +108,7 @@ what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget** (every route's instance with it), and the integration's removal refuses every start until its row is gone: [DESIGN.md](DESIGN.md).
 
-**What the sender keeps (`forget-sender.ts`).** A keep is counted per top-level site and refused past its share, never evicted; reads are bounded, and aged out by their stores: [DESIGN.md](DESIGN.md).
+**What the sender keeps (`forget-sender.ts`).** A keep is counted per top-level site and refused past its share, never evicted; reads are bounded, and aged out by their stores: [DESIGN.md](DESIGN.md). What it still owes its hosts is stated in the bug report as two counts (`integrationHosts.owes`: the hosts that have not heard a retirement, and the retired spaces owed to them one by one), through `../diagnostics/forget-owed-hook.ts`.
 
 **A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
 the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`

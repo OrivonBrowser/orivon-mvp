@@ -17,7 +17,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -324,6 +324,21 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.siteLimits)).not.toMatch(/private|200000/)
   })
 
+  it('states how the calls of a confirm-each-call group ended as four whole counts for each standard and group, the pairs asked about most first, and nothing a reader that knows more could add', () => {
+    expect(diagnostics.browser.confirmCalls).toEqual([{ code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 3, remembered: 2, 'by-mode': 0, declined: 1 }])
+    expect(Object.keys(diagnostics.browser.confirmCalls[0] ?? {})).toEqual(['code', 'group', 'allowed', 'remembered', 'by-mode', 'declined'])
+    const wider = [
+      { code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 1, remembered: 0, 'by-mode': 0, declined: 0, site: 'https://private.example', address: 'bafy-private-folder' },
+      { code: 'https://private.example', group: 'Some Site Text', allowed: 9, remembered: 9, 'by-mode': 0, declined: -4 },
+      ...Array.from({ length: 30 }, (_, at) => ({ code: `FIXTURE_${String(at)}_0_1`, group: 'publish', allowed: 2, remembered: 0, 'by-mode': 0, declined: 0 }))
+    ]
+    const stated = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, confirmCalls: wider } }).browser.confirmCalls
+    expect(stated).toHaveLength(16)
+    expect(stated[0]).toEqual({ code: 'other', group: 'other', allowed: 9, remembered: 9, 'by-mode': 0, declined: 0 })
+    expect(stated.every((entry) => JSON.stringify(Object.keys(entry)) === JSON.stringify(['code', 'group', 'allowed', 'remembered', 'by-mode', 'declined']))).toBe(true)
+    expect(JSON.stringify(stated)).not.toMatch(/private|bafy|Some Site/)
+  })
+
   it('states how the wallet\'s send form did as one count for each ending, and nothing else', () => {
     expect(diagnostics.browser.walletSends).toEqual(FACTS.browser.walletSends)
     const wider = { ...FACTS.browser.walletSends, name: 'shop.alt', account: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' }
@@ -409,11 +424,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
-    const reading = { models: { 'connected-inside': 2 }, 'sign-in': {}, pinning: { inside: 1, proxy: 3 } }
-    const wider = { ...reading, models: { ...reading.models, unobserved: 0 }, address: 'https://192.168.1.20/v1', pinning: { ...reading.pinning, 'host-name': 0 } }
+    const reading = { models: { 'connected-inside': 2 }, 'sign-in': { proxy: 3 } }
+    const wider = { ...reading, models: { ...reading.models, unobserved: 0 }, address: 'https://192.168.1.20/v1', 'sign-in': { ...reading['sign-in'], 'host-name': 0 } }
     const stated = buildDiagnostics({ ...FACTS, hostedRoads: wider }).hostedRoads
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['models', 'sign-in', 'pinning'])
+    expect(Object.keys(stated)).toEqual(['models', 'sign-in'])
     expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
   })
 

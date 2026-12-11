@@ -1,4 +1,4 @@
-// Every request the Models page and the pinning service make to a hosted service goes by the hosted road (`../hosted-road.ts`), which looks the name up before
+// Every request the Models page makes to a hosted service goes by the hosted road (`../hosted-road.ts`), which looks the name up before
 // anything is sent and judges the address each response came from. This lists the places those requests are made, so a new one cannot be added without being
 // read here: a file that makes a request of its own, or a fetch that is not handed down from the installers, fails until it is listed and justified.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
