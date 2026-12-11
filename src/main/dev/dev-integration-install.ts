@@ -22,6 +22,7 @@ import { capabilityOfGrantId } from '../integrations/capability-grant-id.js'
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
+import type { Turns } from '../integrations/turns.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -126,8 +127,8 @@ export function testBuildInvokeFor (view: Pick<StandardRegistryView, 'lookup'>):
   return SEAM_ENABLED ? conformanceStandIn(view) : undefined
 }
 
-/** Installs the seam when this is a test build. `install` is what the ordinary install is made of. */
-export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService): void {
+/** Installs the seam when this is a test build. `install` is what the ordinary install is made of, and `turns` the ones every install and removal of the profile takes, so a seam install never overlaps one. */
+export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService, turns?: Turns): void {
   if (!SEAM_ENABLED || host === undefined) return
   // No replacement is offered here: this seam answers every question with its second button, which would replace the Crypto.
   const { replaceOffer: _replaceOffer, ...withoutReplace } = install
@@ -136,7 +137,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     skipRunnableGate: true,
     invokeFor: conformanceStandIn(install.standards.view),
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })
-  })
+  }, turns)
   // Its own tracker over the same event the shell's is fed from, so a host that counted as a page would show here.
   const pages = createPageTracker()
   watchPages(app, pages, isIntegrationHost)

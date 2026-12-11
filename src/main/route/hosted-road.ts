@@ -1,4 +1,4 @@
-// The way a request to a hosted service the person named leaves: a model provider, the sign-in service of a plan, a pinning service. The request carries the
+// The way a request to a hosted service the person named leaves: a model provider, the sign-in service of a plan. The request carries the
 // person's key or token, so it goes only to a public address. A name is looked up first, by the resolver the request will use, and nothing is sent when it leads
 // to this computer or a local network; the browser then reports the address each response came from, and a response from any other than a public address is
 // cancelled unread. Both are the page reader's and the Swarm node's watch (`public-read/connection-watch.ts`), here with a lookup before the request.
@@ -12,7 +12,7 @@ import type { ConnectLedger } from './public-read/connection-watch.js'
 import type { ReadRoad } from './public-read/proxy-road.js'
 
 /** The hosted roads there are, as a report names them. */
-export const ROAD_NAMES = ['models', 'sign-in', 'pinning'] as const
+export const ROAD_NAMES = ['models', 'sign-in'] as const
 export type RoadName = typeof ROAD_NAMES[number]
 
 /**
@@ -88,7 +88,7 @@ export function hostedRoad ({ send, ledger, road, fence, refused }: HostedRoadOp
 
 /** How many requests each hosted road refused, by reason: what `orivon://report` states. Counts only, never a name or an address. */
 export class RefusalCounts {
-  readonly #counts: Record<RoadName, Partial<Record<RefusalReason, number>>> = { models: {}, 'sign-in': {}, pinning: {} }
+  readonly #counts: Record<RoadName, Partial<Record<RefusalReason, number>>> = { models: {}, 'sign-in': {} }
 
   record (road: RoadName, reason: RefusalReason): void {
     this.#counts[road][reason] = (this.#counts[road][reason] ?? 0) + 1
@@ -96,6 +96,6 @@ export class RefusalCounts {
 
   /** The counts above zero, by road: a reason that never happened is absent. */
   reading (): Readonly<Record<RoadName, Readonly<Record<string, number>>>> {
-    return { models: { ...this.#counts.models }, 'sign-in': { ...this.#counts['sign-in'] }, pinning: { ...this.#counts.pinning } } as Record<RoadName, Record<string, number>>
+    return { models: { ...this.#counts.models }, 'sign-in': { ...this.#counts['sign-in'] } } as Record<RoadName, Record<string, number>>
   }
 }

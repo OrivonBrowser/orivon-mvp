@@ -265,6 +265,19 @@ describe('routed WebSocket -- the native path', () => {
     expect(FakeNativeWebSocket.last?.url).not.toBe('wss://down.example/')
   })
 
+  it('logs the origin of a socket that fails, never the path or the query, which may hold a key', async () => {
+    const key = 'k3y-9f2c71d0a8'
+    const target = wsTarget({ dial: async () => { throw Object.assign(refusal('network'), { platformCode: 'ECONNREFUSED' }) } })
+    const ws = new target.WebSocket(`wss://rpc.example/ws/v3/${key}?apikey=${key}`)
+    recordEvents(ws)
+    await settle()
+    const lines = vi.mocked(console.error).mock.calls.map((call) => String(call[0]))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/^WebSocket connection to 'wss:\/\/rpc\.example' failed: /)
+    expect(lines[0]).not.toContain(key)
+    expect(lines[0]).not.toContain('/ws/v3')
+  })
+
   // A MAIN-world extension script constructing WebSocket must reach only
   // what the page's own native one would -- never the app's granted dial.
   // ./fetch.ts's own header has the fuller reasoning.

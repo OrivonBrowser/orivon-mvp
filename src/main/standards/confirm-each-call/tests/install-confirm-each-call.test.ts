@@ -3,6 +3,7 @@ import type { ConfirmedCall } from '../../../../standards/registry.js'
 import type { SubsystemContext } from '../../../registry.js'
 import type { AskConfirmEachCall } from '../../router-types.js'
 import type { StandardsService } from '../../standards-service.js'
+import { confirmCallsReading, setConfirmCallsReader } from '../../../diagnostics/confirm-each-call-hook.js'
 import { ALLOW } from '../confirm-sheet.js'
 import { installConfirmEachCall } from '../install-confirm-each-call.js'
 import type { ForgetNotices } from '../install-confirm-each-call.js'
@@ -42,6 +43,16 @@ describe('what the confirm gate does when told that cached data was cleared', ()
     const { cleared, standards } = rig()
     installConfirmEachCall({} as SubsystemContext, standards, {})
     expect(cleared.size).toBe(0)
+  })
+
+  it('seats the counts of how its calls ended where the report reads them: an Allow, then the yes it kept', async () => {
+    const { standards, gates } = rig()
+    setConfirmCallsReader(() => [])
+    installConfirmEachCall({} as SubsystemContext, standards, {})
+    const gate = gates[0] as AskConfirmEachCall
+    await gate(callOfSite())
+    await gate(callOfSite())
+    expect(confirmCallsReading()).toEqual([{ code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 1, remembered: 1, 'by-mode': 0, declined: 0 }])
   })
 
   it('forgets every yes the gate was given: the same call is asked about again once the notice has been told', async () => {
