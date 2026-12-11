@@ -3,12 +3,12 @@ import type { ShellWindow } from '../../shell/window-registry.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../share-commands.js'
 import type { ShareDeps } from '../share-commands.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
-import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from './ipfs-links.test-helpers.js'
 // The gateways in force for this file: the two a name resolver of `.eth` lists.
 GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
-// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table.
-beforeEach(() => { claimIpfsAndSwarm() })
-afterEach(() => { releaseSchemes() })
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table, and a web link while the link hosts it declares are in force.
+beforeEach(() => { claimIpfsWithLinks() })
+afterEach(() => { releaseIpfsLinks() })
 
 const tabs = [
   { id: 'a', url: 'https://one.example/', displayUrl: 'https://one.example/', title: 'One', isNewTab: false, isInternal: false },
