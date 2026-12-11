@@ -3,6 +3,7 @@ import { routeDomains, routeNothing } from '../../../protocols/tests/name-router
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { gatewayEntries, gatewayRedirectFor } from '../gateway-rule.js'
 import { GATEWAY_TABLE } from '../gateway-table.js'
+import { LINK_GATEWAY_TABLE } from '../link-gateway-table.js'
 
 beforeEach(() => {
   routeDomains('eth', 'test')
@@ -11,6 +12,7 @@ beforeEach(() => {
 afterEach(() => {
   provideVerifierAccess({ start: () => {}, ready: async () => {} })
   GATEWAY_TABLE.set([])
+  LINK_GATEWAY_TABLE.set([])
   routeNothing()
 })
 
@@ -63,5 +65,22 @@ describe('gatewayEntries', () => {
     expect(gatewayEntries({ get: () => false }, entries, () => true)).toEqual(entries)
     expect(gatewayEntries(on, entries, () => false)).toEqual(entries)
     expect(gatewayEntries(undefined, entries, () => true)).toEqual(entries)
+  })
+})
+
+describe('a host a protocol integration lists for its links', () => {
+  const on = { get: () => true }
+  const CID = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
+
+  it('opens as a web address, as it did before any integration listed it: only a name resolver\'s gateway opens as a name', () => {
+    LINK_GATEWAY_TABLE.set([{ host: 'ipfs.dweb.link', namespace: 'ipfs:' }, { host: 'ipns.dweb.link', namespace: 'ipns:' }, { host: 'eth.limo', namespace: 'web3:' }])
+    expect(gatewayRedirectFor(on, `https://${CID}.ipfs.dweb.link/`, () => true)).toBeUndefined()
+    expect(gatewayRedirectFor(on, `https://${CID}.ipns.dweb.link/x`, () => true)).toBeUndefined()
+    expect(gatewayEntries(on, [{ url: `https://${CID}.ipfs.dweb.link/`, title: 'A' }], () => true)).toEqual([{ url: `https://${CID}.ipfs.dweb.link/`, title: 'A' }])
+  })
+
+  it('does not move a host a resolver lists: the same host under both tables opens as the resolver\'s name', () => {
+    LINK_GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: 'web3:' }])
+    expect(gatewayRedirectFor(on, 'https://vitalik.eth.limo/', () => true)).toBe('https://vitalik.eth/')
   })
 })
