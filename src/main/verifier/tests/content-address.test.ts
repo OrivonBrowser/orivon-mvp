@@ -89,7 +89,7 @@ describe('contentAddressOf', () => {
     expect(() => contentAddressOf({ ...provenance(hop), root: { identity: `btih:${'0a'.repeat(20)}` } })).toThrow(/IPFS or Swarm/)
   })
 
-  describe('a site an installed reader read, which reports the identity `cid:<root>` and no CID root', () => {
+  describe('a site an installed reader read, which reports the identity `cid:<cid>`', () => {
     const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
     const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     const read = (pointer: ContentPointer, identity: string, served: SiteProvenance['servedFrom']): SiteProvenance => ({
@@ -99,7 +99,7 @@ describe('contentAddressOf', () => {
     })
     const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
 
-    it('records the CID the contenthash names when the walk marked the reader\'s answer verified, as it records a CID root', () => {
+    it('records the CID the contenthash names when the walk marked the reader\'s answer verified', () => {
       expect(contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, verified))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
     })
 

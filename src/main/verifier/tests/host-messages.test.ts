@@ -290,7 +290,7 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'torrent' })] })).toBe(false)
   })
 
-  it('accepts a DDOC bundle root and no root, and refuses a malformed root, and the root of a CID a gatherer of the host checked, which no host sends any more', () => {
+  it('accepts a DDOC bundle root and no root, and refuses a malformed root, and a root that names a CID, which only an identity does', () => {
     expect(mount({ root: { kind: 'ddoc', bundleHash: `sha256:${'d'.repeat(64)}` } })).toBe(true)
     expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
     expect(mount({ root: { kind: 'ddoc' } })).toBe(false)

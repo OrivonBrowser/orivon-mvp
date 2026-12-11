@@ -39,7 +39,7 @@ export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean
 
 /**
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
- * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root,
+ * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID a verified reader reported,
  * and for one loaded over plain HTTP that no hash tree anchors: anyone on the path can swap such a bundle, and nothing would detect it.
  * The answer of any name resolver is kept, with the registry id of the row that said it (`rowOf` gives it for the handle main gave the host, `SiteProvenance.nameRow`), its word on its proof and the nodes its reads
  * went through: what the pin records is who answered, and what holds the page afterwards is that row's rating (`pinnedNameEvidence`). A name no row of main's list can be tied to is refused, since there would be

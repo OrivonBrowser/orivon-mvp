@@ -1,5 +1,5 @@
 // What the walk leaves on a mount an installed reader that hashes every block of the content read (`InstalledRow.checksIdentity`): the answer is `verified` on the identity the reader reported
-// (`cid:<cid>`), and the reader is named, so that what it is rated at limits the page. A mount of content a spec needs checked is given this, as a host that sent a CID root once was.
+// (`cid:<cid>`), and the reader is named, so that what it is rated at limits the page. A spec that needs a page counted as checked gives its mount this.
 import type { RecordType } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 

@@ -8,7 +8,7 @@ import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { checkedByReader } from './reader-checked.test-helpers.js'
+import { READER_ROW, checkedByReader } from './reader-checked.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -154,7 +154,9 @@ describe('liveNameEvidence', () => {
     expect(evidence.line).toBe('Name verified by Helios at block 26,047,527, 3 minutes ago')
     expect(evidence.rows).toEqual([
       { term: 'Name', value: 'Proven by Helios at block 26,047,527' },
-      { term: 'Content', value: 'bafybeiczdb3…olejbcgi' },
+      { term: 'Content', value: 'cid:bafybeic…olejbcgi' },
+      { term: 'Loaded from', value: `${READER_ROW} · verified` },
+      { term: 'Record', value: 'Site Owner Default record' },
       { term: 'Checked', value: '3 minutes ago' }
     ])
   })
