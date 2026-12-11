@@ -143,7 +143,8 @@ describe('a site deleted before the move ran is never handed its earlier feeds w
   })
 })
 
-describe('the package\'s door for a Delete', () => {
+// Each test loads the package's modules afresh, which takes seconds on a loaded machine.
+describe('the package\'s door for a Delete', { timeout: 30_000 }, () => {
   const NOT_PRIVATE = false
 
   async function registered (folder: string | undefined, isPrivate = NOT_PRIVATE) {
