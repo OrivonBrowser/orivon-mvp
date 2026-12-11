@@ -30,7 +30,7 @@ export function componentNodeStandard (wrong = false) {
     code: COMPONENT_NODE_CODE,
     kind: 'network-node',
     title: 'Calculator node',
-    waitWords: 'Working it out',
+    waitWords: 'your calculator node',
     description: 'Arithmetic on integers, done by a node that is a WebAssembly component. A fixture of Orivon\'s own tests: it answers nothing a person would ask.',
     groups: { compute: { words: 'Work out sums on this computer', risk: 1, section: 'read', learns: 'the numbers you pass in', privacy: 'nothing leaves this computer' } },
     functions: { add: functions.add, multiply: functions.multiply, divide: functions.divide },

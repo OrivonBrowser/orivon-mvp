@@ -63,6 +63,8 @@ export interface OnTheFlyChoices {
   /** The choices of one site, in the order they were made. */
   ofSite: (origin: string) => readonly OnTheFlyChoice[]
   get: (origin: string, declarationId: string) => OnTheFlyChoice | undefined
+  /** Whether `ofSite` tells every choice of the site: false while the file is left as it is, and when the file holds an entry for the site, or an item of its list, that this build cannot read. */
+  readsWholeFor: (origin: string) => boolean
   /**
    * Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file is left as it is, when the file holds an entry for the site
    * that this build cannot read, which a choice is never written over, and while a forget of the site's choices is not finished. `refused` is then told why, in words the person reads.
@@ -280,6 +282,10 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     get: (origin, declarationId) => {
       load()
       return sites.get(origin)?.choices.find((choice) => choice.declarationId === declarationId)
+    },
+    readsWholeFor: (origin) => {
+      load()
+      return !blocked && !keepsName(layout, origin) && (sites.get(origin)?.layout.kept.length ?? 0) === 0
     },
     put: (choice, refused) => {
       load()

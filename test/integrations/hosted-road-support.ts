@@ -1,4 +1,4 @@
-// What the specs of the hosted roads share: telling a run which names stand for public servers, and reading what the roads refused. A hosted model or pinning
+// What the specs of the hosted roads share: telling a run which names stand for public servers, and reading what the roads refused. A hosted model or sign-in
 // service is judged by where its name leads and where its answers connect, and a fixture is on this computer, so a spec names the fixtures it means to reach
 // (their connection is let through), the names that look public when they are looked up but connect to this computer (a name whose answer changed) and the names
 // that lead to this computer when they are looked up.

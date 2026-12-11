@@ -157,6 +157,18 @@ describe('createInstallConsentPrompt', () => {
     expect(release).toHaveBeenCalledOnce()
   })
 
+  it('reads the score of the tab that asked, by its web contents id, so a question drawn before the tab shows the site still draws its badge', async () => {
+    const asked: Array<[string, boolean | undefined, number | undefined]> = []
+    const softeningFor: SofteningLookup = async (origin, badge, tab) => { asked.push([origin, badge, tab]); return { level: undefined, badge: { level: 2 } } }
+    askQuestion.mockResolvedValue(GRANT_ALL)
+    const caller = { window: () => undefined, stillOn: () => true, contents: () => ({ id: 31 }) }
+
+    await createInstallConsentPrompt(softeningFor)(ORIGIN, manifestWith({ fs: {} }), ['fs'], caller)
+    await createInstallConsentPrompt(softeningFor)(ORIGIN, manifestWith({ fs: {} }), ['fs'])
+    expect(asked).toEqual([[ORIGIN, true, 31], [ORIGIN, true, undefined]])
+    expect((specOf(0)?.badge as QuestionBadge | undefined)?.level, 'the badge drawn is the one the lookup answered').toBe(2)
+  })
+
   it('holds nothing for a caller whose page keeps running, such as a first visit to an app', async () => {
     const tab = { id: 'the-tab' }
     askQuestion.mockResolvedValueOnce(GRANT_ALL)

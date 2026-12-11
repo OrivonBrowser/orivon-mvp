@@ -181,12 +181,12 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   // A connect waits for each Account's first read as far as `LIST_WAIT_MS`: it ends with a notice for the person.
   followed = async () => { await follow(installedAccountsOf(ctx).settled) }
-  // A call of a page that finds none of these codes' providers waits, once, while a pass is on its way or an Account's first list is being read (a host that is still starting has not
-  // said whether an Account answers), as far as that read's own deadline and the call's: `ProviderBook.settling`.
+  // A call or a request of a page that finds none of these codes' providers waits, once, while a pass is on its way or an Account's first list is being read (a host that is still starting has not
+  // said whether an Account answers), as far as that read's own deadline and the call's own end: `ProviderBook.settling`. A restored page that asks for its wallet at load is given its handle after the first read, not `null`.
   standards.providers.settlesWith(providers.flatMap(({ provider }) => provider.codes), (code) => {
     if (passes > 0 || installedAccountsOf(ctx).firstReadsOnTheirWay()) return follow(installedAccountsOf(ctx).firstReadsEnd)
     const rows = integrations.entries().filter((entry) => entry.type === 'account' && !entry.builtIn).map((entry) => entry.state)
-    console.warn(`[wallet] a call of ${code} found no provider and none is being decided: ${String(installedAccountsOf(ctx).sources().length)} Accounts are read, rows ${rows.length === 0 ? 'none' : rows.join(', ')}`)
+    console.warn(`[wallet] a call or request of ${code} found no provider and none is being decided: ${String(installedAccountsOf(ctx).sources().length)} Accounts are read, rows ${rows.length === 0 ? 'none' : rows.join(', ')}`)
     return undefined
   })
   seatWalletService(service)

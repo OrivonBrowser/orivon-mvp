@@ -5,6 +5,8 @@ import { parsePrincipal } from '../../../broker/policy/principal.js'
 import { askInTab } from '../../publish-scan/ask-in-tab.js'
 import type { SubsystemContext } from '../../registry.js'
 import type { StandardsService } from '../standards-service.js'
+import { setConfirmCallsReader } from '../../diagnostics/confirm-each-call-hook.js'
+import { createConfirmCounts } from './confirm-counts.js'
 import { createConfirmGate } from './confirm-gate.js'
 import { YesBook } from './yes-book.js'
 
@@ -27,6 +29,9 @@ export function installConfirmEachCall (ctx: SubsystemContext, standards: Standa
   // The book of the yes answers: a Delete of a site retires its partitions, which empties its answers (`retirementsOf`), and a clear of cached data empties them all.
   const yes = new YesBook()
   forgets?.onCleared(() => { yes.clear() })
+  // How each call ended is counted for the report, by the standard's code and group: counts only, the report reads them through its hook.
+  const counts = createConfirmCounts()
+  setConfirmCallsReader(counts.read)
   const gate = createConfirmGate({
     yes,
     ask: askInTab,
@@ -38,7 +43,8 @@ export function installConfirmEachCall (ctx: SubsystemContext, standards: Standa
     integrationNamed: (principal) => ctx.integrations?.entries().find((entry) => entry.principal === principal)?.name,
     ...(answeredByMode !== undefined && { answeredByMode }),
     ...(retirementsOf !== undefined && { retirementsOf }),
-    say: (line) => { console.warn(line) }
+    say: (line) => { console.warn(line) },
+    note: counts.note
   })
   standards.confirmEachCallFrom(() => gate)
 }

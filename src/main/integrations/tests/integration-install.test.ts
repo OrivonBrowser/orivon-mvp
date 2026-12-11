@@ -88,6 +88,27 @@ describe('the install of a profile', () => {
     expect(await removing).toEqual({ ok: false, reason: 'unknown' })
   })
 
+  it('runs a pass of its own once the install under way has ended and never beside it, and hands back what the pass returns', async () => {
+    const made = createRig({ site: { integrations: [searchDeclaration()] } })
+    rigs.push(made)
+    const service = createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
+    let answer: () => void = () => {}
+    const waiting = new Promise<void>((resolve) => { answer = resolve })
+    const asking = made.deps.ask as unknown as { mockImplementationOnce: (run: () => Promise<unknown>) => void }
+    const events: string[] = []
+    asking.mockImplementationOnce(async () => { await waiting; events.push('answered'); return { response: 0, checkboxChecked: false, clicked: true } })
+    const installing = service.install({ hintedUrl: ORIGIN })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    const pass = service.betweenInstalls(async () => { events.push('pass'); return 7 })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    expect(events).toEqual([])
+    answer()
+    expect(await pass).toBe(7)
+    expect((await installing).outcome).toBe('cancelled')
+    expect(events).toEqual(['answered', 'pass'])
+    expect(await service.betweenInstalls(async () => 'again')).toBe('again')
+  })
+
   describe('a release of what a site keeps', () => {
     const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
     const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
