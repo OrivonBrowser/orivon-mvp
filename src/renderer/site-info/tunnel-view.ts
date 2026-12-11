@@ -35,11 +35,12 @@ export function storageNotice (profile: SiteTunnelProfile, signInsShared = false
 export const UNREADABLE_HINT = 'Orivon could not read your tunnel settings, so every site goes through your default tunnel, or through Nym when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
 
 /**
- * Whether the network nodes serve this site through the tunnel it is on: the whole browser is on a tunnel, the nodes follow it, and the site is on that tunnel (or on none yet, so it takes it).
+ * Whether the network nodes serve this site through the tunnel it is on: the whole browser is on a tunnel, the nodes follow it, and the site is on that tunnel. A site with no tunnel of its own yet is not: the hint
+ * stays until the switch is turned on, so a person who then picks another tunnel than the nodes' was told.
  * The browser's panel says so only while the popup carries it; without it nothing is known and the nodes are taken not to.
  */
 function nodesServe (tunnel: SiteTunnel, browser: BrowserTunnel | undefined): boolean {
-  return browser !== undefined && browser.via !== null && browser.nodes && (tunnel.via === null || tunnel.via === tunnel.defaultKind)
+  return browser !== undefined && browser.via !== null && browser.nodes && tunnel.via === tunnel.defaultKind
 }
 
 /**

@@ -56,9 +56,12 @@ describe('the hint under the tunnel switch', () => {
     const browser = (over: Partial<BrowserTunnel> = {}): BrowserTunnel => ({ via: 'nym', defaultKind: 'nym', nodes: true, blocked: {}, proxy: base.proxy, unreadable: false, tabs: [], ...over })
     const swarm: SiteTunnel = { ...base, nodeOnly: true, nodeOnlyBy: 'Swarm' }
 
-    it('has no hint for the site that is on that tunnel, or on none yet, since the node reads the address through it', () => {
+    it('has no hint for the site that is on that tunnel, since the node reads the address through it', () => {
       expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: 'nym' }, browser())).toBeUndefined()
-      expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: null }, browser())).toBeUndefined()
+    })
+
+    it('keeps it for a site on no tunnel of its own yet, until the switch is turned on', () => {
+      expect(tunnelHint({ ...swarm, defaultKind: 'nym', via: null }, browser())).toBe(nodeOnlyHint('Swarm'))
     })
 
     it('keeps it for a site on another tunnel than the nodes\', which they do not serve', () => {
