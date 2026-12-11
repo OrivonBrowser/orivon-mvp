@@ -410,7 +410,7 @@ describe('ending a host', () => {
     const tested = testPrincipal(ORIGIN, 'a') ?? ''
     await acquire(pool, 'a')
     await pool.acquire(tested, () => specOf('a', { principal: tested, declarationId: `a${TEST_HOST_MARK}`, kind: 'install-check' }))
-    expect(pool.live().sort()).toEqual([principalOf('a'), tested].sort())
+    expect([...pool.live()].sort()).toEqual([principalOf('a'), tested].sort())
     await pool.end(tested)
     expect(cleared).toEqual([`${ORIGIN}#a${TEST_HOST_MARK}`])
     expect(clearedKinds).toEqual(['install-check'])
