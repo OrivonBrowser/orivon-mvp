@@ -173,7 +173,10 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
   const soon = (): void => {
     if (waiting) return
     waiting = true
-    after(() => { void say() }, REPORT_AFTER_MS)
+    after(() => {
+      // orivon:floating-ok -- `say` catches the failure of its own report, and nothing after the catch can throw
+      void say()
+    }, REPORT_AFTER_MS)
   }
 
   return {
