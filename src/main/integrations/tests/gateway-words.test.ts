@@ -20,6 +20,7 @@ describe('the row an install question shows for the gateways a resolver lists', 
 describe('the reasons a gateway is refused', () => {
   it('say what overlaps and who lists it', () => {
     expect(gatewayWhy({ kind: 'public-suffix' })).toBe('it is a public suffix, so every site under it would be a gateway')
+    expect(gatewayWhy({ kind: 'reserved' })).toBe('it is under .orivon or .localhost, which only Orivon or this computer answers')
     expect(gatewayWhy({ kind: 'equal', by: 'Other names' })).toBe('Other names lists it already')
     expect(gatewayWhy({ kind: 'under', by: 'Other names' })).toBe('it is under a host Other names lists')
     expect(gatewayWhy({ kind: 'over', by: 'the browser' })).toBe('a host the browser lists is under it')

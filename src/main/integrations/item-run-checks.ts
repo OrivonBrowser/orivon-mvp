@@ -18,6 +18,7 @@ import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
+import { linkGatewayRefusalOf } from './link-gateway-refusal.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
 import type { ClaimedListen, ShippedListens } from './listen-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
@@ -122,7 +123,8 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const transport = transportOf(item.declaration)
     const defined = transport === undefined ? undefined : [...modules.values()].find((module) => module.code === transport)
     if (transport !== undefined && defined !== undefined && defined.kind !== 'network-node') return { refusal: accountTransportKind(transport) }
-    const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims)
+    // A protocol's link hosts claim nothing and are held against the resolvers' and the browser's alone, so they are never pushed to the claims.
+    const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims) ?? linkGatewayRefusalOf(item.declaration, gatewayClaims)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
     const listens = listenClaimsOf(item.declaration, plan.origin)

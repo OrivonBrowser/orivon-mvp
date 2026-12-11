@@ -32,11 +32,13 @@ export function gatewaysRow (gateways: readonly NameGateway[]): { readonly risk:
 /** Why a gateway is refused, finishing "Its gateway <host> is refused:". `by` names the integration (or the browser) whose host it overlaps. */
 export type GatewayRefusal =
   | { readonly kind: 'public-suffix' }
+  | { readonly kind: 'reserved' }
   | { readonly kind: 'equal' | 'under' | 'over', readonly by: string }
 
 export function gatewayWhy (refusal: GatewayRefusal): string {
   switch (refusal.kind) {
     case 'public-suffix': return 'it is a public suffix, so every site under it would be a gateway'
+    case 'reserved': return 'it is under .orivon or .localhost, which only Orivon or this computer answers'
     case 'equal': return `${refusal.by} lists it already`
     case 'under': return `it is under a host ${refusal.by} lists`
     case 'over': return `a host ${refusal.by} lists is under it`
