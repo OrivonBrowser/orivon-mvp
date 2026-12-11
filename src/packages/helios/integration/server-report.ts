@@ -1,7 +1,7 @@
 // What the page tells the browser's side of its package about the servers of Gnosis Chain's light client, for the bug report (`../main/report-section.ts`): which kind of servers the client was started on (Orivon's, or
 // ones the person named), how many execution servers and whether a beacon server are the person's, how many times an execution server was asked and how many of those did not answer well, and the closed word for
 // the last way one did not. Counts and closed words only: never an address, a key, a status text or a code a server chose (a status or a JSON-RPC code is folded to a word here, and a connection code to `unreachable`). The
-// page counts as the servers answer and says what changed at most once a second (`createServerReporter`); the main side adds the changes up (`createServerCounts`). A change that was not taken is said again with the next. Plain, so the page and the main side read one definition.
+// page counts as the servers answer and says what changed at most once a second (`createServerReporter`); the main side adds the changes up (`createServerCounts`). A change that was not taken is said again a second later, joined to what changed since. Plain, so the page and the main side read one definition.
 import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
 
 /** Which kind of servers a client was started on: Orivon's, or any the person named. */
@@ -124,7 +124,7 @@ export function createServerCounts (): ServerCounts {
 export interface ServerNotes {
   /** A client was started on these servers. */
   readonly chosen: (chosen: ServerChosen) => void
-  /** An execution server ended a call: `undefined` when it answered, else the words the light client notes for why not. Never throws. */
+  /** An execution server ended an attempt (a read may make two, when a slower server is outrun by a faster one, which ends as no answer in time): `undefined` when it answered, else the words the light client notes for why not. Never throws. */
   readonly outcome: (problem: string | undefined) => void
 }
 
@@ -148,9 +148,15 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
   let failed = 0
   let last: ServerProblem | undefined
   let waiting = false
+  let sending = false
 
   async function say (): Promise<void> {
     waiting = false
+    // One report is on its way at a time, so an older word never lands after a newer one: what changed meanwhile is said when it has ended.
+    if (sending) {
+      soon()
+      return
+    }
     if (chosen === undefined && tried === 0) return
     const sent = { chosen, tried, failed, last }
     chosen = undefined
@@ -158,17 +164,20 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
     failed = 0
     last = undefined
     let taken = false
+    sending = true
     try {
       const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: serversReport({ ...(sent.chosen === undefined ? {} : { chosen: sent.chosen }), tried: sent.tried, failed: sent.failed, ...(sent.last === undefined ? {} : { last: sent.last }) }) }), signal: AbortSignal.timeout(REPORT_WAIT_MS) })
       taken = reply.ok !== false
     } catch {
       // The counts are for the report: a call is never failed for a report that was not delivered.
     }
+    sending = false
     if (taken) return
     chosen ??= sent.chosen
     tried = Math.min(tried + sent.tried, MAX_REPORTED_CALLS)
     failed = Math.min(failed + sent.failed, MAX_REPORTED_CALLS)
     last ??= sent.last
+    soon()
   }
   const soon = (): void => {
     if (waiting) return

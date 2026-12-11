@@ -408,13 +408,16 @@ describe('what a source tells of its servers, for the bug report', () => {
     expect(empty.told, 'a choice of the person\'s own with nothing filled is Orivon\'s servers').toEqual([{ kind: 'orivon', own: 0, beacon: false }])
   })
 
-  it('passes on each call to an execution server the client reports, and says nothing for a start that did not happen', async () => {
+  it('passes on each attempt at an execution server the client reports, and says nothing for a start that did not happen', async () => {
     const { notes, told } = recorder()
     const { start, started } = standIn()
     const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, notes })
     await source.provider.request({ method: 'eth_blockNumber' })
     started[0]?.report({ type: 'server', problem: undefined })
     started[0]?.report({ type: 'server', problem: 'answered 429' })
+    expect(told).toEqual(['answered', 'answered 429'])
+    // A kind of report that is not one of a server's is no attempt at one, whatever else it holds.
+    started[0]?.report({ type: 'later-kind', problem: 'answered 500' } as unknown as LightClientReport)
     expect(told).toEqual(['answered', 'answered 429'])
     const waiting = recorder()
     const refused = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => { throw new ServersWaiting('choose servers') }, notes: waiting.notes })

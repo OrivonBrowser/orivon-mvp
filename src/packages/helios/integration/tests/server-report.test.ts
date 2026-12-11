@@ -122,6 +122,45 @@ describe('the page saying its servers', () => {
     expect(bodies.at(-1)).toEqual({ serversChain: 'gnosis', serversTried: 3, serversFailed: 2, serversLast: 'no-answer' })
   })
 
+  it('says a report the browser did not take again by itself, without waiting for another call', async () => {
+    let taking = false
+    const { notes, bodies, flush, waits } = rig(() => taking)
+    notes.outcome('answered 500')
+    await flush()
+    expect(bodies, 'the report was sent and not taken').toHaveLength(1)
+    expect(waits, 'a second wait is set, so the counts do not wait for the next call').toHaveLength(1)
+    taking = true
+    await flush()
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).toEqual({ serversChain: 'gnosis', serversTried: 1, serversFailed: 1, serversLast: 'server-error' })
+    await flush()
+    expect(bodies, 'nothing more is said once it was taken').toHaveLength(2)
+  })
+
+  it('has one report on its way at a time, so a later word is never replaced by an older one that was not taken', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const replies: Array<(reply: { ok: boolean }) => void> = []
+    const waits: Array<() => void> = []
+    const notes = createServerReporter({
+      ownFetch: async (_url, init) => {
+        bodies.push((JSON.parse(String(init.body)) as { report: Record<string, unknown> }).report)
+        return await new Promise<{ ok: boolean }>((resolve) => { replies.push(resolve) })
+      },
+      after: (then) => { waits.push(then) }
+    })
+    const flush = async (): Promise<void> => { waits.splice(0).forEach((then) => { then() }); await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+    notes.outcome('answered 500')
+    await flush()
+    notes.outcome('did not answer in time')
+    await flush()
+    expect(bodies, 'the first report is still on its way, so nothing else is sent').toHaveLength(1)
+    replies[0]?.({ ok: false })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    await flush()
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1], 'what the first said and what changed since, with the newer word').toEqual({ serversChain: 'gnosis', serversTried: 2, serversFailed: 2, serversLast: 'no-answer' })
+  })
+
   it('keeps the start it told of until a report is taken, and says it again with the next', async () => {
     const { notes, bodies, flush } = rig(() => false)
     notes.chosen({ kind: 'orivon', own: 0, beacon: false })

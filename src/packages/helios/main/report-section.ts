@@ -1,5 +1,5 @@
 // The Helios package's section of the bug report: how the reads of logs over a range of blocks ended, for Ethereum and for Gnosis Chain (`logReads`), and the shape of Gnosis Chain's servers (`gnosisServers`: which kind of
-// servers its client was started on, how many of the person's own, how many calls to an execution server ended, how many of those failed, and the closed word of the last failure), counts and words only. The package's page tells
+// servers its client was started on, how many of the person's own, how many attempts at an execution server ended, how many of those failed, and the closed word of the last failure; a server outrun by a faster one counts as no answer in time), counts and words only. The package's page tells
 // this side of each read as it ends (`../integration/log-read-report.ts`) and of its servers as they answer (`../integration/server-report.ts`), both taken through the door the host is lent; a test build's stand-in node,
 // which answers in the page's place, notes its reads here too, so a spec reads the same counts either way. Nothing a read asked is kept: no address, topic or range; nothing a server said is kept but a word of how it failed. Not tied to Electron.
 import { integrationPrincipal } from '../../../broker/policy/principal.js'

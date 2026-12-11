@@ -48,7 +48,7 @@ describe('the reads of the node, in the package\'s section of the report', () =>
     section.follow({ relaySet: () => true, portOpens: () => true })
     for (const group of PUBLISH_GROUPS) section.take({ 'pub.group': group, 'pub.page': huge, ...Object.fromEntries(PUBLISH_OUTCOMES.map((outcome) => [`pub.${outcome}`, huge])) })
     for (const group of READ_GROUPS) section.take({ 'read.group': group, 'read.page': huge, ...Object.fromEntries(READ_ENDINGS.map((ending) => [`read.${ending}`, huge])) })
-    // The one count that is the fewest of all, among the reads.
+    // A second load that counts one more start: added to the first's it stays at the largest whole number, so nothing is lost to the sum.
     section.take({ 'read.group': 'block', 'read.page': huge - 1, 'read.started': 1 })
     section.take({ ...state, 'pub.kept': huge, 'pub.roots': huge, 'pub.names': huge })
     const section2 = stated()
@@ -59,7 +59,7 @@ describe('the reads of the node, in the package\'s section of the report', () =>
     expect(section2?.['way']).toBeDefined()
   })
 
-  it('leaves the reads that counted fewest out first, so what the calls counted stays while there is room', () => {
+  it('states every count of the reads beside the calls while they fit within the limits', () => {
     const { section, stated } = installed()
     section.take({ ...state })
     section.take({ 'pub.group': 'puts', 'pub.page': 1, 'pub.ok': 50, 'pub.stale': 50 })
@@ -69,5 +69,46 @@ describe('the reads of the node, in the package\'s section of the report', () =>
     expect(section2?.['puts']).toEqual({ ok: 50, stale: 50 })
     const reads = section2?.['reads'] as Record<string, Record<string, number>>
     for (const group of READ_GROUPS) for (const ending of READ_ENDINGS) expect(reads[group]?.[ending]).toBe(READ_ENDINGS.indexOf(ending) + 1)
+  })
+
+  it('leaves out the counts that are fewest first, whether a call or a read counted them, when a run counted more than the section has room for', () => {
+    const { section, stated } = installed()
+    section.take({ ...state })
+    // Every group of calls and of reads ends in every way, each count different: a read counted once and a call counted twice are the fewest.
+    const given = new Map<string, number>()
+    let next = 3
+    for (const group of PUBLISH_GROUPS) {
+      const report: Record<string, string | number> = { 'pub.group': group, 'pub.page': 1 }
+      for (const outcome of PUBLISH_OUTCOMES) {
+        const count = group === 'puts' && outcome === 'ok' ? 2 : next++
+        given.set(`${group}.${outcome}`, count)
+        report[`pub.${outcome}`] = count
+      }
+      section.take(report)
+    }
+    for (const group of READ_GROUPS) {
+      const report: Record<string, string | number> = { 'read.group': group, 'read.page': 1 }
+      for (const ending of READ_ENDINGS) {
+        const count = group === 'block' && ending === 'started' ? 1 : next++
+        given.set(`reads.${group}.${ending}`, count)
+        report[`read.${ending}`] = count
+      }
+      section.take(report)
+    }
+    const section2 = stated()
+    expect(section2, 'the section is not left out').toBeDefined()
+    expect(keysIn(section2)).toBeLessThanOrEqual(SECTION_LIMITS.keys)
+    expect(Buffer.byteLength(JSON.stringify(section2))).toBeLessThanOrEqual(SECTION_LIMITS.bytes)
+    const present = new Map<string, number>()
+    for (const group of PUBLISH_GROUPS) for (const [outcome, count] of Object.entries((section2?.[group] ?? {}) as Record<string, number>)) present.set(`${group}.${outcome}`, count)
+    const reads = (section2?.['reads'] ?? {}) as Record<string, Record<string, number>>
+    for (const group of READ_GROUPS) for (const [ending, count] of Object.entries(reads[group] ?? {})) present.set(`reads.${group}.${ending}`, count)
+    for (const [key, count] of present) expect(given.get(key), `${key} is stated as it was counted`).toBe(count)
+    const left = [...given].filter(([key]) => !present.has(key)).map(([, count]) => count)
+    expect(left.length, 'more was counted than a section holds, so counts were left out').toBeGreaterThan(2)
+    expect(left, 'the read counted once and the call counted twice go first').toEqual(expect.arrayContaining([1, 2]))
+    expect(Math.max(...left), 'every count that is stated is larger than every count left out').toBeLessThan(Math.min(...present.values()))
+    expect(section2?.['holds']).toEqual({ any: true, roots: 1, names: 1, keys: 'sealed' })
+    expect(section2?.['way']).toBeDefined()
   })
 })

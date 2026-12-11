@@ -48,7 +48,7 @@ export interface ChainSourceDeps {
   readonly servers?: () => Promise<ServersInUse>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
-  /** Told which servers each client was started on and how each call to an execution server ended, for the bug report (`server-report.ts`). */
+  /** Told which servers each client was started on and how each attempt at an execution server ended, for the bug report (`server-report.ts`). */
   readonly notes?: ServerNotes
   /** A test build's stand-ins for the checkpoint's servers and the release's age (`test-seam.ts`); Ethereum's own network only. */
   readonly test?: { readonly beaconApis?: readonly string[], readonly shippedAgeDays?: number }
@@ -89,7 +89,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
     } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
-    else deps.notes?.outcome(message.problem)
+    else if (message.type === 'server') deps.notes?.outcome(message.problem)
   }
 
   const ensure = async (): Promise<LightClient> => {
