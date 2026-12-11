@@ -23,7 +23,7 @@
 import type { CapabilityKind, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import type { Resolver } from '../broker/policy/connect.js'
-import { parsePinRecord } from '../broker/policy/pin.js'
+import { contentCid, parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
 import { fetchBundle } from './fetch/bundle.js'
@@ -288,11 +288,11 @@ export function createLoader (options: CreateLoaderOptions): Loader {
     if (content !== undefined && 'outcome' in content) return content
     const validators = await validatorsForPin(options.storage, origin, previous)
     // The name still points at the pinned root: nothing to fetch, so no gateway is asked for anything.
-    if (content !== undefined && (await pinFor(origin))?.content?.cid === content.cid) {
+    if (content !== undefined && contentCid((await pinFor(origin))?.content) === contentCid(content)) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
     }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators, await librariesForKept(options.libraries, options.storage, origin))
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, contentCid(content)), hintedUrl, options.resolve, options.storage, undefined, validators, await librariesForKept(options.libraries, options.storage, origin))
     if ('notModified' in fetched) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
@@ -311,7 +311,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
   async function checkInFull (hintedUrl: string, context: LoadContext): Promise<LoadResult> {
     const content = await contentOf(originFromUrl(hintedUrl))
     if (content !== undefined && 'outcome' in content) return content
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, originFromUrl(hintedUrl)))
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, contentCid(content)), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, originFromUrl(hintedUrl)))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(options, fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }

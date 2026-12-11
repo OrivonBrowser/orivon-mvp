@@ -5,6 +5,7 @@
 // provider come in through `AppUpdatesDeps`, the same split ../consent/update-outcomes.ts uses.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { contentCid } from '../../broker/policy/pin.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import type { LoadResult, LoadUpdateAvailable } from '../../loader/index.js'
 import type { QuietOffer, UpdateOfferRecord } from '../../loader/update-offer.js'
@@ -126,7 +127,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
   async function judge (result: LoadUpdateAvailable): Promise<UpdateOffer> {
     const origin = result.canonicalOrigin
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
-    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(pin.content.cid))
+    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(contentCid(pin.content)))
     const at = shownAt(origin, cidId(result.toCid), false)
     const unproven = unprovenByOf(result, deps.resolverWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({

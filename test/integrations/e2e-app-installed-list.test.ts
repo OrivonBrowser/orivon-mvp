@@ -67,9 +67,9 @@ async function requestAndAnswer (app: ElectronApplication, server: AppServer, vi
 }
 
 /** The pin the integrations' own store holds for the offering site: what the installed list reads its version, hash and source from. */
-function bundlePinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, record?: string }, version: string } | undefined {
+function bundlePinOf (app: ElectronApplication, origin: string): { content?: { identity: string, type: string, via: string, record?: string }, version: string } | undefined {
   const file = join(bundleDirectory(profileOf(app), origin), 'pin.json')
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string }, version: string } : undefined
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { identity: string, type: string, via: string, record?: string }, version: string } : undefined
 }
 
 const typeOrder = (type: string): number => (INTEGRATION_TYPES as readonly string[]).indexOf(type)
@@ -116,7 +116,7 @@ it('[app:installed-list-needs-the-grant] [app:installed-list-names-what-is-insta
 
       const shelf = list.find((entry) => entry.package === PACKAGE_NAME)
       const pin = bundlePinOf(running, ORIGIN_A)
-      const expectedSource = pin?.content === undefined ? ORIGIN_A : `${pin.content.via === 'swarm' || pin.content.record === 'bzz' ? 'bzz' : 'ipfs'}://${pin.content.cid}`
+      const expectedSource = pin?.content === undefined ? ORIGIN_A : `${pin.content.type === 'bzz' ? 'bzz' : 'ipfs'}://${pin.content.identity.replace(/^cid:/, '')}`
       check(`[app:installed-list-names-what-is-installed] the added site is one package, named by its manifest and counted by its members (${JSON.stringify(shelf)})`,
         shelf !== undefined && shelf.name === 'Shelf' && !shelf.builtIn && shelf.members === 2 && shelf.version === '1.0.0')
       check(`[app:installed-list-names-what-is-installed] its types are the distinct ones its members implement, in the order of the types (${JSON.stringify(shelf?.types)})`,

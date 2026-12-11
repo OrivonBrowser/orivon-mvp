@@ -14,7 +14,7 @@ import type { MemoryStorage } from './test-helpers.js'
 const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const NEXT_CID = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
-const CONTENT: ContentAddress = { cid: CID, via: 'ipfs', block: 20_000_000, pointersVerified: true }
+const CONTENT: ContentAddress = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 20_000_000, pointersVerified: true }
 
 function recording (html: string): { fetch: Fetch, seen: Array<{ url: string, root: string | undefined }> } {
   const inner = stubFetch({ [MANIFEST_URL]: { body: utf8(manifestJson()) }, [`${ORIGIN}/index.html`]: { body: utf8(html) } })

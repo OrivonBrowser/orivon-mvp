@@ -1,6 +1,7 @@
 // What a page's install does before it reads anything of what is installed: it reads the manifest, holds the address to being the files' own and
 // stages the files, and holds them to the hash the page named. A call that came with the wrong hash is refused alike whether or not the package, its
 // name or an integration of it is held, so a page learns nothing of the profile by guessing hashes.
+import { contentCid } from '../../broker/policy/pin.js'
 import type { FirstBundle, FirstManifestApp } from '../../loader/index.js'
 import type { Refusal } from './install-refusals.js'
 import { readSite } from './install-plan.js'
@@ -25,7 +26,7 @@ export async function stageForPage (deps: Pick<InstallRunDeps, 'loader' | 'integ
   if (!site.ok) return { refusal: site.refusal }
   const { read } = site
   // A name, a key or a feed leads to a root that can change: the manifest must be the one the address itself names.
-  if (read.content?.cid !== page.cid) return { refusal: pageAddressDiffers() }
+  if (contentCid(read.content) !== page.cid) return { refusal: pageAddressDiffers() }
   const staged = await deps.bundles.stage(read, request.hintedUrl, request.signal)
   if (!staged.ok) return { refusal: bundleUnavailable(read.canonicalOrigin, staged.reason) }
   const wrong = pageHashRefusal(staged.tree.root, page)

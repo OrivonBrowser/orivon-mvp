@@ -20,7 +20,7 @@ export const RESOLVER = { type: 'name-resolution', id: 'names', name: 'Names', n
 export const NODE = integrationPrincipal(ORIGIN, 'price') ?? ''
 
 export const readOf = (integrations: readonly Integration[], cid = 'bafyroot'): FirstManifestApp =>
-  ({ kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations } as never, bytes: new Uint8Array([1]), content: { cid, via: 'ipfs', pointersVerified: true } })
+  ({ kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations } as never, bytes: new Uint8Array([1]), content: { identity: `cid:${cid}`, type: 'ipfs', via: 'content', pointersVerified: true } })
 
 export interface Rig {
   readonly otf: ReturnType<typeof createOnTheFly>

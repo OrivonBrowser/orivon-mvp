@@ -106,7 +106,7 @@ describe('keptOfflineOf', () => {
 
   it('names the root of a site fetched through a name, and none for another', () => {
     const pin = { version: '1.0.0', bundleHash: 'h', pinnedAt: 7 }
-    expect(keptOfflineOf({ ...pin, content: { cid: 'bafy', via: 'ipfs', pointersVerified: true } })).toEqual({ version: '1.0.0', root: 'cid:bafy', bundleHash: 'h', pinnedAt: 7 })
+    expect(keptOfflineOf({ ...pin, content: { identity: 'cid:bafy', type: 'ipfs', via: 'content', pointersVerified: true } })).toEqual({ version: '1.0.0', root: 'cid:bafy', bundleHash: 'h', pinnedAt: 7 })
     expect(keptOfflineOf(pin)).toEqual({ version: '1.0.0', root: null, bundleHash: 'h', pinnedAt: 7 })
   })
 })

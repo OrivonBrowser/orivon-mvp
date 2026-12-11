@@ -79,7 +79,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   wallet.services = { accountSpecific: accounts }
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, seats.privateSession ?? false)
   publishIntegrations(ctx, integrations)
-  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
+  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } } } as never)
   publishStandards(ctx, (seats.standards ?? {}) as never)
   if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
   publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)

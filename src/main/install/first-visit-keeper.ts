@@ -7,6 +7,7 @@
 import type { FirstBundle, FirstManifestApp } from '../../loader/index.js'
 import type { BadData, LiveHooks, LiveVersion } from '../../loader/serve/live-serve.js'
 import type { CapabilityKind } from '../../contracts/index.js'
+import { contentCid } from '../../broker/policy/pin.js'
 import { decideUpdate, patternSetFromGrants } from '../../broker/policy/update.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../../broker/policy/manifest-patterns.js'
@@ -75,7 +76,7 @@ export interface Held {
   readonly live: LiveVersion
 }
 
-export const heldOf = (read: FirstManifestApp, declaration: Entry['declaration']): Held => ({ read, declaration, live: { manifest: read.manifest, declaration, content: read.content?.cid } })
+export const heldOf = (read: FirstManifestApp, declaration: Entry['declaration']): Held => ({ read, declaration, live: { manifest: read.manifest, declaration, content: contentCid(read.content) } })
 
 /** Two versions are the same when they name the same root, the same manifest and the same tree. */
 const versionKey = (version: LiveVersion): string => JSON.stringify([version.content, version.manifest, version.declaration?.bundleHash])

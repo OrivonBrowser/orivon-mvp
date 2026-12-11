@@ -4,10 +4,10 @@
 // site that has moved since is an update the person is asked about. Read back off disk as untrusted input.
 
 import type { Manifest } from '../contracts/index.js'
-import { parseContentAddress } from '../broker/policy/pin.js'
+import { parseContentAddress, PIN_SCHEMA_VERSION } from '../broker/policy/pin.js'
 import type { ContentAddress } from '../broker/policy/pin.js'
 import { originFromUrl } from '../broker/policy/origin.js'
-import { isString, ownProperty } from '../broker/policy/own-property.js'
+import { isFiniteNumber, isString, ownProperty } from '../broker/policy/own-property.js'
 import { ddocToJson, parseDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { FirstManifestApp } from './first-visit.js'
@@ -20,7 +20,7 @@ export interface PendingConsent {
 
 export function pendingRecord (read: FirstManifestApp, declaration: DdocDeclaration | undefined, consentedAt: number): object {
   return {
-    schema: 1,
+    schema: PIN_SCHEMA_VERSION,
     origin: read.canonicalOrigin,
     manifestBytes: Buffer.from(read.bytes).toString('base64'),
     ...(read.content === undefined ? {} : { content: read.content }),
@@ -29,7 +29,10 @@ export function pendingRecord (read: FirstManifestApp, declaration: DdocDeclarat
   }
 }
 
-/** `undefined` for anything that is not a record this version wrote: a consent that cannot be read is no consent. */
+/**
+ * `undefined` for anything that is not a record this version wrote: a consent that cannot be read is no consent. A record of the current schema holds its `content` as a pin does,
+ * read strictly; any other (written before, or with no schema) holds it as a pin of schema 1 did. The schema decides how the content is read, never the content's own words.
+ */
 export function parsePending (raw: unknown): PendingConsent | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
   const origin = ownProperty(raw, 'origin', isString)
@@ -40,7 +43,7 @@ export function parsePending (raw: unknown): PendingConsent | undefined {
   if (!parsed.ok) return undefined
   let content: ContentAddress | undefined
   if (Object.hasOwn(raw, 'content')) {
-    const found = parseContentAddress((raw as { content?: unknown }).content)
+    const found = parseContentAddress((raw as { content?: unknown }).content, ownProperty(raw, 'schema', isFiniteNumber) === PIN_SCHEMA_VERSION ? PIN_SCHEMA_VERSION : 1)
     if (found === null) return undefined
     content = found
   }

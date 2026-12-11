@@ -64,14 +64,14 @@ it('[app:consent-question-holds-the-page] installs an app served from a typed ip
 
       const pinned = await waitFor(() => existsSync(pinFile), 25_000)
       check(`the hint installed it: a pin exists for ${origin}`, pinned)
-      const pin = pinned ? JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { cid: string } } : {}
-      check(`the pin records the root CID (${JSON.stringify(pin.content)})`, pin.content?.cid === root)
+      const pin = pinned ? JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { identity: string } } : {}
+      check(`the pin records the root CID (${JSON.stringify(pin.content)})`, pin.content?.identity === `cid:${root}`)
       const namesApp = asked !== undefined && JSON.stringify(asked).includes(root)
       check(`the install consent question names the app's address (${JSON.stringify(asked)})`, namesApp)
 
       expect(loaded.ok).toBe(true)
       expect(pinned).toBe(true)
-      expect(pin.content?.cid).toBe(root)
+      expect(pin.content?.identity).toBe(`cid:${root}`)
       expect(namesApp).toBe(true)
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {

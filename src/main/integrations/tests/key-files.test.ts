@@ -20,7 +20,7 @@ const rowOf = (declaration: Integration): InstalledRow => ({ id: `${ORIGIN}#${de
 const planOf = (declarations: readonly Integration[], cid?: string): InstallPlan => ({
   origin: ORIGIN,
   read: {},
-  root: cid === undefined ? undefined : { cid, via: 'ipfs', pointersVerified: true },
+  root: cid === undefined ? undefined : { identity: `cid:${cid}`, type: 'ipfs', via: 'content', pointersVerified: true },
   items: declarations.map((declaration) => ({ id: `${ORIGIN}#${declaration.id}`, declaration, declarationHash: declarationHashOf(declaration) }))
 }) as unknown as InstallPlan
 

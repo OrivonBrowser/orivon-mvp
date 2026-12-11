@@ -4,7 +4,9 @@
 private-address classification, path confinement, origin derivation, the update decision table.
 
 **What it depends on.** [`src/contracts/`](../../contracts/), types only, and `tldts` (a pure lookup in the public-suffix list,
-which `extension-permission-words.ts` asks whether a wildcard host names a whole top-level name).
+which `extension-permission-words.ts` asks whether a wildcard host names a whole top-level name). `pin.ts` also reads the browser's
+record types ([`src/standards/record-types/`](../../standards/record-types/), data and a validator, no I/O) and the form an identity may take
+([`src/protocols/resolution/records.ts`](../../protocols/resolution/records.ts), pure), to hold a pin's content to them.
 
 **What it must never import.** **`electron`, `node:fs`, `node:net`, `node:dns`, or anything
 that performs I/O.** This is what lets `createBroker({ dial, resolve, now, fs, keychain })` run
@@ -50,6 +52,13 @@ takes the sending frame, the window's main frame and a predicate for "this exten
 refused). `callerKeyFromSenderFrame` never returns one, so the sites' and apps' paths cannot be handed an extension, and
 the transport lets an extension make `use.*` calls only. What an extension asks for is read by
 [`extension-orivon-key.ts`](extension-orivon-key.ts): a list of at most 16 standard codes under `orivon.codes`, and nothing else.
+
+**[`pin.ts`](pin.ts) reads two schemes of one pin file, and writes one.** Schema 2 (what `fromBundleTree` writes) names the content an app came from
+generically: `identity` in a form of its record type that the record fixes (`cid:<id>`: the one form this build takes), the `type`, how the name led
+there (`via`: `content`, `key`, `dnslink`), and the record type the name was read from; a pin is read strictly against the record types' data. Schema 1
+(every pin written before) is read with exactly the checks it was written under, and its words are translated by [`pin-format-1.json`](pin-format-1.json),
+which no pin written since needs. The held record is one shape either way, so a reader asks `contentCid(content)` and `content.type` and never the
+words of a schema. A pin is read from its own file alone: nothing one app's pin holds reaches what another site pins or loads.
 
 **[`bind.ts`](bind.ts) is not a mode flag on `connect.ts`.** `checkConnect` resolves a hostname,
 because patterns must be matched against resolved addresses (T12); a bind names a local port, so

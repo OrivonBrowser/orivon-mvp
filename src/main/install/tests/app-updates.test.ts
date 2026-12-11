@@ -18,7 +18,7 @@ const TO = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
 const LATER = 'bafybeibwzifw52ttrkqlikfzext5akxu7lz4xiwjgwzmqcpdzmp3n5vnbe'
 const HOST = 'app.example'
 
-const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { cid: FROM, via: 'ipfs', pointersVerified: true } }
+const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { identity: `cid:${FROM}`, type: 'ipfs', via: 'content', pointersVerified: true } }
 
 function judged (level: number, names: readonly string[] = []): ProviderVerdict {
   return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names } }
@@ -57,7 +57,7 @@ function rig (options: {
   const manifest = { ...manifestWith('1.0.1'), domain: HOST }
   const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, {
     pinFor: async () => PIN,
-    applyUpdate: async () => { events.push('apply'); await options.applying; return options.applied ?? { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: { root: 'sha256:' + 'b'.repeat(64), assets: [] }, entries: [], declaration: undefined, content: { cid: TO, via: 'ipfs', pointersVerified: true } } },
+    applyUpdate: async () => { events.push('apply'); await options.applying; return options.applied ?? { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: { root: 'sha256:' + 'b'.repeat(64), assets: [] }, entries: [], declaration: undefined, content: { identity: `cid:${TO}`, type: 'ipfs', via: 'content', pointersVerified: true } } },
     installFetched: async () => installedResult(manifest) as never,
     quietOffers: async () => ({ quiet: options.quiet ?? [] })
   })

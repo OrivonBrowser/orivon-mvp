@@ -3,6 +3,7 @@
 // the integration's host starts when the person presses Continue (`startChosen`) or on the first call of the site, whichever comes
 // first, and ends with the site's last page. Nothing here answers anyone but the site (and its own on-the-fly integrations): `providersFor` is the one
 // door the router reads, and it hands a provider out only to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
+import { contentCid } from '../../broker/policy/pin.js'
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
@@ -246,7 +247,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     const read = await deps.read(origin)
     if (read === undefined) throw unavailable('its site cannot be read')
     // A page that loaded one root is never answered by a host running the files of another.
-    if (served !== undefined && read.content?.cid !== undefined && served !== read.content.cid) throw unavailable('its page loaded other files')
+    if (served !== undefined && contentCid(read.content) !== undefined && served !== contentCid(read.content)) throw unavailable('its page loaded other files')
     const declaration = read.manifest.integrations?.find((candidate) => candidate.id === declarationId)
     // A site that declares it differently has not been chosen: the choice is forgotten, and the sheet asks again.
     if (declaration === undefined || declarationHashOf(declaration) !== choice.declarationHash) {
@@ -294,7 +295,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       await deps.bundles.release(origin)
       throw unavailable('it was not chosen')
     }
-    running.set(principal, { origin, declarationHash: choice.declarationHash, root: read.content?.cid, declaration, spec, unwatch: deps.pages.onceEmpty(origin, () => {
+    running.set(principal, { origin, declarationHash: choice.declarationHash, root: contentCid(read.content), declaration, spec, unwatch: deps.pages.onceEmpty(origin, () => {
       inTurn(origin, async () => { await endPrincipal(principal) }).catch((error: unknown) => { log(`[on-the-fly] ending ${principal} with its site's last page failed: ${String(error)}`) })
     }) })
   }

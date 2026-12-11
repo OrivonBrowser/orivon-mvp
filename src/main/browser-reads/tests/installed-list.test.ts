@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { createPackageNames } from '../../integrations/package-names.js'
@@ -32,12 +33,17 @@ function install (service: IntegrationsService, declaration: Integration, key: s
   expect(result.ok).toBe(true)
 }
 
+const claim = (scheme: string, identity: string | undefined, over: Partial<SchemeClaim> = {}): SchemeClaim => ({ scheme, followsNames: true, ...(identity === undefined ? {} : { identity }), by: { row: `r${scheme}`, name: `Serves ${scheme}` }, ...over })
+
+/** The schemes two readers serve: one for content of the first record type (and, second, for its keys), one for the second's. */
+const CLAIMS: readonly SchemeClaim[] = [claim('ipfs', 'ipfs'), claim('ipns', 'ipfs'), claim('bzz', 'bzz')]
+
 const pins = (held: Record<string, PinFacts>): ((origin: string) => Promise<PinFacts | null>) => async (origin) => held[origin] ?? null
 
-async function listOf (service: IntegrationsService, records: readonly PackageRecord[], held: Record<string, PinFacts> = {}) {
+async function listOf (service: IntegrationsService, records: readonly PackageRecord[], held: Record<string, PinFacts> = {}, claims: readonly SchemeClaim[] = CLAIMS) {
   const names = createPackageNames({ userData: undefined })
   for (const record of records) names.keep(record, () => true)
-  return await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: pins(held) })
+  return await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: pins(held), claims })
 }
 
 const PRICES_RECORD: PackageRecord = { origin: PRICES, name: 'com.example.prices', title: 'Prices' }
@@ -58,7 +64,7 @@ describe('the installed list: a built-in package', () => {
   it('never asks for a pin', async () => {
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: open().entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null } })
+    await listInstalled({ entries: open().entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS })
     expect(asked).toEqual([])
   })
 })
@@ -68,7 +74,7 @@ describe('the installed list: a package a site offered', () => {
     const service = open()
     install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
     install(service, crypto('xmr'), 'XMR_0_1', PRICES)
-    const list = await listOf(service, [PRICES_RECORD], { [PRICES]: { version: '1.4.2', bundleHash: `sha256:${HASH}`, content: { cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', via: 'ipfs', pointersVerified: true } } })
+    const list = await listOf(service, [PRICES_RECORD], { [PRICES]: { version: '1.4.2', bundleHash: `sha256:${HASH}`, content: { identity: 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' as const, type: 'ipfs', via: 'content', pointersVerified: true } } })
     expect(list.find((each) => each.package === 'com.example.prices')).toEqual({
       package: 'com.example.prices',
       name: 'Prices',
@@ -81,17 +87,28 @@ describe('the installed list: a package a site offered', () => {
     })
   })
 
-  it('names a Swarm reference as bzz:// whether the pin says the swarm or the bzz record', async () => {
+  it('names content under the scheme a reader serves for its record type, whichever way the name led to it', async () => {
     const service = open()
     install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
     install(service, crypto('xmr'), 'XMR_0_1', DESK)
     const reference = 'b'.repeat(64)
     const list = await listOf(service, [PRICES_RECORD, { origin: DESK, name: 'com.example.desk', title: 'Desk' }], {
-      [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { cid: reference, via: 'swarm', pointersVerified: true } },
-      [DESK]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { cid: reference, via: 'dnslink', record: 'bzz', pointersVerified: false } }
+      [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: `cid:${reference}` as const, type: 'bzz', via: 'content', pointersVerified: true } },
+      [DESK]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: `cid:${reference}` as const, type: 'ipfs', via: 'key', record: 'ipfs', pointersVerified: false } }
     })
     expect(list.find((each) => each.package === 'com.example.prices')?.source).toBe(`bzz://${reference}`)
-    expect(list.find((each) => each.package === 'com.example.desk')?.source).toBe(`bzz://${reference}`)
+    expect(list.find((each) => each.package === 'com.example.desk')?.source).toBe(`ipfs://${reference}`)
+  })
+
+  it('names the first scheme claimed for the type, never one held for a single site\'s pages, and the origin when none serves it', async () => {
+    const service = open()
+    install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    const held = { [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' as const, type: 'ipfs', via: 'content' as const, pointersVerified: true } } }
+    const sourceUnder = async (claims: readonly SchemeClaim[]): Promise<string | undefined> => (await listOf(service, [PRICES_RECORD], held, claims)).find((each) => each.package === 'com.example.prices')?.source
+    expect(await sourceUnder([claim('first', 'ipfs'), claim('ipfs', 'ipfs')])).toBe('first://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
+    expect(await sourceUnder([claim('alone', 'ipfs', { onlyFrom: 'https://one.example' }), claim('ipfs', 'ipfs')])).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
+    expect(await sourceUnder([claim('bzz', 'bzz'), claim('plain', undefined)])).toBe(PRICES)
+    expect(await sourceUnder([])).toBe(PRICES)
   })
 
   it('names the origin as its source when the bundle was not fetched from content, and the version and hash when the pin holds them', async () => {
@@ -143,7 +160,7 @@ describe('the installed list as a whole', () => {
     const service = open()
     install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
     const allowed = new Set(['package', 'name', 'version', 'sha256', 'types', 'members', 'source', 'builtIn'])
-    const list = await listOf(service, [PRICES_RECORD], { [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', via: 'ipfs', pointersVerified: true } } })
+    const list = await listOf(service, [PRICES_RECORD], { [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' as const, type: 'ipfs', via: 'content', pointersVerified: true } } })
     for (const each of list) for (const key of Object.keys(each)) expect(allowed.has(key)).toBe(true)
   })
 
@@ -153,7 +170,7 @@ describe('the installed list as a whole', () => {
     install(service, crypto('xmr'), 'XMR_0_1', PRICES)
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null } })
+    await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS })
     expect(asked).toEqual([PRICES])
   })
 })

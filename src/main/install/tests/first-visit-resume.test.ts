@@ -22,7 +22,7 @@ describe('an app that was allowed and is not yet pinned', () => {
   })
 
   describe('a new version of the app', () => {
-    const NEXT_CONTENT = { cid: 'bafynext', via: 'ipns-key' as const, pointersVerified: true }
+    const NEXT_CONTENT = { identity: 'cid:bafynext' as const, type: 'ipfs', via: 'key' as const, pointersVerified: true }
     const NEXT_TREE = { bundleHash: leaf('n'), leaves: [{ path: '/index.html', leaf: leaf('m') }] }
     const nextRead = (manifest: Manifest = MANIFEST): FirstManifest => ({ kind: 'app', canonicalOrigin: VERIFIED, manifest, bytes: new Uint8Array([2]), content: NEXT_CONTENT })
     const WIDER: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { fs: { quotaBytes: 1024 }, net: { tcp: { connect: ['a.example:443'] } } } }

@@ -23,13 +23,13 @@ function viaReader (pointers: SiteProvenance['pointers']): SiteProvenance {
 describe('contentAddressOf', () => {
   it('records the root, what the contenthash named, and the block it was proven at', () => {
     expect(contentAddressOf(viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])))
-      .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true })
+      .toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 7, pointersVerified: true })
   })
 
   it('records a node that cannot prove its answers, and leaves Helios unrecorded', () => {
     const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy } }])
     expect(contentAddressOf(answered({ id: 'drpc', provider: 'dRPC', proven: false })))
-      .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } })
+      .toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } })
     expect(contentAddressOf(answered({ id: 'helios', provider: 'Helios', proven: true }))).not.toHaveProperty('answeredBy')
     expect(contentAddressOf(answered({ id: 'other-node', provider: 'Helios', proven: true }))).toHaveProperty('answeredBy', { id: 'other-node', provider: 'Helios', proven: true })
   })
@@ -52,20 +52,20 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf(viaReader([
       { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },
       { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }
-    ]))).toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
+    ]))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'dnslink', pointersVerified: false })
   })
 
   it('records a Swarm site', () => {
     const swarm = viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])
-    expect(contentAddressOf(swarm)).toEqual({ cid: SWARM_CID, via: 'swarm', block: 7, pointersVerified: true })
+    expect(contentAddressOf(swarm)).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', block: 7, pointersVerified: true })
   })
 
   it('records the text record a site was mounted from, and nothing for the owner\'s contenthash', () => {
     const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
     const fromRecord = (record: 'ipfs' | 'bzz' | 'contenthash', pointer: ContentPointer): SiteProvenance =>
       viaReader([{ step: 'contenthash', name: 'site.eth', pointer, provenance: helios, ...(record === 'contenthash' ? {} : { record }) }])
-    expect(contentAddressOf(fromRecord('ipfs', { kind: 'ipfs', cid: CID }))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
-    expect(contentAddressOf(fromRecord('bzz', { kind: 'swarm', cid: SWARM_CID }))).toEqual({ cid: SWARM_CID, via: 'swarm', record: 'bzz', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('ipfs', { kind: 'ipfs', cid: CID }))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', record: 'ipfs', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('bzz', { kind: 'swarm', cid: SWARM_CID }))).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', record: 'bzz', block: 7, pointersVerified: true })
     expect(contentAddressOf(fromRecord('contenthash', { kind: 'ipfs', cid: CID }))).not.toHaveProperty('record')
   })
 
@@ -100,13 +100,13 @@ describe('contentAddressOf', () => {
     const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
 
     it('records the CID the contenthash names when the walk marked the reader\'s answer verified', () => {
-      expect(contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, verified))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
+      expect(contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, verified))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', record: 'ipfs', block: 7, pointersVerified: true })
     })
 
     it('records a Swarm contenthash the same way', () => {
       const swarm = { ...verified, record: 'bzz' as const }
       const reference = `bah5acgza${'a'.repeat(52)}`
-      expect(contentAddressOf(read({ kind: 'swarm', cid: reference }, `cid:${reference}`, swarm))).toMatchObject({ cid: reference, via: 'swarm' })
+      expect(contentAddressOf(read({ kind: 'swarm', cid: reference }, `cid:${reference}`, swarm))).toMatchObject({ identity: `cid:${reference}`, type: 'bzz', via: 'content' })
     })
 
     it('refuses an answer the walk did not mark verified, and one that carries no walk at all', () => {
@@ -128,7 +128,7 @@ describe('contentAddressOf', () => {
     const read = (identity: string, hops: SiteProvenance['pointers'], served: SiteProvenance['servedFrom'] = verified): SiteProvenance => ({ ...provenance(hops), root: { identity }, servedFrom: served })
 
     it('records the CID the value names, as a DNSLink that is not verified', () => {
-      expect(contentAddressOf(read(`cid:${CID}`, [first, hop]))).toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
+      expect(contentAddressOf(read(`cid:${CID}`, [first, hop]))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'dnslink', pointersVerified: false })
     })
 
     it('records nothing for an identity the value does not name, for a hop no read of the browser\'s stands behind, or for an answer the walk did not mark verified', () => {
@@ -148,12 +148,12 @@ describe('contentAddressOf', () => {
     const verified = { source: 'p00000000001', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
 
     it('records the content id the address names, as a verified hop of no name and no block', () => {
-      expect(contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), verified))).toEqual({ cid: CID, via: 'ipfs', pointersVerified: true })
+      expect(contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), verified))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true })
     })
 
     it('records a Swarm reference the same way', () => {
       const reference = `bah5acgza${'a'.repeat(52)}`
-      expect(contentAddressOf(typed(hop({ kind: 'swarm', cid: reference }), { ...verified, record: 'bzz' }, `cid:${reference}`))).toEqual({ cid: reference, via: 'swarm', pointersVerified: true })
+      expect(contentAddressOf(typed(hop({ kind: 'swarm', cid: reference }), { ...verified, record: 'bzz' }, `cid:${reference}`))).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true })
     })
 
     it('records nothing for a page the walk did not mark verified, or that carries no walk', () => {
@@ -187,7 +187,7 @@ describe('contentAddressOf', () => {
     })
 
     it('records the CID the reader reported for the key, via the key, with the chain not verified and the reader\'s row: the key\'s value is the reader\'s word', () => {
-      expect(contentAddressOf(read(`cid:${CID}`))).toEqual({ cid: CID, via: 'ipns-key', record: 'ipfs', block: 7, reader: { row: 'ipfs' }, pointersVerified: false })
+      expect(contentAddressOf(read(`cid:${CID}`))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'key', record: 'ipfs', block: 7, reader: { row: 'ipfs' }, pointersVerified: false })
     })
 
     it('records nothing for an answer that names no reader of a key, whatever else it says, or one that carries no walk', () => {
@@ -230,10 +230,10 @@ describe('contentAddressOf, for a name a name resolver said', () => {
 
   it('records the answer of any resolver as its own, with the registry id of its row, its word on its proof, the block it named and the nodes it read through', () => {
     expect(contentAddressOf(said({ proven: true, block: 18_000_000, provedBy: ['nabc', 'ndef'] }), rows))
-      .toEqual({ cid: CID, via: 'ipfs', block: 18_000_000, pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true, provedBy: ['nabc', 'ndef'] } })
+      .toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 18_000_000, pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true, provedBy: ['nabc', 'ndef'] } })
     expect(contentAddressOf(said({ proven: false }), rows))
-      .toEqual({ cid: CID, via: 'ipfs', pointersVerified: false, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: false } })
-    expect(contentAddressOf(said({ proven: true, provedBy: [] }), rows)).toEqual({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true } })
+      .toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: false, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: false } })
+    expect(contentAddressOf(said({ proven: true, provedBy: [] }), rows)).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true } })
   })
 
   it('records an installed resolver\'s answer the same way, under its own row and never under another', () => {

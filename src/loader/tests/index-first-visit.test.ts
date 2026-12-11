@@ -40,7 +40,7 @@ function loaderOver (fetch: Fetch, onInstalled?: (origin: string) => Promise<voi
     now: () => 1_700_000_000_000,
     resolve: PUBLIC_RESOLVER,
     ...(onInstalled === undefined ? {} : { onInstalled }),
-    ...(content ? { contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }) } : {})
+    ...(content ? { contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }) } : {})
   })
 }
 
@@ -263,7 +263,7 @@ describe('Loader.serveLive', () => {
   it('hands the shell what the page of an app needs to run before its files are pinned, and ends it on request', async () => {
     const served = vi.fn(async () => {})
     const ended = vi.fn(async () => {})
-    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }), serveLive: served, endLive: ended })
+    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }), serveLive: served, endLive: ended })
     const read = await loader.readManifest(ORIGIN)
     if (read.kind !== 'app') throw new Error('expected an app')
     const hooks = { onBadData: vi.fn(), fresh: vi.fn(), adopt: vi.fn(), onServed: vi.fn() }
@@ -326,7 +326,7 @@ describe('the consent that outlives a restart', () => {
 
   async function consented (): Promise<{ loader: ReturnType<typeof createLoader>, storage: ReturnType<typeof memoryStorage>, read: Extract<Awaited<ReturnType<ReturnType<typeof createLoader>['readManifest']>>, { kind: 'app' }> }> {
     const storage = memoryStorage()
-    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }) })
+    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }) })
     const read = await loader.readManifest(ORIGIN)
     if (read.kind !== 'app') throw new Error('expected an app')
     return { loader, storage, read }
@@ -370,7 +370,7 @@ describe('the consent that outlives a restart', () => {
   it('drops a record whose pin was written by another path before the consent was cleared', async () => {
     const { loader, storage, read } = await consented()
     await loader.rememberConsent(read, declaration)
-    await storage.writePin(ORIGIN, { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'c'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'d'.repeat(64)}` }], version: '1.0.0', pinnedAt: 0, content: { cid: CID, via: 'ipns-key', pointersVerified: true } })
+    await storage.writePin(ORIGIN, { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'c'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'d'.repeat(64)}` }], version: '1.0.0', pinnedAt: 0, content: { identity: `cid:${CID}`, type: 'ipfs', via: 'key', pointersVerified: true } })
     expect(await loader.pendingConsents()).toEqual([])
   })
 })

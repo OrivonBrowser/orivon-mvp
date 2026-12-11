@@ -78,7 +78,7 @@ describe('an Account a site declares onTheFly', () => {
     const choices = createOnTheFlyChoices(null)
     const otf = createOnTheFly({
       choices,
-      read: async () => ({ kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations } as never, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } }),
+      read: async () => ({ kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations } as never, bytes: new Uint8Array([1]), content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } }),
       servedRoot: async () => 'bafyroot',
       check: declarationCheck(() => ({ entries: [], standards: standardsWith(), revocationFor: () => undefined })),
       isInstalled: () => false,
