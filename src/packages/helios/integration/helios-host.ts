@@ -17,6 +17,7 @@ import { choiceUnder, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
 import { logReadReporter } from './log-read-report.js'
+import { createServerReporter } from './server-report.js'
 import { heliosTestFrom, offerRead, offerReading } from './test-seam.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
@@ -67,7 +68,7 @@ const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: 
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)
 // The age a checkpoint may be is measured against the same instant, so a checkpoint recorded at it is a recent one.
-const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
+const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), notes: createServerReporter({ ownFetch: async (url, init) => await routed(url, init) }), ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
 offerReading(window, test, ethereum.checkpointReading)
 offerRead(window, test, async ({ method, params }) => await answerEthRpc({ kind: 'eth-rpc', method, params, network: 'gnosis' }, gnosis))

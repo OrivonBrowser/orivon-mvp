@@ -55,12 +55,12 @@ export function installRoutedCore (
     return target.location === undefined || url.origin !== target.location.origin
   }
 
-  /** One console line per failed request, as Chromium prints one for a native request that fails; the origin and path only, so a query's tokens stay out of it. An abort is the caller's own doing and says nothing. */
+  /** One console line per failed request, as Chromium prints one for a native request that fails; the method and the origin only, since a path may hold a key (`/v3/<key>`) and the line reaches the log and the report. An abort is the caller's own doing and says nothing. */
   function reportFailure (request: RoutedRequest, error: unknown): void {
     if (request.signal?.aborted === true || (error as { name?: unknown } | null)?.name === 'AbortError') return
     const cause = (error as { cause?: unknown } | null)?.cause
     const detail = cause instanceof Error ? cause.message : error instanceof Error ? error.message : String(error)
-    console.error(`${request.method} ${request.url.origin}${request.url.pathname} failed: ${detail}`)
+    console.error(`${request.method} ${request.url.origin} failed: ${detail}`)
   }
 
   /** Races one socket operation against the caller's abort and, when armed, the idle timeout. Either one closes the socket. */

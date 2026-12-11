@@ -36,6 +36,18 @@ async function stampAll (limits: ReturnType<typeof createFeedLimits>, caller: st
   return ended
 }
 
+describe('a count the browser refused to read', () => {
+  it('is `refused`, never `unreadable`, and stamps nothing and leaves the record as it is', async () => {
+    const inner = sealedVault()
+    await createFeedLimits(inner).stamp(SITE, BATCH, NOW)
+    const before = await inner.get(countsId(SITE))
+    const refusing: LimitVault = { ...inner, read: async () => ({ state: 'refused' }) }
+    expect(await createFeedLimits(refusing).stamp(SITE, BATCH, NOW)).toBe('refused')
+    expect(await inner.get(countsId(SITE))).toBe(before)
+    expect(await createFeedLimits(inner).stamp(SITE, BATCH, NOW)).toBe('ok')
+  })
+})
+
 describe('the writes a caller may stamp on a batch in a day', () => {
   it('are counted up to the bound, and the one after it is refused and counted no further', async () => {
     const limits = createFeedLimits(sealedVault())

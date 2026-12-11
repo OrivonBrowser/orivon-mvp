@@ -165,8 +165,8 @@ next provider (`channel-groups.ts`); one that gives part of a group is refused f
 them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
 while calls are in flight. The set the subsystem keeps is the only reference.
 
-**A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal
-the pool forked the host for and the adapter, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
+**A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal,
+the adapter and the kind of the host forked, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
 channel of an adapter in a `WeakMap` and drops it with the adapter; `channelFor` starts the host when none runs, then checks that the
 pool's record of the adapter's port still names the principal asked for. A message that carries a port is dropped by the adapter and its
 ports are closed, so the channel only ever reads plain data.

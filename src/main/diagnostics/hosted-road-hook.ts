@@ -2,7 +2,7 @@
 // installed. Before that, and in a unit test, nothing was refused.
 import type { HostedRoadsReading } from './diagnostics-facts.js'
 
-const NOTHING: HostedRoadsReading = { models: {}, 'sign-in': {}, pinning: {} }
+const NOTHING: HostedRoadsReading = { models: {}, 'sign-in': {} }
 
 let reader: () => HostedRoadsReading = () => NOTHING
 

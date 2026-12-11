@@ -13,16 +13,10 @@ import { REPLY_MARGIN_MS } from './ports.js'
 import type { BatchListed, FeedMade, FeedUpdated, NodeTarget, PublishCall, PublisherDeps } from './ports.js'
 import type { FeedOutcome } from './stats.js'
 import { targetOf } from './target.js'
-import { asOrivonError, beforeSending, bounded, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, refused, unavailable, writesOverWords } from './words.js'
+import { asOrivonError, beforeSending, bounded, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, NO_END, NOT_KEPT, NOT_NOTED, NOT_READABLE, READ_REFUSED, refused, unavailable, writesOverWords } from './words.js'
 
 /** What a feed's manifest and one update stamp, with room to spare. */
 const FEED_STAMP_BYTES = 8 * CHUNK_BYTES
-
-// What a refusal that sent nothing says: the action first, in one line of at most 80 characters, which is all the asker is told.
-const NOT_READABLE = 'Leave this feed as it is: its key was written by another Orivon version.'
-const NOT_KEPT = 'Try again later: Orivon could not keep a key for this feed here.'
-const NOT_NOTED = 'Try again later: Orivon could not note this feed\'s progress here.'
-const NO_END = 'Try again in a moment: the network did not say where this feed ends.'
 
 export interface FeedFlow {
   create: (call: PublishCall, label: string) => Promise<FeedMade>
@@ -65,6 +59,7 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     if (stamped === 'ok') return
     if (stamped === 'over') { decide('bounded'); return bounded(writesOverWords(MAX_FEED_WRITES_PER_DAY)) }
     if (stamped === 'unreadable') { decide('unreadable'); return bounded(COUNT_UNREADABLE) }
+    if (stamped === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
     decide('failed')
     return bounded(COUNT_NOT_KEPT)
   }
@@ -72,6 +67,7 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
   async function made (call: PublishCall, label: string, decide: Decide, target: NodeTarget): Promise<FeedMade> {
     const found = await deps.feeds.find(call.caller, label)
     if (found.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
+    if (found.state === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
     if (found.state === 'ok' && found.record.manifest !== undefined) {
       decide('again')
       return { owner: found.record.owner, topic: found.record.topic, manifest: found.record.manifest, sealed: found.record.sealed }
@@ -80,6 +76,7 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     const batch = await beforeSending(async () => await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') }))
     const key = await deps.feeds.create(call.caller, label)
     if (key.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
+    if (key.state === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
     if (key.state === 'failed') { decide('failed'); return bounded(NOT_KEPT) }
     if (key.state === 'full') { decide('bounded'); return bounded(feedsFullWords(MAX_FEEDS_PER_CALLER)) }
     if (key.made) deps.stats.keyStood(key.record.sealed ? 'sealed' : 'session')
@@ -87,7 +84,10 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     await withinBound(call, batch.batchId, decide)
     const posted = await target.node.feedManifest(owner, topic, batch.batchId, within(call))
     if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because, target.kind)) }
-    if (!await deps.feeds.setManifest(call.caller, label, posted.reference)) { decide('failed'); return unavailable(NOT_KEPT) }
+    // The manifest is posted, and the key is kept either way: a refused read is told as that, not as a key that could not be kept.
+    const noted = await deps.feeds.setManifest(call.caller, label, posted.reference)
+    if (noted === 'refused') { decide('refused'); return unavailable(READ_REFUSED) }
+    if (!noted) { decide('failed'); return unavailable(NOT_KEPT) }
     return { owner, topic, manifest: posted.reference, sealed: key.record.sealed }
   }
 
@@ -96,11 +96,13 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     const found = await deps.feeds.find(call.caller, label)
     if (found.state === 'none') return refused()
     if (found.state === 'unreadable') { decide('unreadable'); return bounded(NOT_READABLE) }
+    if (found.state === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
     await ready(target)
     const batch = await beforeSending(async () => await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') }))
     // One update of a feed at a time: two at once would be written at one index.
     return await deps.feeds.exclusive(call.caller, label, async () => {
       const now = await deps.feeds.find(call.caller, label)
+      if (now.state === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
       if (now.state !== 'ok') return refused()
       const record = now.record
       let index = record.next
@@ -115,12 +117,16 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
       }
       await withinBound(call, batch.batchId, decide)
       deps.stats.indexFound(record.pending === undefined ? 'kept' : 'recovered')
-      if (!await deps.feeds.markPending(call.caller, label, index)) { decide('failed'); return bounded(NOT_NOTED) }
+      const marked = await deps.feeds.markPending(call.caller, label, index)
+      if (marked === 'refused') { decide('refused'); return bounded(READ_REFUSED) }
+      if (!marked) { decide('failed'); return bounded(NOT_NOTED) }
       const signed = signFeedUpdate(record.key, record.topic, index, Math.floor(deps.now() / 1000), reference)
       const posted = await target.node.postUpdate(signed, batch.batchId, signal)
       // The pending mark stays: whether the update reached the network is not known, and the next call asks.
       if (!posted.ok) { decide(endOf(call)); return unavailable(feedFailedWords(posted.because, target.kind)) }
-      if (!await deps.feeds.advance(call.caller, label, index)) { decide('failed'); return unavailable(NOT_NOTED) }
+      const advanced = await deps.feeds.advance(call.caller, label, index)
+      if (advanced === 'refused') { decide('refused'); return unavailable(READ_REFUSED) }
+      if (!advanced) { decide('failed'); return unavailable(NOT_NOTED) }
       return { owner: record.owner, index: Number(index) }
     })
   }
