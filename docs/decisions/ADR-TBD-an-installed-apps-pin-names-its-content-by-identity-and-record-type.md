@@ -22,8 +22,9 @@ type to have a namespace), and `record` is a record type with a text key. A pin 
 file beside the pin reader (`src/broker/policy/pin-format-1.json`), which is read for no pin written since. Every pin this build writes is schema 2.
 A pending consent keeps its own schema number and reads its `content` the same way, by that number and never by the words the content holds.
 
-`orivon.integrations.installed` words an app's `source` as `<scheme>://<content id>` when an integration serves a scheme for content of the pin's
-record type (the first such claim, in the order the schemes were claimed), and as the site's origin otherwise, which its contract already allows.
+`orivon.integrations.installed` words a package's `source` as `<scheme>://<content id>` when the browser's own integrations serve a scheme for content of
+the pin's record type (the first such claim, in the order the schemes were claimed; a claim a site offered is never taken), and as the origin of the
+site that offered the package otherwise, which its contract already allows. The pin it reads is the one the integrations' bundle store keeps for that site.
 
 ## Context
 
@@ -49,8 +50,14 @@ checks, so a pin written before loads exactly as it did and is never held to rul
 
 - **An older Orivon on a profile this build wrote.** It cannot parse a schema 2 pin. At start it finds no offline copy of an installed app and lists
   none; at the app's next visit it reads the pin as one with a blank hash, so it asks the update question (never a weaker answer), and on yes
-  fetches the app from its name and writes a schema 1 pin, which this build reads. A pending consent it cannot read is no consent, and a quiet offer
-  it cannot read is offered again. Nothing is deleted.
+  fetches the app from its name and writes a schema 1 pin, which this build reads. A quiet offer it cannot read is offered again. It deletes no pin
+  and no app file, with two exceptions, each bounded:
+  - A pending consent it cannot read is no consent: its listing of the pending consents at start deletes that `pending.json`, so the app's
+    first-visit question is asked again.
+  - The integrations' bundle store (`integrations/bundles/<site hash>/`, one folder for each site that offered integrations) pins through the same
+    loader, so this build writes its `pin.json` in schema 2 too. An earlier build that has this store settles each site at start: it reads no pin,
+    and when the records name a tree kept beside it (`kept/<digest>/`, an earlier bundle that a record still names) it puts that tree back over the
+    current `code/`, `ddoc.json` and `pin.json`, which are removed. That happens only for a site whose records name two bundles.
 - The schema 1 reading, and `pin-format-1.json`, are removed in a later release; after that a schema 1 pin takes the update question too.
 - Reading a schema 1 pin yields content that is not checked against the record types' forms (it was never held to them); the strict reading of a
   pin this build writes is where that check lives.
@@ -59,7 +66,8 @@ checks, so a pin written before loads exactly as it did and is never held to rul
 ## The one-time rewrite
 
 *To be completed when the rewrite is built:* every stored pin, pending consent and kept tree in schema 1 is rewritten once, all or none, with its
-marker, its retries, what it reports, and what an older build does after it.
+marker, its retries, what it reports, and what an older build does after it. The files are the apps' (`apps/<origin hash>/pin.json` and
+`pending.json`) and the integrations' bundle store's (`integrations/bundles/<site hash>/pin.json` and `kept/<digest>/pin.json`).
 
 ## Reversibility
 

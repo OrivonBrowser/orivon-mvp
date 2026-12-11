@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nodeLoaderStorage } from '../node-storage.js'
 import { appRootDirectoryName } from '../storage.js'
 import { manifestJson } from '../../tests/test-helpers.js'
@@ -35,6 +35,27 @@ describe('nodeLoaderStorage, pending consents', () => {
     await mkdir(garbage, { recursive: true })
     await writeFile(join(garbage, 'pending.json'), '{ not json')
     expect(await nodeLoaderStorage(userData).listPendingOrigins()).toEqual([])
+  })
+
+  it('says in one closed line each pending.json it skips, the kind of file and its schema, never the origin', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-pending-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const later = join(userData, 'apps', appRootDirectoryName(APP))
+      await mkdir(later, { recursive: true })
+      await writeFile(join(later, 'pending.json'), JSON.stringify({ ...record(APP), schema: 3 }))
+      const garbage = join(userData, 'apps', appRootDirectoryName('https://garbage.example'))
+      await mkdir(garbage, { recursive: true })
+      await writeFile(join(garbage, 'pending.json'), '{ not json')
+      expect(await nodeLoaderStorage(userData).listPendingOrigins()).toEqual([])
+      expect(warn.mock.calls.map((call) => call.join(' ')).sort()).toEqual([
+        '[loader] skipped a pending.json this build does not read (no schema number)',
+        '[loader] skipped a pending.json this build does not read (schema 3)'
+      ])
+      for (const call of warn.mock.calls) expect(call.join(' ')).not.toMatch(/example/)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('leaves the pin enumeration to pins', async () => {

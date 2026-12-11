@@ -111,6 +111,16 @@ describe('the installed list: a package a site offered', () => {
     expect(await sourceUnder([])).toBe(PRICES)
   })
 
+  it('never names a scheme a site offered, even listed first and claimed for the type: the browser\'s own claim, else the origin', async () => {
+    const service = open()
+    install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    const held = { [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' as const, type: 'ipfs', via: 'content' as const, pointersVerified: true } } }
+    const sourceUnder = async (claims: readonly SchemeClaim[]): Promise<string | undefined> => (await listOf(service, [PRICES_RECORD], held, claims)).find((each) => each.package === 'com.example.prices')?.source
+    const offered = claim('foo', 'ipfs', { by: { row: 'rfoo', name: 'Serves foo', site: 'https://evil.example' } })
+    expect(await sourceUnder([offered, claim('ipfs', 'ipfs')])).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
+    expect(await sourceUnder([offered])).toBe(PRICES)
+  })
+
   it('names the origin as its source when the bundle was not fetched from content, and the version and hash when the pin holds them', async () => {
     const service = open()
     install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)

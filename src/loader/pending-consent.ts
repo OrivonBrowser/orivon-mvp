@@ -7,7 +7,7 @@ import type { Manifest } from '../contracts/index.js'
 import { parseContentAddress, PIN_SCHEMA_VERSION } from '../broker/policy/pin.js'
 import type { ContentAddress } from '../broker/policy/pin.js'
 import { originFromUrl } from '../broker/policy/origin.js'
-import { isFiniteNumber, isString, ownProperty } from '../broker/policy/own-property.js'
+import { isString, ownProperty } from '../broker/policy/own-property.js'
 import { ddocToJson, parseDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { FirstManifestApp } from './first-visit.js'
@@ -29,9 +29,13 @@ export function pendingRecord (read: FirstManifestApp, declaration: DdocDeclarat
   }
 }
 
+/** The schema each record is read by: the content of a record of schema 1 as a pin of schema 1 held it, of schema 2 as a pin of schema 2 holds it. */
+const CONTENT_SCHEMAS: ReadonlyMap<unknown, 1 | 2> = new Map([[1, 1], [2, 2]])
+
 /**
- * `undefined` for anything that is not a record this version wrote: a consent that cannot be read is no consent. A record of the current schema holds its `content` as a pin does,
- * read strictly; any other (written before, or with no schema) holds it as a pin of schema 1 did. The schema decides how the content is read, never the content's own words.
+ * `undefined` for anything that is not a record this version wrote: a consent that cannot be read is no consent. A record of schema 1 or 2 holds its `content` as a pin of that schema does
+ * (schema 2 strictly); a record with no schema was written before schemas were numbered and is read as schema 1. Any other schema is a later build's, and no consent here. The schema decides
+ * how the content is read, never the content's own words.
  */
 export function parsePending (raw: unknown): PendingConsent | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
@@ -41,9 +45,11 @@ export function parsePending (raw: unknown): PendingConsent | undefined {
   const bytes = new Uint8Array(Buffer.from(encoded, 'base64'))
   const parsed = parseManifest(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { pinned: true })
   if (!parsed.ok) return undefined
+  const schema = CONTENT_SCHEMAS.get(Object.hasOwn(raw, 'schema') ? (raw as { schema?: unknown }).schema : 1)
+  if (schema === undefined) return undefined
   let content: ContentAddress | undefined
   if (Object.hasOwn(raw, 'content')) {
-    const found = parseContentAddress((raw as { content?: unknown }).content, ownProperty(raw, 'schema', isFiniteNumber) === PIN_SCHEMA_VERSION ? PIN_SCHEMA_VERSION : 1)
+    const found = parseContentAddress((raw as { content?: unknown }).content, schema)
     if (found === null) return undefined
     content = found
   }

@@ -334,6 +334,20 @@ describe('LoadProgressStore: the loads a report tells', () => {
     expect(store.readings()[0]?.steps.map((step) => step.by)).toEqual(['installed', 'installed'])
   })
 
+  it('tells a step as installed when a row the person added goes by the name it carries, even a name of the browser\'s own list', async () => {
+    const { RESOLVER_TITLES } = await import('../../../protocols/resolution/records.js')
+    expect(RESOLVER_TITLES).toContain('Arweave')
+    const rows: ReturnType<ShippedRows> = [
+      ...REGISTRY,
+      { id: 'https://mine.example#arweave', type: 'name-resolution', key: '.sol', name: 'Arweave', builtIn: false },
+      { id: 'https://mine.example#ipfs', type: 'protocol', key: 'mine', name: IPFS_DECLARATION.name, builtIn: false, declaration: IPFS_DECLARATION }
+    ]
+    const store = storeOf(undefined, () => rows)
+    const steps = [{ ...NAME, by: 'Arweave' }, { ...NAME, by: IPFS_DECLARATION.name }, { ...NAME, by: 'Swarm' }]
+    steps.forEach((step, index) => { store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', loadAt(index, { steps: [step], ended: 'loaded' })) })
+    expect(store.readings().map((reading) => reading.steps[0]?.by).reverse()).toEqual(['installed', 'installed', 'Swarm'])
+  })
+
   it('keeps the words of every built-in resolver and row of the load order', async () => {
     const { BUILTIN_ROW_IDS, rowNameOf } = await import('../../../protocols/resolution/load-order.js')
     const { RESOLVER_TITLES, installedResolverTitle } = await import('../../../protocols/resolution/records.js')

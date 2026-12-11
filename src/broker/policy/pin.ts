@@ -140,7 +140,7 @@ const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
 /**
  * `raw` as the content address a pin of `schema` holds, or null. Schema 2 is read strictly: the record type is one this build defines, the identity is printable text in a form of that
- * type its record fixes (the `cid` form), the way is one the type's data supports, and the text record is a type that has a text key. Schema 1 is read as it always was (a CID of its own pattern,
+ * type its record fixes (the `cid` form), the way is one the type's data supports, and the text record, when there is one, is the type of the content (the record a name was installed from holds content of its own type), which has a text key. Schema 1 is read as it always was (a CID of its own pattern,
  * and four words for the way) and its words translated through `pin-format-1.json`, so a pin written before reads the same as it did: no more is accepted, and nothing is repaired.
  */
 export function parseContentAddress (raw: unknown, schema: 1 | 2 = PIN_SCHEMA_VERSION): ContentAddress | null {
@@ -172,7 +172,7 @@ function parseNamed2 (raw: object): Named | null {
   if (form === null || !form.fixedByRecord || form.prefix !== CONTENT_FORM) return null
   if ((via === 'key' && definition.key === undefined) || (via === 'dnslink' && definition.dnslink === undefined)) return null
   const record = ownProperty(raw, 'record', isString)
-  if (Object.hasOwn(raw, 'record') && (record === undefined || recordTypeDefinition(record)?.textKey === undefined)) return null
+  if (Object.hasOwn(raw, 'record') && (record === undefined || record !== type || definition.textKey === undefined)) return null
   return { identity: identity as Named['identity'], type, via: via as ContentAddress['via'], ...(record === undefined ? {} : { record: record as TextRecordType }) }
 }
 

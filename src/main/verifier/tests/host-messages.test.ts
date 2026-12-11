@@ -4,7 +4,7 @@ import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord } fr
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
-import { arweaveContent, ethfsFile, ipfsContent, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, ethfsFile, ipfsContent, magnetContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
 beforeEach(() => { routeDomains('eth') })
@@ -302,8 +302,8 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
     expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
     expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
-    expect(mount({ root: ipfsContent('bafy') })).toBe(false)
-    expect(mount({ root: swarmContent('bafy') })).toBe(false)
+    expect(mount({ root: { kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+    expect(mount({ root: { kind: 'swarm', cid: 'bafy' } })).toBe(false)
     const { root: _root, ...withoutRoot } = base
     expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
   })

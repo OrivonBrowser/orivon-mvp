@@ -35,13 +35,14 @@ function typesOf (detail: PackageDetail): IntegrationType[] {
 }
 
 /**
- * Where a package was fetched from: the address of its content when the pin names one and an integration serves a scheme for content of its record type (the first claim, in the order they
- * were claimed, whose identity is that type, and that is not held for one site's pages alone), else the origin of the site, which no scheme the browser serves says more about.
+ * Where a package was fetched from: the address of its content when the pin names one and the browser's own reader of that record type serves a scheme for it (the first such
+ * claim, in the order they were claimed, that is not held for one site's pages alone), else the origin of the site. A claim a site offered (`by.site`) is never the source: an
+ * integration a person installed names no package's address.
  */
 function sourceOf (origin: string, pin: PinFacts | null, claims: readonly SchemeClaim[]): string {
   const content = pin?.content
   if (content === undefined) return origin
-  const claim = claims.find((each) => each.identity === content.type && each.onlyFrom === undefined)
+  const claim = claims.find((each) => each.identity === content.type && each.onlyFrom === undefined && each.by.site === undefined)
   return claim === undefined ? origin : `${claim.scheme}://${contentCid(content)}`
 }
 

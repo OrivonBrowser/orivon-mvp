@@ -486,6 +486,18 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
   })
 })
 
+describe('a pin of schema 2: the text record a name was installed from', () => {
+  const read = (content: unknown): ReturnType<typeof parsePinRecord> => parsePinRecord({ ...validRaw(), schema: 2, content })
+  const ipfs = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true }
+
+  it('is read when it is the type of the content, and is unreadable as a whole when it is another type, which an update check would never find the content in', () => {
+    expect(read({ ...ipfs, record: 'ipfs' })?.content).toMatchObject({ record: 'ipfs' })
+    expect(read({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'bzz' })?.content).toMatchObject({ record: 'bzz' })
+    for (const other of ['bzz', 'https', 'http', 'arw', 'magnet', 'ethfs']) expect(read({ ...ipfs, record: other }), other).toBeNull()
+    expect(read({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'ipfs' })).toBeNull()
+  })
+})
+
 describe('a pin of schema 1: read as it always was, in the shape every pin is held in', () => {
   const read = (content: unknown): ReturnType<typeof parsePinRecord> => parsePinRecord({ ...validRaw(), content })
   const base = { cid: CID, pointersVerified: true }

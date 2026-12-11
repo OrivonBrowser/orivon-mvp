@@ -502,6 +502,50 @@ describe('nodeLoaderStorage', () => {
       expect(await storage.listPinnedOrigins()).toEqual([])
     })
 
+    it('says in one closed line, never naming the origin, each pin.json it skips: the kind of file and the schema it names', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const write = async (origin: string, text: string): Promise<void> => {
+          const dir = join(userData, 'apps', appRootDirectoryName(origin))
+          await mkdir(dir, { recursive: true })
+          await fsWriteFile(join(dir, 'pin.json'), text)
+        }
+        await write(APP, JSON.stringify({ ...pinRecord(), schema: 3 }))
+        await write('https://strict.example', JSON.stringify({ ...pinRecord({ origin: 'https://strict.example' }), schema: 2, content: { identity: 'cid:x', type: 'ipfs', via: 'content', pointersVerified: true } }))
+        await write('https://garbage.example', '{ not valid json')
+        await mkdir(join(userData, 'apps', appRootDirectoryName('https://interrupted.example')), { recursive: true })
+        const storage = nodeLoaderStorage(userData)
+
+        expect(await storage.listPinnedOrigins()).toEqual([])
+        expect(warn.mock.calls.map((call) => call.join(' ')).sort()).toEqual([
+          '[loader] skipped a pin.json this build does not read (no schema number)',
+          '[loader] skipped a pin.json this build does not read (schema 2)',
+          '[loader] skipped a pin.json this build does not read (schema 3)'
+        ])
+        for (const call of warn.mock.calls) expect(call.join(' ')).not.toMatch(/example|sha256|bafy/)
+        warn.mockClear()
+        await storage.listPinnedOrigins()
+        expect(warn).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('says nothing for a folder with no pin yet, and lists a pin it reads without a line', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const storage = nodeLoaderStorage(userData)
+        await storage.writePin(APP, pinRecord())
+        await mkdir(join(userData, 'apps', appRootDirectoryName('https://interrupted.example')), { recursive: true })
+        expect(await storage.listPinnedOrigins()).toEqual([APP])
+        expect(warn).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
     it('skips a plain file sitting in apps/ (not a directory) without throwing', async () => {
       const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
       await mkdir(join(userData, 'apps'), { recursive: true })

@@ -75,6 +75,14 @@ describe('pending consent records and the schema of the content they hold', () =
     expect(parsePending({ ...current, schema: 2, content: { ...(current['content'] as object), identity: 'cid:x' } })).toBeUndefined()
   })
 
+  it('is no consent when its schema is neither 1, 2 nor absent, whatever content it holds (a later build\'s record is never read as an earlier one)', () => {
+    const { content: _none, ...bare } = written()
+    for (const schema of [0, 3, 1.5, -1, '2', '1', null, true, {}]) {
+      expect(parsePending({ ...bare, schema }), JSON.stringify(schema)).toBeUndefined()
+      expect(parsePending({ ...bare, schema, content: before }), JSON.stringify(schema)).toBeUndefined()
+    }
+  })
+
   it('reads a record that holds no content in either schema, as it always did', () => {
     const { content: _none, ...bare } = written()
     expect(parsePending(bare)?.read.content).toBeUndefined()

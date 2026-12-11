@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { memorySequenceStore } from '../../../../protocols/ipfs/ipns.js'
 import type { KeepDeps } from '../keep.js'
 import { createNamedReads } from '../named-reads.js'
-import { ipfsContent, ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const SPACE = 'a'.repeat(43)
 const CID = 'bafybeihcf4aj4uxd2b4jbficn5muluuhxsnrdx7dmc4lapadwzygbwtqky'
@@ -54,20 +54,20 @@ describe('the reads of names, blocks and providers', () => {
 
   it('does not answer a name whose mount followed no signed record of the key', async () => {
     const { named: reader, mount } = reads()
-    mount.mockResolvedValue({ pointers: [typed], records: [], root: ipfsContent(CID) })
+    mount.mockResolvedValue({ pointers: [typed], records: [], root: { kind: 'ipfs', cid: CID } })
     expect(await reader.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unverifiable' })
     expect(await reader.nameGet(SPACE, KEY, undefined, 1024)).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 
   it('does not answer a name whose chain went through DNS, which anyone on the network path could forge', async () => {
     const { named: reader, mount } = reads()
-    mount.mockResolvedValue({ pointers: [typed, { step: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }], records: [record(`/ipfs/${CID}`)], root: ipfsContent(CID) })
+    mount.mockResolvedValue({ pointers: [typed, { step: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }], records: [record(`/ipfs/${CID}`)], root: { kind: 'ipfs', cid: CID } })
     expect(await reader.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unavailable' })
   })
 
   it('answers the content id and the sequence of a record that names content, mounted in the site\'s space', async () => {
     const { named: reader, mount } = reads()
-    mount.mockResolvedValue({ pointers: [typed], records: [record(`/ipfs/${CID}`)], root: ipfsContent(CID) })
+    mount.mockResolvedValue({ pointers: [typed], records: [record(`/ipfs/${CID}`)], root: { kind: 'ipfs', cid: CID } })
     expect(await reader.resolve(SPACE, KEY)).toEqual({ ok: true, cid: CID, sequence: 7 })
     expect((mount.mock.calls[0] as unknown[])[3]).toBe(SPACE)
   })
