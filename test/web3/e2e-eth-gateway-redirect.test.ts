@@ -1,7 +1,7 @@
 // An address under a gateway a name resolver lists opens as the name it stands for in the real shell: typed, followed as a link in
 // the same tab or a new one, reached by a server redirect, and again through the web-request path when a tab holding a gateway address
 // reloads after the setting is turned on. A gateway address inside a page's own frame, the gateway's own hosts, a name
-// the verifier cannot load (the resolver's row switched off), and the setting off all stay as they are; with the row on, the name leaves the
+// the verifier cannot load (the resolver's row switched off, or the engine row placed above it), and the setting off all stay as they are; with the row on, the name leaves the
 // gateway host and the tab shows the resolver's own answer for a name it does not know. What else a page loads from a gateway address is
 // e2e-eth-gateway-embedded.test.ts. The fixture resolver lists `names.gateway.test` for `.fixturens`, so `site.names.gateway.test` stands for
 // `site.fixturens`, a page of the update rig; nothing leaves the machine.
@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations, pressSwitch, rowWhoseNameIs } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, pressSwitch, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { GATEWAY_HOST, NAMES_HEADING, RESOLVER_TITLE, gatewayAddressOf, nameOf, startGatewayRig } from './declared-gateway-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
@@ -23,6 +23,8 @@ afterAll(async () => {
 
 /** The title of the page the verifier shows for a name the resolver answers with no content. */
 const NOTHING_HERE = 'Nothing here'
+/** The name of the engine row on the Name resolution page, which every group of names holds beside its resolvers. */
+const ENGINE = 'Orivon'
 const NAME = nameOf('site')
 /** The address of `NAME` under the gateway the resolver lists. */
 const GATEWAY_ADDRESS = gatewayAddressOf('site')
@@ -78,6 +80,30 @@ async function switchRow (app: ElectronApplication, chrome: Page, heading: strin
   const input = row.locator('.switch input')
   if (await input.isChecked() !== on) await pressSwitch(input)
   expect(await waitFor(async () => await row.evaluate((element) => !element.classList.contains('off')) === on), `the row ${name} of ${heading} is drawn ${on ? 'on' : 'off'}`).toBe(true)
+}
+
+/** Nudges the resolver's row one place with the keys a person without a mouse uses, answering the sheet a move above the engine row may ask, and waits until the group lists its rows in the order wanted. */
+async function placeResolver (app: ElectronApplication, chrome: Page, below: boolean): Promise<void> {
+  const page = await openIntegrations(app, chrome, '/type/name-resolution')
+  await rowWhoseNameIs(page, NAMES_HEADING, RESOLVER_TITLE).locator('.drag-grip').focus()
+  await page.keyboard.press(below ? 'Alt+ArrowDown' : 'Alt+ArrowUp')
+  const sheet = page.locator('.engine-sheet')
+  if (!below && await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await sheet.getByRole('button', { name: 'Move above the built-in engine' }).click()
+  const wanted = below ? [ENGINE, RESOLVER_TITLE] : [RESOLVER_TITLE, ENGINE]
+  expect(await waitFor(async () => JSON.stringify(await namesUnder(page, NAMES_HEADING)) === JSON.stringify(wanted), 30_000), `the group ${NAMES_HEADING} lists ${wanted.join(', ')}`).toBe(true)
+}
+
+/** Types the gateway address of each of the names `labels` in the active tab and names those that did not keep their host: the address is held by a tab and no tab is at the name itself. */
+async function leftTheHost (app: ElectronApplication, chrome: Page, labels: readonly string[]): Promise<string[]> {
+  const left: string[] = []
+  for (const label of labels) {
+    await clickAddressBarRetrying(chrome, `https://${gatewayAddressOf(label)}/`)
+    const stayed = await waitFor(async () => (await tabUrls(app)).includes(`https://${gatewayAddressOf(label)}/`))
+    await delay(ABSENCE_SETTLE_MS)
+    const urls = await tabUrls(app)
+    if (!stayed || urls.includes(`https://${nameOf(label)}/`)) left.push(`${label} -> ${JSON.stringify(urls)}`)
+  }
+  return left
 }
 
 async function showTab (chrome: Page, id: string): Promise<void> {
@@ -193,15 +219,20 @@ it('opens an address under a gateway a resolver lists as the name, and leaves ev
       const unknownUrls = await tabUrls(running)
       check(`with the resolver's row on the address of a name it does not know leaves the gateway host and shows the resolver's own answer (${JSON.stringify(unknownInfo)}, ${JSON.stringify(unknownUrls)})`, unknown && unknownUrls.includes(`https://${nameOf('other')}/`) && !unknownUrls.includes(`https://${gatewayAddressOf('other')}/`))
 
-      // 6b. With the row off nothing can load the name, so the address keeps its gateway host. The same tab is typed into, so no tab is left on the name.
+      // 6b. A gateway is in force only while its resolver's row is on, so with the row off the address of a name the resolver serves and that of one it does not know both keep their host.
+      // The same tab is typed into, so no tab is left on the name.
       await switchRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, false)
       await showTab(chrome, probeTab)
-      await clickAddressBarRetrying(chrome, `https://${gatewayAddressOf('other')}/`)
-      const stayedOff = await waitFor(async () => (await tabUrls(running)).includes(`https://${gatewayAddressOf('other')}/`))
-      const offUrls = await tabUrls(running)
-      check(`with the resolver's row off the address of a name nothing can load keeps its host (${JSON.stringify(offUrls)})`, stayedOff && !offUrls.some((url) => url.startsWith(`https://${nameOf('other')}/`)))
+      const leftOff = await leftTheHost(running, chrome, ['site', 'other'])
+      check(`with the resolver's row off its gateway is out of force, so the addresses of site and of an unknown name keep their host (${JSON.stringify(leftOff)})`, leftOff.length === 0)
       await switchRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, true)
-      await showTab(chrome, firstTab)
+
+      // 6c. With the row on but the engine row above it the resolver stands for no name, so the verifier cannot load one and the gateway, still in force, keeps the host of the address.
+      await placeResolver(running, chrome, true)
+      await showTab(chrome, probeTab)
+      const leftBelow = await leftTheHost(running, chrome, ['site', 'other'])
+      check(`with the engine row above the resolver's row the addresses of site and of an unknown name keep their host (${JSON.stringify(leftBelow)})`, leftBelow.length === 0)
+      await placeResolver(running, chrome, false)
 
       // 7. With the setting off a typed gateway address stays where it is.
       await showTab(chrome, firstTab)
