@@ -13,7 +13,7 @@ describe('the words a page may be told of the node that keeps its folders', () =
     expect(NODE_FAULT_WORDS).toContain('not of the network')
   })
 
-  it('leave the two the node's page says of its own switches out of what a host reason may carry', () => {
+  it('leave the two the node page says of its own switches out of what a host reason may carry', () => {
     expect(keepWordsOf(NO_WAY_WORDS)).toBeUndefined()
     expect(keepWordsOf(PAUSED_WORDS)).toBeUndefined()
   })

@@ -15,7 +15,7 @@ describe('Auto\'s first question', () => {
     expect(spec.message).toBe('In Auto, Helper goes ahead with no question when it changes something, reads a website, publishes, or reads an address it wrote itself.')
   })
 
-  it('says what a page it reads can do, that a check before publishing is the integration's own, that signing and paying still ask, and that the panel switches it back', () => {
+  it('says what a page it reads can do, that a check before publishing belongs to the integration, that signing and paying still ask, and that the panel switches it back', () => {
     const lines = (spec.detail ?? '').split('\n')
     expect(lines).toHaveLength(4)
     expect(lines[0]).toContain('A page it reads can steer it into sending what it knows or publishing')
