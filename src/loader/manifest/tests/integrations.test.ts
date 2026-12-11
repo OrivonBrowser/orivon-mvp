@@ -51,6 +51,11 @@ describe('manifest.integrations: one valid declaration of every type', () => {
       expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
     })
 
+  it('reads the endpoint of a source of a type no block-hashing reader checks as it is written, with its path and port', () => {
+    const sample = { ...SAMPLES['data-gathering'], records: ['arw'], endpoint: 'https://gateway.example:8443/graphql' }
+    expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+  })
+
   it('reads a star as a namespace, alone or beside the namespaces of one resolver', () => {
     for (const namespaces of [['*'], ['.sol', '*'], ['*', '.com', '.ox']]) {
       const sample = { ...SAMPLES['name-resolution'], namespaces }
@@ -187,6 +192,8 @@ describe('manifest.integrations: what is refused', () => {
     ['a star that is not in a list', [{ ...SAMPLES['name-resolution'], namespaces: '*' }], 'integrations[0].namespaces must be an array'],
     ['an IPFS endpoint with a path', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['ipfs'], endpoint: 'https://ipfs.io/ipfs/' }], 'integrations[0].endpoint must be the address of a server alone'],
     ['an IPFS endpoint on another port', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['ipfs'], endpoint: 'https://ipfs.example:8443' }], 'integrations[0].endpoint must be the address of a server alone on the default port'],
+    ['a Swarm endpoint with a path', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['bzz'], endpoint: 'https://bee.example/bzz/' }], 'integrations[0].endpoint must be the address of a server alone'],
+    ['an endpoint of a source of both a block-hashed type and another, on another port', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['arw', 'bzz'], endpoint: 'https://bee.example:8443' }], 'integrations[0].endpoint must be the address of a server alone on the default port'],
     ['an endpoint that is not https', [{ ...SAMPLES['data-gathering'], endpoint: 'http://a.example' }], 'integrations[0].endpoint must be an https: URL'],
     ['a score address that is a bare word', [{ ...SAMPLES['web3-score'], address: 'scores' }], 'integrations[0].address must be an ipfs:// address, an ENS name or an https: URL'],
     ['a score address that is not a CID', [{ ...SAMPLES['web3-score'], address: 'ipfs://bafy' }], 'integrations[0].address must be an ipfs:// address'],
