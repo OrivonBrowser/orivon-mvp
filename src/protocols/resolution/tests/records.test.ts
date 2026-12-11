@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, followedVersion, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -33,6 +33,27 @@ describe('pinnedRootId', () => {
   it('is the root as `rootId` writes it for every other root', () => {
     expect(pinnedRootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
     expect(pinnedRootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
+  })
+})
+
+describe('followedVersion', () => {
+  const root = { identity: 'cid:bagaswarm' }
+
+  it('is the version a source named when it is not the content the identity names', () => {
+    expect(followedVersion(root, 'bagaupdate')).toBe('bagaupdate')
+    expect(followedVersion({ identity: `arw:${'a'.repeat(43)}` }, 'update-2')).toBe('update-2')
+  })
+
+  it('is nothing for a source that named no version, and for the identity\'s own content in either spelling', () => {
+    expect(followedVersion(root, undefined)).toBeUndefined()
+    expect(followedVersion(root, 'bagaswarm')).toBeUndefined()
+    expect(followedVersion(root, 'cid:bagaswarm')).toBeUndefined()
+    expect(followedVersion({ identity: `btih:${'0a'.repeat(20)}` }, `${'0a'.repeat(20)}`)).toBeUndefined()
+  })
+
+  it('is nothing for a mount whose root names no identity: there is no content to be followed from', () => {
+    expect(followedVersion(undefined, 'bagaupdate')).toBeUndefined()
+    expect(followedVersion({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` }, 'bagaupdate')).toBeUndefined()
   })
 })
 

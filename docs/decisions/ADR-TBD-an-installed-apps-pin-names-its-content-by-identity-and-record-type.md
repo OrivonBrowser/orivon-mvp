@@ -9,17 +9,22 @@
 ## Decision
 
 The note a pin keeps of where an installed app's files came from (`PinRecord.content`) is generic. Its shape, schema 2 of the pin file, is
-`{ identity, type, via, record?, block?, pointersVerified, answeredBy?, resolver?, reader? }`: `identity` is the content's own identifier,
+`{ identity, type, via, record?, block?, pointersVerified, answeredBy?, resolver?, reader?, followed? }`: `identity` is the content's own identifier,
 `<prefix>:<value>`, in a form of the record type `type` that the type's data says a record fixes; `via` is how the name led to it
-(`content`, `key`, `dnslink`); `record` is the record type whose text record the name was installed from, absent for the owner's contenthash.
+(`content`, `key`, `dnslink`); `record` is the record type whose text record the name was installed from, absent for the owner's contenthash;
+`followed` is the word `true` when the identity stays the same while its content moves (a feed's) and the bundle was followed to the latest
+version its reader found, so that the identity is not the content's own hash: absent, the identity is the content's own hash.
 Memory and disk hold one shape. This build takes the `cid` form of `identity` alone; the shape already holds another form, and taking one is a later
 decision. The readers that want the content id take `contentCid(content)`, the value of that form.
 
 A pin of schema 2 is read strictly: `type` is a record type the build defines, `identity` is printable text of at most 128 characters that matches a
 form of that type its record fixes, `via` is one of the three words and one the type's data supports (a key needs the type to spell one, a DNSLink the
-type to have a namespace), and `record` is a record type with a text key. A pin of schema 1 is read as it always was, with the checks it always had
+type to have a namespace), `record` is a record type with a text key, and `followed`, when present, is the word `true` and never sits beside
+`via: 'key'`: a pin that holds it in any other form or beside a key is refused whole, and so is a pin of schema 1 that holds it. A pin of schema 1 is
+read as it always was, with the checks it always had
 (a content id of its own pattern, four words for the way, two for the record), and its words are translated to the generic shape by one data
 file beside the pin reader (`src/broker/policy/pin-format-1.json`), which is read for no pin written since. Every pin this build writes is schema 2.
+Schema 2 took `followed` before its first release; a field added to the shape after a release bumps the schema.
 A pending consent keeps its own schema number and reads its `content` the same way, by that number and never by the words the content holds.
 
 `orivon.integrations.installed` words a package's `source` as `<scheme>://<content id>` when the browser's own integrations serve a scheme for content of

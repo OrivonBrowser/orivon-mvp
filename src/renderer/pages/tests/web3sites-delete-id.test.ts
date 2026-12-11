@@ -39,13 +39,13 @@ describe('the box that ends the site\'s id with a Delete', () => {
     expect(armedDeleteWords(site, unknown)).toBe('Press again to delete.')
   })
 
-  it('says over the rows that the integrations that know the site forget it with the Delete unless the person unticks the box, with and without the other things a site adds', () => {
-    expect(armedDeleteWords(site, known)).toBe('Press again to delete. Integrations that know scoresite.eth forget it with the Delete unless you untick the box below:')
-    expect(armedDeleteWords(site, { ...known, libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder. Integrations that know scoresite.eth forget it with the Delete unless you untick the box below:')
+  it('says over the rows that the integrations that know the site are asked to forget it with the Delete unless the person unticks the box, with and without the other things a site adds', () => {
+    expect(armedDeleteWords(site, known)).toBe('Press again to delete. Integrations that know scoresite.eth are asked to forget it with the Delete unless you untick the box below:')
+    expect(armedDeleteWords(site, { ...known, libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder. Integrations that know scoresite.eth are asked to forget it with the Delete unless you untick the box below:')
   })
 
   it('says beside the box, ticked, that the integrations are asked to let go and the site is handed a new id, and unticked, that every integration it used can recognise it again', () => {
-    expect(ID_ROW_WORDS).toBe('Forget it in every integration that knows it (what they kept for it goes with it)')
+    expect(ID_ROW_WORDS).toBe('Ask every integration that knows this site to forget it, and what it kept for it')
     expect(idWords(site, false)).toBe('Orivon ends the site\'s id and asks every integration that was handed it to let go of what it kept under it. Added again, scoresite.eth is handed a new id.')
     expect(idWords(site, true)).toBe('Orivon keeps the site\'s id. What integrations kept for scoresite.eth under it stays, and every integration it used can recognise it if you add it again.')
     expect(`${ID_ROW_WORDS} ${idWords(site, true)} ${idWords(site, false)}`).not.toMatch(/IPFS|Swarm|address|feed|ipfs|swarm/)

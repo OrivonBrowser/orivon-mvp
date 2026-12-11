@@ -218,8 +218,7 @@ but the verifier's. The `expect-leaf` and `content-root` headers cannot do this 
 request that finds it asleep would reach a closed port and leave the tab on the connection-refused page, for good.
 [`listening-gate.ts`](listening-gate.ts) is the wait, installed on each session by [`session-hooks.ts`](session-hooks.ts) (which also installs the certificate check): an `onBeforeRequest` handler on the default
 session starts the host at once if it is not running, then holds the request until the host
-listens, reports it cannot serve, or `LISTEN_WAIT_MS` passes. The bound is about three times the
-slowest start measured, so a host that never answers still ends in the ordinary error. A restart
+listens, reports it cannot serve, or `LISTEN_WAIT_MS` passes. A restart
 and a wake after sleep hold requests again. `verifierContentAddress` waits the same way for a cache-served origin. An
 embed guest's session starts the host and waits for it from its own handler
 ([`../embed/embed-host.ts`](../embed/embed-host.ts)).
@@ -227,22 +226,18 @@ embed guest's session starts the host and waits for it from its own handler
 **The first request to a host connects alone, and the rest wait for its TLS session.** Chromium verifies the run's
 self-signed certificate on every full handshake. Of several connections opened at once to a host with no TLS session
 yet, a handshake that starts after the first one's verification job ended and before the shell's verify proc answered
-for it is refused with `ERR_CERT_AUTHORITY_INVALID`, and the proc is never asked about that socket (a net log shows
-the refused socket bound to no verification job, its siblings accepted). A page that pulls a stylesheet, images and
-fetches from a `.eth` name no tab has opened therefore loses some of them, at random. A resumed handshake is not
+for it is refused with `ERR_CERT_AUTHORITY_INVALID`, and the proc is never asked about that socket, so a page's first fetches of a `.eth` name no tab has opened lose some at random. A resumed handshake is not
 verified, so [`first-contact.ts`](first-contact.ts) (wired to each session by [`first-contact-sessions.ts`](first-contact-sessions.ts)) lets the first request to each host go on and holds the others,
 in the listening gate's handler, until the certificate has been accepted (plus `SESSION_KEPT_MS`, for the server's
 session ticket to arrive), the first response begins, or three seconds pass. After that the host goes unheld for two
 minutes, less than the verifier's 300 s session lifetime. The state is per session, because Chromium keeps TLS
 sessions per session, and each start of the host process forgets it, because the new certificate invalidates every
-kept session. An embed guest's session is not covered. Making Chromium accept the certificate itself (an
-`--ignore-certificate-errors-spki-list` entry for the run's key, which main would have to generate and hand to the
-host) would end the race for good, and is a change to the certificate check.
+kept session. An embed guest's session is not covered ([`DESIGN.md`](DESIGN.md)).
 
 **The certificate check goes on every session, through `session-created`.** A partition without
 it cannot load any host the verifier serves. A network service that restarts starts without it, so the check goes on each
 session again when that session's own context answers, and the host is put to sleep, so its next request starts one (its own `net`
-context ended with the old service; the IPFS and Swarm nodes stop with it and start again at their next ask); requests wait meanwhile ([`../sessions/README.md`](../sessions/README.md), the network service's design note).
+context ended with the old service); the nodes are pages of their own and are not stopped by the restart; requests wait meanwhile ([`../sessions/README.md`](../sessions/README.md), the network service's design note).
 
 **The proxy check runs in main, not in the host** ([`proxy-check.ts`](proxy-check.ts), asked by [`host-proxy.ts`](host-proxy.ts), which also hands the host the tunnel's front while the whole browser is on the tunnel, and the tunnel profile's front for the fetches of a website in that profile). It needs
 `app.resolveProxy`, and a `utilityProcess` has no `session` to ask. It runs once per host start,
@@ -254,21 +249,16 @@ row that is on, askable, above the engine row, with a provider for each code it 
 to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it first, so it never replaces an address that
 works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host.** Each node is an installed integration's
+**A local node runs as its package's page, beside the verifier host.** Each node is an installed integration's
 page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
 adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host may ask for, whose state the host is told, whose endpoint the popover shows and whose person's choice a load order change reads: the
 IPFS package's is [`../../packages/ipfs/main/node-subsystem.ts`](../../packages/ipfs/main/node-subsystem.ts), the Swarm package's [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts); the list names no node of its own.
-No node runs in a process of the browser's own, so the node's page starts it at its first connection and the node answers `ready`, `starting`,
-`failed` or `off` with the reason in words; it has no process to hold, restart or forget, and `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing for it.
-It does
-not start when a proxy the system itself sets is configured (its sockets would go around it, T20); with the whole
-browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies
-it starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
-over on the node's `route-ask`, and tells it when the address stops being right), is switched to the other path by
-`tunnelDefaultChanged` when a setting or the proxy answer flips, and is off with the tunnel's reason when the
-tunnel cannot carry it
+The verifier forks no process for a node and neither restarts nor stops one: the node's page is an integration host, which [the integration host pool](../integration-host/README.md) starts, restarts on a backoff and keeps awake only while its "Runs while the browser runs" grant is on, else puts to sleep after ten idle minutes. The page holds the port from its own start and starts the node at its first connection,
+and the node answers `ready`, `starting`, `failed` or `off` with the reason in words. So `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing
+for it, and the verifier host sleeping leaves it running. A node's connections go out through `orivon.net` as any integration's do: the broker refuses a direct dial while a proxy of the system applies (T20), and the route hub decides the node host's route
+(`../route/route-hub.ts`, `hostKindOf`): the default tunnel while the whole browser is on it and either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies, else direct
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
-[`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
+[`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)). [`node-route.ts`](node-route.ts) reads that setting for the verifier host.
 The Swarm node's chain reads are the node page's: [`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts) answers them, with the answerer and the broadcast gate beside it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)); this folder holds no answerer of them.
 The Swarm node's key password is the node page's: it seals it under the `secrets` its integration holds, and the Swarm package reads from the earlier profile folder only whether a plain key is still there ([`../../packages/swarm/main/index.ts`](../../packages/swarm/main/index.ts), for its section of `orivon://report`, [`../../packages/swarm/README.md`](../../packages/swarm/README.md)).
@@ -284,11 +274,9 @@ storage for the node, so the gate refuses every transaction the node signs and c
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
-`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node does not start when its files are
-missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for
-each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
-then hashes the bytes it runs itself), or in a build that serves its content from its own endpoints. Both processes are
-kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
+`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node's page reads each of its files once and runs only the bytes it hashed against the build's pins
+(`../../packages/ipfs/node/packed.ts`, `../../packages/swarm/integration/checked-bytes.ts`, through `../../protocols/local-node/component-source.ts`); [`local-node-artifact.ts`](local-node-artifact.ts) checks a node's files against them (`verifyArtifact`) for the specs that run a component live, and `locateArtifact` the Nym tunnel's module (`../route/nym-launch.ts`).
+[`process-supervisor.ts`](process-supervisor.ts) keeps the verifier host's process, the Nym host's ([`../route/nym-supervisor.ts`](../route/nym-supervisor.ts)) and what the integration host's and the decoder host's supervisors extend: forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
 **Where IPFS is read from applies at once.** The IPFS node says it is switched off when the node's row of the load order (the registry's data-gathering rows) flips to Off, and runs again when it flips back (`ipfsChoiceFlipped` in the IPFS package's `node-subsystem.ts`); the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
@@ -304,7 +292,7 @@ is built at all. The lookup service does not restart the
 host: the reader integration reads the switch from the values its host is lent.
 `forgetNodeData` (cached data, all history) replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
 seconds at most), taking what it held in memory (`forget-node-data.ts`); a node that runs as a page deletes its own database when it is told the clear. Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
-data was cleared, which the announcer side answers by forgetting what it kept.
+data was cleared, which tells every integration host that every space is retired (`hosted-providers.ts`).
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierRecordFetch`,

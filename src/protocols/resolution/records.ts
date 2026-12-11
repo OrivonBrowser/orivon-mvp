@@ -212,6 +212,17 @@ export function pinnedRootId (root: ContentRoot | ContentIdentity): string {
 }
 
 /**
+ * The version a source named for a mount (`MountedSite.version`) when it is not the content the identity of `root` names: an identity that stays the same while the content moves (a feed) is followed to the
+ * latest update its reader found, which the version names, so what the address names is never the content's own hash. Undefined when no version was named, when `root` names no identity, and when the version is the identity's own content
+ * (the identity itself, or its value without the form's prefix: the bare CID of a `cid:` identity).
+ */
+export function followedVersion (root: ContentRoot | ContentIdentity | undefined, version: string | undefined): string | undefined {
+  if (version === undefined || root === undefined || !('identity' in root)) return undefined
+  const own = root.identity.slice(root.identity.indexOf(':') + 1)
+  return version === root.identity || version === own ? undefined : version
+}
+
+/**
  * What stands behind the bytes a source served: `verified`, every byte checked against hashes the name's proven records gave;
  * `ddoc`, checked against a DDOC bundle the name anchors; `unchecked`, nothing vouches for them (a web server's answer);
  * `unprotected`, sent over a channel anyone on the path can alter.

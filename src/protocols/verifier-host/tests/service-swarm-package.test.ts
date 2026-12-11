@@ -109,6 +109,20 @@ describe('startHost with the Swarm package\'s row', () => {
     expect(await host.answer({ kind: 'provenance', host: 'feed.eth', partition: 'https://feed.eth' })).toMatchObject({ root: { identity: `cid:${referenceCid(feed)}` }, pointers: [{ step: 'contenthash', provenance: { via: 'fixture' } }] })
   })
 
+  it('carries the update a feed was followed to as the mount\'s version, and none for an address that is no feed, whose version is its own content', async () => {
+    const { feed, next, site, swarm } = await world()
+    const { host } = await hostOver(swarm, { fixtures: { 'feed.eth': `bzz://${feed}` } })
+    await get(host.port, 'feed.eth')
+    const followed = await host.answer({ kind: 'provenance', host: 'feed.eth', partition: 'https://feed.eth' })
+    // The identity stays the feed's across its updates; the version is the update this mount read, and it is not the identity's own content.
+    expect(followed).toMatchObject({ root: { identity: `cid:${referenceCid(feed)}` }, version: referenceCid(next) })
+    const cid = referenceCid(site)
+    await get(host.port, `${cid}.bzz.orivon`)
+    const fixed = await host.answer({ kind: 'provenance', host: `${cid}.bzz.orivon`, partition: `https://${cid}.bzz.orivon` })
+    expect(fixed).toMatchObject({ root: { identity: `cid:${cid}` } })
+    expect(fixed).not.toHaveProperty('version')
+  })
+
   it('reports a .eth name mounted from Swarm as a bzz name, and an address it serves as nothing', async () => {
     const { site, swarm } = await world()
     const { host, posted } = await hostOver(swarm, { fixtures: { 'swarm.eth': `bzz://${site}` } })
