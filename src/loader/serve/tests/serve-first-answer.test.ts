@@ -8,9 +8,9 @@ import { createAppRequestHandler, resolveBundleAtStart, resolveVerifiedBundle } 
 import type { AuthoriseReach, ReachDial } from '../serve.js'
 import { manifestJson, memoryStorage, ORIGIN, utf8 } from '../../tests/test-helpers.js'
 
-async function installedStorage (): Promise<{ storage: ReturnType<typeof memoryStorage>, pin: PinRecord }> {
+async function installedStorage (manifest: string = manifestJson()): Promise<{ storage: ReturnType<typeof memoryStorage>, pin: PinRecord }> {
   const entries = [
-    { path: '/.well-known/orivon.json', content: utf8(manifestJson()) },
+    { path: '/.well-known/orivon.json', content: utf8(manifest) },
     { path: '/index.html', content: utf8('<h1>hello orivon</h1>') },
     { path: '/app.js', content: utf8('console.log("hi")') }
   ]
@@ -61,6 +61,16 @@ describe('resolveBundleAtStart', () => {
 
   it('refuses an origin that was never pinned', async () => {
     expect(await resolveBundleAtStart(memoryStorage(), ORIGIN)).toEqual({ ok: false, reason: 'this origin has no valid cached bundle' })
+  })
+
+  // A manifest this build refuses stops the site loading; the reason is the parser's own, so the log and a report say which part of the manifest it refused, as they do for a site read from the network.
+  it.each([resolveBundleAtStart, resolveVerifiedBundle])('says why a pinned manifest this build refuses is not read back: it declares a router port for a site', async (resolve) => {
+    const { storage } = await installedStorage(manifestJson({ capabilities: { net: { tcp: { router: ['49152-65151'] } } } }))
+
+    const resolved = await resolve(storage, ORIGIN)
+
+    expect(resolved.ok).toBe(false)
+    expect(!resolved.ok && resolved.reason).toMatch(/^the cached manifest could not be read back: .*net\.tcp\.router is refused/)
   })
 })
 

@@ -37,7 +37,7 @@ export async function grantChangedCapabilities (
 ): Promise<void> {
   const held = patternSetFromGrants(await broker.app.grants(origin))
   for (const capability of capabilities) {
-    const decision = decideGrantRequest(manifest, capability, undefined)
+    const decision = decideGrantRequest(manifest, capability, undefined, origin)
     if (!decision.allowed) continue
 
     const heldPatterns = held[capability]

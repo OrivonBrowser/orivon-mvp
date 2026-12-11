@@ -364,7 +364,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
       const settleGrants = (): void => {
         if (ledgerWatch === undefined && ctx.broker !== undefined) {
-          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() })
+          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() }, 'integration-hosts')
           for (const revocation of revocations) revocation.settle()
         }
         for (const revocation of revocations) revocation.settle()

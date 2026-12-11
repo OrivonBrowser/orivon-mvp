@@ -21,9 +21,12 @@ export function capabilityDetail (capability: CapabilityKind): string | undefine
   return capability === 'install.id' ? 'Needs usage statistics to be on.' : undefined
 }
 
-/** Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-TBD-four-risk-levels-and-softening-by-web3-score). */
-export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel): OfferedCapability | undefined {
-  const decision = decideGrantRequest(manifest, capability, undefined)
+/**
+ * Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-TBD-four-risk-levels-and-softening-by-web3-score).
+ * `holder` is the principal the row is drawn for: a kind only an integration may hold is not offered to another holder, so a row is never drawn that switching on would not grant.
+ */
+export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel, holder?: string): OfferedCapability | undefined {
+  const decision = decideGrantRequest(manifest, capability, undefined, holder)
   if (!decision.allowed) return undefined
   const { warning, message, explanation } = summaryAtLevel(describeCapabilityGrant(capability, decision.patterns), level)
   return { warning, message, explanation, patterns: decision.patterns }

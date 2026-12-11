@@ -61,7 +61,7 @@ export const installMarks: ShellInstaller = {
     markPulse.bind({ has: (contents) => docs.marked(contents), pulse: (contents) => docs.pulse(contents) })
 
     // A grant given or taken, a provider turned on or off, or a provider's marks changed: every drawn element is resolved again.
-    ctx.broker?.onGrantsChanged((origin, scope) => { if (scope !== 'code') docs.refresh(origin) })
+    ctx.broker?.onGrantsChanged((origin, scope) => { if (scope !== 'code') docs.refresh(origin) }, 'marks')
     services.scoreMarks.onChange(() => { docs.refresh() })
     ctx.integrations?.onChange(() => { docs.refresh() })
     services.settings.onChange(({ key }) => { if (key.startsWith('web3.')) docs.refresh() })

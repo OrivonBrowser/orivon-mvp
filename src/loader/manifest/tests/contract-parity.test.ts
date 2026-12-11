@@ -47,7 +47,8 @@ type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets' | 'package'>
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
     readonly net: Omit<Full<NetCapability>, 'tcp' | 'udp' | 'https'> & {
-      readonly tcp: Full<TcpCapability>
+      // `router` is an integration's alone: it is declared in the network-node declaration below, and a site's manifest that names it is refused (integration-capabilities.test.ts).
+      readonly tcp: Omit<Full<TcpCapability>, 'router'>
       readonly udp: Full<UdpCapability>
       readonly https: Full<HttpsCapability>
     }
@@ -74,7 +75,7 @@ const KITCHEN_SINK: FullManifest = {
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
   otherDomains: ['kitchen-sink.example.org', 'kitchen-sink.example.net'],
-  integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }, { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'] }],
+  integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }, { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'], capabilities: { net: { tcp: { router: ['49152-65151'] } } } }],
   package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', guiHost: 'node', homepage: 'https://kitchen-sink.example/' },
   standards: ['BTC_NET_0_1'],
   widgets: [{ id: 'price', name: 'Price', entry: 'widgets/price.html', minWidth: 200, minHeight: 100 }],
@@ -83,7 +84,7 @@ const KITCHEN_SINK: FullManifest = {
     protocols: ['magnet'],
     net: {
       concurrentSockets: 64,
-      tcp: { connect: ['*:*'], askConnect: true, listen: { network: ['1024-65535'] }, router: ['49152-65151'] },
+      tcp: { connect: ['*:*'], askConnect: true, listen: { network: ['1024-65535'] } },
       udp: { bind: { network: ['1024-65535'] }, send: ['*:*'] },
       https: { connect: ['*:*'] }
     },

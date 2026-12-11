@@ -83,7 +83,7 @@ import {
   shellWindowCount
 } from '../support/e2e-helpers.js'
 import { clearFixtureAsPageScript, setFixtureAsPageScript, AS_PAGE_SCRIPT_URL } from './fixture-as-page.js'
-import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureNode } from '../integrations/node-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, countingListener, freeLoopbackPort, grantLoopbackReach, listFixtureNode, readsAlike } from '../integrations/node-port-listing.js'
 import { HOST, ECHO_PORT, STATIC_PORT } from '../apps/fixture/config.mjs'
 import { parseManifest } from '../../src/loader/manifest/manifest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -575,10 +575,14 @@ it('Phase 2: a real grant, issued through the dev-only path rather than test cod
 it('Phase 3: a site granted every loopback port is refused the port an installed integration\'s declaration lists, with the same grant that reaches another loopback port', async () => {
   await runPhase('Phase 3', async (check) => {
     // The packet the launch lists declares one loopback port its page listens on and takes none (`hold: false`): the broker refuses that port to every principal but the declaring one, by what the
-    // declaration says and not by whether anything listens, so the refusal is a `denied` and a port with no listener behind it would otherwise answer `unreachable`. The specs that hold the port with
-    // the declaring page (`e2e-local-node-port-gate`, `e2e-local-node-port-every-spelling`) show the same refusal with a listener behind it.
+    // declaration says and not by whether anything listens, and the refusal is a closed port's (the same code, words and system's word), the answer of a port with no listener behind it. A listener
+    // that only counts is put on the port by the spec, so the refusal is shown to be the broker's and not the network's: a connection that is made to it is a refusal that is gone. The specs that
+    // hold the port with the declaring page (`e2e-local-node-port-gate`, `e2e-local-node-port-every-spelling`) show the same refusal with the page's own listener behind it.
     const listing = await listFixtureNode(FIXTURE_NODE_PORT, { hold: false })
+    let standIn: Awaited<ReturnType<typeof countingListener>> | undefined
     try {
+      standIn = await countingListener(FIXTURE_NODE_PORT)
+      const counted = standIn
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       try {
         const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
@@ -587,8 +591,13 @@ it('Phase 3: a site granted every loopback port is refused the port an installed
         const toNode = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, '127.0.0.1', FIXTURE_NODE_PORT)
         const toNodeByName = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, 'localhost', FIXTURE_NODE_PORT)
         check(`the grant of every loopback port reaches the echo server (${JSON.stringify(toEcho)})`, toEcho.ok)
-        check(`the same grant is refused the port the declaration lists, by address (${JSON.stringify(toNode)}) and by name (${JSON.stringify(toNodeByName)})`,
-          !toNode.ok && toNode.code === 'denied' && !toNodeByName.ok && toNodeByName.code === 'denied')
+        const idlePort = await freeLoopbackPort()
+        const toIdle = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, '127.0.0.1', idlePort)
+        const toIdleByName = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, 'localhost', idlePort)
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        check(`the same grant is refused the port the declaration lists, by address (${JSON.stringify(toNode)}) and by name (${JSON.stringify(toNodeByName)}), as it is refused a port nothing holds (${JSON.stringify(toIdle)} by address, ${JSON.stringify(toIdleByName)} by name)`,
+          !toNode.ok && toNode.code === 'unreachable' && !toNodeByName.ok && toNodeByName.code === 'unreachable' && readsAlike(toNode, toIdle) && readsAlike(toNodeByName, toIdleByName))
+        check(`the listener the spec put on the declared port was never connected to by the page's sockets (${String(counted.connections())} connections)`, counted.connections() === 0)
       } finally {
         await closeElectronApp(app)
         clearFixtureAsPageScript()
@@ -596,6 +605,7 @@ it('Phase 3: a site granted every loopback port is refused the port an installed
     } catch (e) {
       check('Phase 3 (a loopback grant against a declared port, over the real IPC pipe) ran without an unexpected failure', false, String((e as Error)?.stack ?? e))
     } finally {
+      await standIn?.close()
       listing.dispose()
     }
   })

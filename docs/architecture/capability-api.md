@@ -397,7 +397,7 @@ orivon.pay({ amount, accepts, reference?, deadline? }) // => Promise<PaymentHand
 
 // --- net ---
 orivon.net.connect({ host, port, signal?, localPort? }) // => Promise<TcpSocket>
-                                          //   localPort: dial from this port; needs a `tcp.router` pattern that covers it, else 'denied'
+                                          //   localPort: dial from this port; needs a `tcp.router` pattern that covers it (an integration's grant), else 'denied'
                                           //   aborting `signal` before it settles abandons the
                                           //   dial and rejects 'closed' (ADR-0071); connectSecure too
 orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket>  TLS terminated

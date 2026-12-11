@@ -15,7 +15,7 @@ export function readIntegrationCapabilities (entry: Fields, type: IntegrationTyp
   const raw = present(entry, 'capabilities')
   if (raw === undefined) return undefined
   const field = `${path}.capabilities`
-  const declared = readCapabilities(raw, field)
+  const declared = readCapabilities(raw, field, { integration: true })
   if ((NETWORK_FREE_TYPES as readonly string[]).includes(type)) {
     const network = NETWORK_CAPABILITIES.find((kind) => declared[kind] !== undefined)
     if (network !== undefined) reject(`${field}.${network} is refused: a ${type} integration may declare no network member (${NETWORK_CAPABILITIES.join(', ')})`)

@@ -277,7 +277,7 @@ export function buildSiteInfo (
     }
 
     // Not held: what turning this on would grant, under the CURRENT manifest -- never the raw declaration unnarrowed.
-    const offered = offerCapability(manifest, capability, level)
+    const offered = offerCapability(manifest, capability, level, origin)
     if (offered === undefined) continue // decideGrantRequest fails-closed; nothing to switch.
     capabilityRows.push({ capability, on: false, canTurnOn: registered, warning: offered.warning, message: offered.message, ...detailOf(capability), patterns: offered.patterns })
   }

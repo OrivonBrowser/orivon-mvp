@@ -13,7 +13,8 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
 [`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
 [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts) (the library id grammar) and
-[`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by).
+[`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by) and
+[`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the top-level domains a declared name may not be under).
 
 **What it must never import.** `@orivon/shim`, as the parent README says.
 

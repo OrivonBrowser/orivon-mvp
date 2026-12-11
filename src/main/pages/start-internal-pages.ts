@@ -438,7 +438,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // Origin-keyed, not session-keyed: fires the same way for a cache-served
   // app's own partition and a granted-without-install app sharing
   // session.defaultSession (see `appSessions` above for that split).
-  ctx.broker?.onGrantsChanged(() => { services.internalPages.publish('apps.changed', undefined, ['settings']) })
+  ctx.broker?.onGrantsChanged(() => { services.internalPages.publish('apps.changed', undefined, ['settings']) }, 'internal-pages')
   // The History page cares about every change, titles included; Settings'
   // Privacy section shows only a count, which a title update never changes
   // (history-service.ts's own `HistoryChange`) -- a retitling page (a tab's
