@@ -45,7 +45,7 @@
     "src/contracts/capability-api.ts": 9,
     "src/contracts/fetch.ts": 5,
     "src/contracts/handles.ts": 4,
-    "src/contracts/integrations.ts": 7,
+    "src/contracts/integrations.ts": 6,
     "src/contracts/ipc.ts": 1,
     "src/contracts/manifest.ts": 6,
     "src/contracts/mark.ts": 3,
