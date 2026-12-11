@@ -2,6 +2,7 @@
 
 import type { LoadProgress } from '../../resolution/progress.js'
 import type { SiteRecord } from './sites.js'
+import { STALE_SERVE_MS } from './site-limits.js'
 
 export interface Entry {
   /** The name this mount is of, kept so that every partition's mount of it can be forgotten. */
@@ -46,6 +47,15 @@ export interface Entry {
   waiters: number
   /** The mount `settled` first waited on has not ended yet. */
   pending: boolean
+}
+
+/**
+ * Whether `entry` already holds what a read the shell makes for itself, with no page behind it, may be served at `now`: a fresh entry it may join (a failed one only when no retry is asked), or
+ * a good record not too old to serve. With neither the read is mounted in no space, so it never starts a mount, a re-prove or a remembered failure under the site's own key.
+ */
+export function servesOwnRead (entry: Entry | undefined, now: number, retry: boolean): boolean {
+  if (entry === undefined) return false
+  return (entry.expires > now && !(retry && entry.failed)) || (entry.good !== undefined && now - entry.good.mountedAt <= STALE_SERVE_MS)
 }
 
 /** Drops every entry of `host` from `entries`, whatever its partition or choice, and says how many there were. */

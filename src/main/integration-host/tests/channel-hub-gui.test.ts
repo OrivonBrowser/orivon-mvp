@@ -226,7 +226,7 @@ describe('the requests a declaration may make, as one rate for the host and the 
   it('refuses the host a request once the page used the bucket, and the page once the host did', async () => {
     const w = world()
     const host = documentOf()
-    w.hub.attach(NODE, host.adapter)
+    w.hub.attach(NODE, host.adapter, undefined, 'installed')
     const channel = w.open()
     for (let id = 1; id <= REQUEST_BUCKET.capacity; id += 1) channel.receive({ type: 'use', id, codes: [NET] })
     await settle()
