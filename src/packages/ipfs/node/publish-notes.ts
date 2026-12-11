@@ -50,6 +50,7 @@ export function createPublishNotes (deps: PublishNotesDeps): PublishNotes {
   return {
     note: (group, outcome) => { counts[group][outcome] = Math.min((counts[group][outcome] ?? 0) + 1, Number.MAX_SAFE_INTEGER) },
     noteRead: (group, ending) => {
+      if (!READ_GROUPS.includes(group)) return
       const word: ReadEnding = ending === 'started' || ending === 'answered' ? ending : readEndingOf(ending)
       reads[group][word] = Math.min((reads[group][word] ?? 0) + 1, Number.MAX_SAFE_INTEGER)
     },

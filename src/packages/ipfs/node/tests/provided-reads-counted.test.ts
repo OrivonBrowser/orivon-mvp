@@ -62,6 +62,14 @@ describe('the counts of the node page\'s reads of a block, the providers of a co
     expect(counted('nameRecord')).toBeUndefined()
   })
 
+  it('counts no kind of read that is not one of the three, and no word as an ending but the closed ones', () => {
+    const notes = createPublishNotes({ kept: () => 0, held: () => false, load: () => 77 })
+    notes.noteRead('someone.example' as never, 'started')
+    notes.noteRead('block', 'bafy-a-content-id')
+    notes.noteRead('block', 'answered')
+    expect(notes.reports().filter((report) => report['read.group'] !== undefined)).toEqual([{ 'read.group': 'block', 'read.page': 77, 'read.answered': 1, 'read.other': 1 }])
+  })
+
   it('counts a read that threw as other, and lets it throw', async () => {
     const { asks, counted } = rig(() => { throw new Error('socket') })
     await expect(asks.nameRecord()).rejects.toThrow('socket')

@@ -42,7 +42,7 @@ const keysIn = (value: unknown): number => typeof value === 'object' && value !=
 const within = (section: Record<string, unknown>): boolean => keysIn(section) <= SECTION_LIMITS.keys && Buffer.byteLength(JSON.stringify(section)) <= SECTION_LIMITS.bytes
 
 /** The groups of `counts` that counted something: a group nothing ended in is left out, so it takes no key. */
-const groupsOf = <G extends string>(groups: readonly G[], counts: Record<G, object>): Partial<Record<G, object>> => Object.fromEntries(groups.filter((group) => Object.keys(counts[group]).length > 0).map((group) => [group, counts[group]]))
+const groupsOf = <G extends string>(groups: readonly G[], counts: Record<G, object>): Partial<Record<G, object>> => Object.fromEntries(groups.filter((group) => Object.keys(counts[group]).length > 0).map((group) => [group, counts[group]])) as Partial<Record<G, object>>
 
 /** The counts that are stated: the calls of the publish and address groups, and under `reads` the reads of the node, each only where something was counted. */
 const stated = (counts: Counted, reads: ReadCounted): Record<string, unknown> => {

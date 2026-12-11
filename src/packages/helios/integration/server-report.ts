@@ -144,7 +144,8 @@ export interface ServerReporterDeps {
 export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
   const after = deps.after ?? ((then, ms) => { setTimeout(then, ms) })
   let chosen: ServerChosen | undefined
-  let [tried, failed] = [0, 0]
+  let tried = 0
+  let failed = 0
   let last: ServerProblem | undefined
   let waiting = false
 
@@ -153,7 +154,9 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
     if (chosen === undefined && tried === 0) return
     const sent = { chosen, tried, failed, last }
     chosen = undefined
-    ;[tried, failed, last] = [0, 0, undefined]
+    tried = 0
+    failed = 0
+    last = undefined
     let taken = false
     try {
       const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: serversReport({ ...(sent.chosen === undefined ? {} : { chosen: sent.chosen }), tried: sent.tried, failed: sent.failed, ...(sent.last === undefined ? {} : { last: sent.last }) }) }), signal: AbortSignal.timeout(REPORT_WAIT_MS) })
