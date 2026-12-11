@@ -3,11 +3,16 @@
 // schemes are served now, so the tab that delivers an icon and the listing that reads it derive the same key.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 
-const RECORDED_SCHEMES = new Set(['http:', 'https:', 'ipfs:', 'ipns:'])
+const RECORDED_SCHEMES = new Set(['http:', 'https:'])
 /** Address text that starts with a scheme: the bare name of a top-level-domain name nothing was learned for does not. */
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
-/** The schemes a person could open again from a list: the web's and IPFS's own, and the ones an integration serves now. */
+/** The schemes an integration serves now, which history keeps the pages of beside the web's: a person could open them again from a list. */
+export function claimedPageSchemes (): readonly string[] {
+  return BUILTIN_ADDRESSES.claimedSchemes().map((claim) => claim.scheme)
+}
+
+/** The schemes a person could open again from a list: the web's, and the ones an integration serves now. */
 export function isRecordedScheme (protocol: string): boolean {
   return RECORDED_SCHEMES.has(protocol) || BUILTIN_ADDRESSES.claimedSchemes().some((claim) => `${claim.scheme}:` === protocol)
 }

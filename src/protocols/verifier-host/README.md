@@ -28,8 +28,8 @@ writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: a leaf file here
-(`local-rpc-fetch.ts`) is imported by main, because it holds a rule main and the host must apply alike.
+[`../../main/verifier/`](../../main/verifier/) is its other side. The exception runs the other way: main imports the leaf files
+`local-rpc-fetch.ts` and `typed-address.ts`, each a rule it and the host apply alike.
 
 **Gnosis Chain is not read here.** Its light client is the Helios package's page's (`src/packages/helios/`): the page loads Orivon's own build of Helios from the packet's files and starts it when a read of the chain comes. The host keeps no part of the client: its failover, clock, factories and checkpoint rules are the package's own.
 

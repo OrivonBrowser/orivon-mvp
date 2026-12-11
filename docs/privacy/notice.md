@@ -57,7 +57,12 @@ public: a domain name, an ENS name, or a site the Web3 Score provider has judged
 only a raw content identifier, an IPNS key, or a local or private network address, and no judged
 name, is added to its class total and listed as `(unlisted)`. Whether a name is public is judged
 by its form, not looked up: a Web2.5 site at an internal name under a public domain, such as
-`intranet.example.com`, would be named. Ordinary Web2 sites are never
+`intranet.example.com`, would be named. A page counts as a site whichever scheme its address has: an
+ordinary web address, or the address of a scheme an integration serves (an `ipfs://` address, for example);
+a page of a scheme no integration serves counts as one of the browser's own pages. A page of such a
+scheme is shown at an address of Orivon's own, ending in `.orivon`, whose first label is the content
+identifier or key you opened: that label is never a public name, so unless a Web3 Score provider has
+judged the site it is listed `(unlisted)`. Ordinary Web2 sites are never
 written down, even on your computer: they exist only inside the `classes.web2` total.
 
 How `packages` is written. Each key is the name of a package, such as `org.example.tool`, and its value says `installed` (true or false) and `daysUsed`

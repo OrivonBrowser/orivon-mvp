@@ -22,7 +22,7 @@ Private and Settings pages may ask of it.
 
 **What it depends on.** `node:fs`, `node:module`, `node:os`, `node:child_process`; [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`partition-folders.ts` reads the kinds of session and the length of their names);
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (`profile-store.ts`'s
-own writes); [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (`orivon-link.ts` serves an `ipfs://` address as the address bar does); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts) (which text names a local file:
+own writes); [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (`orivon-link.ts` serves the address of a claimed scheme as the address bar does); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts) (which text names a local file:
 `launch-request.ts` and `local-operand.ts`); [`../settings/settings-file.ts`](../settings/settings-file.ts) (the settings a private session held to a tunnel is written with: `private-session.ts` and `start-launch.ts`); [`../newtab/background-image.ts`](../newtab/background-image.ts) (the file name of the new tab's picture, which `private-picture.ts` copies into a private session);
 [`../extensions/registry.ts`](../extensions/registry.ts), [`../extensions/extension-prefs.ts`](../extensions/extension-prefs.ts) and [`../route/site-partition.ts`](../route/site-partition.ts) (the pure parts `private-extensions.ts` reads the opener's extensions with); [`../integrations/`](../integrations/) (the readers of the installed rows and records and their file names, used by `private-integrations.ts` and `private-session.ts`; none reads a folder until handed one); [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (the folder a principal's code grants are in); [`../../broker/grants/node-ledger-storage.ts`](../../broker/grants/node-ledger-storage.ts), [`../../broker/grants/node-code-grant-storage.ts`](../../broker/grants/node-code-grant-storage.ts) and [`../newtab/list-grant.ts`](../newtab/list-grant.ts) (whether the profile's site still holds the integration list, asked by `private-integrations.ts` before it carries the dashboard in use); `electron` only as a type (`start-launch.ts` is handed the `app`).
 [`../shell/`](../shell/) is never imported.
@@ -66,11 +66,11 @@ Linux and macOS; Chromium writes as it quits, so a removal from inside would be 
 start removes what is left, which on Windows is everything. A private session started
 with `--orivon-private` has a directory of its own and takes no lock, so no second start reaches it.
 
-**An `orivon:` link names a `.eth` name, an IPFS address or an address of a scheme an integration claims, and the rest is refused** (`orivon-link.ts`,
+**An `orivon:` link names a `.eth` name or an address of a scheme an integration claims, and the rest is refused** (`orivon-link.ts`,
 [ADR-0094](../../../docs/decisions/ADR-0094-an-orivon-link-from-another-program-opens-a-eth-name-or-an-ipfs-address.md)).
 The text comes from any program, so it is checked as an allow-list: a fixed alphabet and length, one `u=`, one decoding,
 no control, space or bidirectional character, no `.` or `..` segment, and a target that is a `.eth` name (ASCII labels)
-or an `ipfs://` or `ipns://` name, or an address in a scheme an installed or a built-in protocol integration serves now (its name may end in a colon and digits, for a scheme that reads such a qualifier); a scheme claimed only for the pages one site opens is that site's own address and is refused. That scheme is read when the link is (DESIGN.md). It leaves the parser as a web address, so a request carries nothing the check on a
+or an address in a scheme an installed or a built-in protocol integration serves now, every such scheme read alike (its name may end in a colon and digits, for a scheme that reads such a qualifier); a scheme claimed only for the pages one site opens is that site's own address and is refused. That scheme is read when the link is (DESIGN.md). It leaves the parser as a web address, so a request carries nothing the check on a
 request from another process does not already accept. Encode `&`, `#` and `%` inside `u=`: an unencoded `&` ends it. A
 `flavour=` of the shape `FLAVOUR_ID` goes to `firstRunFlavourHint` only on the start a link made (the command line, or
 an `open-url` before the first window); a bad or repeated one is dropped and the target still opens.

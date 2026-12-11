@@ -11,6 +11,7 @@ import type { SchemeClaim } from '../../scheme-claims.js'
 import { throughRows } from '../scheme-walk.js'
 import { schemeRecord } from '../serve/scheme-mount.js'
 import type { SchemeHost, SchemeMounter, SchemeWalk } from '../serve/scheme-mount.js'
+import { keyRecordOf } from '../typed-address.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
@@ -38,6 +39,19 @@ function rig (rows: ReadonlyArray<readonly [string, boolean]>, says: (row: strin
   }, base, undefined)
   return { asked, through: async (name: string, walk: SchemeWalk) => await (mounter.through as NonNullable<SchemeMounter['through']>)('ipfs', name, undefined, undefined, undefined, undefined, walk) }
 }
+
+describe('the key a typed address names', () => {
+  it('is the key as the address spells it, in the record a name that leads to a key holds, when the claim\'s addresses are of the record type of keys', () => {
+    expect(keyRecordOf(CLAIM, KEY)).toEqual({ key: KEY, record: { type: 'contenthash', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } } })
+  })
+
+  it('is none for a content id, a DNS name or a word, for a claim with no record type, and for a claim whose addresses are of another record type', () => {
+    for (const name of [CID, 'docs.example', 'hello', '']) expect(keyRecordOf(CLAIM, name), name).toBeUndefined()
+    const { identity: _identity, ...withoutIdentity } = CLAIM
+    expect(keyRecordOf(withoutIdentity, KEY)).toBeUndefined()
+    expect(keyRecordOf({ ...CLAIM, identity: 'bzz' }, KEY)).toBeUndefined()
+  })
+})
 
 describe('a typed address read through a row that checks the identity of its content', () => {
   it('is checked, by that row, when the row reports the identity the address names', async () => {

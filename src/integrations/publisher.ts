@@ -80,15 +80,18 @@ export function publisherOf (value: unknown): Publisher | undefined {
 
 const SAME_KEY = (baseline: Publisher, read: Publisher): boolean => baseline.kind === 'owner' && read.kind === 'owner' && baseline.key === read.key
 
+/** The kind a publisher is compared by: `fixed` and `unobservable` name neither an account nor a key, so a read that moves between them hides no change of hands (the kind of one address follows what its scheme's claim says now). */
+const comparedKind = (publisher: Publisher): Publisher['kind'] => publisher.kind === 'fixed' ? 'unobservable' : publisher.kind
+
 /**
- * Whether the publisher read now is the one recorded. A baseline of another kind than the read is a change; a read that could not be
- * proven is neither. Only an account or a key that differs is a change: the content behind a name moves with every update.
+ * Whether the publisher read now is the one recorded. A baseline of another kind than the read is a change (`fixed` and `unobservable`
+ * count as one kind); a read that could not be proven is neither. Only an account or a key that differs is a change: the content behind a name moves with every update.
  */
 export function judgePublisher (baseline: Publisher | undefined, read: PublisherRead): PublisherVerdict {
   if (baseline === undefined) return 'unrecorded'
   if (!read.ok) return 'unread'
   const now = read.publisher
-  if (baseline.kind !== now.kind) return 'changed'
+  if (comparedKind(baseline) !== comparedKind(now)) return 'changed'
   if (baseline.kind === 'owner' && now.kind === 'owner') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
   if (baseline.kind === 'dnslink' && now.kind === 'dnslink') return baseline.key === now.key ? 'same' : 'changed'
   return 'same'

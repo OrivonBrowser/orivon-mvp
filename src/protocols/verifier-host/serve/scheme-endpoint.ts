@@ -6,7 +6,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
-import { dnsRecordOf } from './scheme-dns-name.js'
+import { dnsRecordOf } from '../typed-address.js'
 import type { FetchRoute } from '../protocol.js'
 
 /** What the endpoint asks of the row of a scheme: its one spelling of a name as written, in the route the request's connection arrived on. */
