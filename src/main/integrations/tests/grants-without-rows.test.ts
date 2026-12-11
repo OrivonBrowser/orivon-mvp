@@ -85,10 +85,10 @@ describe('the grants no row lists, at a start', () => {
     expect(made.ledger.has(ORIGIN, CODE, 'read')).toBe(true)
   })
 
-  it('are left when the rows of the integration\'s site were not all read, and counted as left', async () => {
+  it('are left when the rows of the integration\'s site were not all read, and counted as left only for the integration no row lists', async () => {
     const { made, run, held, logged } = started()
     const result = await run({ integrations: { ...made.integrations, loadedWholeFor: (origin: string) => origin !== ORIGIN } as never })
-    expect(result).toEqual({ forgotten: 1, spared: 4, failed: 0 })
+    expect(result).toEqual({ forgotten: 1, spared: 1, failed: 0 })
     expect(held(GONE)).toBe(true)
     expect(held(ELSEWHERE)).toBe(false)
     expect(logged).toHaveLength(2)
@@ -124,6 +124,20 @@ describe('the grants no row lists, at a start', () => {
     expect(noted).toHaveLength(1)
     expect(noted[0]?.code).toBe('grants-without-row-kept')
     expect(JSON.stringify(noted)).not.toContain('example')
+  })
+
+  it('are found again at the next start when the capability kinds could not be taken back, since the code grants that list the integration are taken last', async () => {
+    const { made, run, held } = started()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const stuck = { forgetOrigin: async (principal: string) => { if (principal === GONE) throw new Error('the revoke could not be written'); await made.broker.forgetOrigin(principal) } }
+    expect(await run({ broker: stuck })).toEqual({ forgotten: 1, spared: 0, failed: 1 })
+    expect(noted.map((note) => note.code)).toEqual(['grants-without-row-kept'])
+    expect(held(GONE)).toBe(true)
+    expect(made.use.integrationPrincipals()).toContain(GONE)
+    expect(await run()).toEqual({ forgotten: 1, spared: 0, failed: 0 })
+    expect(held(GONE)).toBe(false)
+    expect(made.use.integrationPrincipals()).not.toContain(GONE)
   })
 
   it('name no principal and no site in the count it logs', async () => {

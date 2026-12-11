@@ -61,15 +61,16 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
   for (const principal of held) {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') continue
+    // Read at the moment it is taken, with nothing awaited between, so a row that came in meanwhile is never judged by an earlier read. A principal something lists is not counted as left.
+    if (listed(integrations, principal) || deps.onTheFly(principal)) continue
     if (!integrations.loadedWholeFor(parsed.origin)) {
       spared++
       continue
     }
-    // Read at the moment it is taken, with nothing awaited between, so a row that came in meanwhile is never judged by an earlier read.
-    if (listed(integrations, principal) || deps.onTheFly(principal)) continue
     try {
-      use.forgetPrincipal(principal)
+      // The capability kinds go first: the code grants are what lists this principal at the next start, so a step that fails leaves it to be found again.
       await broker.forgetOrigin(principal)
+      use.forgetPrincipal(principal)
       forgotten++
     } catch (error) {
       failed++
