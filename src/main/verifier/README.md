@@ -260,9 +260,8 @@ adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host 
 IPFS package's is [`../../packages/ipfs/main/node-subsystem.ts`](../../packages/ipfs/main/node-subsystem.ts), the Swarm package's [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts); the list names no node of its own.
 The browser forks no process for a node, supervises none and stops none when it is idle: the integration's page holds the port from its own start and starts the node at its first connection,
 and the node answers `ready`, `starting`, `failed` or `off` with the reason in words. A node has no process to hold, restart or forget, so `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing
-for it, and the verifier host sleeping leaves it running. A node's connections go out through `orivon.net` as any integration's do: a proxy the system itself sets refuses its sockets rather than letting them go around it (T20),
-and the route its page leaves by is its integration host's ([`../integration-host/README.md`](../integration-host/README.md)). What stays here is the tunnel's side of it, in [`node-route.ts`](node-route.ts): whether the person asked the
-nodes to follow the tunnel ("Use tunnel to run network nodes", `network.tunnel.nodes`, default off), whether a proxy of the system decides it, and whether the nodes may serve a website of a tunnel
+for it, and the verifier host sleeping leaves it running. A node's connections go out through `orivon.net` as any integration's do: a proxy the system itself sets refuses them (T20), and the route is its integration host's ([`../integration-host/README.md`](../integration-host/README.md)).
+"Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is read here
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 The Swarm node's chain reads are the node page's: [`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts) answers them, with the answerer and the broadcast gate beside it
@@ -280,8 +279,8 @@ storage for the node, so the gate refuses every transaction the node signs and c
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
-`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node's page reads each of its files once and runs only the bytes it hashed against the pins the build holds
-(`../../protocols/local-node/pinned-file.ts`); [`local-node-artifact.ts`](local-node-artifact.ts) finds a node's files and checks them against those pins (`verifyArtifact`), which the specs that run a node's component live use.
+`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node's page reads each of its files once and runs only the bytes it hashed against the build's pins
+(`../../protocols/local-node/pinned-file.ts`); [`local-node-artifact.ts`](local-node-artifact.ts) checks a node's files against them (`verifyArtifact`) for the specs that run a component live.
 [`process-supervisor.ts`](process-supervisor.ts) keeps the verifier host's process, and the Nym host's ([`../route/nym-supervisor.ts`](../route/nym-supervisor.ts)): forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
