@@ -76,6 +76,33 @@ describe('the secrets the publisher keeps', () => {
     expect(await createPageVault({ store: full, secrets: keyring() }).put('fk-2', 'x')).toBe(false)
   })
 
+  it('tells a read the browser refused for asking too much at once from a secret it cannot open, from none kept and from a secret it has', async () => {
+    const store = createMemoryStore()
+    const sealing = createPageVault({ store, secrets: keyring() })
+    await sealing.ready()
+    await sealing.put('fk-1', 'the key')
+    const failing = (error: unknown): SecretsApi => ({ ...keyring(), decrypt: async () => { throw error } })
+    const reading = async (secrets: SecretsApi): Promise<ReturnType<typeof sealing.read>> => {
+      const vault = createPageVault({ store, secrets })
+      await vault.ready()
+      return await vault.read('fk-1')
+    }
+    expect(await sealing.read('fk-1')).toEqual({ state: 'ok', secret: 'the key' })
+    expect(await sealing.read('fk-9')).toEqual({ state: 'none' })
+    expect(await reading(failing(Object.assign(new Error('calling too frequently'), { code: 'limit' })))).toEqual({ state: 'refused' })
+    expect(await reading(failing(Object.assign(new Error('bytes this origin did not produce'), { code: 'invalid' })))).toEqual({ state: 'unreadable' })
+    expect(await reading(failing(new Error('locked')))).toEqual({ state: 'unreadable' })
+    expect(await reading(failing(null))).toEqual({ state: 'unreadable' })
+    // A secret that is kept and has no keyring now is unreadable, and `get` answers undefined for every read that is not `ok`.
+    const vault = createPageVault({ store, secrets: undefined })
+    await vault.ready()
+    expect(await vault.read('fk-1')).toEqual({ state: 'unreadable' })
+    expect(await vault.get('fk-1')).toBeUndefined()
+    const refused = createPageVault({ store, secrets: failing(Object.assign(new Error('x'), { code: 'limit' })) })
+    await refused.ready()
+    expect(await refused.get('fk-1')).toBeUndefined()
+  })
+
   it('leaves the files of the node alone, whatever else the store holds', async () => {
     const store = createMemoryStore()
     await store.put('config.yaml', new Uint8Array([1]))

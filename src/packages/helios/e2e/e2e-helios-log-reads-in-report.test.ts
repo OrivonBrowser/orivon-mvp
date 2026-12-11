@@ -1,6 +1,6 @@
 // The Helios package adds its own section to the bug report: the reads of logs its page answers, counted by chain and by how each ended, and nothing a page asked. A page reads logs of Ethereum and of
 // Gnosis Chain over a range wider than the module takes (refused in words that ask for a smaller range, which needs no server), and the report made afterwards says so under
-// `packages.helios.logReads`, with no address, topic or block of the reads in it.
+// `packages.helios.logReads`, with no address, topic or block of the reads in it; beside it the section states the shape of Gnosis Chain's servers (`packages.helios.gnosisServers`).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-helios-log-reads-in-report.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -23,7 +23,10 @@ const READ = { groups: ['read'] }
 const OUTCOMES = ['answered', 'split', 'tooWide', 'tooSlow', 'tooLarge', 'failed'] as const
 
 type Counts = Record<(typeof OUTCOMES)[number], number>
-interface HeliosSection { readonly logReads: { readonly ethereum: Counts, readonly gnosis: Counts } }
+interface HeliosSection {
+  readonly logReads: { readonly ethereum: Counts, readonly gnosis: Counts }
+  readonly gnosisServers: { readonly choice: string, readonly own: number, readonly beacon: number, readonly tried: number, readonly failed: number, readonly last: string }
+}
 
 let app: ElectronApplication
 let chrome: Page
@@ -69,7 +72,13 @@ const heliosOf = (packages: Record<string, unknown>): HeliosSection => packages[
 it('[app:package-adds-its-own-section-to-the-bug-report] the Helios package counts the reads of logs its page answers, by chain and by how each ended, in a section of the report under its name, with nothing a page asked in it', async () => {
   const before = await reportNow('Before the reads of logs')
   expect(Object.keys(before.packages)).toEqual([...Object.keys(before.packages)].sort())
-  expect(Object.keys(heliosOf(before.packages))).toEqual(['logReads'])
+  expect(Object.keys(heliosOf(before.packages))).toEqual(['logReads', 'gnosisServers'])
+  // The shape of Gnosis Chain's servers is stated as closed words and counts: which kind of servers its client was started on (unknown until one starts), how many are the person's, the calls, the failures and the last failure's word.
+  const servers = heliosOf(before.packages).gnosisServers
+  expect(Object.keys(servers)).toEqual(['choice', 'own', 'beacon', 'tried', 'failed', 'last'])
+  expect(['unknown', 'orivon', 'custom']).toContain(servers.choice)
+  expect(['none', 'no-answer', 'unreachable', 'rate-limited', 'server-error', 'refused', 'not-rpc', 'rpc-error', 'other']).toContain(servers.last)
+  expect(servers.failed).toBeLessThanOrEqual(servers.tried)
   for (const chain of ['ethereum', 'gnosis'] as const) expect(Object.keys(heliosOf(before.packages).logReads[chain])).toEqual([...OUTCOMES])
 
   const { site, view } = await openSite(app, chrome, 'log-reads-in-report', [{ code: 'ETH_NET_0_1', groups: ['read'] }, { code: 'GNOSIS_NET_0_1', groups: ['read'] }])

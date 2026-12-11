@@ -1,27 +1,35 @@
-// The Helios package's section of the bug report: how the reads of logs over a range of blocks ended, for Ethereum and for Gnosis Chain (`logReads`), counts only. The package's page tells this side of each read
-// as it ends (`../integration/log-read-report.ts`, taken through the door the host is lent), and a test build's stand-in node, which answers in the page's place, notes its reads here too, so a spec reads the
-// same counts either way. Nothing a read asked is kept: no address, topic or range. Not tied to Electron.
+// The Helios package's section of the bug report: how the reads of logs over a range of blocks ended, for Ethereum and for Gnosis Chain (`logReads`), and the shape of Gnosis Chain's servers (`gnosisServers`: which kind of
+// servers its client was started on, how many of the person's own, how many attempts at an execution server ended, how many of those failed, and the closed word of the last failure; a server outrun by a faster one counts as no answer in time), counts and words only. The package's page tells
+// this side of each read as it ends (`../integration/log-read-report.ts`) and of its servers as they answer (`../integration/server-report.ts`), both taken through the door the host is lent; a test build's stand-in node,
+// which answers in the page's place, notes its reads here too, so a spec reads the same counts either way. Nothing a read asked is kept: no address, topic or range; nothing a server said is kept but a word of how it failed. Not tied to Electron.
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { registerReportSection } from '../../../main/diagnostics/package-sections.js'
 import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
 import { HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { createLogReadCounts, LOG_READ_CHAINS, LOG_READ_OUTCOMES, logReadOfReport } from '../integration/log-read-counts.js'
+import { SERVER_CHOICES, SERVER_LAST_WORDS, createServerCounts, serversOfReport } from '../integration/server-report.js'
 
-/** Every key the section holds, and no word: it states counts only. */
-const SECTION_WORDS: readonly string[] = ['logReads', ...LOG_READ_CHAINS, ...LOG_READ_OUTCOMES]
+/** Every key the section holds and every word it states: counts, switches and closed words only. */
+const SECTION_WORDS: readonly string[] = ['logReads', ...LOG_READ_CHAINS, ...LOG_READ_OUTCOMES, 'gnosisServers', 'choice', 'own', 'beacon', 'tried', 'failed', 'last', ...SERVER_CHOICES, ...SERVER_LAST_WORDS]
 
 const counts = createLogReadCounts()
+const servers = createServerCounts()
 
 /** Notes how a read of logs ended in this run. The stand-in node of a test build calls it where the page would have told it. */
 export const noteLogRead = counts.note
 
 /** Registers the section under `name` and takes the reports of the page of the package at `origin`. */
 export function installReportSection (name: string, origin: string): void {
-  registerReportSection(name, () => ({ logReads: counts.read() }), SECTION_WORDS)
+  registerReportSection(name, () => ({ logReads: counts.read(), gnosisServers: servers.read() }), SECTION_WORDS)
   const principal = integrationPrincipal(origin, HELIOS_DECLARATION_ID)
   if (principal === null) return
   lendHostReport(principal, (report) => {
     const read = logReadOfReport(report)
-    if (read !== undefined) counts.note(read.chain, read.outcome)
+    if (read !== undefined) {
+      counts.note(read.chain, read.outcome)
+      return
+    }
+    const change = serversOfReport(report)
+    if (change !== undefined) servers.take(change)
   })
 }

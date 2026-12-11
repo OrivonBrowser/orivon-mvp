@@ -15,8 +15,11 @@ import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { hexOf, openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
+import { READ_ENDINGS, READ_GROUPS } from '../publish-report.js'
+import { readReportText } from './ipfs-publish-report-support.js'
 
 /** The page asks for the read group alone: a handle asked for with no options holds every group of the code, and a site holding fewer is asked a question. */
 const READ = { groups: ['read'] } as const
@@ -187,3 +190,28 @@ it('[app:ipfs-code-name-record-read] reads the signed record of an IPNS key exac
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('the bug report counts the reads above by kind and by how each ended, as closed words and whole counts, and says nothing of the content id, the name or the peer', async () => {
+  type Reads = Record<string, Record<string, number>>
+  const readsOf = async (): Promise<{ readonly text: string, readonly reads: Reads | undefined }> => {
+    const text = await readReportText(app, chrome)
+    return { text, reads: (JSON.parse(text) as { diagnostics: { packages?: { ipfs?: { reads?: Reads } } } }).diagnostics.packages?.ipfs?.reads }
+  }
+  // The page tells its counts within a couple of seconds of the call that made them: the report is read until every kind of read is in it.
+  let read = await readsOf()
+  expect(await waitFor(async () => { read = await readsOf(); return READ_GROUPS.every((group) => (read.reads?.[group]?.['started'] ?? 0) > 0) }, 30_000), JSON.stringify(read.reads)).toBe(true)
+  const reads = read.reads as Reads
+  expect(Object.keys(reads)).toEqual([...READ_GROUPS])
+  for (const group of READ_GROUPS) {
+    const counts = reads[group] as Record<string, number>
+    expect(Object.keys(counts).every((ending) => (READ_ENDINGS as readonly string[]).includes(ending)), `${group}: ${JSON.stringify(counts)}`).toBe(true)
+    // Every read that was asked has ended by now, and is counted once: as answered or under the word of its failure.
+    const ended = Object.entries(counts).filter(([ending]) => ending !== 'started').reduce((sum, [, count]) => sum + count, 0)
+    expect(ended, `${group}: ${JSON.stringify(counts)}`).toBe(counts['started'])
+    expect(counts['answered'], group).toBeGreaterThan(0)
+    expect(counts['refused'], `${group} refused what is not a content id or a key`).toBeGreaterThan(0)
+  }
+  expect(reads['block']?.['not-found'], 'a block nobody holds').toBeGreaterThan(0)
+  expect(reads['block']?.['unverifiable'], 'a block that does not hash to its content id').toBeGreaterThan(0)
+  for (const secret of [PEER_A, PEER_B, ipfs.keys['first']!, ipfs.roots['first']!, ipfs.blockOf('first', 'note.txt')]) expect(read.text).not.toContain(secret)
+}, QA_TEST_TIMEOUT_MS)

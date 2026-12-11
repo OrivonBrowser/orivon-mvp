@@ -248,7 +248,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     unavailable: host.unavailable,
     unsent: host.unsent
   })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), announced, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
+  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), announced, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
   host.provide('IPFS_0_1', provided.IPFS_0_1)
   host.provide('IPFS_0_2', provided.IPFS_0_2)
   host.provide('IPFS_0_3', provided.IPFS_0_3)

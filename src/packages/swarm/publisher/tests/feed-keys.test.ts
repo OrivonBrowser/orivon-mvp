@@ -10,6 +10,7 @@ import { createCredentialVault } from '../../../../main/standards/model-provider
 import { MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
 import { createFeedKeys, feedIdOf } from '../feed-keys.js'
 import type { FeedVault } from '../feed-keys.js'
+import { readOf } from '../page-vault.js'
 
 const SITE = 'code:https://garden.example'
 const OTHER = 'code:https://shop.example'
@@ -216,6 +217,37 @@ describe('a record this version cannot read', () => {
     const keys = createFeedKeys(vault)
     expect((await keys.find(SITE, 'site')).state).toBe('unreadable')
     expect((await keys.create(SITE, 'site')).state).toBe('unreadable')
+  })
+
+  it('is refused, and neither unreadable nor none, when the vault says the browser refused the read, and replaces nothing', async () => {
+    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'refused' }), ids: () => [feedIdOf(SITE, 'site')] }
+    const keys = createFeedKeys(vault)
+    expect(await keys.find(SITE, 'site')).toEqual({ state: 'refused' })
+    expect(await keys.create(SITE, 'site')).toEqual({ state: 'refused' })
+    // A write that starts from a record the browser would not read is told as refused, never as a record that could not be written, and writes nothing.
+    expect(await keys.advance(SITE, 'site', 0n)).toBe('refused')
+    expect(await keys.markPending(SITE, 'site', 0n)).toBe('refused')
+    expect(await keys.setNext(SITE, 'site', 4n)).toBe('refused')
+    expect(await keys.setManifest(SITE, 'site', 'ab'.repeat(32))).toBe('refused')
+    expect(await keys.manifests(SITE)).toEqual([])
+  })
+
+  it('keeps a key it made without reading it back, so a read the browser refuses just after the put does not unmake it', async () => {
+    const inner = sealedVault()
+    let armed = false
+    const vault: FeedVault = {
+      ...inner,
+      put: async (id, secret) => { const kept = await inner.put(id, secret); armed = kept; return kept },
+      read: async (id) => armed ? { state: 'refused' } : await readOf(inner, id)
+    }
+    const keys = createFeedKeys(vault)
+    const made = await keys.create(SITE, 'site')
+    expect(made).toMatchObject({ state: 'ok', made: true })
+    expect(await keys.find(SITE, 'site')).toEqual({ state: 'refused' })
+    armed = false
+    const found = await keys.find(SITE, 'site')
+    expect(found.state === 'ok' && made.state === 'ok' && found.record.owner === made.record.owner).toBe(true)
+    expect(await keys.create(SITE, 'site')).toMatchObject({ state: 'ok', made: false })
   })
 
   it('carries the members it does not know when it writes the ones it does', async () => {
