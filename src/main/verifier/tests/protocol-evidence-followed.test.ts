@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import type { HostSupervisor } from '../host-supervisor.js'
+import { forgetKeptProvenance } from '../kept-provenance.js'
+import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
+import { createSiteEvidence } from '../site-evidence.js'
+
+// A typed address of a scheme an integration claims, with no pin, is worded by `protocolNameEvidence`. When the mount followed the content to a version of its own (a feed: `SiteProvenance.version`) the
+// address names content its reader followed to the latest version it found, never the content's own hash, in the words a name's page and a pin use. Only the words change: never what the page is judged by.
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
+const NOW = 1_790_000_000_000
+const CLAIM = 'pclaim000001'
+const READER = { id: 'https://reader.example#reader@bzz', name: 'Swarm reader' }
+const FOLLOWED = 'names content its reader followed to the latest version it found'
+const ADDRESS = `bzz://${CID}`
+const page = { scheme: 'bzz', name: CID, integration: 'Swarm reader' }
+const hop = { step: 'contenthash', name: CID, pointer: swarmContent(CID), provenance: { via: 'address' } } as const
+const feed = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => ({
+  host: `${CID}.bzz.orivon`, resolver: CLAIM, source: { id: CLAIM, name: 'Swarm reader' }, root: { identity: `cid:${CID}` }, pointers: [hop],
+  ddoc: { status: 'unchecked', refusals: [] }, mountedAt: NOW - 60_000, servedFrom: { source: CLAIM, record: 'bzz', checks: 'verified', checkedBy: READER }, ...overrides
+})
+const mountReads = (evidence: ReturnType<typeof protocolNameEvidence>): string | undefined => evidence.rows.find((row) => row.term === 'Mount reads')?.value
+
+describe('the evidence of a typed address whose mount followed the content to a version of its own', () => {
+  it('says the address names content its reader followed to the latest version it found, on the row of what the mount reads and on the record of the Served by block', () => {
+    const evidence = protocolNameEvidence(feed({ version: UPDATE }), page, NOW, false)
+    expect(mountReads(evidence)).toBe(`cid:${CID}; the address ${FOLLOWED}`)
+    expect(evidence.loadedFrom?.record).toBe(`the address ${ADDRESS}, which it says reads cid:${CID}; the address ${FOLLOWED}`)
+    expect(JSON.stringify(evidence)).not.toContain('own hash')
+  })
+
+  it('keeps the words of an address that is no feed: no version, or the address\'s own content in either spelling', () => {
+    for (const version of [undefined, CID, `cid:${CID}`]) {
+      const evidence = protocolNameEvidence(feed(version === undefined ? {} : { version }), page, NOW, false)
+      expect(mountReads(evidence), String(version)).toBe(`cid:${CID}`)
+      expect(evidence.loadedFrom?.record, String(version)).toBe(`the address ${ADDRESS}, which it says reads cid:${CID}`)
+      expect(JSON.stringify(evidence), String(version)).not.toContain('followed')
+    }
+  })
+
+  it('says it whether or not a reader checked the page, and whether or not its word counts', () => {
+    const unchecked = protocolNameEvidence(feed({ version: UPDATE, servedFrom: { source: CLAIM, checks: 'unchecked' } }), page, NOW, false)
+    const held = protocolNameEvidence(feed({ version: UPDATE }), page, NOW, false, false)
+    for (const evidence of [unchecked, held]) {
+      expect(mountReads(evidence)).toBe(`cid:${CID}; the address ${FOLLOWED}`)
+      expect(evidence.loadedFrom).toMatchObject({ tone: 'warn', text: 'Swarm reader · not checked' })
+    }
+  })
+
+  it('is words only: what the page is judged by, the check, the reader that limits it and what it is known by are what the same mount without a version has', () => {
+    const followed = protocolNameEvidence(feed({ version: UPDATE }), page, NOW, false)
+    const plain = protocolNameEvidence(feed(), page, NOW, false)
+    expect(followed.content).toEqual(plain.content)
+    expect(followed.nameProven).toBe(plain.nameProven)
+    expect(followed.line).toBe(plain.line)
+    expect(followed.loadedFrom).toMatchObject({ row: CLAIM, tone: 'ok', text: 'Swarm reader · verified', checkedBy: { row: READER.id, name: READER.name }, protocol: { scheme: 'bzz', address: ADDRESS } })
+    expect(followed.rows.filter((row) => row.term !== 'Mount reads')).toEqual(plain.rows.filter((row) => row.term !== 'Mount reads'))
+  })
+
+  it('says nothing of it for a document another row served, which takes nothing of the mount, its version included', () => {
+    const read = provenanceOfDocument(feed({ version: UPDATE }), { row: 'pold000000001', name: 'Swarm reader from https://old.example' })
+    const evidence = protocolNameEvidence(read, page, NOW, false)
+    expect(mountReads(evidence)).toBeUndefined()
+    expect(JSON.stringify(evidence)).not.toContain('followed')
+  })
+
+  it('names no identity, so says nothing of it, for a mount whose source vouched for none', () => {
+    const { root: _none, ...rootless } = feed({ version: UPDATE })
+    const evidence = protocolNameEvidence(rootless, page, NOW, false)
+    expect(mountReads(evidence)).toBeUndefined()
+    expect(evidence.loadedFrom?.record).toBe(`the address ${ADDRESS}`)
+  })
+})
+
+describe('the site info of an uninstalled typed address the verifier mounted (no pin)', () => {
+  const HOST = 'hello.fixproto.orivon'
+  const ORIGIN = `https://${HOST}`
+  const ROW = 'p0123456789ab'
+  const mounted = (overrides: Partial<SiteProvenance>): SiteProvenance => ({
+    host: HOST, resolver: ROW, source: { id: ROW, name: 'Judged row' }, root: { identity: `cid:${CID}` }, pointers: [], ddoc: { status: 'unchecked', refusals: [] },
+    mountedAt: Date.now(), servedFrom: { source: ROW, checks: 'unchecked' }, ...overrides
+  })
+  const evidenceOf = (answer: SiteProvenance) => createSiteEvidence({
+    supervisor: () => ({ request: vi.fn(async () => answer) }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => ''
+  })
+  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: ROW, name: 'Judged row' } }]) }
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]); forgetKeptProvenance() })
+
+  it('says the content was followed to the latest version found when the mount carries one', async () => {
+    claim()
+    const found = await evidenceOf(mounted({ version: UPDATE })).verifierNameEvidence(ORIGIN, null, false)
+    expect(found?.rows).toEqual(expect.arrayContaining([{ term: 'Mount reads', value: `cid:${CID}; the address ${FOLLOWED}` }]))
+    expect(found?.loadedFrom?.record).toBe(`the address fixproto://hello, which it says reads cid:${CID}; the address ${FOLLOWED}`)
+  })
+
+  it('does not say it for a mount that carries none', async () => {
+    claim()
+    const found = await evidenceOf(mounted({})).verifierNameEvidence(ORIGIN, null, false)
+    expect(found?.rows).toEqual(expect.arrayContaining([{ term: 'Mount reads', value: `cid:${CID}` }]))
+    expect(JSON.stringify(found)).not.toContain('followed')
+  })
+})
