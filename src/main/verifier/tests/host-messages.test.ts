@@ -276,13 +276,19 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ pointers: [stepWith({ kind: 'dnslink', domain: 'docs.example', target })] })).toBe(false)
   })
 
-  it('accepts the name of the source that followed a mutable hop, and refuses one that cannot be shown or is not a string', () => {
-    const hop = { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy' }
+  it('accepts the name of the source that followed a DNSLink hop, and refuses one that cannot be shown or is not a string', () => {
+    const hop = { step: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' }
     expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { ...hop, viaSource: 'Arweave example' }] })).toBe(true)
-    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { step: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy', viaSource: 'Arweave example' }] })).toBe(true)
     for (const viaSource of ['', 5, 'a'.repeat(200), 'a\u202eb']) {
       expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { ...hop, viaSource }] }), String(viaSource).slice(0, 8)).toBe(false)
     }
+  })
+
+  it('refuses a hop only one reader follows, a key\'s signed record or a feed\'s signed update, whoever says it', () => {
+    const first = stepWith({ kind: 'ipfs', cid: 'bafy' })
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy', viaSource: 'Arweave example' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: 'bafy' }] })).toBe(false)
   })
 
   it('accepts a step that names its record type, and refuses an unknown one', () => {

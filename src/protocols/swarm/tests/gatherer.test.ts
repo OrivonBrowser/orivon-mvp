@@ -249,8 +249,8 @@ describe('the Swarm gatherer', () => {
       const site = await gatherer.mount('swarm.eth', [recordFor(feedRoot)])
       expect(await read(site, '/')).toBe('update 2')
       expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
-      expect(site.pointers.map((p) => p.step)).toEqual(['contenthash', 'swarm-feed'])
-      expect(site.pointers[1]).toEqual({ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) })
+      expect(site.pointers.map((p) => p.step)).toEqual(['contenthash'])
+      expect(site.feeds).toEqual([{ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) }])
       expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)
     })
 

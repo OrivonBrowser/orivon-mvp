@@ -196,18 +196,12 @@ export interface NameRecord {
   readonly provenance: Provenance
 }
 
-/** One hop from a name to the content's root, as evidence. */
+/** One hop from a name to the content's root, as evidence: the record the name gave, and a DNS name it led through. A hop only one reader follows (a key's record, a feed's update) stays in that reader's own site type and is never reported. */
 export type PointerStep =
   /** `record`: the type of the record the pointer came from; absent means the contenthash. */
   | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
-  /**
-   * A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. `viaSource`: an installed source
-   * that runs as a page said it followed this hop, and nothing was checked; the name is the source's.
-   */
-  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string, readonly viaSource?: string }
+  /** `viaSource`: an installed source that runs as a page said it followed this hop, and nothing was checked; the name is the source's. */
   | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
-  /** A signed feed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. */
-  | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 
 /** The identifier a Web3 Score provider would assess for this content. */
 export type ContentRoot =

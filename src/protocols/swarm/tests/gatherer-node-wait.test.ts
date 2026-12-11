@@ -171,7 +171,8 @@ describe('a Swarm mount and the node it reads from', () => {
       expect(swarm.requests).toEqual([])
       node.resolve()
       const site = await mounting
-      expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash', 'swarm-feed'])
+      expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash'])
+      expect(site.feeds.map((feed) => feed.step)).toEqual(['swarm-feed'])
       expect(await read(site, '/')).toBe('update 1')
     })
   })

@@ -88,18 +88,18 @@ describe('get of the node page', () => {
 })
 
 describe('feedGet of the node page', () => {
-  const feed = (steps: string[]) => vi.fn(async () => ({ pointers: steps.map((step) => ({ step })), open: async () => ({ size: 3, body: (async function * () { yield new Uint8Array([1, 2, 3]) })() }) }))
+  const feed = (followed: number) => vi.fn(async () => ({ pointers: [{ step: 'contenthash' }], feeds: Array.from({ length: followed }, () => ({ step: 'swarm-feed' })), open: async () => ({ size: 3, body: (async function * () { yield new Uint8Array([1, 2, 3]) })() }) }))
   const feedGetWith = (mount: ReturnType<typeof vi.fn>) => createFeedGet({ ensure: async () => undefined, touch: () => {}, reader: { gatherer: { id: 'swarm', supports: () => true, mount } as never }, refusal, limit, unavailable })
 
   it('reads the file of the newest update of a feed through a mount that has no space, so nothing is kept for the read', async () => {
-    const mount = feed(['name', 'swarm-feed'])
+    const mount = feed(1)
     expect(await feedGetWith(mount)(context, 'ab'.repeat(32), 'note.txt')).toEqual(new Uint8Array([1, 2, 3]))
     expect((mount.mock.calls[0] as unknown[])[3]).toBeUndefined()
   })
 
   it('refuses a reference that is not the manifest of a feed, and a path that leaves the content', async () => {
-    await expect(feedGetWith(feed(['name']))(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'refusal' })
-    const mount = feed(['swarm-feed'])
+    await expect(feedGetWith(feed(0))(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'refusal' })
+    const mount = feed(1)
     await expect(feedGetWith(mount)(context, 'ab'.repeat(32), '../x')).rejects.toMatchObject({ kind: 'refusal' })
     expect(mount).not.toHaveBeenCalled()
   })

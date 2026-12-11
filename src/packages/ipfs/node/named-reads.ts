@@ -6,7 +6,7 @@
 import { CID } from 'multiformats/cid'
 import { GatewayFailure, GatewayPool, TooLarge, askGateway, readCapped } from '../../../protocols/gateways/gateways.js'
 import { LOCAL_NODE_CONCURRENCY, LOCAL_NODE_QUARANTINE_MS } from '../../../protocols/ipfs/gatherer.js'
-import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { IpfsGatherer, IpfsSite } from '../../../protocols/ipfs/gatherer.js'
 import { IpnsLookupFailed, resolveIpnsKey } from '../../../protocols/ipfs/ipns.js'
 import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
 import { DEFAULT_LIMITS } from '../../../protocols/ipfs/limits.js'
@@ -14,7 +14,6 @@ import { canonicalKey } from '../../../protocols/ipfs/names.js'
 import { BlockRefused, checkCidAccepted, inlineBlock, verifyBlock } from '../../../protocols/ipfs/verify-block.js'
 import { pointerChainVerdict } from '../../../protocols/resolution/pointer-chain.js'
 import { rootId } from '../../../protocols/resolution/records.js'
-import type { MountedSite } from '../../../protocols/resolution/providers.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { MAX_BLOCK_BYTES, MAX_PEER_ID_CHARS, MAX_PROVIDERS_MS, MAX_PROVIDER_PEERS, MIN_PROVIDERS_MS, PROVIDER_LOOKUPS_IN_ALL, PROVIDER_LOOKUPS_PER_PARTITION } from '../../../protocols/verifier-host/ipfs-read-protocol.js'
 import type { IpnsRecordAnswer } from '../../../protocols/verifier-host/ipfs-read-protocol.js'
@@ -95,11 +94,10 @@ export interface NamedReads {
  * What the mount of `site` says of the record it followed: its sequence when the record names content. A record whose value is a DNS name or another key makes the mount follow a hop the key's holder did not
  * sign (a TXT answer anyone on the DNS path can write): such a name is neither read as what its holder signed nor answered, so every hop must be proven and the one hop of the key must be a path of content.
  */
-function checkedRecord (site: MountedSite, key: string): { readonly sequence: bigint } | CodeReply<never> {
-  const hops = site.pointers.filter((step) => step.step === 'ipns-record')
-  const hop = hops.find((step) => step.key === key)
-  if (hop?.step !== 'ipns-record' || hop.viaSource !== undefined) return fail('unverifiable', 'the record of the name was not checked by the browser')
-  if (hops.length !== 1 || !hop.target.startsWith('/ipfs/') || !pointerChainVerdict(site.pointers).verified) return fail('unavailable', 'the record of the name points through another name, which this read does not follow')
+function checkedRecord (site: IpfsSite, key: string): { readonly sequence: bigint } | CodeReply<never> {
+  const hop = site.records.find((step) => step.key === key)
+  if (hop === undefined) return fail('unverifiable', 'the record of the name was not checked by the browser')
+  if (site.records.length !== 1 || !hop.target.startsWith('/ipfs/') || !pointerChainVerdict(site.pointers).verified) return fail('unavailable', 'the record of the name points through another name, which this read does not follow')
   return { sequence: hop.sequence }
 }
 
@@ -140,7 +138,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
   const spaceRefusal = (space: string | undefined): string | undefined => space !== undefined && !SPACE.test(space) ? 'a read is made only in the space of the site that asks' : undefined
 
   /** The name's mount in `space`, proved now and not taken from a mount kept before: a name that was updated is read as it is, not as it was a moment ago. */
-  async function proven (space: string | undefined, name: string, signal: AbortSignal): Promise<{ readonly site: MountedSite, readonly sequence: bigint } | CodeReply<never>> {
+  async function proven (space: string | undefined, name: string, signal: AbortSignal): Promise<{ readonly site: IpfsSite, readonly sequence: bigint } | CodeReply<never>> {
     const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: name }, provenance: { via: 'address' } }
     const site = await gate.run(space ?? '', async () => await deps.reader.mount(name, [record], signal, space), signal)
     const checked = checkedRecord(site, name)

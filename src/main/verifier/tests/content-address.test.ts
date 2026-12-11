@@ -44,10 +44,9 @@ describe('contentAddressOf', () => {
     ]))).toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
   })
 
-  it('records a Swarm site, a signed feed hop counting as verified', () => {
+  it('records a Swarm site', () => {
     const swarm = { ...provenance([
-      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
-      { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: CID }
+      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
     ]), root: { kind: 'swarm' as const, cid: CID } }
     expect(contentAddressOf(swarm)).toEqual({ cid: CID, via: 'swarm', block: 7, pointersVerified: true })
   })
@@ -200,8 +199,8 @@ describe('contentAddressOf', () => {
       expect(namesKey(provenance([]))).toBe(false)
     })
 
-    it('leaves a key the browser itself hashed the content of as it was: verified when the signed record was', () => {
-      const hashed = { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios }, { step: 'ipns-record', key: KEY, sequence: 3n, target: CID }]), root: { kind: 'ipfs' as const, cid: CID } }
+    it('leaves a key the browser itself hashed the content of as it was: verified when the name was proven', () => {
+      const hashed = { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios }]), root: { kind: 'ipfs' as const, cid: CID } }
       expect(contentAddressOf(hashed)).toEqual({ cid: CID, via: 'ipns-key', block: 7, pointersVerified: true })
     })
   })

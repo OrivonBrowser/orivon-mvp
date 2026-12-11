@@ -8,12 +8,13 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { BlockCache } from '../../../protocols/gateways/cache.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
-import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
+import type { GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import type { PartitionedFeedIndexes } from './feed-indexes.js'
 import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
+import type { SwarmGatherer } from '../../../protocols/swarm/gatherer.js'
 import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
 import type { StartNode } from '../../../protocols/swarm/node-wait.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
@@ -82,7 +83,7 @@ interface Mounted {
 
 /** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop what was kept for the spaces the browser retired. */
 export interface SwarmReader {
-  readonly gatherer: DataGatherer
+  readonly gatherer: SwarmGatherer
   /**
    * The listener each page gives `onForget`: every chunk, feed update and feed index kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again.
    * With `cleared` every one kept for any space is, whatever the stamp: all of it is kept under a stamp, and nothing the reader keeps is its own. What is held in memory goes before this returns;
