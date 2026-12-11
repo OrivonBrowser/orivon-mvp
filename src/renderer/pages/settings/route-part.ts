@@ -72,6 +72,10 @@ export class RoutePart implements SettingsPart {
   readonly refused = new Set<string>()
   private loading = false
   private reloadAgain = false
+  /** A load that was asked for by the page or by a press draws whatever it finds; one that main's push asked for draws only a change. */
+  private drawAnyway = false
+  /** What main answered to the last load, as one string: a load that is told the same, with nothing else moved, draws nothing. */
+  private told = ''
 
   /** The test was pressed and main has not answered. */
   busy = false
@@ -96,16 +100,20 @@ export class RoutePart implements SettingsPart {
 
   constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {}
 
-  async load (): Promise<void> {
+  async load (quiet = false): Promise<void> {
+    if (!quiet) this.drawAnyway = true
     if (this.loading) { this.reloadAgain = true; return }
     this.loading = true
+    let changed = false
     try {
       do {
         this.reloadAgain = false
         const reply = await this.bridge.request('route', { type: 'list' }) as { rows?: unknown } | undefined
         this.rows = Array.isArray(reply?.rows) ? reply.rows as TunnelRowView[] : []
+        let answered: unknown = null
         try {
           const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, thirdPartyFailing?: unknown, removed?: unknown, fallbackKind?: unknown } | undefined
+          answered = status ?? null
           this.nym = nymStateOf(status?.nym)
           this.heldOn = status?.unreadable === true
           this.thirdParty = thirdPartyOf(status?.thirdParty)
@@ -121,23 +129,31 @@ export class RoutePart implements SettingsPart {
           this.fallbackKind = 'nym'
         }
         // The question is about a tunnel that is no longer there.
+        const asking = this.confirming
         if (this.thirdParty === null) this.confirming = false
+        const told = JSON.stringify([reply ?? null, answered])
+        if (told !== this.told || this.confirming !== asking) changed = true
+        this.told = told
       } while (this.reloadAgain)
     } finally {
       this.loading = false
     }
-    this.notify()
+    const draw = this.drawAnyway || changed
+    this.drawAnyway = false
+    if (draw) this.notify()
   }
 
-  /** The test is answered to the press that asked; the list changes when a site is switched, and what Nym is doing as it changes, which main pushes. */
+  /** The test is answered to the press that asked; the list changes when a site is switched, and what Nym is doing as it changes, which main pushes. A push that leaves what the page shows as it was (a health tick) draws nothing, so a row the person is using is not drawn again under them. */
   handle (topic: string, payload: unknown): boolean {
     if (topic === 'nym.changed') {
       this.nym = nymStateOf((payload as { nym?: unknown } | null)?.nym)
+      // What the page holds no longer is what main last answered, so the next load draws.
+      this.told = ''
       this.notify()
       return true
     }
     if (topic !== 'route.changed') return false
-    void this.load()
+    void this.load(true)
     return true
   }
 
