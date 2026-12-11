@@ -198,18 +198,26 @@ describe('how often a site may write to its feeds', () => {
   })
 
   it('tells a read refused when the update is about to be written as refused, and writes nothing', async () => {
-    const { vault: inner, refused } = refusingVault((id) => id.startsWith('fk-'))
+    const inner = memoryVault()
     // The third read of the key in an update is the one that marks the index pending, after the two that find the feed.
     let reads = 0
-    const vault: FeedVault = { ...inner, read: async (id) => { if (id.startsWith('fk-') && refused.now) { reads += 1; if (reads === 3) return { state: 'refused' } } return await inner.read?.(id) ?? { state: 'none' } } }
+    let armed = false
+    const vault: FeedVault = {
+      ...inner,
+      read: async (id) => {
+        if (armed && id.startsWith('fk-')) { reads += 1; if (reads === 3) return { state: 'refused' } }
+        const secret = await inner.get(id)
+        return secret === undefined ? { state: inner.has(id) ? 'unreadable' : 'none' } : { state: 'ok', secret }
+      }
+    }
     const k = await withFeed({ vault })
-    refused.now = true
+    armed = true
     const told = await k.publisher.feedUpdate(call(), 'site', TARGET).then(() => undefined, (error: unknown) => error)
     expect(told).toMatchObject({ code: 'limit', message: READ_REFUSED })
     expect(reads).toBe(3)
     expect(k.node.updates).toHaveLength(0)
     expect(k.stats.reading().feedUpdates).toMatchObject({ refused: 1, failed: 0, bounded: 0 })
-    refused.now = false
+    armed = false
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
   })
 
