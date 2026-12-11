@@ -44,7 +44,7 @@ export function createRouterOfHost (options: HostRouterOptions): Pick<HostRouter
   const parsed = parsePrincipal(principal)
   const told = parsed?.kind === 'integration' ? parsed.origin : principal
   try {
-    unsubscribe = broker().onGrantsChanged((origin) => { if (origin === told) router.recheck().catch(() => {}) })
+    unsubscribe = broker().onGrantsChanged((origin) => { if (origin === told) router.recheck().catch(() => {}) }, 'router')
   } catch (error) {
     // No broker to listen to: a port the ledger stops covering is then let go of at the host's end alone.
     log(`[integration-host] a host's router ports cannot follow the grants: ${String(error)}`)

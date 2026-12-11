@@ -132,7 +132,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })
-  })
+  }, 'claims')
 
   const unconfirmed = (origin: string, transport: HeldTransport): BroadGrant[] => {
     const confirmed = choices.confirmedGrants(origin, transport)

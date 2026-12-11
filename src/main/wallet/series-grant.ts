@@ -3,6 +3,7 @@
 // one that nothing says why it ended. A grant is "removed" when it is gone while a page of the site is still open (the visit ends with the last page, and that page is not counted
 // by then), or when it was a remembered one, which only a removal ends. Durable: the broker's grants and the shell's open pages come in as ports.
 
+import type { GrantsListenerKind } from '../../broker/grants/grant-events.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 
@@ -26,7 +27,7 @@ export interface GrantBroker {
     /** The rows an integration principal holds: the broker's site door refuses a principal, and this one throws when the stored grants cannot be read. */
     readonly grantedPrincipal: (principal: string) => readonly CodeRow[]
   }
-  readonly onGrantsChanged: (listener: (origin: string) => void) => () => void
+  readonly onGrantsChanged: (listener: (origin: string) => void, kind?: GrantsListenerKind) => () => void
 }
 
 /** The ports over the broker's own grants and the shell's open pages, for the grant of `group` of ETH_0_1 (the `series` group, or the `plan` group of a storage plan). With no broker nothing is held, and a series stops at its first step. */
@@ -45,7 +46,7 @@ export function seriesGrantPorts (broker: GrantBroker | undefined, open: (root: 
         return undefined
       }
     },
-    onChange: (listener) => broker?.onGrantsChanged(listener) ?? (() => undefined),
+    onChange: (listener) => broker?.onGrantsChanged(listener, 'series') ?? (() => undefined),
     open
   }
 }

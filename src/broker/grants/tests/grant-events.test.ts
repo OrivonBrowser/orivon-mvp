@@ -91,8 +91,22 @@ describe('a listener of a grants change that throws', () => {
 
     expect(log).toHaveBeenCalledTimes(1)
     const line = log.mock.calls.flat().map(String).join(' ')
-    expect(line).toContain('a listener of a grants change threw')
+    expect(line).toContain('a listener of a grants change threw (other)')
     for (const forbidden of [ORIGIN, 'private-session', 'integration:', 'Render frame']) expect(line).not.toContain(forbidden)
+  })
+
+  it('names the kind of the listener that threw, in a fixed word, so the line says which watch failed and never which site', () => {
+    const log = quiet()
+    const emitter = createGrantsChangeEmitter()
+    emitter.onChange(() => { throw new Error(`Render frame was disposed for ${ORIGIN}`) }, 'marks')
+    emitter.onChange(() => { throw new Error(`Render frame was disposed for ${ORIGIN}`) }, 'router')
+
+    emitter.emit(ORIGIN)
+
+    expect(log.mock.calls.flat().map(String)).toEqual([
+      '[broker] a listener of a grants change threw (marks); the change was still told to the others',
+      '[broker] a listener of a grants change threw (router); the change was still told to the others'
+    ])
   })
 
   it('tells each listener once even when several throw', () => {

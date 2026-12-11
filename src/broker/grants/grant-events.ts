@@ -16,31 +16,39 @@ export type GrantsChangeScope = 'capability' | 'code'
 
 export type GrantsChangeListener = (origin: string, scope?: GrantsChangeScope) => void
 
+/**
+ * What a listener of a grants change is, in fixed words: the line logged when one throws names this and nothing of what changed, so the line says which watch failed and never which site.
+ * `other` is a listener that names none (a test's).
+ */
+export type GrantsListenerKind =
+  | 'claims' | 'series' | 'wallet' | 'hid-approvals' | 'hid-revocation' | 'integration-hosts' | 'scheme-routing' | 'internal-pages' | 'router' | 'marks' | 'route-forget' | 'other'
+
 export interface GrantsChangeEmitter {
-  /** Returns the unsubscribe. */
-  onChange: (listener: GrantsChangeListener) => () => void
+  /** Returns the unsubscribe. `kind` says what the listener is, for the line logged when it throws. */
+  onChange: (listener: GrantsChangeListener, kind?: GrantsListenerKind) => () => void
   emit: (origin: string, scope?: GrantsChangeScope) => void
 }
 
 export function createGrantsChangeEmitter (): GrantsChangeEmitter {
-  const listeners = new Set<GrantsChangeListener>()
+  const listeners = new Set<{ readonly listener: GrantsChangeListener, readonly kind: GrantsListenerKind }>()
   return {
-    onChange (listener) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
+    onChange (listener, kind = 'other') {
+      const entry = { listener, kind }
+      listeners.add(entry)
+      return () => { listeners.delete(entry) }
     },
     emit (origin, scope = 'capability') {
       // A listener keyed on origins never meets a principal string: a change to an integration's grants reads as a change of the site that offers it.
       const parsed = parsePrincipal(origin)
       const told = parsed?.kind === 'integration' ? parsed.origin : origin
       // Each listener in a try of its own: the change has already taken effect in the ledger, so a listener that throws (a tab whose renderer the shell ended on purpose, say) is
-      // neither told to the caller of `broker.grant` as that grant failing, nor a reason for the listeners after it to miss the change. The line is fixed and names no origin,
-      // principal or error text: a private session's log must not carry the one that changed.
-      for (const listener of listeners) {
+      // neither told to the caller of `broker.grant` as that grant failing, nor a reason for the listeners after it to miss the change. The line names the listener's kind (a fixed word)
+      // and no origin, principal or error text: a private session's log must not carry the one that changed.
+      for (const { listener, kind } of [...listeners]) {
         try {
           listener(told, scope)
         } catch {
-          console.error('[broker] a listener of a grants change threw; the change was still told to the others')
+          console.error(`[broker] a listener of a grants change threw (${kind}); the change was still told to the others`)
         }
       }
     }
