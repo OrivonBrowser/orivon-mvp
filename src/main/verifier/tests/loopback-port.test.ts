@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { choosePort, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
+import { bindsNow, choosePort, heldNodePorts, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
 import { declaredListensOf } from '../page-node.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
@@ -77,7 +77,21 @@ describe('the ports installed integrations declare to listen on', () => {
   const declaredBy = (rows: Row[]): void => { const ranges = declaredListensOf({ integrations: { entries: () => rows } }); skipDeclaredPorts(() => ranges) }
   const holds = (ranges: ReadonlyArray<{ readonly lo: number, readonly hi: number }>, port: number): boolean => ranges.some(({ lo, hi }) => port >= lo && port <= hi)
 
-  afterEach(() => { skipDeclaredPorts(() => []) })
+  afterEach(() => {
+    skipDeclaredPorts(() => [])
+    vi.restoreAllMocks()
+    vi.doUnmock('node:net')
+  })
+
+  const inBand = (port: number): boolean => port >= QUIET_PORTS.first && port <= QUIET_PORTS.last
+  /** A port of the quiet band that binds now and that no pick of this file holds: what a unit leaves free on purpose. */
+  const freeQuietPort = (): number => {
+    const taken = new Set([...heldNodePorts(), ...verifierPorts()])
+    for (let port = QUIET_PORTS.first + 3_000; port <= QUIET_PORTS.last; port++) if (!taken.has(port) && bindsNow(port)) return port
+    throw new Error('no free port in the quiet band to leave free')
+  }
+  /** Every port of the quiet band but `free`, as two declared ranges. */
+  const bandExcept = (free: number): ReadonlyArray<{ readonly lo: number, readonly hi: number }> => [{ lo: QUIET_PORTS.first, hi: free - 1 }, { lo: free + 1, hi: QUIET_PORTS.last }]
 
   it('are never a pick, with the declared ranges filling most of the quiet band', () => {
     const rows = [rowListening('node', '24451'), ...rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last - 800)]
@@ -86,27 +100,53 @@ describe('the ports installed integrations declare to listen on', () => {
     const picks = Array.from({ length: 60 }, (_, index) => nodePort(`filled-${String(index)}`))
     expect(picks.filter((port) => holds(ranges, port))).toEqual([])
     expect(holds(ranges, 24_451)).toBe(true)
-    expect(picks.every((port) => port > QUIET_PORTS.last - 800)).toBe(true)
+    expect(picks.every(inBand)).toBe(true)
   })
 
-  it('are skipped by the verifier\'s port and each tunnel\'s too, as a node\'s', async () => {
+  it('steer a pick and never deny it: the one free port they leave is the one picked, whether or not a random draw finds it', () => {
+    const free = freeQuietPort()
+    skipDeclaredPorts(() => bandExcept(free))
+    expect(nodePort('the-only-one-left')).toBe(free)
+    // Random draws land on the one port about once in two hundred picks; the whole band is looked at when they miss.
+    const free2 = freeQuietPort()
+    skipDeclaredPorts(() => bandExcept(free2))
+    expect(nodePort('the-only-other-one-left')).toBe(free2)
+  })
+
+  it('give the verifier and each tunnel a quiet port when declarations hold the whole band, and say so once for each pick, with no port in the line', async () => {
     vi.resetModules()
     const fresh = await import('../loopback-port.js')
     const ranges = declaredListensOf({ integrations: { entries: () => rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last) } })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     fresh.skipDeclaredPorts(() => ranges)
-    const picked = [fresh.loopbackPort(), fresh.routePort('nym'), fresh.routePort('socks5'), fresh.routePort('integration')]
-    for (const port of picked) expect(port, 'a pick outside the band the declarations fill').toBeGreaterThan(QUIET_PORTS.last)
-    expect(new Set(picked).size).toBe(4)
+    const picked = [fresh.loopbackPort(), fresh.routePort('nym'), fresh.routePort('socks5'), fresh.routePort('integration'), fresh.nodePort('a-node')]
+    expect(picked.every(inBand), 'a quiet port, not one of the system\'s range').toBe(true)
+    expect(new Set(picked).size).toBe(5)
+    const lines = warn.mock.calls.map(([line]) => String(line))
+    expect(lines).toHaveLength(5)
+    expect(lines.filter((line) => line.includes('the verifier takes'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('route on the nym tunnel'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('a local node takes'))).toHaveLength(1)
+    for (const line of lines) expect(line, 'a count or a closed word, never a port').not.toMatch(/\d{4,}/u)
   })
 
-  it('make a pick fail with words, and keep none, when no port is left', () => {
-    declaredBy([rowListening('everything', '1024-65535')])
-    // A range of more than sixteen ports holds only the ports its integration listens on now: none here, so the pick still finds a port.
-    expect(nodePort('wide-and-quiet')).toBeGreaterThanOrEqual(QUIET_PORTS.first)
-    skipDeclaredPorts(() => [{ lo: 1, hi: 65_535 }])
-    expect(() => nodePort('nothing-left')).toThrow('could not choose a port for the .eth verifier')
-    skipDeclaredPorts(() => [])
-    expect(nodePort('nothing-left')).toBeGreaterThanOrEqual(QUIET_PORTS.first)
+  it('say nothing while a quiet port is left that no declaration holds', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    skipDeclaredPorts(() => bandExcept(freeQuietPort()))
+    nodePort('quiet-and-steered')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('fail with words naming what was chosen for, when no port binds anywhere', async () => {
+    vi.resetModules()
+    vi.doMock('node:net', () => ({ createServer: () => ({ on: () => {}, listen: () => {}, address: () => null, close: () => {} }) }))
+    const fresh = await import('../loopback-port.js')
+    fresh.skipDeclaredPorts(() => [{ lo: 24_451, hi: 24_451 }])
+    expect(() => fresh.loopbackPort()).toThrow('could not choose a port for the verifier: no port of the quiet band or of the system\'s range could be bound (1 declared ranges, 0 ports already held)')
+    expect(() => fresh.routePort('socks5')).toThrow('for the verifier\'s route on the socks5 tunnel')
+    expect(() => fresh.nodePort('a-node')).toThrow('for a local node')
+    // Nothing was recorded for a pick that failed: no node holds a port.
+    expect(fresh.heldNodePorts().size).toBe(0)
   })
 
   it('are read once for each pick, and a row declared after a pick does not move it: the next pick skips the port', () => {
@@ -121,18 +161,32 @@ describe('the ports installed integrations declare to listen on', () => {
     renewNodePort('declared-later')
     expect(reads).toBe(2)
     expect(nodePort('declared-later')).not.toBe(early)
-    rows = rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last)
-    expect(nodePort('declared-after-all')).toBeGreaterThan(QUIET_PORTS.last)
+    const free = freeQuietPort()
+    skipDeclaredPorts(() => { reads++; return bandExcept(free) })
+    expect(nodePort('declared-after-all')).toBe(free)
     expect(reads).toBe(3)
   })
 
-  it('count the ports a wide range\'s integration listens on now, as the broker\'s own-port check does', () => {
+  it('count the ports a wide range\'s integration listens on now, as the broker\'s own-port check does, and a pick skips them', () => {
     const rows = [rowListening('wide', `${String(QUIET_PORTS.first)}-${String(QUIET_PORTS.last)}`)]
     const listening = new Set([24_451])
     const sources = { integrations: { entries: () => rows }, broker: { app: { listenPortsSync: () => listening } } }
     skipDeclaredPorts(() => declaredListensOf(sources))
-    const picks = Array.from({ length: 40 }, (_, index) => nodePort(`wide-${String(index)}`))
-    expect(picks).not.toContain(24_451)
     expect(declaredListensOf(sources)).toEqual([{ principal: rows[0]?.principal, lo: 24_451, hi: 24_451 }])
+    // The first random draw is the listened port itself: without the skip the pick would take it.
+    vi.spyOn(Math, 'random').mockReturnValueOnce((24_451 - QUIET_PORTS.first + 0.5) / (QUIET_PORTS.last - QUIET_PORTS.first + 1))
+    expect(nodePort('wide-and-listened')).not.toBe(24_451)
+  })
+
+  it('are read for a node\'s pick before the verifier\'s, which is not made meanwhile: the verifier\'s own pick reads them when it is made', async () => {
+    vi.resetModules()
+    const fresh = await import('../loopback-port.js')
+    const early = fresh.nodePort('launch-dead-end')
+    let reads = 0
+    fresh.skipDeclaredPorts(() => { reads++; return [{ lo: early, hi: early }] })
+    const verifier = fresh.loopbackPort()
+    expect(reads, 'the verifier\'s pick was not forced by the node\'s').toBe(1)
+    expect(verifier).not.toBe(early)
+    expect(fresh.routePort('nym')).not.toBe(verifier)
   })
 })

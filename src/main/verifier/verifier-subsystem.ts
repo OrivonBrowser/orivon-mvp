@@ -338,7 +338,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // Before the host starts and takes its ports: no port chosen from here on is one an installed integration's declaration holds for its page (`ctx.broker` is read when a port is chosen, never here).
+    // Before the host starts and takes its ports: a port chosen from here on is one no installed integration's declaration holds for its page, while the quiet band has one (`ctx.broker` is read when a port is chosen, never here).
     skipDeclaredPorts(() => declaredListensOf(ctx))
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))

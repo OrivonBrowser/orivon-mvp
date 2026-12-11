@@ -120,6 +120,23 @@ describe('a listener that asks for any port is not left on a port an integration
   })
 })
 
+// The check of a port is asked after a listener is bound on a port the system gave: a check that fails is no reason to leave that listener open, registered nowhere.
+describe('a listener that asks for any port is closed when the check of the port it landed on fails', () => {
+  it('closes the plain and the secure listener and tells the caller the failure', async () => {
+    const destroy = vi.fn()
+    const secureDestroy = vi.fn()
+    const broker = await holders({
+      listen: landing(destroy),
+      listenSecure: vi.fn(async () => okListenedSecureServer({ localPort: DECLARED, destroy: secureDestroy })),
+      ownLoopbackPort: () => { throw new Error('the check failed') }
+    })
+    await expect(broker.net.listen(APP, { port: 0, scope: 'local' })).rejects.toThrow('the check failed')
+    await expect(broker.net.listenSecure(APP, { port: 0, scope: 'local', ...TLS })).rejects.toThrow('the check failed')
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(secureDestroy).toHaveBeenCalledTimes(1)
+  })
+})
+
 // A caller that holds a range can learn from a denied bind inside it only that the port is held, so a held port is answered as an operating system answers a port
 // something else listens on: the code, the words and the platform code of the real answer, which no refusal of a grant shares. A caller then cannot tell the
 // ports installed integrations declare from ports another program holds.
