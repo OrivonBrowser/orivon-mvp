@@ -52,6 +52,17 @@ describe('siteKeyFor', () => {
     expect(keyFor({ url: 'http://printer.local/', siteClass: 'web25', judged: false })).toBe('web25:')
   })
 
+  it('counts a page served from its scheme\'s own host under its class alone, as the tab reports it', () => {
+    // A page of a scheme an integration serves loads at `https://<label>.<scheme>.orivon/`, so that is the address telemetry is handed.
+    const cid = 'bafybeibnroh2zbqvqgasvvnphmlzdpsvthyzyp3zlcgxqxsgk6kbtmeqmy'
+    expect(keyFor({ url: `https://${cid}.ipfs.orivon/`, siteClass: 'web3', judged: false })).toBe('web3:')
+    expect(keyFor({ url: `https://${cid}.ipfs.orivon/a/b.html?c#d`, siteClass: 'web25', judged: false })).toBe('web25:')
+    expect(keyFor({ url: 'https://k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s.ipns.orivon/', siteClass: 'web3', judged: false })).toBe('web3:')
+    expect(keyFor({ url: 'https://0xabc-1.mynet.orivon/', siteClass: 'web3', judged: false })).toBe('web3:')
+    expect(keyFor({ url: `https://${cid}.ipfs.orivon/`, siteClass: 'web3', judged: true })).toBe(`web3:${cid}.ipfs.orivon`)
+    expect(keyFor({ url: `https://${cid}.ipfs.orivon/`, siteClass: 'web2', judged: false })).toBe('web2')
+  })
+
   it('counts the browser own pages and local files as internal', () => {
     for (const url of ['', 'about:blank', 'orivon://settings/', 'orivon-shell://renderer/newtab.html', 'file:///home/a/b.html', 'not a url']) {
       expect(keyFor({ url, siteClass: 'web3', judged: true })).toBe('internal')
@@ -63,7 +74,7 @@ describe('isPublicHostName', () => {
   it('accepts dotted names and refuses single labels, addresses and local suffixes', () => {
     expect(isPublicHostName('example.com')).toBe(true)
     expect(isPublicHostName('a.b.example.co.uk')).toBe(true)
-    for (const host of ['localhost', 'a.localhost', '127.0.0.1', '10.0.0.1', 'nas.lan', 'x.home.arpa', 'a_b.example.com', '-a.example.com', '']) {
+    for (const host of ['localhost', 'a.localhost', '127.0.0.1', '10.0.0.1', 'nas.lan', 'x.home.arpa', 'bafy.ipfs.orivon', 'a_b.example.com', '-a.example.com', '']) {
       expect(isPublicHostName(host)).toBe(false)
     }
   })

@@ -13,7 +13,8 @@ const WEB_SCHEMES: ReadonlySet<string> = new Set(['http', 'https'])
 /** Whether `scheme`, lower case and without its colon, is one an integration serves now: the caller answers it, since what is served changes while the browser runs and telemetry knows no scheme. */
 export type ServesScheme = (scheme: string) => boolean
 
-const PRIVATE_SUFFIXES: readonly string[] = ['.local', '.localhost', '.lan', '.home', '.home.arpa', '.internal', '.intranet', '.corp', '.test', '.invalid', '.example']
+/** `.orivon` is where a page of a scheme an integration serves loads (`https://<label>.<scheme>.orivon/`): its label holds a content id or a key, which no one resolves by name, so the host is never public. */
+const PRIVATE_SUFFIXES: readonly string[] = ['.local', '.localhost', '.lan', '.home', '.home.arpa', '.internal', '.intranet', '.corp', '.test', '.invalid', '.example', '.orivon']
 
 /** A host anyone on the Internet could resolve: dotted labels, a non-numeric end, not a local-network suffix. */
 export function isPublicHostName (host: string): boolean {
