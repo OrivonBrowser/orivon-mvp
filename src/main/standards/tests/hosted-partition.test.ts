@@ -7,7 +7,8 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { NET } from '../../integration-host/tests/channel-fakes.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
-import { hostedPartitionOf, unowedPartitionOf } from '../hosted-partition.js'
+import { STORAGE_MODULE_CODES } from '../../../standards/storage-modules.js'
+import { hostedPartitionOf, keepsThrough, unowedPartitionOf } from '../hosted-partition.js'
 import type { PartitionStamp } from '../hosted-partition.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { createStandardRouter } from '../standard-router.js'
@@ -97,6 +98,20 @@ describe('what the stamp of a space is asked for', () => {
     stampOfCall({ caller: SITE }, OTHER_MODULE)
     stampOfCall({ caller: SITE })
     expect(asked.map((each) => each.keeping)).toEqual([false, false, false])
+  })
+
+  it('is a keep for a write through every module the data of the standards names, the newest content store of each kind included, and never for a read or for a code it does not name', () => {
+    const { stamp, asked } = supplier()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    for (const code of STORAGE_MODULE_CODES) {
+      expect(keepsThrough({ code, writes: true }), code).toBe(true)
+      expect(keepsThrough({ code, writes: false }), code).toBe(false)
+    }
+    expect(keepsThrough({ code: 'SWARM_0_4', writes: true })).toBe(true)
+    expect(keepsThrough({ code: 'IPFS_0_9', writes: true })).toBe(false)
+    stampOfCall({ caller: SITE }, { code: 'SWARM_0_4', writes: true })
+    stampOfCall({ caller: SITE }, { code: 'SWARM_0_4', writes: false })
+    expect(asked.map((each) => each.keeping)).toEqual([true, false])
   })
 
   it('is a keep for the root site and the pair when an integration writes through such a module inside the site\'s call', () => {

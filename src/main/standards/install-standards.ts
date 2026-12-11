@@ -114,7 +114,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // How each lookup of a name ended, whichever provider answered it: the router sees the end of every call, so the count holds for a resolver the person installed as for any other.
   standards.countLookups(nameLookups.note)
   // The principals the browser knows and the id a call for each is handed: what the names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under.
-  const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], integrations: ctx.integrations })
+  const keptNamesOwners = ctx.integrations === undefined ? undefined : knownSiteOwners({ origins: () => ctx.broker?.app.grantedSitesSync() ?? [], integrations: ctx.integrations })
   installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(settings !== undefined && { earlierSetting: (key: string) => settings.retiredValue(key) }), ...(keptNamesOwners !== undefined && { keptNamesOwners, earlierOwners: keptNamesOwners }) })
   // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
   lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker, ...(settings !== undefined && { settings }) })

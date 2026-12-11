@@ -2,7 +2,8 @@
 // - An id is made as `keyScopeOf` makes it over a principal's partition name at a generation in the profile the call runs in, with the salt a Clear never replaces. A site's id is the one of generation 0 until a Delete
 //   of the site ends it in that profile (or the removal of its separate storage there): the next is the same construction at the next generation. An integration's own call is handed the integration's own id, which
 //   no Delete of a site ends and the removal of the integration does (`endOwn`, in every profile): a reinstall is handed the next. A pair (the site at the root of a chain, the integration that made a call inside it)
-//   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`), never the site's own and never another integration's.
+//   has an id of its own, made over the pair's principal (`nestedSpacePrincipal`) at the generations of both, never the site's own and never another integration's: a Delete of the site ends it, and so does the removal of the
+//   integration, whose id a reinstall is handed anew in every pair. A pair of an integration that was never removed is the id it always was.
 // - The salt is the one made once per profile and replaced by nothing, and the generations are kept in a file of their own, so a Clear of cached data, which replaces the partition salt and empties the store of
 //   generations, leaves every id where it was. Only `end` (a Delete retiring the site in a profile, which a Delete on which the person unticked the id box does not call) and `endOwn` (the removal of an integration) name an id anew, and each owes every host that was handed one of the ids it ended.
 // - What is kept holds no origin: a record names a site by a digest made with that salt. The file survives a Clear and a Delete, so whoever holds the profile's files can test an origin against it.
@@ -52,11 +53,15 @@ export function siteIdOf (salt: string, principal: string, generation: number, p
 interface State {
   /** The generation of each owner in each profile, by `tagOf`. */
   readonly generations: Map<string, number>
-  /** The ids each host was handed, each with the tag of the owner it is for, oldest first. */
+  /** The ids each host was handed, each with the tag of the owner it is for (a pair's, the tags of both, joined by `TAG_JOIN`), oldest first. */
   readonly handed: Map<string, Map<string, string>>
   /** The ids each host has still to be told a Delete ended, oldest first. */
   readonly owed: Map<string, Set<string>>
 }
+
+/** What joins the tags of a pair's record: a character a tag, which is base64url, never holds, so a record written before pairs had two reads as the one it was. */
+const TAG_JOIN = ','
+const tagsOf = (record: string): readonly string[] => record.split(TAG_JOIN)
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -199,7 +204,14 @@ export class SiteIds {
   /** Writes down that `host` was handed `id`, made for the owner of `tag`: the host recorded for longest ago is the one let go of first when there are too many, so a host handed a new id is the newest. */
   private record (state: State, host: string, id: string, tag: string): void {
     const held = state.handed.get(host)
-    if (held?.has(id) === true) return
+    if (held?.has(id) === true) {
+      // A pair id handed before it was recorded for the integration too is recorded under both now, so the integration's removal owes it to the host.
+      if (held.get(id) !== tag) {
+        held.set(id, tag)
+        this.later()
+      }
+      return
+    }
     const ids = held ?? new Map<string, string>()
     ids.set(id, tag)
     state.handed.delete(host)
@@ -230,13 +242,15 @@ export class SiteIds {
     const state = this.usable()
     const tag = this.tagOf(owner, profile)
     const generation = state.generations.get(tag) ?? 0
+    // A pair ends with the owner's Delete and with the removal of `through`, so it is made over both generations and recorded for both tags.
+    const pair = through === undefined ? undefined : { through, tag: this.tagOf(through, profile) }
     let id: string
     try {
-      id = through === undefined ? siteIdOf(this.salt(), owner, generation, profile) : siteIdOf(this.salt(), nestedSpacePrincipal(owner, through, generation, 0), 0, profile)
+      id = pair === undefined ? siteIdOf(this.salt(), owner, generation, profile) : siteIdOf(this.salt(), nestedSpacePrincipal(owner, pair.through, generation, state.generations.get(pair.tag) ?? 0), 0, profile)
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
     }
-    this.record(state, host, id, tag)
+    this.record(state, host, id, pair === undefined ? tag : `${tag}${TAG_JOIN}${pair.tag}`)
     return id
   }
 
@@ -277,8 +291,8 @@ export class SiteIds {
   }
 
   /**
-   * The integration `owner` was removed: its own id ends in every profile, and every host that was handed one is owed it, as for a site a Delete retired. A reinstall is handed the next, so what it keeps is never
-   * what the removed one kept. A site is no integration and ends only with a Delete (`end`).
+   * The integration `owner` was removed: its own id ends in every profile, and so does the id of every pair it is the integration of, and every host that was handed one is owed it, as for a site a Delete retired. A reinstall
+   * is handed the next, so what it keeps is never what the removed one kept, inside a site's chain included. A site is no integration and ends only with a Delete (`end`).
    */
   endOwn (owner: string): void {
     if (parsePrincipal(owner)?.kind === 'site') return
@@ -305,7 +319,7 @@ export class SiteIds {
     const told: string[] = []
     for (const [host, ids] of state.handed) {
       for (const [id, each] of [...ids]) {
-        if (!tags.includes(each)) continue
+        if (!tagsOf(each).some((held) => tags.includes(held))) continue
         ids.delete(id)
         const owing = state.owed.get(host) ?? new Set<string>()
         owing.add(id)
@@ -332,7 +346,7 @@ export class SiteIds {
     try {
       const state = this.loaded()
       const tags = new Set([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
-      for (const ids of state.handed.values()) for (const tag of ids.values()) if (tags.has(tag)) return true
+      for (const ids of state.handed.values()) for (const record of ids.values()) if (tagsOf(record).some((held) => tags.has(held))) return true
       return false
     } catch {
       return false

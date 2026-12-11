@@ -219,6 +219,11 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return [...new Set([...ledger.registeredOrigins(), ...pinnedManifests.keys()])].filter((key) => parsePrincipal(key)?.kind !== 'integration')
   }
 
+  /** Every site a grant of the browser names: persisted apps, registered origins and the sites that hold a code grant, once each. A code-grant store that cannot be listed leaves out the sites only it holds. */
+  function grantedSitesSync (): readonly string[] {
+    return [...new Set([...ledger.persistedApps().map((app) => app.origin), ...registeredOriginsSync(), ...codeGrants.sitePrincipals()])]
+  }
+
   /** Display only -- see Broker.app.persistedAppsSync and A137. No canonicalisation
    * needed or wanted: these origins come back from storage having already been
    * checked to re-hash to their own directory, and nothing here authorises. */
@@ -394,7 +399,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), onListenersChanged: listeners.onChange },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

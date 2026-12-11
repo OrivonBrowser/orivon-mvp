@@ -213,7 +213,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} is one ${source.name} loads`)
       const value = gatherValueOf(source.record, named.pointer) as string
       if (value.length > MAX_GATHER_VALUE) throw new ResolutionError('unsupported', `${name}'s ${source.record} record is longer than a source is asked about`)
-      // A load with no profile space keeps nothing: a key that is new every time lets the source file nothing under one it has seen.
+      // A mount with no partition keeps nothing: a key that is new every time lets the source file nothing under one it has seen. Two reads have none: the shell's own read of a site whose entry holds nothing it may serve, and a page's read of another site that no space was named for; main hands the source a throwaway space for either, and no sender is told of it.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()

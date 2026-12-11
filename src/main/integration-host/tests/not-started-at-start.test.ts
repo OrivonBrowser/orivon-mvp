@@ -41,7 +41,7 @@ function start (defined: Parameters<typeof standardsWith>[0], privateSession = f
   const specOf = hold.except((principal: string) => installedHostSpec(made.integrations, BUNDLES, principal, () => [], true))
   const forks = forkRig()
   const attached: { hub?: ReturnType<typeof createChannelHub> } = {}
-  const pool = createHostPool({ privateSession, fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)), clearStorage: async () => {}, exitWaitMs: 50 })
+  const pool = createHostPool({ privateSession, fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec), spec.route, spec.kind), clearStorage: async () => {}, exitWaitMs: 50 })
   const hub = createChannelHub({
     start: async (principal) => await pool.acquire(principal, () => specOf(principal)),
     principalOfPort: pool.principalOfPort,

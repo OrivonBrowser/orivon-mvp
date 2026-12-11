@@ -285,7 +285,7 @@ export const integrationInstallSubsystem: Subsystem = {
       })
     }
     installIntegrationInstallTestHook(install)
-    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
+    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards, turns)
     // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them. Then, after a wait, each site a pass left refused for a
     // reason that comes and goes (none of which counts as a try) is tried again, a few times; one after the other, so a single list of tries is written to at a time.
     packets.then(async (first) => {

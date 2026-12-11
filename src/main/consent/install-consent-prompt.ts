@@ -11,7 +11,7 @@ import { budgetOf, throughFigureOf } from './daily-budget.js'
 import { GRANT_ALL, describeInstallPanel, installConsentQuestion } from './install-consent-panel.js'
 import type { InstallChoice, InstallConsentPrompt } from './install-consent.js'
 import type { SofteningLookup } from './score-softening.js'
-import { askCaller, holdCaller } from './ask-caller.js'
+import { askCaller, holdCaller, tabIdOf } from './ask-caller.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import { takeFirstPromptNote, withFirstPromptLine } from './first-prompt-note.js'
 
@@ -37,7 +37,7 @@ const NO_REFRESH: RefreshConnections = async () => {}
 export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_SOFTENING, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true, factsOf: FactsOf = NO_FACTS, refreshConnections: RefreshConnections = NO_REFRESH): InstallConsentPrompt {
   return async (origin, manifest, capabilities, caller, codes) => {
     // The rows read who answers each declared code, with how well that provider is connected: rated before they are read, and a rating that fails leaves the row as it stands.
-    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true), codes === undefined ? undefined : refreshConnections(codes.codes.map((entry) => entry.code)).catch(() => {})])
+    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true, tabIdOf(caller)), codes === undefined ? undefined : refreshConnections(codes.codes.map((entry) => entry.code)).catch(() => {})])
     const { level } = softening
     // The tab that reported this hint may already have navigated away, or closed, by the time this runs: never show a question for a page the person is no longer looking at (request-grant.ts's `DialogCaller`).
     if (caller !== undefined && !caller.stillOn(origin)) return null

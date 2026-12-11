@@ -75,7 +75,6 @@
     "src/main/browsing/score-provider-client.ts": 3,
     "src/main/browsing/search-current.ts": 2,
     "src/main/browsing/site-trust.ts": 1,
-    "src/main/consent/code-grant-facts.ts": 7,
     "src/main/consent/code-grant-words.ts": 1,
     "src/main/consent/grant-prompt-connect.ts": 1,
     "src/main/consent/grant-prompt-origin.ts": 1,

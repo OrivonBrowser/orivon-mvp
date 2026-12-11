@@ -7,7 +7,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { contentCid } from '../../broker/policy/pin.js'
-import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
@@ -24,6 +24,7 @@ import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { groupsProvided, hostedChannelsOf, ownRouteOnly } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
+import { forgetGrantsWithoutRows } from './grants-without-rows.js'
 import { holdsPrincipal, keptByNamedRecord, keptPrincipal } from './held-principal.js'
 import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
@@ -69,6 +70,16 @@ export const onTheFlySubsystem: Subsystem = {
       }
     }
     const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE), undefined, { released })
+    // The grants the broker holds for an integration no row lists (an install whose take-back failed left them) are taken back once the installs in hand are done, and never those of an integration a site was chosen to run on the fly.
+    // Not waited for: an install that waits for the person gives its turn up, and the start does not wait for one that is slow.
+    // A site whose choices this build cannot read whole (the file is left as it is, or holds an entry or an item it cannot read) chooses what it cannot tell: its principals stay.
+    const chosenToRun = (principal: Principal): boolean => {
+      const parsed = parsePrincipal(principal)
+      if (parsed?.kind !== 'integration') return false
+      return !choices.readsWholeFor(parsed.origin) || choices.ofSite(parsed.origin).some((choice) => integrationPrincipal(choice.origin, choice.declarationId) === principal)
+    }
+    ctx.integrationInstall?.betweenInstalls(async () => await forgetGrantsWithoutRows({ integrations, use: broker.use, broker, onTheFly: chosenToRun, log: warn }))
+      .catch((error: unknown) => { failed('[integrations] the grants of integrations that no row lists were not looked at:', error) })
     const strike = (principal: Principal, reason: string): void => {
       const lifetime = ctx.integrationHost?.lifetime
       if (lifetime === undefined) warn(`[integration-host] ${principal}: ${reason}`)

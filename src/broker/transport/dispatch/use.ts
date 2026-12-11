@@ -1,7 +1,7 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseAuthorization, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseAuthorization, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseNextParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
@@ -176,10 +176,39 @@ export async function request (broker: Broker, origin: string, params: UseReques
   if (params.ask === false && !heldAsIs(broker, origin, params, ctx, caller)) return params.codes.map(() => null)
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
+  await providersDecided(broker, origin, params, router, plan.origin, abandoned)
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
   }))
+}
+
+/**
+ * A code the page was granted that no provider answers yet, while a provider of it is being decided (a provider's rows may be read at start, so a restored page that asks at load finds it
+ * only once that first read ends), is waited for once, so the page is given its handle and not `null`. The wait ends with the decision or with the request itself (`abandoned`: its own
+ * time, or its page leaving), and adds no time of its own. A code the page was not granted (never asked, declined, or a group it did not name) is answered `null` at once and never asked
+ * about, so how long a request takes tells a page nothing about what is installed; a code nothing is deciding for is not waited for either.
+ */
+async function providersDecided (broker: Broker, origin: string, params: UseRequestParams, router: UseRouter | undefined, caller: string, abandoned: AbortSignal): Promise<void> {
+  if (router?.settling === undefined || abandoned.aborted) return
+  const held = broker.use.granted(origin)
+  const waits: { readonly code: string, readonly decided: Promise<void> }[] = []
+  for (const code of params.codes) {
+    if (router.hasProvider(code, caller) || !held.some((grant) => grant.code === code && (params.groups === undefined || params.groups.includes(grant.group)))) continue
+    const decided = router.settling(code)
+    if (decided !== undefined) waits.push({ code, decided })
+  }
+  if (waits.length === 0) return
+  const began = Date.now()
+  await new Promise<void>((resolve) => {
+    // Whichever end comes first settles the wait and lets the other go: a request abandoned while its providers are still being decided leaves nothing of itself on their promises.
+    let end: (() => void) | undefined = () => { abandoned.removeEventListener('abort', onAbort); end = undefined; resolve() }
+    const onAbort = (): void => { end?.() }
+    abandoned.addEventListener('abort', onAbort, { once: true })
+    void Promise.allSettled(waits.map((wait) => wait.decided)).then(() => { end?.() }) // orivon:floating-ok -- allSettled never rejects, and `end` only resolves
+  })
+  // For the report: the codes the request waited for and how the wait ended, never the asker, and never a code a site defined, which names the site that defined it.
+  console.warn(`[use] a request of ${waits.map((wait) => named(wait.code)).join(',')} found no provider while its providers were being decided, and waited ${String(Date.now() - began)} ms: ${abandoned.aborted ? 'its time ran out or its page left' : 'they were decided'}`)
 }
 
 /**

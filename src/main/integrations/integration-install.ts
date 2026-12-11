@@ -38,6 +38,11 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
+  /**
+   * Runs `run` in a turn of its own, once the installs, updates and removals asked before it have finished and with none running: for a pass that judges what the broker holds against the rows, since an install
+   * writes an integration's grants before it lists the row and the pass would read them as grants of no row. It never holds the turn for a person's answer.
+   */
+  readonly betweenInstalls: <T>(run: () => Promise<T>) => Promise<T>
   /** Writes the site down as owed a release, for `releaseLeftovers` to try at the next start, when a release was refused before it could. False when it could not be written, and in a private window. */
   readonly oweRelease?: (origin: string) => boolean
   /**
@@ -123,6 +128,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     holdsFiles: async (origin) => await deps.bundles.holdsFiles(origin),
+    betweenInstalls: async (run) => await turns(async () => await run()),
     oweBeforeSetAside: (origin) => {
       const owed = deps.owed
       if (owed === undefined || deps.integrations.privateSession || owed.holds(origin) || !owed.add(origin)) return undefined
