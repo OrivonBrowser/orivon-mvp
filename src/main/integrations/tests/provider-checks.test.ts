@@ -136,7 +136,8 @@ describe('checkCatalogueFeed', () => {
   it.each([
     ['an IPNS key', 'ipns://k51qzi5uqu5dh'],
     ['a web address', 'https://feed.example/list.json'],
-    ['an ENS name', 'catalogue.eth']
+    ['an ENS name', 'catalogue.eth'],
+    ['a name under another top-level domain', 'catalogue.sol']
   ])('refuses a feed at %s without asking for it', async (_what, address) => {
     const asked: string[] = []
     const deps: ProviderCheckDeps = { fetchJson: (url) => { asked.push(url); return Promise.resolve(served({ format: 'orivon-catalogue/1', name: 'x', entries: [] })) }, isDevEthName: () => false }

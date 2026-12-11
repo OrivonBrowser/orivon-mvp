@@ -195,7 +195,7 @@ describe('manifest.integrations: what is refused', () => {
     ['a Swarm endpoint with a path', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['bzz'], endpoint: 'https://bee.example/bzz/' }], 'integrations[0].endpoint must be the address of a server alone'],
     ['an endpoint of a source of both a block-hashed type and another, on another port', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['arw', 'bzz'], endpoint: 'https://bee.example:8443' }], 'integrations[0].endpoint must be the address of a server alone on the default port'],
     ['an endpoint that is not https', [{ ...SAMPLES['data-gathering'], endpoint: 'http://a.example' }], 'integrations[0].endpoint must be an https: URL'],
-    ['a score address that is a bare word', [{ ...SAMPLES['web3-score'], address: 'scores' }], 'integrations[0].address must be an ipfs:// address, an ENS name or an https: URL'],
+    ['a score address that is a bare word', [{ ...SAMPLES['web3-score'], address: 'scores' }], 'integrations[0].address must be an ipfs:// address, a name or an https: URL'],
     ['a score address that is not a CID', [{ ...SAMPLES['web3-score'], address: 'ipfs://bafy' }], 'integrations[0].address must be an ipfs:// address'],
     ['a score address over http', [{ ...SAMPLES['web3-score'], address: 'http://a.example' }], 'integrations[0].address must be an ipfs:// address'],
     ['a search url without the query', [{ ...SAMPLES.search, url: 'https://a.example/' }], 'integrations[0].url must carry the query exactly once'],
@@ -266,6 +266,85 @@ describe('manifest.integrations: what is refused', () => {
 
   it('accepts a path in a folder of the bundle', () => {
     expect(read([{ ...SAMPLES.dashboard, entry: 'dashboard/home page.html' }]).integrations?.[0]).toMatchObject({ entry: 'dashboard/home page.html' })
+  })
+})
+
+describe('manifest.integrations: a name as the address of a Web3 Score provider', () => {
+  const addressRead = (address: string): unknown => read([{ ...SAMPLES['web3-score'], address }]).integrations?.[0]
+  const addressRefusal = (address: string): string => rejection([{ ...SAMPLES['web3-score'], address }])
+  const label63 = 'a'.repeat(63)
+  // Three labels of 63 characters, one of 57, the dots between them and `.sol`: the longest name a declaration may carry.
+  const longest = `${label63}.${label63}.${label63}.${'a'.repeat(57)}.sol`
+  const tooLong = `${label63}.${label63}.${label63}.${'a'.repeat(58)}.sol`
+
+  it.each([
+    ['a .eth name', 'scores.eth'],
+    ['a name with labels under .eth', 'attila.orivonstack.eth'],
+    ['a name under another top-level domain', 'scores.sol'],
+    ['a name under a top-level domain the DNS holds', 'scores.example.com'],
+    ['a name under an internationalised top-level domain, as punycode', 'scores.xn--p1ai'],
+    ['a name of digits and hyphens in its labels', '1-2.3-4.sol'],
+    ['a label of 63 characters', `${label63}.sol`],
+    ['a name of 253 characters', longest]
+  ])('reads %s as written', (_label, address) => {
+    expect(addressRead(address)).toMatchObject({ type: 'web3-score', address })
+  })
+
+  it('counts the longest name at 253 characters and the next at 254', () => {
+    expect([longest.length, tooLong.length]).toEqual([253, 254])
+  })
+
+  it.each([
+    ['a top-level domain alone', 'sol'],
+    ['a .eth alone', '.eth'],
+    ['a name in capitals', 'Scores.eth'],
+    ['a name with its top-level domain in capitals', 'scores.SOL'],
+    ['an empty label', 'scores..sol'],
+    ['a leading dot', '.scores.sol'],
+    ['a trailing dot', 'scores.sol.'],
+    ['a label of 64 characters', `${label63}a.sol`],
+    ['a label of 64 characters under .eth', `${label63}a.eth`],
+    ['a top-level domain of 64 characters', `scores.${label63}a`],
+    ['a name of 254 characters', tooLong],
+    ['a top-level domain with a hyphen at its end', 'scores.so-'],
+    ['a top-level domain of digits', 'scores.123'],
+    ['an IPv4 literal', '127.0.0.1'],
+    ['an IPv4 literal of a private range', '10.0.0.1'],
+    ['an IPv6 literal', '::1'],
+    ['an IPv6 literal in brackets', '[::1]'],
+    ['an underscore', 'sc_ores.sol'],
+    ['a port', 'scores.sol:443'],
+    ['a path', 'scores.sol/score'],
+    ['a name that is not ASCII', 'scorès.sol'],
+    ['a name with a space', 'scores .sol']
+  ])('refuses %s', (_label, address) => {
+    expect(addressRefusal(address)).toContain('integrations[0].address must be an ipfs:// address, a name or an https: URL')
+  })
+
+  it.each([
+    ['localhost', 'scores.localhost'],
+    ['test', 'scores.test'],
+    ['example', 'scores.example'],
+    ['invalid', 'scores.invalid'],
+    ['alt', 'scores.alt'],
+    ['arpa', 'scores.home.arpa'],
+    ['local', 'scores.local'],
+    ['internal', 'scores.internal'],
+    ['orivon', 'scores.orivon'],
+    ['mail', 'scores.mail']
+  ])('refuses a name under .%s, naming the top-level domain and why', (top, address) => {
+    expect(addressRefusal(address)).toContain(`integrations[0].address must not be a name under .${top}, a top-level domain kept for special use, got "${address}"`)
+  })
+
+  it('reads a name of a catalogue feed by the same rule, whatever its top-level domain', () => {
+    expect(read([{ ...SAMPLES.catalogue, feed: 'feed.sol' }]).integrations?.[0]).toMatchObject({ type: 'catalogue', feed: 'feed.sol' })
+    expect(rejection([{ ...SAMPLES.catalogue, feed: 'feed.localhost' }])).toContain('integrations[0].feed must not be a name under .localhost, a top-level domain kept for special use')
+  })
+
+  it('still reads an ipfs:// address and an https: URL, and still refuses an http: one', () => {
+    expect(addressRead('https://scores.example/score')).toMatchObject({ address: 'https://scores.example/score' })
+    expect(addressRead(SAMPLES['web3-score'].address)).toMatchObject({ address: SAMPLES['web3-score'].address })
+    expect(addressRefusal('http://scores.example/score')).toContain('integrations[0].address must be an ipfs:// address')
   })
 })
 
