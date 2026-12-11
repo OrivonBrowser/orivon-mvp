@@ -9,18 +9,18 @@ import { LOADING_LABEL, WAITING_WORDS, keyedReader } from '../registry.js'
 import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { openStep } from '../resolution/progress.js'
-import { parseContentPath } from '../ipfs/names.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import { ResolutionError, SourceOffered, mostSpecificFailure, sourceOffered } from '../resolution/records.js'
 import type { NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
-import { planWalk, recordTypeOf, subDeadlineMs } from '../resolution/walk.js'
+import { planWalk, subDeadlineMs } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { checkAddressReport } from '../../standards/record-identity.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
 import { fixedRecordOf } from './record-fetch.js'
+import { keyRecordOf } from './typed-address.js'
 import { NoIntegrationNow, OpensOnlyFrom } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
 import { installedOfRow, viaOfRow } from './scheme-row.js'
@@ -66,18 +66,6 @@ function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined 
   if (typeof fixed === 'string') return undefined
   const record = fixed.names.records[0]
   return record === undefined ? undefined : firstStep(fixed.names.name, record)
-}
-
-/**
- * The key a typed address names, as a name's record that names one is: the key, as the address spells it (`via: 'address'`), and that record. Undefined for an address that is not a key (a content id
- * names content, a DNS name is read through its DNSLink, a word names none) or whose claim says its addresses are of another record type than a key's. One test for the walk and for whoever asks
- * whether an address is a key of the claim's identity.
- */
-export function keyRecordOf (claim: SchemeClaim, name: string): { readonly key: string, readonly record: NameRecord } | undefined {
-  const target = claim.identity === undefined || typeof fixedRecordOf(claim.identity, name) !== 'string' ? undefined : parseContentPath(`/ipns/${name}`)
-  if (target?.kind !== 'ipns-key') return undefined
-  const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: target.key }, provenance: { via: 'address' } }
-  return recordTypeOf(record) === claim.identity ? { key: target.key, record } : undefined
 }
 
 /**

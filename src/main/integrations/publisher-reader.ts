@@ -11,9 +11,7 @@ import { dnsNameOf } from '../../protocols/resolution/record-address.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
-import { fixedRecordOf } from '../../protocols/verifier-host/record-fetch.js'
-import { keyRecordOf } from '../../protocols/verifier-host/scheme-walk.js'
-import { dnsRecordOf } from '../../protocols/verifier-host/serve/scheme-dns-name.js'
+import { dnsRecordOf, fixedPointerOf, keyRecordOf } from '../../protocols/verifier-host/typed-address.js'
 
 /** How long a read may take. */
 export const PUBLISHER_READ_MS = 20_000
@@ -84,7 +82,7 @@ function dnsNameUnder (claim: SchemeClaim, name: string): string | undefined {
 
 /** Whether `name` under `claim` is its own content: a name in the one fixed form of the record type the claim's addresses are of, or a key of it. Neither can change hands. */
 function isItsOwnContent (claim: SchemeClaim, name: string): boolean {
-  return (claim.identity !== undefined && typeof fixedRecordOf(claim.identity, name) !== 'string') || keyRecordOf(claim, name) !== undefined
+  return (claim.identity !== undefined && typeof fixedPointerOf(claim.identity, name) !== 'string') || keyRecordOf(claim, name) !== undefined
 }
 
 /** The first IPNS key a DNSLink names that a record can hold, in the order the values come (the sorted one every resolver agrees on); undefined when none names a key. */
