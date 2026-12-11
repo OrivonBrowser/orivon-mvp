@@ -19,17 +19,30 @@ export interface OrivonTrust {
    * `address` names: the first provider in the person's order that judged it
    * gives it, or only the first provider when the person turned mixing off.
    *
-   * `address` is what a page would open: `ipfs://<cid>[/...]`,
-   * `bzz://<reference>[/...]`, `https://<name>[/...]`, or a bare `<name>`,
-   * where `<name>` is a name under a top-level domain a name resolver the
-   * person has on serves now (`.eth` is one; a resolver placed for every
-   * other name serves each domain no other resolver is listed for). A name is resolved to its
+   * `address` is what a page would open: `https://<name>[/...]`, a bare
+   * `<name>`, or `<scheme>://<name>[/...]` for a scheme an installed
+   * protocol integration serves. Of the first two, `<name>` is a name under a
+   * top-level domain a name resolver the person has on serves now (`.eth` is
+   * one; a resolver placed for every other name serves each domain no other
+   * resolver is listed for). A name is resolved to its
    * content first, through the person's name resolvers as a tab's load
    * resolves a name, which a cold light client can take seconds to tens of
    * seconds to do; the record an installed site pinned does not steer that
    * read, so for a site installed from a text record the level can be for
    * the content another record names. A name no resolver serves names
    * nothing.
+   *
+   * An address of a scheme is read when the protocol integration in use for
+   * it names, as its `identity`, the record type of what its addresses serve,
+   * and the address names that content outright: the name, less a leading
+   * `0x`, is an identifier of that record type in a form the record fixes
+   * (`ipfs://<cid>[/...]` and `bzz://<reference>[/...]` are examples). The
+   * name in such an address is read as its integration spells it: another
+   * spelling of the same content is answered only when that integration
+   * answers it within its deadline, and a scheme it holds to one site's pages
+   * is read only for that site. When it does not answer, the address names
+   * nothing, as it does for a name the integration does not accept and for a
+   * scheme whose integration names no such record type.
    *
    * The browser's own catalogue rates the entries it lists the same way, as
    * the site an entry names: those lookups draw on that site's allowance and
@@ -75,8 +88,8 @@ export interface WebsiteScore {
    * display rule (what Orivon shows for a given level) is the page's to
    * apply; it is not applied here. A level judged 3 or 4 counts only where
    * the shield counts it. When the provider's evaluation lists names, that
-   * is at those names and at the content's own `ipfs://` or `bzz://`
-   * address; at any other address that serves the same content the level
+   * is at those names and at the content's own address (`ipfs://` or
+   * `bzz://`, for instance); at any other address that serves the same content the level
    * is `null`. An evaluation that lists no names counts, provisionally, at the
    * host the content's own manifest names, or at any address for content
    * with no manifest. `null` also: no evaluation, no answer, or an address that

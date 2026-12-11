@@ -8,6 +8,7 @@
 // a site's are.
 
 import type { IntegrationBase } from './integrations.js'
+import type { NameGateway } from './name-gateways.js'
 
 /** Bounds on the rows an integration brings to the person's order under "Load sites from" (`LoadRowDeclaration`). A row past a bound refuses the manifest. */
 export const LOAD_ROW_LIMITS = {
@@ -93,4 +94,20 @@ export interface ProtocolIntegration extends IntegrationBase {
   readonly identity?: string
   /** Record types among its rows' whose rows other integrations bring with an `endpoint` it also reads, each server reached only through `CallRow.endpoint`. */
   readonly readsEndpoints?: readonly string[]
+  /**
+   * The web hosts any browser opens an address of one of its `schemes` at, each with `namespace` `<scheme>:` for one of its `schemes`
+   * (`{ host: 'gateway.example', namespace: 'web3:' }`: the link for `web3://<label>/<path>` is `https://<label>.gateway.example/<path>`).
+   * At most 4, in the order a link should prefer them, each host once; a host is lower-case ASCII of two labels or more, with no scheme, port or path.
+   *
+   * They write links and nothing else. A link copied from an address of the scheme is written with the first host of the integration in use for
+   * that scheme (its row on and not revoked): an idle or off integration's hosts write no link. It is written for a name that is one lower-case
+   * DNS label of at most 63 characters; any other name, and a scheme with none, has no such link.
+   *
+   * Declaring one grants nothing and opens nothing in Orivon: unlike the gateways of a name resolver (`NameGateway` on `NameResolutionIntegration`), an
+   * address under the host is never opened as the name or as anything else, the browser never fetches from the host, and the member adds nothing to what
+   * the integration may reach. The install asks nothing about it, and it claims nothing: it refuses no other integration's install, and two protocol
+   * integrations may list the same host. A host is refused when it is a public suffix, equal to, under or over a host a name resolver or the browser lists
+   * as a gateway, or under `.orivon` or `.localhost`, which only Orivon or the reader's own machine answers.
+   */
+  readonly gateways?: readonly NameGateway[]
 }

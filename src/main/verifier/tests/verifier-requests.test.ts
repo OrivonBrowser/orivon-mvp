@@ -194,14 +194,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: READ_CID, partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
   })
 
-  it('lists a folder in the partition of the principal, on the route of the origin it runs for', async () => {
-    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
-    await requests.verifierIpfsFolder('app.example', 'bafy', 'docs', 9_000, 'https://tunnelled.eth')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-folder', cid: 'bafy', path: 'docs', partition: 'code:nym:app.example', route: 'nym' }, 9_000, undefined)
-    await requests.verifierIpfsFolder('app.example', 'bafy', undefined, 8_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-folder', cid: 'bafy', partition: 'code:app.example' }, 8_000, undefined)
-  })
-
   it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), '/doc.txt', 1000, 9_000, 'https://tunnelled.eth')
@@ -240,12 +232,11 @@ describe('the reads and keeps for a principal\'s code', () => {
     const { request, requests } = up(() => 'nym')
     const origin = 'https://nym.example'
     await requests.verifierIpfsGet('app.example', 'bafy', undefined, 1000, 9_000, origin)
-    await requests.verifierIpfsFolder('app.example', 'bafy', undefined, 9_000, origin)
     await requests.verifierIpfsGet('app.example', READ_CID, undefined, 500, 8_000, origin)
     await requests.verifierIpfsPins('app.example', 6_000, origin)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(5).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(4).fill('code:nym:app.example'))
   })
 })
 
@@ -372,7 +363,6 @@ describe('a read the browser put the host to sleep under', () => {
       ['dnslink-values', async (r) => await r.verifierDnslinkValues('https://x.example', 'a.example', 5_000), { ok: true }],
       ['name-outcome', async (r) => await r.askOutcome('a.eth', undefined), outcome],
       ['ipfs-get', async (r) => await r.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000), { ok: true }],
-      ['ipfs-folder', async (r) => await r.verifierIpfsFolder('app.example', READ_CID, undefined, 5_000), { ok: true }],
       ['ipfs-pins', async (r) => await r.verifierIpfsPins('app.example', 5_000), { ok: true }],
       ['record-fetch', async (r) => await r.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000), { ok: true }]
     ]

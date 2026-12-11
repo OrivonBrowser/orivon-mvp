@@ -46,7 +46,6 @@ export interface KeepDeps {
   readonly send: Send
   /** The node's row alone, which the read-back after an add is made through: a gatherer with the node's endpoint and no gateway, so no public source can vouch for an added CID. */
   readonly readBack: Pick<DataGatherer, 'mount'>
-  readonly pinTurns: PinTurns
   /** Told each time the node passed its health check and has the features asked for: what waited for the node may be tried again. */
   readonly readied?: () => void
   /**
@@ -185,6 +184,8 @@ export interface Keeps {
 }
 
 export function createKeeps (deps: KeepDeps): Keeps {
+  // One for every space this page keeps for, so that no wiring can give each its own queue in front of the node's one pin slot.
+  const pinTurns = new PinTurns()
   return {
     async add (space, bytes, cancelled) {
       if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
@@ -219,7 +220,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (full !== undefined) return full
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
-        const response = await deps.pinTurns.run(space, send, ready.signal)
+        const response = await pinTurns.run(space, send, ready.signal)
         if (response === undefined) return fail('limit', 'this site already has a pin or an import running or waiting: the node keeps one thing at a time, and a site has one turn')
         // A 400 is the node saying the CAR is not a complete folder under its root: the page's to fix.
         if (response.status === 400) {
@@ -251,7 +252,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
         // Only a pin takes the node's one pin slot; letting go of one does not wait for it.
-        const response = unpin ? await send() : await deps.pinTurns.run(space, send, ready.signal)
+        const response = unpin ? await send() : await pinTurns.run(space, send, ready.signal)
         if (response === undefined) return fail('limit', 'this site already has a pin running or waiting: the node pins one thing at a time, and a site has one turn')
         if (!response.ok) return unpin ? await statusFailure(response, 'the content') : await pinFailure(response)
         if (unpin) { await response.body?.cancel(); return { ok: true, pin: { cid } } }

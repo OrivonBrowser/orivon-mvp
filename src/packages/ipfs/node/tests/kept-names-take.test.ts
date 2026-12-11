@@ -21,7 +21,7 @@ const file = (held: readonly unknown[], v: number = KEPT_NAMES_CARRY_VERSION): s
 const rig = (initial: readonly string[] = []) => {
   const store = memoryList(initial)
   // The node is never asked: a book only holds names here.
-  const names = createSiteNames({ node: { endpoint: 'http://127.0.0.1:1', send: async () => { throw new Error('the node is not asked') }, readBack: { mount: async () => { throw new Error('no') } }, pinTurns: undefined as never }, store, on: () => false })
+  const names = createSiteNames({ node: { endpoint: 'http://127.0.0.1:1', send: async () => { throw new Error('the node is not asked') }, readBack: { mount: async () => { throw new Error('no') } } }, store, on: () => false })
   return { store, names }
 }
 /** What the page wrote down: the site, the name and the seconds between puts of each. */

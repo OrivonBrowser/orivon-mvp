@@ -7,7 +7,7 @@ an installed integration's page, which holds its API's port and loads these piec
 neither starts nor stops it ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)). [`component-source.ts`](component-source.ts)
 loads jco's output from bytes a page has already checked (each file is read through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net-policy.ts`](node-net-policy.ts) holds the limits of the sockets
 a page gives a component, and [`protocol.ts`](protocol.ts) is what the shell and a node say to
-each other, and the state a node is read as. The shell's side is [`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts)
+each other, and the state a node is read as. The shell's side is [`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)
 (the shape the shell reaches a node by) and its neighbours.
 
 **What a kind supplies.** A `NodeIdentity` ([`kind.ts`](kind.ts)) and nothing else here: the rest of a kind (its arguments, its config files, how it tells that it is ready) lives in its own
@@ -72,8 +72,7 @@ Nothing in a node's own code decides which address it reaches: a hostile peer's 
 tunnel integration) looks a name up with [`../../main/route/node-dns.ts`](../../main/route/node-dns.ts) over the DNS-over-HTTPS endpoints the verifier host uses, carried by the route ([`../../main/route/node-route.ts`](../../main/route/node-route.ts)): a name the endpoints cannot answer stays unresolved. The broker checks the answers the same way as any other, so a non-public answer refuses the whole name.
 
 A system proxy configured in the shell: a node does not start, because its sockets would go around the proxy
-(`docs/architecture/security-model.md`, T20). That check is main's, in
-[`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts).
+(`docs/architecture/security-model.md`, T20). Main decides the route ([`node-route.ts`](../../main/verifier/node-route.ts)); the broker refuses each socket (`policy/proxy-guard.ts`).
 
 **With the whole browser on the tunnel, a node runs through it, or does not run.** The node's page then connects through the tunnel: its host runs on the route, so the broker hands the route each
 connect (the name unresolved for a name the grant names, the checked literal for an address), carries a datagram through the route's UDP channel, answers a lookup by DNS-over-HTTPS over a TLS connection the tunnel

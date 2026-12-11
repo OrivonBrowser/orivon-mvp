@@ -4,6 +4,7 @@
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthTestSeam } from './test-seam.js'
+import { NOWHERE } from './page-node.js'
 import type { PageNode, PortHolder } from './page-node.js'
 
 export interface LocalNodeEntry {
@@ -40,6 +41,9 @@ export const localNodeInputs: LocalNodeInputs = {
 
 /** The node the verifier host asks for by `name`, if one is known: read at each ask, so a node added later is found too. */
 export const localNode = (name: string): PageNode | undefined => known.get(name)?.node
+
+/** The endpoint of the node known as `name`: where its page listens, or a port nothing listens on while no node of that name is known. */
+export const localNodeEndpoint = (name: string): string => known.get(name)?.node.endpoint() ?? NOWHERE
 
 /** Every node known now. */
 export const eachLocalNode = (): PageNode[] => [...known.values()].map((entry) => entry.node)

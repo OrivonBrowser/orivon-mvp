@@ -95,7 +95,7 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
-A read the browser put the host to sleep under (`idle()`: a changed source, node or setting) is rejected with `HostIdleError`, not with the host's failure, and `verifier-requests.ts` asks it again (`readAgainOnIdle`, `IDLE_RETRIES` times, within the deadline the call was first given). Each try is built anew from the route, load choice, partition and grants that hold then, so it never sends the old message again. Never asked again: a request that writes (a publish, an unpin, a name forget), a sleep the person asked for to clear what the host held (`idleHost({ forgetting: true })`), a call whose caller gave up, and a host that failed or did not answer, which fails with its reason.
+A read the browser put the host to sleep under (`idle()`: a changed source, node or setting) is rejected with `HostIdleError`, not with the host's failure, and `verifier-requests.ts` asks it again (`readAgainOnIdle`, `IDLE_RETRIES` times, within the deadline the call was first given). Each try is built anew from the route, load choice, partition and grants that hold then, so it never sends the old message again. Never asked again: a request that writes (a publish, a name forget), a sleep the person asked for to clear what the host held (`idleHost({ forgetting: true })`), a call whose caller gave up, and a host that failed or did not answer, which fails with its reason.
 
 A test build's stand-in node (`ORIVON_TEST_NODE_RPC`, [`../standards/fixture-node.ts`](../standards/fixture-node.ts)) can answer `eth_getCode` and `eth_getStorageAt` as proven at a block the suite named (`provenBlock`; the suite's launcher builds it from `ORIVON_TEST_ETH_PROVEN_BLOCK=<n>`), so a spec can rate a contract by its code. The package that serves the code says how it is answered from the endpoint (`FIXTURE_NODE_KINDS` in `src/packages/preinstalled.ts`). Nothing else is proven; it compiles out of an ordinary build (`check:dev-grant-absent`).
 
@@ -254,17 +254,13 @@ answers `eth-rpc` for Ethereum; false with none installed or on, and before anyt
 feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host and under the same idle rule.** Each node is an installed integration's
-page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts) gives it the IPFS node's row; a package that ships a node gives its own, and
+**A local node runs on demand, beside the verifier host.** Each node is an installed integration's
+page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
 adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host may ask for, whose state the host is told, whose endpoint the popover shows and whose person's choice a load order change reads: the
-Swarm package's is [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts)).
-[`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared shape of asking, state and endpoint; no node runs in a process of the browser's own, so the node's page starts it at its first connection and the subsystem answers `ready`, `starting`,
-`failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
-minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
-`hold(true)` (the IPFS node, while it keeps a published root or name) keeps it running through both, starts nothing,
-and gives it the ten minutes again when released. A held node is stopped by `forget`, by quitting, by `reconsider` when it must not run and by
-`restart`, and by `recycle`, which `ipfsSettingsChanged` (a flip of the node's row of the load order) and `tunnelDefaultChanged` call so that a node never keeps old arguments or route:
-it stops, and while held it is started again. It does
+IPFS package's is [`../../packages/ipfs/main/node-subsystem.ts`](../../packages/ipfs/main/node-subsystem.ts), the Swarm package's [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts); the list names no node of its own.
+No node runs in a process of the browser's own, so the node's page starts it at its first connection and the node answers `ready`, `starting`,
+`failed` or `off` with the reason in words; it has no process to hold, restart or forget, and `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing for it.
+It does
 not start when a proxy the system itself sets is configured (its sockets would go around it, T20); with the whole
 browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies
 it starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
@@ -295,20 +291,19 @@ then hashes the bytes it runs itself), or in a build that serves its content fro
 kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off; the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
-`loadOrderChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
+**Where IPFS is read from applies at once.** The IPFS node says it is switched off when the node's row of the load order (the registry's data-gathering rows) flips to Off, and runs again when it flips back (`ipfsChoiceFlipped` in the IPFS package's `node-subsystem.ts`); the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
+`loadOrderChanged` is the order's one entry: it asks every node whether the person's choice flipped (`localNodeChoicesFlipped`), and a flip of the node's row is the source change; any other change reaches a
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
-left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test
+left alone): `ipfsNode` (the node's endpoint, read from the list of nodes by the name the host asks for it) is present only while the node's row is not Off, and never in a test
 build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order; a build that names a fixture for the node reads the person's rows as they are). The node's reason for being off
 names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
 host: the reader integration reads the switch from the values its host is lent.
-`forgetNodeData` (cached data, all history) stops the node, deletes its database once the process has
-exited, replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
-seconds at most), taking what it held in memory (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
+`forgetNodeData` (cached data, all history) replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
+seconds at most), taking what it held in memory (`forget-node-data.ts`); a node that runs as a page deletes its own database when it is told the clear. Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
 data was cleared, which the announcer side answers by forgetting what it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
@@ -354,9 +349,8 @@ The id of a site that integrations are handed (`IntegrationCallContext.siteId`) 
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.nodeLightClient` changes, so its next start builds the config afresh; the person's
-setting is read at each start (`configureVerifier`), and the environment's force-off still wins. A host that sleeps stops the IPFS
-and Swarm nodes with it, as it does after ten idle minutes, and each starts again at the next ask. The Swarm node's switch is its row of the load order
-(`modeOfEarlier`, read by the package); `loadOrderChanged` asks every node in [`local-nodes.ts`](local-nodes.ts) whether the person's choice flipped (`localNodeChoicesFlipped`), which makes the node read its `disabled` hook again (`reconsider`), and sleeps the host, so nothing
+setting is read at each start (`configureVerifier`), and the environment's force-off still wins. The Swarm node's switch is its row of the load order
+(`modeOfEarlier`, read by the package), and the IPFS node's is its node row (`ipfsNodeRowUsed`, read by the package); `loadOrderChanged` asks every node in [`local-nodes.ts`](local-nodes.ts) whether the person's choice flipped (`localNodeChoicesFlipped`), which makes the node read its `disabled` hook again (`reconsider`), and sleeps the host, so nothing
 mounted from a node outlives a switch-off: a node that must not run is stopped and says why (the Swarm node's `SWARM_SWITCHED_OFF`), and one that may run again is asked for as usual. Every supervisor can say its running process (`processInfo`: the
 process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from
 each node (`node-traffic.ts` in `protocols/verifier-host/`) and posts it at most once a second while the node is read; main keeps

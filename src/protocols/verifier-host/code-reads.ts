@@ -4,7 +4,6 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
-import type { FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import type { SiteSource } from './serve/sites.js'
@@ -13,7 +12,6 @@ import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
 import type { ServedFile } from './served-file.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
-type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
 
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
@@ -144,28 +142,3 @@ export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: 
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
   return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }
-
-const CANNOT_LIST: CodeReply<never> = { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
-
-/** What `path` of the content `cid` names holds, read in the asking principal's own partition: a file, or the typed entries of a folder. */
-export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<FolderEntries>> {
-  const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
-  if (refusal !== undefined) return refuse(refusal)
-  const cid = canonicalCid(request.cid)
-  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  const signal = readSignal(cancelled)
-  try {
-    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.folder === undefined) return CANNOT_LIST
-    try {
-      return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
-    } catch (error) {
-      // A source that says it cannot list a folder (a row that answers no entry) is not the content's fault.
-      if (error instanceof ResolutionError && error.failure === 'unsupported' && !signal.aborted) return CANNOT_LIST
-      throw error
-    }
-  } catch (error) {
-    return readFailure(error, signal)
-  }
-}
-

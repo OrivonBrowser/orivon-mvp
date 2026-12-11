@@ -3,7 +3,7 @@
 // preview asks for is read from the asking site's own space, after the content is found to be still kept there. Nothing here knows
 // Electron: the windows and the sessions are the surface's (`preview-surface.ts`), so every refusal is a unit test.
 
-import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { MAX_CODE_READ_BYTES, type HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { createInspector } from './preview-inspect-host.js'
 import { inspectionHeaders } from './preview-inspect-rules.js'
@@ -92,7 +92,7 @@ export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: 
       book.refused(`the files the site keeps could not be listed (${listed.failure})`)
       return { ok: false, why: 'failed', failure: listed.failure }
     }
-    if (!listed.pins.some((pin) => (canonicalCid(pin.cid) ?? pin.cid) === wanted)) {
+    if (!listed.pins.some((pin) => (canonicalContentId(pin.cid) ?? pin.cid) === wanted)) {
       book.refused('the folder is not one the site keeps')
       return { ok: false, why: 'not-kept' }
     }

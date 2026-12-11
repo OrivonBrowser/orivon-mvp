@@ -1,14 +1,12 @@
-// Forgetting what the node and the verifier host kept about the sites visited: the IPFS node's store, and the partition salt every key of what the host held in memory was made with. A decision
-// file: no Electron, so a test drives it over fakes.
+// Forgetting what the verifier host kept about the sites visited: the partition salt every key of what the host held in memory was made with. A node that runs as a page deletes its own store when the browser tells it every
+// space is retired, so nothing here deletes one. A decision file: no Electron, so a test drives it over fakes.
 
 /** How long forgetting waits for the host's process to exit, which takes what it held in memory about the sites visited with it. */
 export const HOST_EXIT_WAIT_MS = 10_000
 
 export interface ForgetDeps {
-  /** Called first, before anything is deleted or the salt is replaced: writes down that the clear is owed to every integration host, so a quit before `cleared` still finishes it at the next start. */
+  /** Called first, before the salt is replaced: writes down that the clear is owed to every integration host, so a quit before `cleared` still finishes it at the next start. */
   readonly clearing?: () => void
-  /** Stops the IPFS node and deletes its store. */
-  readonly forgetIpfsNode: () => Promise<void>
   /** Replaces the partition salt. */
   readonly replaceSalt: () => void
   /**
@@ -38,11 +36,6 @@ export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
     }
   }
   attempt(() => { deps.clearing?.() })
-  try {
-    await deps.forgetIpfsNode()
-  } catch (error) {
-    failure ??= error
-  }
   try {
     deps.replaceSalt()
     deps.saltReplaced?.()

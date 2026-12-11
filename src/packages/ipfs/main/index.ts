@@ -1,7 +1,13 @@
-// The one door core uses to reach the IPFS package's main side: it starts the package's report sections and the lends of its pages when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
+// The one door core uses to reach the IPFS package's main side: it starts the package's report sections and the lends of its pages, and lends the node to the list core follows (`./node-subsystem.ts`), when the standards install, and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
 // outside it but that listing, which the build's list of packets reads in plain Node. Tied to Electron through the service it starts.
+import { loadOrderOf } from '../../../main/integrations/builtins/loading.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { SubsystemContext } from '../../../main/registry.js'
+import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../main/verifier/host-config.js'
+import { rowSourcesOf } from '../../../main/verifier/scheme-claims.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
+import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { IPFS_PACKET } from '../listing.js'
 import { createPinningSection } from './pinning/pinning-section.js'
 import { relayOptions } from '../../../protocols/ipfs-node/relay.js'
@@ -19,6 +25,7 @@ import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
 import { IPFS_PINNING_DECLARATION_ID } from '../pinning/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
+import { configureIpfsNode, lendIpfsNode } from './node-subsystem.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 import type { EarlierSetting } from './node-settings/node-settings.js'
 
@@ -45,6 +52,12 @@ export interface IpfsPackageInputs {
 
 /** Starts the browser's side of the IPFS package in `ctx`. */
 export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageInputs): void {
+  // The node: whether the person reads IPFS from it is their node row of "Load sites from", and the reason it gives while that row is Off names the gateways row when it is On. Core follows the node, asks for it and shows where it listens.
+  const integrations = ctx.integrations
+  const order = (): readonly LoadRow[] => integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(integrations.entries())
+  const rows = (): readonly SchemeRowSource[] => integrations === undefined ? [] : rowSourcesOf(integrations)
+  configureIpfsNode({ readFromNode: () => ipfsNodeRowUsed(order(), rows()), gatewaysOn: () => ipfsGatewaysOn(order(), rows()) })
+  lendIpfsNode()
   // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. The row that reads for a
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.

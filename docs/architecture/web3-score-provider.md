@@ -698,7 +698,7 @@ What follows bounds this build of Orivon, not the standard.
 - **Only at the names the evaluation lists.** A judgement is of the content, and a name is not
   part of the content: a name's owner chooses what it points at. So an evaluation that lists
   `names` counts only where the page is shown at one of them, or at the content's own address,
-  `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
+  such as `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
   the one this browser observed, and the Web3 Score page says which names the provider judged them for
   and shows nothing else of the evaluation: not its summary, its operations or its connections, at any
   level (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
@@ -773,13 +773,13 @@ What follows bounds this build of Orivon, not the standard.
   provider on, or nothing to file it under. A built-in is named by its row; an installed integration, its site and its provider
   are not named.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
-  the level it judged for the content an `ipfs://` or `bzz://` address or a name a name resolver the person has on serves (`.eth` is one; bare or over `https`) names,
+  the level it judged for the content an address of a scheme an installed protocol integration serves names outright (`ipfs://` or `bzz://`, for instance) or a name a name resolver the person has on serves (`.eth` is one; bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects
   `denied`. The level is the provider's raw judgement for that content, 1 to 4, with none of the shield's
   display rules applied: the page applies those itself, except the one that decides whether a judged
   level belongs to the address at all. A Level 3 or 4 is answered only where the shield would count it
   (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): the evaluation lists the name asked about, or the address is the content's own
-  `ipfs://` or `bzz://` address; for an evaluation that lists no names, the content's manifest names the host
+  (`ipfs://` or `bzz://`, for instance); for an evaluation that lists no names, the content's manifest names the host
   asked about, or the content has no manifest (a website). A name that points at judged content without
   being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be
   read, answer `level: null`. Any address that names no content (a web address or a name no

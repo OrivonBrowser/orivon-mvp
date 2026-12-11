@@ -8,16 +8,14 @@ import type { Fetch } from '../../gateways/gateways.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { FolderEntries } from '../../resolution/folder.js'
 import type { SiteSource } from '../serve/sites.js'
 import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, ipfsFolder, ipfsGet, pathRefusal } from '../code-reads.js'
+import { canonicalCid, ipfsGet, pathRefusal } from '../code-reads.js'
 import { moveRow } from '../../resolution/load-order.js'
-import { ResolutionError } from '../../resolution/records.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -188,45 +186,6 @@ function expectOnlyTheNode (gw: ReturnType<typeof fakeGateways>): void {
   expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
 }
 
-type Listing = CodeReply<FolderEntries>
-const list = async (host: RunningHost, fields: { cid?: string, path?: string, partition?: string }): Promise<Listing> =>
-  await host.answer({ kind: 'ipfs-folder', cid: fields.cid ?? folder.root.toString(), ...(fields.path !== undefined && { path: fields.path }), partition: fields.partition ?? PARTITION }) as Listing
-
-describe('an IPFS folder listing for a principal\'s code', () => {
-  it('lists the entries of the content\'s root and of a folder below it, each typed, and answers a file with no entries', async () => {
-    const { host } = await started()
-    const root = await list(host, {})
-    expect(root.ok && root.kind).toBe('folder')
-    expect(root.ok && root.entries.map((entry) => [entry.name, entry.kind]).sort()).toEqual([['a.txt', 'file'], ['big.bin', 'file'], ['docs', 'folder']])
-    expect(root.ok && root.entries.find((entry) => entry.name === 'big.bin')?.size).toBe(2000)
-    const docs = await list(host, { path: '/docs' })
-    expect(docs.ok && docs.entries).toEqual([{ name: 'b.txt', kind: 'file', size: 3 }])
-    expect(await list(host, { path: 'docs/b.txt' })).toEqual({ ok: true, kind: 'file', entries: [], more: false })
-    expect(await list(host, { cid: file.root.toString() })).toEqual({ ok: true, kind: 'file', entries: [], more: false })
-  })
-
-  it('says a missing path is not found, and a block that fails its hash is the source lying', async () => {
-    const { host } = await started()
-    expect(await list(host, { path: 'nothing' })).toMatchObject({ ok: false, failure: 'not-found' })
-    const lied = await started()
-    lied.gw.tamper(folder.root.toString())
-    expect(await list(lied.host, {})).toMatchObject({ ok: false, failure: 'unverifiable' })
-  })
-
-  it('lists in the principal\'s own partition, and refuses a partition a website could be in, a CID that is not base32 CIDv1 and a path with a dot segment, before any source is asked', async () => {
-    const { host, gw } = await started()
-    expect((await list(host, { partition: 'code:nym:app.example' })).ok).toBe(true)
-    const name = `${folder.root.toString()}.ipfs.orivon`
-    expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
-    gw.requests.length = 0
-    for (const fields of [{ partition: 'https://app.example' }, { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }, { path: 'docs/../a.txt' }, { path: 'docs//b.txt' }]) {
-      expect(await list(host, fields)).toMatchObject({ ok: false, failure: 'refused' })
-    }
-    expect(gw.requests).toEqual([])
-  })
-})
-
-
 describe('a file a protocol\'s page answers with a status of its own', () => {
   const answering = (status: number): SiteSource => {
     const open = async (path: string) => ({ servedPath: path, size: 12, status, body: (async function * () { yield new TextEncoder().encode('Not found: x') })() })
@@ -241,23 +200,6 @@ describe('a file a protocol\'s page answers with a status of its own', () => {
   it('is unavailable for any other status but 200, a redirect and a failure alike', async () => {
     for (const status of [301, 403, 500, 503]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining(String(status)) })
     expect((await ipfsGet(request, answering(200))).ok).toBe(true)
-  })
-})
-
-describe('a source that says it cannot list a folder or say what a path is', () => {
-  const body = new TextEncoder().encode('seven b')
-  const open = async (path: string) => ({ servedPath: path, size: body.length, body: (async function * () { yield body })() })
-  const cannot = async (): Promise<never> => { throw new ResolutionError('unsupported', 'this source cannot say what a path is, or list a folder') }
-  const sites = { get: async () => ({ site: { open, folder: cannot, stat: cannot } }) } as unknown as SiteSource
-
-  it('is told as the content that cannot be listed as a folder, and no source fault', async () => {
-    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, sites)).toEqual({ ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' })
-  })
-
-  it('says a listing that finds a lie is the source lying, not that it cannot say', async () => {
-    const lying = async (): Promise<never> => { throw new ResolutionError('unverifiable', 'a block does not hash', true) }
-    const lied = { get: async () => ({ site: { open, stat: lying, folder: lying } }) } as unknown as SiteSource
-    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 })
 

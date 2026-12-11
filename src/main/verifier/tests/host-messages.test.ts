@@ -411,19 +411,6 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
   })
 
-  it('accepts the typed entries of a folder and a file with none, and refuses entries past the limits or shaped wrong', () => {
-    const entry = { name: 'a.txt', kind: 'file', size: 3 }
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [entry, { name: 'docs', kind: 'folder', size: 0 }, { name: 'x', kind: 'other', size: 0 }], more: false })).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'file', entries: [], more: false })).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', failed)).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: Array.from({ length: 1001 }, () => entry), more: true })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, name: 'n'.repeat(1025) }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, kind: 'link' }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, size: -1 }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: 'all', more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [] })).toBe(false)
-  })
-
   it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
     const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
     expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
@@ -451,11 +438,10 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-get', null)).toBe(false)
   })
 
-  it('accepts a pin with its counts and a list of pins, and refuses a malformed one', () => {
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: 3, bytes: 900 } })).toBe(true)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid } })).toBe(true)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: -1 } })).toBe(false)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid: 'x' } })).toBe(false)
+  it('accepts a list of pins with their counts, and refuses a malformed one', () => {
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: 3, bytes: 900 }] })).toBe(true)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: -1 }] })).toBe(false)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid: 'x' }] })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid }, { cid, bytes: 5 }] })).toBe(true)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)

@@ -9,6 +9,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolut
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
+import { lendIpfsNodeOver } from '../../../packages/ipfs/main/tests/ipfs-node-world.test-helpers.js'
 
 /** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
 const FRESH_AT_MS = Date.UTC(2026, 10, 1) + 24 * 60 * 60 * 1000
@@ -87,13 +88,13 @@ describe('the IPFS node on the first start after an update', () => {
   async function launchWith (order: () => readonly LoadRow[], sources: () => readonly SchemeRowSource[]) {
     const launched = await launch()
     launched.configureVerifier({ windows: () => [], servedFromCache: () => false, loadOrder: order, protocolRows: sources })
-    const { ipfsNodeState } = await import('../ipfs-node.js')
+    const { ipfsNode } = await lendIpfsNodeOver(order, sources)
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
     forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
     await vi.advanceTimersByTimeAsync(0)
-    return { ...launched, ipfsNodeState }
+    return { ...launched, ipfsNodeState: () => ipfsNode.state() }
   }
   const nodeOf = (index: number): unknown => (started(index)?.config as { ipfsNode?: unknown } | undefined)?.ipfsNode
 

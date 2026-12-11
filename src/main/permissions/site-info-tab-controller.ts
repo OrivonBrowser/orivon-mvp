@@ -23,7 +23,7 @@ export interface TabControllerParts {
   readonly tabTunnels: TabTunnels
   /** Whether `origin` is an installed app, which keeps its own route whatever a tab carries. */
   readonly isApp: (origin: string) => boolean
-  /** The website's own panel for `origin` with the tunnel `lit` lit: why a tunnel cannot be chosen, the storage notices, Swarm. */
+  /** The website's own panel for `origin` with the tunnel `lit` lit: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node. */
   readonly websiteTunnel: (origin: string, lit: SiteTunnelKind | null) => SiteTunnel | undefined
   /** The person's proxy as the popup shows it: its address and who goes through it. */
   readonly proxy: (routes: Routes) => SiteTunnel['proxy']

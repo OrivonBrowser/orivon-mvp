@@ -558,6 +558,7 @@ export interface OrivonIntegrationHost {
 }
 == integration-protocols.ts
 import type { IntegrationBase } from './integrations.js'
+import type { NameGateway } from './name-gateways.js'
 export const LOAD_ROW_LIMITS = {
   rows: 4,
   idLength: 32,
@@ -592,6 +593,7 @@ export interface ProtocolIntegration extends IntegrationBase {
   readonly loadRows?: readonly LoadRowDeclaration[]
   readonly identity?: string
   readonly readsEndpoints?: readonly string[]
+  readonly gateways?: readonly NameGateway[]
 }
 == integration-search.ts
 import type { IntegrationBase } from './integrations.js'
