@@ -100,7 +100,7 @@ export const subsystems: Subsystem[] = [
   sessionAttributionSubsystem,
   // Where documents opened from this computer run, and what a session answers `file:` with -> src/main/local-files/. Reads ctx.broker only when a request arrives.
   localFilesSubsystem,
-  verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads neither ctx.broker nor ctx.loader.
+  verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads ctx.integrations; reads ctx.broker only when a port is chosen, for the ports each integration listens on (a registry or broker not up holds none), and never ctx.loader.
   verifierNetworkServiceSubsystem, // sends the certificate check and a restart of the verifier host again when Chromium's network service restarts -> src/main/verifier/network-service-reapply.ts. Reads neither ctx.broker nor ctx.loader.
   nameOutcomeSubsystem, // gives the fronts the verifier host's answer for a name once the verifier is up -> src/main/verifier/name-outcome-subsystem.ts. Reads neither ctx.broker nor ctx.loader -- must stay below verifierSubsystem and above routeSubsystem, whose fronts ask.
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.

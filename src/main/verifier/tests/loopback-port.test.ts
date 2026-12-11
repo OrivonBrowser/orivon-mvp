@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { choosePort, loopbackPort, nodePort, QUIET_PORTS, routePort, verifierPortFor, verifierPorts } from '../loopback-port.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { choosePort, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
+import { declaredListensOf } from '../page-node.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+
+type Row = Pick<IntegrationEntry, 'principal' | 'declaration'>
 
 describe('choosing the verifier port', () => {
   it('picks below every system\'s range for outgoing connections, where no connection is handed it before the host binds', () => {
@@ -54,5 +58,78 @@ describe('the verifier\'s port for each route', () => {
   it('is never a node\'s port: a node chosen after the tunnels\' avoids them', () => {
     const ports = verifierPorts()
     for (const name of ['first-node', 'second-node', 'third-node']) expect(ports.has(nodePort(name)), name).toBe(false)
+  })
+})
+
+describe('the ports installed integrations declare to listen on', () => {
+  /** A row whose declaration lists `local`, as a package's page listens on its own port. */
+  const rowListening = (id: string, ...local: string[]): Row => ({
+    principal: `integration:https://nodes.example#${id}`,
+    declaration: { type: 'network-node', id, name: id, hosting: 'page', entry: 'node.html', codes: ['SOME_NET_0_1'], local: true, capabilities: { net: { tcp: { listen: { local } } } } }
+  } as Row)
+  /** Rows whose declarations hold every port of `lo`..`hi`, sixteen to a row (the widest range a declaration holds from what it says alone). */
+  const rowsFilling = (lo: number, hi: number): Row[] => {
+    const rows: Row[] = []
+    for (let first = lo; first <= hi; first += 16) rows.push(rowListening(`row-${String(first)}`, `${String(first)}-${String(Math.min(first + 15, hi))}`))
+    return rows
+  }
+  const declaredBy = (rows: Row[]): void => skipDeclaredPorts(() => declaredListensOf({ integrations: { entries: () => rows } }))
+  const holds = (rows: Row[], port: number): boolean => declaredListensOf({ integrations: { entries: () => rows } }).some(({ lo, hi }) => port >= lo && port <= hi)
+
+  afterEach(() => { skipDeclaredPorts(() => []) })
+
+  it('are never a pick, with the declared ranges filling most of the quiet band', () => {
+    const rows = [rowListening('node', '24451'), ...rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last - 800)]
+    declaredBy(rows)
+    const picks = Array.from({ length: 60 }, (_, index) => nodePort(`filled-${String(index)}`))
+    expect(picks.filter((port) => holds(rows, port))).toEqual([])
+    expect(holds(rows, 24_451)).toBe(true)
+    expect(picks.every((port) => port > QUIET_PORTS.last - 800)).toBe(true)
+  })
+
+  it('are skipped by the verifier\'s port and each tunnel\'s too, as a node\'s', async () => {
+    vi.resetModules()
+    const fresh = await import('../loopback-port.js')
+    fresh.skipDeclaredPorts(() => declaredListensOf({ integrations: { entries: () => rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last) } }))
+    const picked = [fresh.loopbackPort(), fresh.routePort('nym'), fresh.routePort('socks5'), fresh.routePort('integration')]
+    for (const port of picked) expect(port, 'a pick outside the band the declarations fill').toBeGreaterThan(QUIET_PORTS.last)
+    expect(new Set(picked).size).toBe(4)
+  })
+
+  it('make a pick fail with words, and keep none, when no port is left', () => {
+    declaredBy([rowListening('everything', '1024-65535')])
+    // A range of more than sixteen ports holds only the ports its integration listens on now: none here, so the pick still finds a port.
+    expect(nodePort('wide-and-quiet')).toBeGreaterThanOrEqual(QUIET_PORTS.first)
+    skipDeclaredPorts(() => [{ lo: 1, hi: 65_535 }])
+    expect(() => nodePort('nothing-left')).toThrow('could not choose a port for the .eth verifier')
+    skipDeclaredPorts(() => [])
+    expect(nodePort('nothing-left')).toBeGreaterThanOrEqual(QUIET_PORTS.first)
+  })
+
+  it('are read once for each pick, and a row declared after a pick does not move it: the next pick skips the port', () => {
+    let reads = 0
+    let rows: Row[] = []
+    skipDeclaredPorts(() => { reads++; return declaredListensOf({ integrations: { entries: () => rows } }) })
+    const early = nodePort('declared-later')
+    expect(reads).toBe(1)
+    rows = [rowListening('later', String(early))]
+    expect(nodePort('declared-later')).toBe(early)
+    expect(reads).toBe(1)
+    renewNodePort('declared-later')
+    expect(reads).toBe(2)
+    expect(nodePort('declared-later')).not.toBe(early)
+    rows = rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last)
+    expect(nodePort('declared-after-all')).toBeGreaterThan(QUIET_PORTS.last)
+    expect(reads).toBe(3)
+  })
+
+  it('count the ports a wide range\'s integration listens on now, as the broker\'s own-port check does', () => {
+    const rows = [rowListening('wide', `${String(QUIET_PORTS.first)}-${String(QUIET_PORTS.last)}`)]
+    const listening = new Set([24_451])
+    const sources = { integrations: { entries: () => rows }, broker: { app: { listenPortsSync: () => listening } } }
+    skipDeclaredPorts(() => declaredListensOf(sources))
+    const picks = Array.from({ length: 40 }, (_, index) => nodePort(`wide-${String(index)}`))
+    expect(picks).not.toContain(24_451)
+    expect(declaredListensOf(sources)).toEqual([{ principal: rows[0]?.principal, lo: 24_451, hi: 24_451 }])
   })
 })

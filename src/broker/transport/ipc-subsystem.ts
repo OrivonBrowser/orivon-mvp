@@ -21,7 +21,7 @@ import { withoutIntegrationNames, withoutNames } from '../../main/route/integrat
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
-import { declaredListens } from '../../main/verifier/page-node.js'
+import { declaredListensOf } from '../../main/verifier/page-node.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationTestServers } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
@@ -42,8 +42,6 @@ import { fail } from '../errors.js'
 import { registerBrokerIpc, registerSyncFsIpc } from './ipc.js'
 import type { FsTransport } from './dispatch/fs.js'
 import type { PortLike, PortPair, PortTransport } from './relay/port-transport.js'
-
-const NO_PORTS: ReadonlySet<number> = new Set()
 
 /** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one; a sealed integration host's sockets are given theirs from here (../../main/integration-host/). */
 export function realPortPair (): PortPair {
@@ -132,7 +130,7 @@ export const brokerIpcSubsystem: Subsystem = {
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,
         nodes: heldNodePorts,
-        declared: () => declaredListens(ctx.integrations?.entries() ?? [], (principal) => ctx.broker?.app.listenPortsSync(principal) ?? NO_PORTS),
+        declared: () => declaredListensOf(ctx),
         routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
       }),
       now: realNow,

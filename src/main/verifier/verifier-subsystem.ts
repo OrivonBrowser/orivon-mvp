@@ -55,6 +55,8 @@ import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.j
 import { loadsInFlight } from './loads-in-flight.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
+import { skipDeclaredPorts } from './loopback-port.js'
+import { declaredListensOf } from './page-node.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
@@ -336,6 +338,8 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    // Before the host starts and takes its ports: no port chosen from here on is one an installed integration's declaration holds for its page (`ctx.broker` is read when a port is chosen, never here).
+    skipDeclaredPorts(() => declaredListensOf(ctx))
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))

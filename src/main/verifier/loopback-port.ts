@@ -4,6 +4,20 @@ import type { TunnelKind } from '../route/route-state.js'
 
 let chosen: number | undefined
 
+/** A range of ports an installed or built-in row's declaration says its page listens on (`DeclaredListen`, `page-node.ts`). */
+type DeclaredRange = { readonly lo: number, readonly hi: number }
+
+let declaredRanges: () => readonly DeclaredRange[] = () => []
+
+/**
+ * Where every pick of this file reads the ports the rows' declarations hold for their pages' listeners, once per pick: the source the broker's own-port check reads (`declaredListensOf`, `page-node.ts`),
+ * given by the verifier subsystem once the registry is up. A pick never takes such a port, so a page that declares a port can listen on it; a pick made before this is given skips none, and a port
+ * chosen stays chosen when a row declaring it is installed later (the next pick skips it).
+ */
+export function skipDeclaredPorts (read: () => readonly DeclaredRange[]): void {
+  declaredRanges = read
+}
+
 /**
  * Where the port is looked for: below every system's default range for the local end of an outgoing connection
  * (Linux from 32768, Windows and macOS from 49152). A port from that range, as `listen(0)` gives, can be handed to a
@@ -23,14 +37,23 @@ export function bindsNow (port: number): boolean {
   return free
 }
 
-/** Any free port the system gives, from its range for outgoing connections. */
-function anyFreePort (): number {
-  const probe = createServer()
-  probe.listen(0)
-  const address = probe.address()
-  probe.close()
-  if (address === null || typeof address === 'string') throw new Error('could not choose a port for the .eth verifier')
-  return address.port
+/** Any free port the system gives, from its range for outgoing connections, that `skip` does not refuse: a few are asked for before the pick fails. */
+function anyFreePort (skip: (port: number) => boolean = () => false): number {
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    const probe = createServer()
+    probe.listen(0)
+    const address = probe.address()
+    probe.close()
+    if (address !== null && typeof address !== 'string' && !skip(address.port)) return address.port
+  }
+  throw new Error('could not choose a port for the .eth verifier')
+}
+
+/** A quiet free port that none of `avoided` and no declared range holds: the ranges are read once, as this pick starts. */
+function pick (avoided: ReadonlySet<number>): number {
+  const declared = declaredRanges()
+  const skipped = (port: number): boolean => avoided.has(port) || declared.some(({ lo, hi }) => port >= lo && port <= hi)
+  return choosePort(Math.random, (candidate) => !skipped(candidate) && bindsNow(candidate), () => anyFreePort(skipped))
 }
 
 /** A free port in `QUIET_PORTS`, tried at random; any free port when every try was taken. */
@@ -52,7 +75,7 @@ export function choosePort (random: () => number, binds: (port: number) => boole
  * later; if something took it meanwhile, that bind fails loudly.
  */
 export function loopbackPort (): number {
-  chosen ??= choosePort(Math.random, bindsNow, anyFreePort)
+  chosen ??= pick(new Set())
   return chosen
 }
 
@@ -71,8 +94,7 @@ function held (): Set<number> {
 export function routePort (tunnel: TunnelKind): number {
   const known = chosenRoutePorts.get(tunnel)
   if (known !== undefined) return known
-  const avoided = held()
-  const port = choosePort(Math.random, (candidate) => !avoided.has(candidate) && bindsNow(candidate), anyFreePort)
+  const port = pick(held())
   chosenRoutePorts.set(tunnel, port)
   return port
 }
@@ -91,8 +113,7 @@ export function verifierPorts (): ReadonlySet<number> {
 export function nodePort (name: string): number {
   const known = chosenNodePorts.get(name)
   if (known !== undefined) return known
-  const avoided = held()
-  const port = choosePort(Math.random, (candidate) => !avoided.has(candidate) && bindsNow(candidate), anyFreePort)
+  const port = pick(held())
   chosenNodePorts.set(name, port)
   return port
 }
@@ -107,5 +128,5 @@ export function renewNodePort (name: string): void {
   const taken = chosenNodePorts.get(name)
   const avoided = held()
   if (taken !== undefined) avoided.add(taken)
-  chosenNodePorts.set(name, choosePort(Math.random, (candidate) => !avoided.has(candidate) && bindsNow(candidate), anyFreePort))
+  chosenNodePorts.set(name, pick(avoided))
 }

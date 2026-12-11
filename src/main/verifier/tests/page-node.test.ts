@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
+import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredListensOf, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
 import type { PortHolder } from '../page-node.js'
 
 const CODE = 'SOME_NET_0_1'
@@ -109,6 +109,20 @@ describe('what a declared range holds', () => {
   it('leaves a wide range of one principal out of a port another declares by name, which that one holds', () => {
     const found = declaredListens([declares('a', '1024-65535'), declares('b', '1633')])
     expect(found).toEqual([{ principal: principal('b'), lo: 1_633, hi: 1_633 }])
+  })
+
+  it('are read from the registry\'s rows and the broker\'s listeners as they are now, and nothing is held while either is not up', () => {
+    let entries = [declares('a', '24451', '30000-30031')]
+    const listeners = new Set([30_001])
+    const sources = { integrations: { entries: () => entries }, broker: { app: { listenPortsSync: () => listeners } } }
+    expect(declaredListensOf({})).toEqual([])
+    expect(declaredListensOf({ integrations: { entries: () => entries } })).toEqual([{ principal: principal('a'), lo: 24_451, hi: 24_451 }])
+    expect(declaredListensOf({ broker: sources.broker })).toEqual([])
+    expect(declaredListensOf(sources)).toEqual([{ principal: principal('a'), lo: 24_451, hi: 24_451 }, { principal: principal('a'), lo: 30_001, hi: 30_001 }])
+    entries = [...entries, declares('b', '25000')]
+    listeners.add(30_002)
+    expect(declaredListensOf(sources)).toEqual(declaredListens(entries, () => listeners))
+    expect(declaredListensOf(sources)).toContainEqual({ principal: principal('b'), lo: 25_000, hi: 25_000 })
   })
 })
 
