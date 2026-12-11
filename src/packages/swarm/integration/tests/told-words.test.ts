@@ -56,7 +56,7 @@ describe('the words this package tells a site or shows for its node', () => {
   it('are each one line of at most 80 characters, so a site reads them whole', () => {
     const told: Array<[string, string]> = []
     const add = (from: string, words: readonly string[]): void => { for (const each of words) told.push([from, each]) }
-    add('the feed words', Object.values(feedWords).filter((each): each is string => typeof each === 'string'))
+    add('the feed words', wordsIn(feedWords))
     add('a failed feed update', FAILURES.flatMap((because) => (['builtin', 'own'] as const).map((node) => feedFailedWords(because, node))))
     add('the feed bounds', [feedsFullWords(MAX_FEEDS_PER_CALLER), writesOverWords(MAX_FEED_WRITES_PER_DAY)])
     add('a call that failed for no known reason', [asOrivonError(new Error('x')).message])
