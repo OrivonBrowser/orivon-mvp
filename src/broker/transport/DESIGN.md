@@ -52,3 +52,5 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
 asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
 A request that needs no question is not held back.
+
+**`use.request` waits once for a code the page holds, never for one it does not.** A restored page that asks at load can reach the router before a provider whose rows are read at start has been added, so `request` asks the router (`UseRouter.settling`) about each code the page was given (a group of it, among the groups the request names) and waits for the answers as far as the request's own end: its time, or its page leaving. A code the page was not given (never asked, declined, or a group it did not name) is `null` at once and never asked about, so how long a request takes says nothing of what is installed. The report line of a wait names the codes waited for and how it ended, never the asker and never a code a site defined, whose name carries the site that defined it.
