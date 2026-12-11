@@ -189,8 +189,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           const standIn = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
           // A port held for another principal (the loopback listeners Orivon runs, the ports an integration's declaration holds, a port another route's host holds) is no destination of
           // a connection a loopback grant covers. It is judged only for an address the grant covers, so a caller whose grant does not reach it is told what it is told of any
-          // address, and it answers as a closed port does (`closedPortRefusal`), at the place a dial would have happened: after the checks a dial to a closed port passes, with nothing
-          // dialled. The addresses are what is judged, never the name asked: a name that resolves to this computer is the same destination as the address.
+          // address, and it answers as a closed port does in code, words and the system's word (`closedPortRefusal`), at the place a dial would have happened: after the checks a dial to a
+          // closed port passes, with nothing dialled (the time a dial takes is the one difference left). The addresses are what is judged, never the name asked: a name that resolves to this
+          // computer is the same destination as the address.
           const held = (reachesThisComputer(decision.addresses) && deps.loopbackGate?.(opts.port) === false) ||
             reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key) ||
             (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key))
