@@ -68,7 +68,7 @@ declarations.
 - A contracts member: it goes to the public repository as its own change first, with a line under "Changed for apps", and the SDK that copies `src/contracts` is synced. A browser
   that does not know the member skips the integration that declares it, as it skips any unknown member.
 - The loader reads a protocol's `namespace` as `<scheme>:` of one of its schemes, apart from a resolver's; the install and the write of a link check the label and the host as above.
-  Until the loader reads the member, the manifest parity guard lists it as deferred; the lane that reads it removes that entry.
+  The manifest parity guard holds the member to the loader's list, and the install check for link hosts is its own (a resolver's claims are never read from a protocol's list, so a link host refuses no other install).
 - A link host is the integration's choice of where a person sends others. It already chooses what its scheme's pages show, and the copy menu claims nothing about what the host checks.
 - An integration that declares none, or is not the one in use for its scheme, has no web link for its addresses.
 - The score readers answer a non-canonical spelling only when the integration in use answers it in time, so the same content can read `level: null` at one spelling and a level at the other.
