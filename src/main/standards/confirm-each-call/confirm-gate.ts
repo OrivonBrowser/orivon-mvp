@@ -30,7 +30,7 @@ export interface ConfirmGateDeps {
   readonly answeredByMode?: AnsweredByMode
   /** Where a fixed line about how a call ended goes (Rule 19): the standard's code and group and the word, never a site or an address. */
   readonly say?: (line: string) => void
-  /** Where how a call ended is counted for the report (Rule 19): the standard's code and group and the same closed word, never a site or an address. */
+  /** Where how a question or a kept yes ended is counted for the report (Rule 19): the standard's code and group and the same closed word, never a site or an address. A call that waited on a question already asked is not counted again. */
   readonly note?: (moduleCode: string, group: string, ending: ConfirmEnding) => void
 }
 
@@ -73,7 +73,8 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const keyed = confirmed.address === undefined ? undefined : { address: encodeURIComponent(confirmed.address), network }
     const say = (ending: Ending): void => {
       deps.say?.(`[confirm-each-call] ${confirmed.moduleCode} ${confirmed.group}: ${ending}`)
-      deps.note?.(confirmed.moduleCode, confirmed.group, ending)
+      // A count never changes the answer a call ends with: the call the person allowed goes on, and the calls waiting on it with it, whatever the counting does.
+      try { deps.note?.(confirmed.moduleCode, confirmed.group, ending) } catch { /* the report is the lesser thing */ }
     }
     // What a call waits on is the call of the same caller, for the same party, at the same site and address: the mode's answer is for the one who asked.
     const key = keyed === undefined ? undefined : JSON.stringify([site, request.caller, request.onBehalfOf ?? null, network, keyed.address])

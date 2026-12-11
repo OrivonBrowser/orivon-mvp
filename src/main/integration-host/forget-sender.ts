@@ -68,7 +68,7 @@ export const COMPACT_AFTER = 4096
 export interface OwedCounts {
   /** The hosts that have not heard a retirement they were owed, whether the spaces one by one or the one clear. */
   readonly hosts: number
-  /** The retired spaces owed one by one, over every host. A host owed the clear holds none here: it is told the clear instead. */
+  /** The retired spaces owed one by one, over every host: a clear is told in addition to them, so a host owed the clear counts its spaces here too, and a host that owes more spaces than the sender keeps a list of is owed the clear alone and counts none. */
   readonly spaces: number
 }
 
@@ -466,8 +466,12 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     },
     owing () {
       let spaces = 0
-      for (const spacesOf of owed.values()) spaces += spacesOf.size
-      return { hosts: new Set([...owed.keys(), ...owedAll]).size, spaces }
+      const hosts = new Set<string>(owedAll)
+      for (const [host, spacesOf] of owed) {
+        spaces += spacesOf.size
+        if (spacesOf.size > 0) hosts.add(host)
+      }
+      return { hosts: hosts.size, spaces }
     },
     owesAsleep (spaces) {
       for (const asleep of unheard.values()) for (const space of spaces) if (asleep.has(space)) return true

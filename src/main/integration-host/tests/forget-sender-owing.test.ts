@@ -49,12 +49,13 @@ describe('what the sender owes its hosts', () => {
     expect(sender.owing()).toEqual({ hosts: 0, spaces: 0 })
   })
 
-  it('counts a host owed the one clear as a host, with no space of its own, and states no host, stamp or site', () => {
+  it('counts a host owed the one clear as a host, with the spaces owed it one by one as well, and states no host, stamp or site', () => {
     const sender = createForgetSender()
     sender.handed(ONE_HOST, A, { keeping: true, site: 'https://private.example' })
     sender.retiredAll()
+    // The clear is owed, and so is the space the clear retired: both are told when the host runs.
     const owing = sender.owing()
-    expect(owing.hosts).toBe(1)
+    expect(owing).toEqual({ hosts: 1, spaces: 1 })
     expect(Object.keys(owing)).toEqual(['hosts', 'spaces'])
     expect(JSON.stringify(owing)).not.toMatch(/private|one\.example|aaaa/)
   })

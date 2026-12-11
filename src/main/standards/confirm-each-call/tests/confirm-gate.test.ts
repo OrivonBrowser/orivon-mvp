@@ -98,6 +98,17 @@ describe('a call the person is asked about', () => {
     expect(counted.join('\n')).not.toMatch(/alpha|bafy|https/)
   })
 
+  it('never lets the counting change an answer: a count that throws leaves the allowed call, the calls waiting on it, the kept yes and a No as they are', async () => {
+    const { gate } = world(undefined, { note: () => { throw new Error('the counts are broken') } })
+    // Two calls at once for one address raise one question; both go on.
+    const both = await Promise.all([gate(request()), gate(request())])
+    expect(both).toEqual(['go', 'go'])
+    // The yes it kept answers a third without a question, and a No at another address is still refused.
+    await expect(gate(request())).resolves.toBe('go')
+    const refused = world(() => NO, { note: () => { throw new Error('the counts are broken') } })
+    await expect(refused.gate(request())).resolves.toBe('declined')
+  })
+
   it('counts a call the person\'s mode answered, and a call that ended before it was asked as declined', async () => {
     const counted: string[] = []
     const { gate } = world(undefined, { answeredByMode: () => true, note: (_code, _group, ending) => { counted.push(ending) } })
