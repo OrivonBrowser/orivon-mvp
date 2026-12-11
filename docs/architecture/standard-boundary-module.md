@@ -708,9 +708,8 @@ index of the folder (`record-types/index.ts`) validates every file and the list 
 type reads are named in `unread-codes.json` (format `orivon-unread-codes/1`), read only to word an unsupported record; a code a type reads is
 refused there.
 
-**The codec.** In this build every record of a name is still read by `src/protocols/resolution/` (`contenthash.ts`, `text-records.ts`, `pointer-text.ts`, `record-keys.ts`, and the
-badges and the set of types a host hashes in `load-order.ts` and `registry.ts`): nothing outside tests calls the codec yet, and `src/standards/tests/record-reading-parity.test.ts`
-holds the two equal, vector by vector, until the readers move. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
+**The codec.** In this build every record of a name is still read by `src/protocols/resolution/` (`contenthash.ts`, `text-records.ts`, `pointer-text.ts`): nothing outside tests calls the codec yet, and `src/standards/tests/record-reading-parity.test.ts`
+holds the two equal, vector by vector, until the readers move. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data already. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
 two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
 value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
 pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A
@@ -733,8 +732,8 @@ a web server row, whose files the name's DDOC record checks.
 | `web3` | `eip155:` a contract on Ethereum and the block a page was read at | none (a contract) | `web3://` (bare allowed), with the chains it names |
 | `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity | none (a web address) | `https://`, `http://` |
 
-The text key and the name of each type are in its file; the resolver still reads the text key from `RECORD_KEYS` (`src/protocols/resolution/record-keys.ts`), and a test holds the
-two equal. A test pins the whole table (each code, prefix, namespace and protocol word to its type) and every record the codec reads against the readers in
+The text key and the name of each type are in its file, and the browser reads them there: `RECORD_KEYS` (`src/protocols/resolution/record-keys.ts`) gathers the keys, the badge of a load order row and the noun of a question
+(`record-type-words.ts`) are the names, and no installed resolver may take a name (or the name of a type's key, "IPNS") as its title (`RESOLVER_TITLES` in `records.ts`). A test pins the whole table (each code, prefix, namespace and protocol word to its type) and every record the codec reads against the readers in
 `src/protocols/resolution/`, so a file with a mistyped word fails when it loads or when the tests run, never as a record that reads differently.
 
 ## Decoder ids

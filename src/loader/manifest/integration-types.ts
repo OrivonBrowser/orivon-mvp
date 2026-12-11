@@ -192,8 +192,8 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)
     const endpoint = httpsUrl(raw, path, 'endpoint')
-    // An IPFS or Swarm source is asked for blocks at paths of its own, so the declaration names the server, never a page of it.
-    if (endpoint !== undefined && records?.some((record) => record === 'ipfs' || record === 'bzz') && (!ORIGIN_ONLY.test(endpoint) || nonDefaultPortOffComputer(endpoint))) reject(`${path}.endpoint must be the address of a server alone on the default port, such as https://host, got ${describeValue(endpoint)}`)
+    // A source of records only a block-hashing reader checks (`readerChecks` in the record types' data) is asked for blocks at paths of its own, so the declaration names the server, never a page of it.
+    if (endpoint !== undefined && records?.some((record) => recordTypeDefinition(record)?.readerChecks === true) && (!ORIGIN_ONLY.test(endpoint) || nonDefaultPortOffComputer(endpoint))) reject(`${path}.endpoint must be the address of a server alone on the default port, such as https://host, got ${describeValue(endpoint)}`)
     return compact({ records, endpoint, loadRows: readLoadRows(raw, path, records) })
   },
   'web3-score': (raw, path) => compact({

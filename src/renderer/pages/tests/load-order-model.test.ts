@@ -113,7 +113,6 @@ describe('what a step of the ladder says', () => {
   const packageRow = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => row({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.node', name: 'IPFS', builtIn: false, kind: 'ipfs', site: 'ipfs.orivon.eth', ...over })
   /** A row of the Swarm package, which is an installed row like any other. */
   const swarmRow = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => row({ id: SWARM_ROW, name: 'Swarm', builtIn: false, kind: 'bzz', site: 'swarm.orivon.eth', ...over })
-  const settings = { lookupOn: true }
 
   it('names the source as the built-in words do, and an installed row by the name the registry gave it', () => {
     expect(sourceNameOf(row({}))).toBe("The site's server")
@@ -134,18 +133,18 @@ describe('what a step of the ladder says', () => {
   // The words under the IPFS package's rows are the package's own, as its declaration gives them: the page quotes them and names who brought the row, and writes no word of IPFS itself.
   it('says under the IPFS package\'s node row that the IPFS peers and the lookup services see which content is opened, and under its gateways row that the gateways see which sites are', () => {
     const declared = (id: string): string => IPFS_DECLARATION.loadRows?.find((each) => each.id === id)?.note ?? ''
-    const node = noteOf(packageRow({ note: declared('node') }), settings)
+    const node = noteOf(packageRow({ note: declared('node') }))
     expect(node).toMatch(/^Brought by ipfs\.orivon\.eth, which says: "verified; /)
     expect(node).toMatch(/IPFS peers/)
     expect(node).toMatch(/lookup services/)
-    const gateways = noteOf(packageRow({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.gateways', note: declared('gateways') }), settings)
+    const gateways = noteOf(packageRow({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.gateways', note: declared('gateways') }))
     expect(gateways).toMatch(/gateways see which sites you open/)
     expect(gateways).toMatch(/^Brought by ipfs\.orivon\.eth/)
   })
 
   it('quotes a row\'s own words as the integration\'s, so a row never reads as one of the browser\'s own, and says nothing more when it gave none', () => {
-    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw', note: 'verified' }), settings)).toBe('Brought by source.example, which says: "verified"')
-    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }), settings)).toBe('Brought by source.example')
+    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw', note: 'verified' }))).toBe('Brought by source.example, which says: "verified"')
+    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }))).toBe('Brought by source.example')
   })
 
   it('says where it came from: Orivon, or the site that brought it', () => {
@@ -155,10 +154,10 @@ describe('what a step of the ladder says', () => {
   })
 
   it('carries the note of a built-in, and what an installed row\'s site says, the IPFS and Swarm packages\' among them', () => {
-    expect(noteOf(row({ id: 'http' }), settings)).toBe('Anyone on the network can change what it sends')
-    expect(noteOf(swarmRow(), settings)).toBe('Brought by swarm.orivon.eth')
-    expect(noteOf(packageRow(), settings), 'an IPFS row is an installed row: the page names who brought it').toBe('Brought by ipfs.orivon.eth')
-    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }), settings)).toBe('Brought by source.example')
+    expect(noteOf(row({ id: 'http' }))).toBe('Anyone on the network can change what it sends')
+    expect(noteOf(swarmRow())).toBe('Brought by swarm.orivon.eth')
+    expect(noteOf(packageRow()), 'an IPFS row is an installed row: the page names who brought it').toBe('Brought by ipfs.orivon.eth')
+    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }))).toBe('Brought by source.example')
   })
 })
 

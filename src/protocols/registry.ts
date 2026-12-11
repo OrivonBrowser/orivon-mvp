@@ -11,7 +11,7 @@ import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { yesReasonOf } from './row-says.js'
-import { GatewaysOffered, IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { openStep } from './resolution/progress.js'
@@ -19,6 +19,7 @@ import { readPointerOf } from './resolution/record-address.js'
 import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
+import { readerChecks } from '../standards/record-reading.js'
 import type { ReportCheck } from '../standards/record-identity.js'
 import { isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs, tryStep } from './resolution/walk.js'
 import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
@@ -38,14 +39,12 @@ interface Attempt {
   readonly sourceFault: boolean
   /** The walk's pointer key of the record the attempt was for; absent for a resolver's. */
   readonly key?: string
-  /** The provider could not serve, and public gateways could, if the person says so. */
-  readonly offersGateways?: boolean
   /** The row answered that no integration is on for its scheme. */
   readonly noIntegration?: NoIntegrationNow
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof GatewaysOffered && { offersGateways: true }), ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
@@ -56,8 +55,7 @@ function exhausted (what: string, attempts: readonly Attempt[], installed?: Inst
   const idle = attempts.find((a) => a.noIntegration !== undefined)?.noIntegration
   if (idle !== undefined && attempts.every((a) => a.noIntegration !== undefined)) return idle
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
-  // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
-  if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
+  // A source fault is kept only when every unverifiable attempt was one.
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined)
 }
@@ -173,20 +171,15 @@ export interface WalkedSite {
 }
 
 /**
- * The record types whose content only a reader that hashes every block checks, so a source's word that it checked the bytes is never the check of its own: the one exception is the word of a reader whose
- * protocol declares the type its identity (`checksIdentity`), which counts only up to that reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`).
- */
-const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
-
-/**
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
- * against the name's. Not for IPFS or Swarm content, whose blocks only a block-hashing reader checks: a source's report of an identity says nothing of bytes nobody checked, unless `readerChecks`:
- * the row is read by a protocol that declares that record type its identity, which hashes every block itself. That is the reader's word and counts as a check only up to the reader's own level:
- * `readersWord` says an answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
+ * against the name's. Not for a record type whose content only a reader that hashes every block checks (`readerChecks` in the record types' data): a source's report of an identity says
+ * nothing of bytes nobody checked, unless `declaresIdentity`: the row is read by a protocol that declares that record type its identity (`checksIdentity`), which hashes every block itself.
+ * That is the reader's word and counts as a check only up to the reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`): `readersWord` says an
+ * answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
  */
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false): SourceChecks {
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, declaresIdentity = false): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && report.fixed && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && (declaresIdentity || !readerChecks(record)) ? 'verified' : 'unchecked'
   return 'ddoc'
 }
 

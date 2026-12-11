@@ -2,7 +2,7 @@
 // of `ipfs://` and `ipns://` addresses (the DNSLink values of a DNS name read here as the browser reads them). The browser itself holds no such protocol:
 // the reader is the package's integration (`../../integration/row.ts`).
 import { describeProtocol } from '../../../../protocols/protocol.js'
-import { RESOLVER_TITLES, ResolutionError } from '../../../../protocols/resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../../protocols/resolution/records.js'
 import type { NameResolver } from '../../../../protocols/resolution/providers.js'
 import { dnslinkRecords } from '../../../../protocols/ipfs/dnslink.js'
@@ -18,10 +18,13 @@ export const IPFS = describeProtocol({
   loadingScreen: { title: 'Loading from IPFS', detail: 'Every block is checked against its content address before it is shown.' }
 })
 
+/** What the address resolvers of the two schemes are called on the loading screen. */
+const TITLES: Readonly<Record<AddressScheme, string>> = { ipfs: 'IPFS', ipns: 'IPNS' }
+
 function addressResolver (scheme: AddressScheme, resolveTxt: ResolveTxt): NameResolver {
   return {
     id: `${scheme}-address`,
-    title: RESOLVER_TITLES[scheme],
+    title: TITLES[scheme],
     namespaces: [`${scheme}:`],
     canonicalName: (name) => addressSpelling(addressTarget(scheme, name)),
     async resolve (name, signal = new AbortController().signal): Promise<NameRecord[]> {

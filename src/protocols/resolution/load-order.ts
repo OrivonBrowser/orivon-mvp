@@ -2,6 +2,7 @@
 // Plain strings and data, so any surface (Integrations, site info, main, the verifier host) can read it.
 // Rationale for the strict codec, and for the one place that names the table: README.md's Design notes.
 
+import { recordTypeName } from './record-type-words.js'
 import type { RecordType, SourceChecks } from './records.js'
 
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
@@ -96,13 +97,6 @@ export function parseLoadOrder (text: string, taken: ReadonlyMap<string, string>
 
 export function isLoadOrderText (text: unknown): text is string {
   return typeof text === 'string' && parseLoadOrder(text) !== undefined
-}
-
-/** The IPFS source `rows` amount to: the node while its row is On, the gateways when only their row is On, else none loads IPFS. */
-export function ipfsSourceOf (rows: readonly LoadRow[]): 'node' | 'gateways' | undefined {
-  const mode = (id: string): LoadMode | undefined => rows.find((row) => row.id === id)?.mode
-  if (mode('ipfs-node') === 'on') return 'node'
-  return mode('ipfs-gateways') === 'on' ? 'gateways' : undefined
 }
 
 /** `rows` with row `id` placed at `index` (clamped); the same array when it is already there or `id` is not a row. */
@@ -291,15 +285,13 @@ export interface InstalledRow {
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
 export type InstalledRows = Readonly<Record<string, InstalledRow>>
 
-const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', ethfs: 'EthFS', web3: 'Web3', https: 'HTTPS', http: 'HTTP' }
-
 /** The type of record row `id` loads: a built-in row's, or the installed row's; undefined for an id that is neither. */
 export function rowTypeOf (id: string, installed?: InstalledRows): RecordType | undefined {
   return BUILTIN_ROWS.find((row) => row.id === id)?.type ?? (installed !== undefined && Object.hasOwn(installed, id) ? installed[id]?.type : undefined)
 }
 
-/** The badge the table puts before a row that loads records of `type`. */
-export const badgeOfType = (type: string): string => BADGES[type as RecordType] ?? type.toUpperCase()
+/** The badge the table puts before a row that loads records of `type`: the record type's own name, in capitals for a type with none. */
+export const badgeOfType = (type: string): string => recordTypeName(type)
 
 /** The name every surface gives a row an installed integration brought: its record type's badge and the declaration's name, as `rowWords` makes a built-in row's. */
 export function installedRowName (row: InstalledRow): string {

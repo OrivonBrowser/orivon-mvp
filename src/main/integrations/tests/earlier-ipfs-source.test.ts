@@ -6,10 +6,9 @@ import { declaredRowsOf } from '../../../integrations/load-rows.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
-import { ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../install-entry-points.js'
-import { asEarlierRows, loadOrderOf } from '../builtins/loading.js'
+import { loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateCarriedSettings } from '../migrate-carried-settings.js'
@@ -60,7 +59,6 @@ describe('the IPFS source of an earlier build, carried into the IPFS package\'s 
     expect(migrateCarriedSettings({ service: first, settings, carries: CARRIES })).toBe(2)
     expect(modes(first)).toEqual({ node: 'off', gateways: 'on' })
     expect(orderOf(first), 'no row moved').toEqual(before)
-    expect(ipfsSourceOf(asEarlierRows(loadOrderOf(first.entries()), CARRIES))).toBe('gateways')
     expect(settings.kept.has(SOURCE), 'the setting leaves the file once the registry kept the rows').toBe(false)
     expect(migrateCarriedSettings({ service: first, settings, carries: CARRIES }), 'nothing left to carry').toBe(0)
     expect(first.change((rows) => setState(rows, { id: NODE, key: 'ipfs' }, 'on')).ok).toBe(true)
