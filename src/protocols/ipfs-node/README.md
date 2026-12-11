@@ -32,10 +32,9 @@ branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
-budget and no one site can take it from the rest. A site's keeps are made by the node's page, which does not trust the manifest for this: it
-reads `x-orivon-node-features` on the node's `/health` before each add or pin and answers `unavailable` when the running node does not advertise
-it ([`../../packages/ipfs/node/keep.ts`](../../packages/ipfs/node/keep.ts)); the verifier host does the same before it lists pins
-([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
+budget and no one site can take it from the rest. The node's page, which makes a site's keeps, does not trust the manifest for this: it reads
+`x-orivon-node-features` on the node's `/health` before each add or pin and answers `unavailable` when the node lacks it
+([`keep.ts`](../../packages/ipfs/node/keep.ts)).
 
 **Publishing is a feature of the build and needs a way to be reached.** There are three, and the person needs none of them set up first. The first is a port:
 the node's page holds a `tcp.router` grant, asks the router to forward one port at each start and hands the kind the option `publishPort` (1024 to 65535, chosen once per profile) ([`../../packages/ipfs/node/README.md`](../../packages/ipfs/node/README.md)). The second is
