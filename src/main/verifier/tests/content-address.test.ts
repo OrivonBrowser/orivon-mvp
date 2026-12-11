@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { fromBundleTree, parsePinRecord } from '../../../broker/policy/pin.js'
+import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { contentAddressOf, namesKey } from '../content-address.js'
@@ -256,5 +258,26 @@ describe('contentAddressOf, for a name a name resolver said', () => {
   it('leaves a record that names a web server hosted, as for any name', () => {
     const url = { step: 'contenthash' as const, name: 'site.fixturens', pointer: { kind: 'url' as const, scheme: 'https' as const, url: 'https://site.example/' }, provenance: { via: 'integration' as const, provider: 'Fixture names', proven: false as const }, record: 'https' as const }
     expect(contentAddressOf({ host: 'site.fixturens', resolver: 'integration', pointers: [url], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1 })).toBeUndefined()
+  })
+})
+
+describe('what contentAddressOf writes is what a pin keeps and reads back', () => {
+  const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+  const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+  const leaf = `sha256:${'ab'.repeat(32)}`
+  const kept = (address: ReturnType<typeof contentAddressOf>): unknown => {
+    const pin = fromBundleTree('https://site.eth', leaf, [{ path: MANIFEST_PATH, leaf }], '1.0.0', 1, address)
+    return parsePinRecord(JSON.parse(JSON.stringify(pin)) as unknown)?.content
+  }
+
+  it.each([
+    ['an IPFS CID', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: helios, record: 'ipfs' }])],
+    ['a Swarm reference', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: helios, record: 'bzz' }])],
+    ['a DNSLink', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } }, { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }])],
+    ['a key a reader read', { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios, record: 'ipfs' }]), root: { identity: `cid:${CID}` }, servedFrom: { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } } }]
+  ])('%s', (_name, mounted) => {
+    const address = contentAddressOf(mounted)
+    expect(address).toBeDefined()
+    expect(kept(address)).toEqual(address)
   })
 })

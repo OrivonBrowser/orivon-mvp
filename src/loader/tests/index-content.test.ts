@@ -55,7 +55,7 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     const storage = memoryStorage()
     await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
     const next = recording('<!doctype html>v2')
-    const result = await loader(storage, next.fetch, async () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loader(storage, next.fetch, async () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', fromCid: CID, toCid: NEXT_CID })
     expect(next.seen.every((request) => request.root === NEXT_CID)).toBe(true)
   })
@@ -64,7 +64,7 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     const storage = memoryStorage()
     await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
     const pinnedAt = (await loader(storage, recording('').fetch, async () => CONTENT).pinFor(ORIGIN))?.pinnedAt
-    const moved = { ...CONTENT, cid: NEXT_CID, block: 20_000_100 }
+    const moved: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, block: 20_000_100 }
     await loader(storage, recording('<!doctype html>v1').fetch, async () => moved).load(ORIGIN, NO_GRANTS)
     const pin = await loader(storage, recording('').fetch, async () => moved).pinFor(ORIGIN)
     expect(pin?.content).toEqual(moved)

@@ -4,8 +4,7 @@
 // first, and ends with the site's last page. Nothing here answers anyone but the site (and its own on-the-fly integrations): `providersFor` is the one
 // door the router reads, and it hands a provider out only to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
 import { contentCid } from '../../broker/policy/pin.js'
-import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
-import type { Principal } from '../../broker/policy/principal.js'
+import { integrationPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration, ProtocolIntegration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
