@@ -20,7 +20,9 @@ describe('the modules that reach a store of files', () => {
     for (const code of ['IPFS_0_4', 'SWARM_0_5', 'IPFS_0_3_READONLY', 'ipfs_0_3', 'NOT_A_CODE_0_1', '']) expect(isStorageModule(code), code).toBe(false)
   })
 
-  it('leave every official module file untouched: the data names modules and no module names the data', () => {
-    for (const module of OFFICIAL_MODULES) expect(JSON.stringify(module), module.code).not.toMatch(/storage-modules/)
+  it('leave no official module of the two content stores or the on-chain file store off the list, so a version added later is named by the data before it ships', () => {
+    const stores = OFFICIAL_CODES.filter((code) => /^(IPFS|SWARM|ETHFS)_\d+_\d+$/.test(code))
+    expect(stores).toContain('SWARM_0_4')
+    for (const code of stores) expect(STORAGE_MODULE_CODES, code).toContain(code)
   })
 })
