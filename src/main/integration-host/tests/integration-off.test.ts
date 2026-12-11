@@ -327,22 +327,25 @@ describe('the channel of a node an install is testing', () => {
 })
 
 describe('the channel of the host that tests an update', () => {
+  /** A hub over the real use capability, which knows `NODE`'s declaration only: the host of a test has none of its own. */
+  const hubOver = (r: ReturnType<typeof rig>): ChannelHub => createChannelHub({
+    start: async () => ({ ok: false, reason: 'unknown' }),
+    principalOfPort: () => undefined,
+    routeOfPort: () => undefined,
+    broker: () => r.use,
+    router: () => r.router.forBroker,
+    declared: (principal) => principal === NODE ? { provides: [NET], uses: [NET] } : undefined,
+    registry: { functionsFor: () => [], groupsFor: () => [], lookup: () => null },
+    strike: () => {},
+    mayRun: (principal) => principal === NODE
+  })
+
   it('is answered as a principal with nothing granted, and the broker is asked nothing of it, while the installed integration of the same id is asked as ever', async () => {
     const r = rig()
     const forks = forkRig()
     const handles = vi.spyOn(r.use, 'handleForPrincipal')
     const authorizes = vi.spyOn(r.use, 'authorizePrincipal')
-    const hub = createChannelHub({
-      start: async () => ({ ok: false, reason: 'unknown' }),
-      principalOfPort: () => undefined,
-      routeOfPort: () => undefined,
-      broker: () => r.use,
-      router: () => r.router.forBroker,
-      declared: (principal) => principal === NODE ? { provides: [NET], uses: [NET] } : undefined,
-      registry: { functionsFor: () => [], groupsFor: () => [], lookup: () => null },
-      strike: () => {},
-      mayRun: (principal) => principal === NODE
-    })
+    const hub = hubOver(r)
     const tested = testPrincipal(ORIGIN, 'node') ?? ''
     expect(tested).not.toBe('')
     hub.expecting(tested, { provides: [NET], uses: [NET] })
@@ -361,6 +364,25 @@ describe('the channel of the host that tests an update', () => {
     expect(answerTo(forks, 3, 1)).toMatchObject({ id: 3, ok: true, value: [{ code: NET }] })
     expect(handles).toHaveBeenCalledTimes(1)
     expect(handles.mock.calls[0]?.[0]).toBe(NODE)
+  })
+
+  it('is still answered by the networks its test brought for the codes it uses, and the broker is asked nothing for them either', async () => {
+    const r = rig()
+    const forks = forkRig()
+    const handles = vi.spyOn(r.use, 'handleForPrincipal')
+    const authorizes = vi.spyOn(r.use, 'authorizePrincipal')
+    const hub = hubOver(r)
+    const tested = testPrincipal(ORIGIN, 'node') ?? ''
+    hub.expecting(tested, { provides: [NET], uses: [NET] }, (code) => code === NET ? ['getBlockHeight'] : [], { [NET]: async () => 7 })
+    await hub.attach(tested, forks.fork(specOf(tested, { kind: 'install-check' })), undefined, 'install-check').opened
+    forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true, value: [{ code: NET }] })
+    forks.ports[0]?.arrive({ type: 'call-code', id: 2, code: NET, fn: 'getBlockHeight', args: [] })
+    await later()
+    await later()
+    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: true, value: 7 })
+    expect(handles).not.toHaveBeenCalled()
+    expect(authorizes).not.toHaveBeenCalled()
   })
 })
 

@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { session as electronSession } from 'electron'
 import type { Session } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { hostPrincipal } from '../../broker/policy/principal.js'
+import { hostPrincipal, integrationPrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { markOwnProxy } from '../route/own-proxy.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { CONFINED_BYPASS, UNREACHABLE_PROXY } from '../route/route-controller.js'
@@ -188,15 +189,22 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
  */
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
   const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId, spec.route)
-  if (partition === null) throw new Error('not a declaration an integration host can be made for')
+  // The one caller that may name the host that tests an update (an install check's `declarationId` ends in `TEST_HOST_MARK`): `partitionOfKind` gave it a session only for that kind.
+  const principal = hostPrincipal(spec.origin, spec.declarationId)
+  if (partition === null || principal === null) throw new Error('not a declaration an integration host can be made for')
   const installed = (spec.kind ?? 'installed') === 'installed'
-  return await openSealedSession(partition, { ...spec, devices: installed, camera: installed })
+  return await sealSession(partition, principal, { ...spec, devices: installed, camera: installed })
 }
 
-/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
+/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. It names no host that tests an update. */
 export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
-  const principal = hostPrincipal(spec.origin, spec.declarationId)
+  const principal = integrationPrincipal(spec.origin, spec.declarationId)
   if (principal === null) throw new Error('not a declaration an integration host can be made for')
+  return await sealSession(partition, principal, spec)
+}
+
+/** The session named `partition` for `principal`, which the caller validated: the same seal for every host. */
+async function sealSession (partition: string, principal: Principal, spec: HostSessionSpec): Promise<Session> {
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
   installSeal(target, spec.origin)

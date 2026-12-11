@@ -2,7 +2,7 @@
 // origin is a site the person visited, which no line of that session's log may carry in a principal: there a host is its kind and a short hash that holds for this run, so two lines about one host
 // still say they are about one, and nothing says whose it is. `hideSite` also removes the exact origin from a text, and leaves any other address a text quotes. Elsewhere the principal is the line's own, as the row the person sees is found by it. No Electron.
 import { createHash, randomBytes } from 'node:crypto'
-import { TEST_HOST_MARK, parsePrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, parsePrincipal, parseTestPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MASK } from '../../protocols/servers/endpoint-mask.js'
 
@@ -15,10 +15,10 @@ const HASH_DIGITS = 8
 /** The full stops, hyphens and underscores a declaration id may end in, which a sentence may also put after a principal: free text cannot tell the two apart, so a label leaves them out of what it hashes. */
 const ENDING = /[._-]+$/
 
-/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run. Two ids of one site that differ only in how they end read as one host. */
+/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run; the host that tests an update is the install check. Two ids of one site that differ only in how they end read as one host. */
 export function hostLabel (principal: Principal, privateSession: boolean): string {
   if (!privateSession) return principal
-  const kind = parsePrincipal(principal)?.kind ?? 'principal'
+  const kind = parsePrincipal(principal)?.kind ?? (parseTestPrincipal(principal) === null ? 'principal' : 'install check')
   return `${kind} ${createHash('sha256').update(RUN).update(principal.replace(ENDING, '')).digest('hex').slice(0, HASH_DIGITS)}`
 }
 

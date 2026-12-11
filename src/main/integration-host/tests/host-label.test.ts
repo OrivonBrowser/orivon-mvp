@@ -148,6 +148,7 @@ describe('the principal of the host that tests an update', () => {
     const said = hostLabelsIn(`the check of ${test}, then ${test}: stopped`, true)
     expect(said).toBe(`the check of ${hostLabel(test, true)}, then ${hostLabel(test, true)}: stopped`)
     expect(hostLabel(test, true)).not.toBe(label)
+    expect(hostLabel(test, true)).toMatch(/^install check [0-9a-f]{8}$/)
     expect(said).not.toContain(ORIGIN)
     expect(said).not.toContain('node')
     expect(hostLabelsIn(`${test} and ${principal}`, true)).toBe(`${hostLabel(test, true)} and ${label}`)
@@ -155,5 +156,21 @@ describe('the principal of the host that tests an update', () => {
 
   it('is left as it is in any other session', () => {
     expect(hostLabelsIn(`the check of ${test}`, false)).toBe(`the check of ${test}`)
+  })
+})
+
+describe('the lifetime manager in a private session, for the host that tests an update', () => {
+  it('writes its lines about the host as the install check, never as a principal, and names no site', () => {
+    const test = testPrincipal(ORIGIN, 'node') ?? ''
+    const logs: string[] = []
+    const manager = createLifetimeManager({ pool: { acquire: async () => { throw new Error('none') }, sleep: async () => {} }, specOf: () => null, installed: () => [], strikes: createStrikes({ now: () => 1000 }), setTimer: () => () => {}, privateSession: true, log: (message) => { logs.push(message) } })
+    manager.noteLack(test, 'ETH_0_1', ['getBalance'])
+    manager.strike(test, 'malformed', `it answered for ${test} badly`)
+    expect(logs).toHaveLength(2)
+    for (const line of logs) {
+      expect(line).toContain(hostLabel(test, true))
+      expect(line).not.toContain(ORIGIN)
+      expect(line).not.toMatch(/\bprincipal [0-9a-f]{8}\b/)
+    }
   })
 })

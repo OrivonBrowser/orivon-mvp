@@ -23,5 +23,5 @@ words of a schema. A pin is read from its own file alone: nothing one app's pin 
 
 **[`principal.ts`](principal.ts) makes the principal of the host that tests an update, and nothing else reads it as a principal.** `testPrincipal` ends an integration's principal in `~test`; `~` is outside `DECLARATION_ID`,
 so `integrationPrincipal` refuses any id spelled that way and a manifest, a grant record or a registry row cannot name it, and the id is kept whole, so two ids never share one. `parsePrincipal` reads it as null
-(and so `principalKey`, `isPersistableKey` and every door that asks for an integration's principal): no grant, handle table, secrets key or stored record is filed under it. Only `parseTestPrincipal` takes it apart, for main's host pool,
-and `hostPrincipal` names the principal of a host by its session's id, an id alone or an id and `TEST_HOST_MARK`.
+(and so `principalKey`, `isPersistableKey` and every door that asks for an integration's principal): no grant, handle table, secrets key or stored record is filed under it. Only `parseTestPrincipal` takes it apart, for main's host pool and its session names,
+`hostPrincipal` names the principal of a host by its session's id, an id alone or an id and `TEST_HOST_MARK`, and `integrationOfHost` reads it, as an installed host's principal, for the lines written of how a host fared, which an update's check is owed as an installed host is.

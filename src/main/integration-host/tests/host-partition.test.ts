@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { TEST_HOST_MARK } from '../../../broker/policy/principal.js'
 import { profileOfPartition, profilePartition } from '../../route/site-partition.js'
-import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind, partitionsOfKind } from '../host-partition.js'
+import { TUNNEL_KINDS } from '../../route/route-state.js'
+import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionKey, partitionOfKind, partitionsOfKind } from '../host-partition.js'
 
 const ORIGIN = 'https://offer.example'
 /** The digits of the key a session's name carries. */
@@ -143,9 +144,10 @@ describe('the partition of the host that tests an update', () => {
   const KINDS = ['installed', 'on-the-fly', 'install-check'] as const
 
   it('is keyed by the origin and the declaration id with the mark, and no id a declaration may hold has that key or any partition of it', () => {
-    expect(hostKey(ORIGIN, OWN)).toBe(createHash('sha256').update(`${ORIGIN}#${OWN}`).digest('hex'))
+    const digest = createHash('sha256').update(`${ORIGIN}#${OWN}`).digest('hex')
+    expect(partitionOfKind('install-check', ORIGIN, OWN)).toBe(`persist:integration-${digest.slice(0, 32)}`)
     for (const declared of ['node', 'node.under-test', 'node-test', 'node_test', 'node.test', 'nodetest']) {
-      expect(hostKey(ORIGIN, declared), declared).not.toBe(hostKey(ORIGIN, OWN))
+      expect(hostKey(ORIGIN, declared), declared).not.toBe(digest)
       for (const kind of KINDS) {
         const own = partitionsOfKind('install-check', ORIGIN, OWN)
         expect(own.length).toBeGreaterThan(0)
@@ -164,6 +166,19 @@ describe('the partition of the host that tests an update', () => {
     expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBe(partitionOfKind('install-check', ORIGIN, 'node'))
     expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBe(partitionOfKind('installed', ORIGIN, 'node'))
     expect(isHostPartition(partitionOfKind('install-check', ORIGIN, OWN) ?? '')).toBe(true)
+  })
+
+  it('is named by no function but the one an install check\'s session is made by, so a caller that takes a declaration\'s id from a row or a manifest cannot reach it', () => {
+    expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBeNull()
+    expect(hostKey(ORIGIN, OWN)).toBeNull()
+    expect(partitionKey(ORIGIN, OWN)).toBeNull()
+    expect(hostPartition(ORIGIN, OWN)).toBeNull()
+    expect(onTheFlyPartition(ORIGIN, OWN)).toBeNull()
+    for (const route of TUNNEL_KINDS) {
+      expect(partitionKey(ORIGIN, OWN, route), route).toBeNull()
+      expect(hostPartition(ORIGIN, OWN, route), route).toBeNull()
+      expect(partitionOfKind('install-check', ORIGIN, OWN, route), route).not.toBeNull()
+    }
   })
 
   it('exists for an install check only: a host of any other kind has no session named for it', () => {

@@ -1,8 +1,9 @@
 // What a page-hosted integration says of how it stands (`orivonIntegration.condition`), counted or standing, as the lifetime manager keeps and shows it.
 import { describe, expect, it } from 'vitest'
+import { testPrincipal } from '../../../broker/policy/principal.js'
 import { STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
 import type { LifetimeManager } from '../lifetime-manager.js'
-import { principalOf, rig } from './lifetime-rig.js'
+import { ORIGIN, principalOf, rig, settle } from './lifetime-rig.js'
 import type { Rig } from './lifetime-rig.js'
 
 describe('what an integration says of how it stands', () => {
@@ -234,5 +235,50 @@ describe('what an integration says is wrong now', () => {
     await manager.start(principalOf('a'))
     crash(send, 'a')
     expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'starting' })
+  })
+})
+
+describe('the host that tests an update', () => {
+  const tested = testPrincipal(ORIGIN, 'a') ?? ''
+
+  it('is written about as an integration\'s host is, so a developer reads why a check refused: a break of the protocol, a function the page lacks, a condition it reports', () => {
+    const { manager, logs } = rig({ installed: ['a'] })
+    expect(tested).not.toBe('')
+    manager.noteLack(tested, 'BTC_NET_0_1', ['getOutspend'])
+    manager.strike(tested, 'malformed', 'getBalance answered something else')
+    manager.report(tested, 'client', 'it could not start: no server answered', true)
+    expect(logs).toContain(`[integration-host] ${tested}: its implementation of BTC_NET_0_1 lacks getOutspend, so BTC_NET_0_1 is not routed to it`)
+    expect(logs).toContain(`[integration-host] ${tested}: getBalance answered something else`)
+    expect(manager.lacksOf(tested)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    expect(manager.conditionOf(tested)).toMatchObject({ status: 'failing', reason: expect.stringContaining('it could not start: no server answered') })
+  })
+
+  it('is stopped by no strike for a break of the protocol, is still put to sleep by its third crash, and is forgotten when its test ends', async () => {
+    const { manager, pool, logs } = rig({ installed: ['a'] })
+    for (let bad = 0; bad < 5; bad++) manager.strike(tested, 'malformed', 'getBalance answered something else')
+    await settle()
+    expect(manager.failing(tested)).toMatchObject({ kind: 'malformed' })
+    expect(logs.some((line) => line.includes(`${tested} is failing`))).toBe(true)
+    expect(pool.slept).toEqual([])
+    manager.forget(tested)
+    expect(manager.failing(tested)).toBeUndefined()
+    expect(manager.lacksOf(tested)).toEqual([])
+    const crashing = rig({ installed: ['a'] })
+    for (let crashes = 1; crashes <= 3; crashes++) {
+      crashing.manager.onEvent(tested, { kind: 'exit' })
+      crashing.manager.onEvent(tested, { kind: 'down', reason: 'the renderer died', restarting: true })
+      await settle()
+      expect(crashing.pool.slept, `after crash ${String(crashes)}`).toEqual(crashes < 3 ? [] : [tested])
+    }
+  })
+
+  it('writes nothing for a principal that is no integration\'s, installed or under test', () => {
+    const { manager, logs } = rig({ installed: ['a'] })
+    for (const other of ['https://offer.example', 'internal:browser', `integration:${ORIGIN}#a~test~test`, `integration:${ORIGIN}#Bad~test`]) {
+      manager.noteLack(other, 'BTC_NET_0_1', ['getOutspend'])
+      manager.strike(other, 'malformed', 'a test')
+      manager.backgroundEnded(other, undefined)
+    }
+    expect(logs).toEqual([])
   })
 })

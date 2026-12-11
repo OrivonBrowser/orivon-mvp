@@ -54,6 +54,18 @@ export function parseTestPrincipal (text: string): { readonly origin: string, re
 }
 
 /**
+ * The integration a host's principal is about: the one an installed or site-brought host runs (`testing` false), or the one whose update the host tests (`testing` true); null for a site, an
+ * extension, an internal caller and anything else. For what is written about how a host fared, which an installed host and an update's check alike are owed (`orivon://report`). It is a reading
+ * and never a key or a grant: `parsePrincipal` and `principalKey` still read a test principal as nothing.
+ */
+export function integrationOfHost (principal: string): { readonly origin: string, readonly declarationId: string, readonly testing: boolean } | null {
+  const parsed = parsePrincipal(principal)
+  if (parsed?.kind === 'integration') return { origin: parsed.origin, declarationId: parsed.declarationId, testing: false }
+  const tested = parseTestPrincipal(principal)
+  return tested === null ? null : { ...tested, testing: true }
+}
+
+/**
  * The principal of the host a session is named for: the integration's own when `hostId` is its declaration id, the test host's when it is that id and `TEST_HOST_MARK`. Null when the origin or the
  * id is neither.
  */
