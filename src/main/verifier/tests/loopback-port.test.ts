@@ -73,24 +73,27 @@ describe('the ports installed integrations declare to listen on', () => {
     for (let first = lo; first <= hi; first += 16) rows.push(rowListening(`row-${String(first)}`, `${String(first)}-${String(Math.min(first + 15, hi))}`))
     return rows
   }
-  const declaredBy = (rows: Row[]): void => skipDeclaredPorts(() => declaredListensOf({ integrations: { entries: () => rows } }))
-  const holds = (rows: Row[], port: number): boolean => declaredListensOf({ integrations: { entries: () => rows } }).some(({ lo, hi }) => port >= lo && port <= hi)
+  /** The ranges `rows` hold, read once (a pick reads its source once, and many rows make the reading slow under load). */
+  const declaredBy = (rows: Row[]): void => { const ranges = declaredListensOf({ integrations: { entries: () => rows } }); skipDeclaredPorts(() => ranges) }
+  const holds = (ranges: ReadonlyArray<{ readonly lo: number, readonly hi: number }>, port: number): boolean => ranges.some(({ lo, hi }) => port >= lo && port <= hi)
 
   afterEach(() => { skipDeclaredPorts(() => []) })
 
   it('are never a pick, with the declared ranges filling most of the quiet band', () => {
     const rows = [rowListening('node', '24451'), ...rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last - 800)]
     declaredBy(rows)
+    const ranges = declaredListensOf({ integrations: { entries: () => rows } })
     const picks = Array.from({ length: 60 }, (_, index) => nodePort(`filled-${String(index)}`))
-    expect(picks.filter((port) => holds(rows, port))).toEqual([])
-    expect(holds(rows, 24_451)).toBe(true)
+    expect(picks.filter((port) => holds(ranges, port))).toEqual([])
+    expect(holds(ranges, 24_451)).toBe(true)
     expect(picks.every((port) => port > QUIET_PORTS.last - 800)).toBe(true)
   })
 
   it('are skipped by the verifier\'s port and each tunnel\'s too, as a node\'s', async () => {
     vi.resetModules()
     const fresh = await import('../loopback-port.js')
-    fresh.skipDeclaredPorts(() => declaredListensOf({ integrations: { entries: () => rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last) } }))
+    const ranges = declaredListensOf({ integrations: { entries: () => rowsFilling(QUIET_PORTS.first, QUIET_PORTS.last) } })
+    fresh.skipDeclaredPorts(() => ranges)
     const picked = [fresh.loopbackPort(), fresh.routePort('nym'), fresh.routePort('socks5'), fresh.routePort('integration')]
     for (const port of picked) expect(port, 'a pick outside the band the declarations fill').toBeGreaterThan(QUIET_PORTS.last)
     expect(new Set(picked).size).toBe(4)
