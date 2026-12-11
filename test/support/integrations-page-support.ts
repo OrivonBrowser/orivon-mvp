@@ -254,19 +254,6 @@ export const rowWhoseNameIs = (page: Page, heading: string, name: string): Locat
   page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
     .locator('.irow', { has: page.locator('.row-name', { hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }) })
 
-/**
- * Opens Name resolution and switches the row `name` of the group `heading` on or off as a person does, then waits until the page draws it so: main has taken the change by then.
- * A row already in that state is left alone. The settings page stays open and in front, so a spec that goes on in a tab brings that tab back first.
- */
-export async function switchNameRow (app: ElectronApplication, chrome: Page, heading: string, name: string, on: boolean): Promise<void> {
-  const page = await openIntegrations(app, chrome, '/type/name-resolution')
-  const row = rowWhoseNameIs(page, heading, name)
-  await row.waitFor({ state: 'attached' })
-  const input = row.locator('.switch input')
-  if (await input.isChecked() !== on) await pressSwitch(input)
-  expect(await waitFor(async () => await row.evaluate((element) => !element.classList.contains('off')) === on), `the row ${name} of ${heading} is drawn ${on ? 'on' : 'off'}`).toBe(true)
-}
-
 /** The row of the list whose text holds `name`. */
 export const rowNamed = (page: Page, name: string): Locator => page.locator('.irow', { hasText: name })
 

@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
-import { switchNameRow } from '../../../../test/support/integrations-page-support.js'
+import { openIntegrations, pressSwitch, rowWhoseNameIs } from '../../../../test/support/integrations-page-support.js'
 import { launchPhase, startRig } from '../../../../test/web3/app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
@@ -59,6 +59,15 @@ async function toggleGatewaySetting (app: ElectronApplication, chrome: Page): Pr
   const page = app.windows().find((w: Page) => w.url().startsWith('orivon://settings')) as Page
   await page.waitForSelector('#row-web3-eth-gateway')
   await page.locator('#row-web3-eth-gateway input[type=checkbox]').click()
+}
+
+/** Opens Name resolution and switches the row `name` of the group `heading` on or off as a person does, then waits until the page draws it so. The settings page stays open and in front: the caller brings its own tab back. */
+async function switchRow (app: ElectronApplication, chrome: Page, heading: string, name: string, on: boolean): Promise<void> {
+  const row = rowWhoseNameIs(await openIntegrations(app, chrome, '/type/name-resolution'), heading, name)
+  await row.waitFor({ state: 'attached' })
+  const input = row.locator('.switch input')
+  if (await input.isChecked() !== on) await pressSwitch(input)
+  expect(await waitFor(async () => await row.evaluate((element) => !element.classList.contains('off')) === on), `the row ${name} of ${heading} is drawn ${on ? 'on' : 'off'}`).toBe(true)
 }
 
 async function showTab (chrome: Page, id: string): Promise<void> {
@@ -171,13 +180,13 @@ it('opens a .eth.limo address, a gateway of the ENS package, as the .eth name, a
       check(`with the ENS row on the address of a name it does not know leaves the gateway host and shows the resolver's own answer (${JSON.stringify(leftInfo)}, ${JSON.stringify(leftUrls)})`, leaves && answered && !leftUrls.includes('https://other.eth.limo/') && (leftInfo.address ?? '') === 'other.eth')
 
       // 6b. With the row off nothing can load the name, so the address keeps its gateway host. The same tab is typed into, so no tab is left on the name.
-      await switchNameRow(running, chrome, ENS_HEADING, ENS_ROW, false)
+      await switchRow(running, chrome, ENS_HEADING, ENS_ROW, false)
       await showTab(chrome, probeTab)
       await clickAddressBarRetrying(chrome, 'other.eth.limo')
       const stayedOff = await waitFor(async () => (await tabUrls(running)).includes('https://other.eth.limo/'))
       const offUrls = await tabUrls(running)
       check(`with the ENS row off the address of a name nothing can load keeps its host (${JSON.stringify(offUrls)})`, stayedOff && !offUrls.some((url) => url.startsWith('https://other.eth/')))
-      await switchNameRow(running, chrome, ENS_HEADING, ENS_ROW, true)
+      await switchRow(running, chrome, ENS_HEADING, ENS_ROW, true)
       await showTab(chrome, firstTab)
 
       // 7. With the setting off a typed gateway address stays where it is.

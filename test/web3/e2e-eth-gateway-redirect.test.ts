@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { switchNameRow } from '../support/integrations-page-support.js'
+import { openIntegrations, pressSwitch, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { GATEWAY_HOST, NAMES_HEADING, RESOLVER_TITLE, gatewayAddressOf, nameOf, startGatewayRig } from './declared-gateway-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
@@ -69,6 +69,15 @@ async function waitForName (chrome: Page, path: string, title: string): Promise<
     return info.title === title && (info.address ?? '').endsWith(`://${NAME}${path}`)
   })
   return { ok, info }
+}
+
+/** Opens Name resolution and switches the row `name` of the group `heading` on or off as a person does, then waits until the page draws it so. The settings page stays open and in front: the caller brings its own tab back. */
+async function switchRow (app: ElectronApplication, chrome: Page, heading: string, name: string, on: boolean): Promise<void> {
+  const row = rowWhoseNameIs(await openIntegrations(app, chrome, '/type/name-resolution'), heading, name)
+  await row.waitFor({ state: 'attached' })
+  const input = row.locator('.switch input')
+  if (await input.isChecked() !== on) await pressSwitch(input)
+  expect(await waitFor(async () => await row.evaluate((element) => !element.classList.contains('off')) === on), `the row ${name} of ${heading} is drawn ${on ? 'on' : 'off'}`).toBe(true)
 }
 
 async function showTab (chrome: Page, id: string): Promise<void> {
@@ -185,13 +194,13 @@ it('opens an address under a gateway a resolver lists as the name, and leaves ev
       check(`with the resolver's row on the address of a name it does not know leaves the gateway host and shows the resolver's own answer (${JSON.stringify(unknownInfo)}, ${JSON.stringify(unknownUrls)})`, unknown && unknownUrls.includes(`https://${nameOf('other')}/`) && !unknownUrls.includes(`https://${gatewayAddressOf('other')}/`))
 
       // 6b. With the row off nothing can load the name, so the address keeps its gateway host. The same tab is typed into, so no tab is left on the name.
-      await switchNameRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, false)
+      await switchRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, false)
       await showTab(chrome, probeTab)
       await clickAddressBarRetrying(chrome, `https://${gatewayAddressOf('other')}/`)
       const stayedOff = await waitFor(async () => (await tabUrls(running)).includes(`https://${gatewayAddressOf('other')}/`))
       const offUrls = await tabUrls(running)
       check(`with the resolver's row off the address of a name nothing can load keeps its host (${JSON.stringify(offUrls)})`, stayedOff && !offUrls.some((url) => url.startsWith(`https://${nameOf('other')}/`)))
-      await switchNameRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, true)
+      await switchRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, true)
       await showTab(chrome, firstTab)
 
       // 7. With the setting off a typed gateway address stays where it is.
