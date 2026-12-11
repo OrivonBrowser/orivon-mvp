@@ -94,7 +94,6 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `code-grant-plan.ts`, `item-run-checks.ts` | what the code-grant ledger is told about an integration's uses, and the checks each integration passes on its files before it is added or updated; both shared by the install and the update |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `rules-at-start.ts`, `rules-at-write.ts` | the reach refusals asked again at each start, a write and an update's undo, judged as an install does (`takenNow`, DESIGN.md) |
-| `grants-without-rows.ts` | the start's pass that takes back the grants the broker holds for an integration no row, record or on-the-fly choice lists; run by the on-the-fly subsystem through `betweenInstalls`, never beside an install |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete lists and removes when the person ticks them |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
 | `revocation-subsystem.ts`, `revocation-test-seam.ts`, `revoked-standards.ts` | starts the fetch for a normal window (a private window starts none) with the address and schedule of the build, which a test build takes from `ORIVON_TEST_REVOCATIONS_URL`; takes the standards a list names out of the live registry |
@@ -269,8 +268,7 @@ check is the first line, before the loader is asked for anything.
 **An install is one question, and what it writes can be taken back.** The runner fetches the site's files into the bundle store, checks every
 integration, asks, and only then writes: the bundle pin, the standard in the live registry, the code grants of each integration's principal, each
 record, and the rows last as one change. A step that fails takes back the ones before it, newest first, and a bundle that was not there before is
-released; a step that cannot be taken back is noted in the report (`install-take-back-failed`), and the next start takes back the grants the broker still
-holds for an integration that no row lists (`grants-without-rows.ts`). An answer that is not 'Add to browser' writes nothing and leaves no file. The same declaration added again is skipped, a changed one is
+released. An answer that is not 'Add to browser' writes nothing and leaves no file. The same declaration added again is skipped, a changed one is
 refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
