@@ -486,18 +486,6 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
   })
 })
 
-describe('a pin of schema 2: the text record a name was installed from', () => {
-  const read = (content: unknown): ReturnType<typeof parsePinRecord> => parsePinRecord({ ...validRaw(), schema: 2, content })
-  const ipfs = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true }
-
-  it('is read when it is the type of the content, and is unreadable as a whole when it is another type, which an update check would never find the content in', () => {
-    expect(read({ ...ipfs, record: 'ipfs' })?.content).toMatchObject({ record: 'ipfs' })
-    expect(read({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'bzz' })?.content).toMatchObject({ record: 'bzz' })
-    for (const other of ['bzz', 'https', 'http', 'arw', 'magnet', 'ethfs']) expect(read({ ...ipfs, record: other }), other).toBeNull()
-    expect(read({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'ipfs' })).toBeNull()
-  })
-})
-
 describe('a pin of schema 1: read as it always was, in the shape every pin is held in', () => {
   const read = (content: unknown): ReturnType<typeof parsePinRecord> => parsePinRecord({ ...validRaw(), content })
   const base = { cid: CID, pointersVerified: true }
@@ -573,10 +561,14 @@ describe('a pin of schema 2: read strictly', () => {
     expect(read({ ...swarm, via: 'dnslink' })).toBeNull()
   })
 
-  it('takes as the text record any record type that has a text key, and nothing else', () => {
-    for (const record of ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http']) {
-      expect(read({ ...content, record })?.content?.record, record).toBe(record)
+  it('takes as the text record the type of the content, and nothing else: another text record\'s type, one with no text key and a name that is none are unreadable as a whole', () => {
+    const swarm = { identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true }
+    expect(read({ ...content, record: 'ipfs' })?.content?.record).toBe('ipfs')
+    expect(read({ ...swarm, record: 'bzz' })?.content?.record).toBe('bzz')
+    for (const record of ['bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http']) {
+      expect(read({ ...content, record }), record).toBeNull()
     }
+    expect(read({ ...swarm, record: 'ipfs' })).toBeNull()
     for (const record of ['contenthash', 'ddoc', 'link', 'nope', '__proto__', '']) {
       expect(read({ ...content, record }), record).toBeNull()
     }
