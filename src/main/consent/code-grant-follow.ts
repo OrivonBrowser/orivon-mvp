@@ -31,8 +31,8 @@ export interface FollowDeps {
 }
 
 /**
- * Follows the wallet's Accounts for a question drawn from `drawn.offer`, which is undefined for one drawn with none: the wallet's first read then ends, and the question
- * gains its offer. Nothing to follow when the wallet cannot say its Accounts changed.
+ * Follows the wallet's Accounts for a question drawn from `drawn.offer`, which is undefined for one drawn with none: the question looks at the wallet once as it starts to listen,
+ * and again at each change, so it gains its offer whether the wallet's first read ended before or after. Nothing to follow when the wallet cannot say its Accounts changed.
  */
 export function followOffer ({ wallet, drawn, again, specOf }: FollowDeps): FollowedOffer | undefined {
   const listen = wallet?.onAccountsChange?.bind(wallet)
@@ -44,16 +44,21 @@ export function followOffer ({ wallet, drawn, again, specOf }: FollowDeps): Foll
     follow: (change) => {
       // One look at the wallet after another, each from what the wallet says then: a change that comes while one is under way is looked at once it is over.
       let turn: Promise<void> = Promise.resolve()
-      const stop = listen(() => {
-        turn = turn.then(async () => {
-          const next = await again()
-          if (next === undefined) return
-          const nextSpec = specOf(next)
-          if (sameChange(changeOf(spec), changeOf(nextSpec))) return
-          // Only a question that took the change was drawn from `next`, so only then is `next` the offer an answer is settled with.
-          if (change(changeOf(nextSpec))) { offer = next; spec = nextSpec }
-        }).catch((error: unknown) => { console.error('[consent] the question could not follow the wallet\'s Accounts:', error) })
-      })
+      const look = async (): Promise<void> => {
+        const next = await again()
+        if (next === undefined) return
+        const nextSpec = specOf(next)
+        if (sameChange(changeOf(spec), changeOf(nextSpec))) return
+        // Only a question that took the change was drawn from `next`, so only then is `next` the offer an answer is settled with.
+        if (change(changeOf(nextSpec))) { offer = next; spec = nextSpec }
+      }
+      const queue = (): void => {
+        turn = turn.then(look).catch((error: unknown) => { console.error('[consent] the question could not follow the wallet\'s Accounts:', error) })
+      }
+      const stop = listen(queue)
+      // A question drawn with no offer stopped waiting for it while the wallet was still reading: the wallet may have said its Accounts changed in that time, before anything listened,
+      // and it does not say so twice, so the question looks once as it starts to listen.
+      if (offer === undefined) queue()
       return stop
     }
   }

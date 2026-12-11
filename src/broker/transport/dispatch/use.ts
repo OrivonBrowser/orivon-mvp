@@ -176,7 +176,7 @@ export async function request (broker: Broker, origin: string, params: UseReques
   if (params.ask === false && !heldAsIs(broker, origin, params, ctx, caller)) return params.codes.map(() => null)
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
-  await providersDecided(router, params.codes, plan.origin, abandoned)
+  await providersDecided(broker, origin, params, router, plan.origin, abandoned)
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
@@ -184,23 +184,31 @@ export async function request (broker: Broker, origin: string, params: UseReques
 }
 
 /**
- * A code no provider answers yet, whose providers are being decided (the wallet's Accounts are read at start, so a restored page that asks at load finds the wallet only once the first
- * read ends), is waited for once, so the page is given its handle and not `null`. The wait ends with the decision or with the request itself (`abandoned`: its own time, or its page
- * leaving), and adds no time of its own; a code nothing is deciding for is not waited for at all.
+ * A code the page was granted that no provider answers yet, while a provider of it is being decided (a provider's rows may be read at start, so a restored page that asks at load finds it
+ * only once that first read ends), is waited for once, so the page is given its handle and not `null`. The wait ends with the decision or with the request itself (`abandoned`: its own
+ * time, or its page leaving), and adds no time of its own. A code the page was not granted (never asked, declined, or a group it did not name) is answered `null` at once and never asked
+ * about, so how long a request takes tells a page nothing about what is installed; a code nothing is deciding for is not waited for either.
  */
-async function providersDecided (router: UseRouter | undefined, codes: readonly string[], caller: string, abandoned: AbortSignal): Promise<void> {
-  if (router?.settling === undefined) return
-  const lacking = codes.filter((code) => !router.hasProvider(code, caller))
-  const waits = lacking.flatMap((code) => router.settling?.(code) ?? [])
-  if (waits.length === 0 || abandoned.aborted) return
+async function providersDecided (broker: Broker, origin: string, params: UseRequestParams, router: UseRouter | undefined, caller: string, abandoned: AbortSignal): Promise<void> {
+  if (router?.settling === undefined || abandoned.aborted) return
+  const held = broker.use.granted(origin)
+  const waits: { readonly code: string, readonly decided: Promise<void> }[] = []
+  for (const code of params.codes) {
+    if (router.hasProvider(code, caller) || !held.some((grant) => grant.code === code && (params.groups === undefined || params.groups.includes(grant.group)))) continue
+    const decided = router.settling(code)
+    if (decided !== undefined) waits.push({ code, decided })
+  }
+  if (waits.length === 0) return
   const began = Date.now()
   await new Promise<void>((resolve) => {
-    const end = (): void => { abandoned.removeEventListener('abort', end); resolve() }
-    abandoned.addEventListener('abort', end, { once: true })
-    void Promise.allSettled(waits).then(end) // orivon:floating-ok -- allSettled never rejects, and `end` only resolves
+    // Whichever end comes first settles the wait and lets the other go: a request abandoned while its providers are still being decided leaves nothing of itself on their promises.
+    let end: (() => void) | undefined = () => { abandoned.removeEventListener('abort', onAbort); end = undefined; resolve() }
+    const onAbort = (): void => { end?.() }
+    abandoned.addEventListener('abort', onAbort, { once: true })
+    void Promise.allSettled(waits.map((wait) => wait.decided)).then(() => { end?.() }) // orivon:floating-ok -- allSettled never rejects, and `end` only resolves
   })
-  // For the report: the codes the request waited for and how the wait ended, never the asker.
-  console.warn(`[use] a request of ${lacking.map(named).join(',')} found no provider while its providers were being decided, and waited ${String(Date.now() - began)} ms: ${abandoned.aborted ? 'its time ran out or its page left' : 'they were decided'}`)
+  // For the report: the codes the request waited for and how the wait ended, never the asker, and never a code a site defined, which names the site that defined it.
+  console.warn(`[use] a request of ${waits.map((wait) => named(wait.code)).join(',')} found no provider while its providers were being decided, and waited ${String(Date.now() - began)} ms: ${abandoned.aborted ? 'its time ran out or its page left' : 'they were decided'}`)
 }
 
 /**

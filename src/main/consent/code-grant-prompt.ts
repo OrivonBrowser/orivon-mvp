@@ -115,7 +115,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
   }
 }
 
-/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is not waited for: the plain question is drawn, and the offer joins it once the wallet has read its Accounts. */
+/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is not waited for: the plain question is drawn, and the offer joins it when the question starts to listen or the wallet next says its Accounts changed. */
 const OFFER_WAIT_MS = 3_000
 
 /** The offer, or undefined when the wallet failed, was slow, or the asker gave up. */

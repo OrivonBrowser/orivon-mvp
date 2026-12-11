@@ -108,6 +108,11 @@ in the visit) is `null`, so a repeat tells a page nothing a first answer did not
 `null` with no question, whatever its spelling (a profile, a lower minor, a code nobody defines). With something to ask and
 nothing to ask it, the request is `unavailable`.
 
+**A code the page holds that no provider answers yet is waited for once while its providers are being decided.** A restored page that asks at load can reach the router before a provider whose rows are
+read at start has been added, so `request` asks the router (`UseRouter.settling`) for each code the page was given (a group of it, among the groups the request names) and waits for the answers as far
+as the request's own end: its time, or its page leaving. A code the page was not given (never asked, declined, or a group it did not name) is `null` at once and never asked about, so how long a
+request takes says nothing of what is installed. The report line of a wait names the codes waited for and how it ended, never the asker and never a code a site defined.
+
 **A broad group given while the files were checked is asked about again when a page that came over plain HTTP uses it.** After the request's own question,
 `askForCodes` asks `ctx.heldUse` (`HeldUse` in [`../use-contracts.ts`](../use-contracts.ts)) whether the sender's document came over plain HTTP and the person
 holds a group of the codes asked for that the load of a server's files would ask about. If so it asks the person, taking the frame's place for a question as the
