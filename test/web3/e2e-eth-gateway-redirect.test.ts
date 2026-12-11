@@ -1,7 +1,8 @@
 // An address under a gateway a name resolver lists opens as the name it stands for in the real shell: typed, followed as a link in
 // the same tab or a new one, reached by a server redirect, and again through the web-request path when a tab holding a gateway address
 // reloads after the setting is turned on. A gateway address inside a page's own frame, the gateway's own hosts, a name
-// the verifier cannot load, and the setting off all stay as they are; what else a page loads from a gateway address is
+// the verifier cannot load (the resolver's row switched off), and the setting off all stay as they are; with the row on, the name leaves the
+// gateway host and the tab shows the resolver's own answer for a name it does not know. What else a page loads from a gateway address is
 // e2e-eth-gateway-embedded.test.ts. The fixture resolver lists `names.gateway.test` for `.fixturens`, so `site.names.gateway.test` stands for
 // `site.fixturens`, a page of the update rig; nothing leaves the machine.
 import { createServer } from 'node:http'
@@ -11,7 +12,8 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { GATEWAY_HOST, gatewayAddressOf, nameOf, startGatewayRig } from './declared-gateway-support.js'
+import { switchNameRow } from '../support/integrations-page-support.js'
+import { GATEWAY_HOST, NAMES_HEADING, RESOLVER_TITLE, gatewayAddressOf, nameOf, startGatewayRig } from './declared-gateway-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
 
@@ -19,6 +21,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** The title of the page the verifier shows for a name the resolver answers with no content. */
+const NOTHING_HERE = 'Nothing here'
 const NAME = nameOf('site')
 /** The address of `NAME` under the gateway the resolver lists. */
 const GATEWAY_ADDRESS = gatewayAddressOf('site')
@@ -160,16 +164,35 @@ it('opens an address under a gateway a resolver lists as the name, and leaves ev
       check(`the page stays and no frame is at https://${NAME}/ (${JSON.stringify(frameUrls)})`, hostView !== undefined && !frameUrls.some((url: string) => url.startsWith(`https://${NAME}/`)))
       check('the tab address is the page, not the name', (await activeTabInfo(chrome)).address === `${loopback}/frame`)
 
-      // 6. The gateway's own hosts and a name nothing can load keep their host.
+      // 6. The gateway's own hosts keep their host; a name the resolver is asked for leaves it, and a name nothing can load keeps it.
+      // 6a. With the resolver's row on, every name under its namespace is the resolver's to answer, so an address of a name it does not know leaves the gateway host and the tab shows the resolver's own "not found".
       const kept: string[] = []
-      const unloadable = ['www', 'dns', 'other'].map((label) => nameOf(label))
-      for (const typedAddress of [GATEWAY_HOST, ...['www', 'dns', 'other'].map((label) => gatewayAddressOf(label))]) {
+      for (const typedAddress of [GATEWAY_HOST, ...['www', 'dns'].map((label) => gatewayAddressOf(label))]) {
         await clickAddressBarRetrying(chrome, `https://${typedAddress}/`)
         const stayed = await waitFor(async () => (await tabUrls(running)).includes(`https://${typedAddress}/`))
         const urls = await tabUrls(running)
-        if (!stayed || urls.some((url) => unloadable.some((name) => url.startsWith(`https://${name}/`)))) kept.push(`${typedAddress} -> ${JSON.stringify(urls)}`)
+        if (!stayed || urls.some((url) => ['www', 'dns'].some((label) => url.startsWith(`https://${nameOf(label)}/`)))) kept.push(`${typedAddress} -> ${JSON.stringify(urls)}`)
       }
-      check(`the gateway's own host and the addresses of names nothing can load keep their host (${JSON.stringify(kept)})`, kept.length === 0)
+      check(`the gateway's own host, www and dns keep their host (${JSON.stringify(kept)})`, kept.length === 0)
+      await clickAddressBarRetrying(chrome, `https://${gatewayAddressOf('other')}/`)
+      const probeTab = (await activeTabInfo(chrome)).activeId as string
+      let unknownInfo: Awaited<ReturnType<typeof activeTabInfo>> | undefined
+      const unknown = await waitFor(async () => {
+        unknownInfo = await activeTabInfo(chrome)
+        return unknownInfo.title === NOTHING_HERE && (unknownInfo.address ?? '').includes(nameOf('other'))
+      })
+      const unknownUrls = await tabUrls(running)
+      check(`with the resolver's row on the address of a name it does not know leaves the gateway host and shows the resolver's own answer (${JSON.stringify(unknownInfo)}, ${JSON.stringify(unknownUrls)})`, unknown && unknownUrls.includes(`https://${nameOf('other')}/`) && !unknownUrls.includes(`https://${gatewayAddressOf('other')}/`))
+
+      // 6b. With the row off nothing can load the name, so the address keeps its gateway host. The same tab is typed into, so no tab is left on the name.
+      await switchNameRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, false)
+      await showTab(chrome, probeTab)
+      await clickAddressBarRetrying(chrome, `https://${gatewayAddressOf('other')}/`)
+      const stayedOff = await waitFor(async () => (await tabUrls(running)).includes(`https://${gatewayAddressOf('other')}/`))
+      const offUrls = await tabUrls(running)
+      check(`with the resolver's row off the address of a name nothing can load keeps its host (${JSON.stringify(offUrls)})`, stayedOff && !offUrls.some((url) => url.startsWith(`https://${nameOf('other')}/`)))
+      await switchNameRow(running, chrome, NAMES_HEADING, RESOLVER_TITLE, true)
+      await showTab(chrome, firstTab)
 
       // 7. With the setting off a typed gateway address stays where it is.
       await showTab(chrome, firstTab)

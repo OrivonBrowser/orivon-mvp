@@ -1,7 +1,7 @@
 // The ENS package declares eth.limo (and eth.link) as gateways of its names, so a `<name>.eth.limo` address opens as `<name>.eth` in the real shell: typed, followed as a link
 // in the same tab or a new one, reached by a server redirect, and again through the web-request path when a tab holding a gateway address reloads after the setting is turned on.
-// A gateway address inside a page's own frame, the gateway's own hosts, a name the verifier cannot load, and the setting off all stay as they are. The promise is core's, held for
-// every resolver that lists a gateway (`test/web3/e2e-eth-gateway-redirect.test.ts` proves it on a fixture resolver); this spec reads it for the ENS package's own declaration.
+// A gateway address inside a page's own frame, the gateway's own hosts, a name the verifier cannot load (the ENS row switched off), and the setting off all stay as they are; with the row on, a name leaves
+// the gateway host for the resolver's own answer. The promise is core's, held for every resolver that lists a gateway (`test/web3/e2e-eth-gateway-redirect.test.ts` proves it on a fixture resolver); this spec reads it for the ENS package's own declaration.
 // The fixture `site.eth` is a site published on the update rig, so nothing leaves the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ens/e2e/e2e-ens-gateway-redirect.test.ts
@@ -12,6 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { switchNameRow } from '../../../../test/support/integrations-page-support.js'
 import { launchPhase, startRig } from '../../../../test/web3/app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
@@ -20,6 +21,11 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** The ENS row of the group of `.eth` names on the Name resolution page. */
+const ENS_HEADING = 'Names ending .eth'
+const ENS_ROW = "Orivon's ENS resolver"
+/** The titles of the pages the verifier writes for a name it cannot load: no node to ask, no content, an answer it cannot check yet. */
+const VERIFIER_PAGES = /^(Nothing here|Cannot check this site right now|Cannot verify this name yet)$/
 const PAGE = '<!doctype html><meta charset="utf-8"><title>gateway fixture page</title><body>page</body>'
 const INDEX = '<!doctype html><meta charset="utf-8"><title>gateway fixture index</title><body>index</body>'
 
@@ -145,15 +151,34 @@ it('opens a .eth.limo address, a gateway of the ENS package, as the .eth name, a
       check(`the page stays and no frame is at https://site.eth/ (${JSON.stringify(frameUrls)})`, hostView !== undefined && !frameUrls.some((url: string) => url.startsWith('https://site.eth/')))
       check('the tab address is the page, not the name', (await activeTabInfo(chrome)).address === `${loopback}/frame`)
 
-      // 6. The gateway's own hosts and a name nothing can load keep their host.
+      // 6. The gateway's own hosts keep their host; a name the ENS row answers for leaves it, and a name nothing can load keeps it.
+      // 6a. With the row on, every .eth name is the resolver's to answer, so the address of a name it does not know leaves the gateway host.
       const kept: string[] = []
-      for (const [typedAddress, host] of [['eth.limo', 'https://eth.limo/'], ['www.eth.limo', 'https://www.eth.limo/'], ['dns.eth.limo', 'https://dns.eth.limo/'], ['other.eth.limo', 'https://other.eth.limo/']] as const) {
+      for (const [typedAddress, host] of [['eth.limo', 'https://eth.limo/'], ['www.eth.limo', 'https://www.eth.limo/'], ['dns.eth.limo', 'https://dns.eth.limo/']] as const) {
         await clickAddressBarRetrying(chrome, typedAddress)
         const stayed = await waitFor(async () => (await tabUrls(running)).includes(host))
         const urls = await tabUrls(running)
-        if (!stayed || urls.some((url) => url.startsWith('https://other.eth/') || url.startsWith('https://www.eth/') || url.startsWith('https://dns.eth/'))) kept.push(`${typedAddress} -> ${JSON.stringify(urls)}`)
+        if (!stayed || urls.some((url) => url.startsWith('https://www.eth/') || url.startsWith('https://dns.eth/'))) kept.push(`${typedAddress} -> ${JSON.stringify(urls)}`)
       }
-      check(`eth.limo, www.eth.limo, dns.eth.limo and an unloadable name keep their host (${JSON.stringify(kept)})`, kept.length === 0)
+      check(`eth.limo, www.eth.limo and dns.eth.limo keep their host (${JSON.stringify(kept)})`, kept.length === 0)
+      await clickAddressBarRetrying(chrome, 'other.eth.limo')
+      const probeTab = (await activeTabInfo(chrome)).activeId as string
+      const leaves = await waitFor(async () => (await tabUrls(running)).some((url) => url.startsWith('https://other.eth/')))
+      // The page the name shows is the verifier's own: this run has no Ethereum node, so the ENS row answers that it cannot check the name.
+      const answered = await waitFor(async () => VERIFIER_PAGES.test((await activeTabInfo(chrome)).title ?? ''), 60_000)
+      const leftUrls = await tabUrls(running)
+      const leftInfo = await activeTabInfo(chrome)
+      check(`with the ENS row on the address of a name it does not know leaves the gateway host and shows the resolver's own answer (${JSON.stringify(leftInfo)}, ${JSON.stringify(leftUrls)})`, leaves && answered && !leftUrls.includes('https://other.eth.limo/') && (leftInfo.address ?? '') === 'other.eth')
+
+      // 6b. With the row off nothing can load the name, so the address keeps its gateway host. The same tab is typed into, so no tab is left on the name.
+      await switchNameRow(running, chrome, ENS_HEADING, ENS_ROW, false)
+      await showTab(chrome, probeTab)
+      await clickAddressBarRetrying(chrome, 'other.eth.limo')
+      const stayedOff = await waitFor(async () => (await tabUrls(running)).includes('https://other.eth.limo/'))
+      const offUrls = await tabUrls(running)
+      check(`with the ENS row off the address of a name nothing can load keeps its host (${JSON.stringify(offUrls)})`, stayedOff && !offUrls.some((url) => url.startsWith('https://other.eth/')))
+      await switchNameRow(running, chrome, ENS_HEADING, ENS_ROW, true)
+      await showTab(chrome, firstTab)
 
       // 7. With the setting off a typed gateway address stays where it is.
       await showTab(chrome, firstTab)
