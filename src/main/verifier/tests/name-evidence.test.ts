@@ -184,9 +184,59 @@ describe('liveNameEvidence', () => {
     expect(byAddress.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
   })
 
-  // A feed-backed bzz:// address reaches main as `identity: cid:<manifest>` with the `version` of the update the Swarm reader followed: nothing in main's evidence carries the version yet, so the
-  // address is worded, and pinned (`contentAddressOf`), as the manifest's own fixed content, while each feed update changes the bytes under that CID. Held by nothing today.
-  it.todo('does not call a feed-backed bzz:// address the content\'s own hash: it words the content as followed to the newest version its reader found, and pins nothing as fixed by the record')
+  // A feed-backed bzz:// address reaches main as `identity: cid:<manifest>` with the `version` of the update the Swarm reader followed: the manifest names no content of its own, so its address is worded, and
+  // pinned (`contentAddressOf`), as content its reader followed to the newest version, and never as the content's own hash.
+  describe('a feed-backed bzz:// address', () => {
+    const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
+    const FOLLOWED = 'names content its reader followed to the newest version'
+    const feed = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
+      root: { identity: `cid:${CID}` },
+      pointers: [{ step: 'contenthash', name: CID, pointer: swarmContent(CID), provenance: { via: 'address' } }],
+      servedFrom: checkedByReader('bzz'),
+      ...overrides
+    })
+
+    it('does not call the address the content\'s own hash: it words the content as followed to the newest version its reader found', () => {
+      const followed = liveNameEvidence(feed({ version: UPDATE }), NOW)
+      expect(followed.line).toBe(`Address verified: it ${FOLLOWED}, 3 minutes ago`)
+      expect(followed.rows[0]).toEqual({ term: 'Address', value: `The address ${FOLLOWED}` })
+      expect(JSON.stringify(followed)).not.toContain('own hash')
+    })
+
+    it('leaves the content the Website level and the providers are asked about as the address names it: only the words change', () => {
+      expect(liveNameEvidence(feed({ version: UPDATE }), NOW).content).toEqual(liveNameEvidence(feed(), NOW).content)
+      expect(liveNameEvidence(feed({ version: UPDATE }), NOW).nameProven).toBe(liveNameEvidence(feed(), NOW).nameProven)
+    })
+
+    it('keeps the words of a site that is no feed, whose version is the address\'s own content in either spelling', () => {
+      for (const version of [undefined, CID, `cid:${CID}`]) {
+        const fixed = liveNameEvidence(feed(version === undefined ? {} : { version }), NOW)
+        expect(fixed.line, String(version)).toBe("Address verified: it is the content's own hash, 3 minutes ago")
+        expect(fixed.rows[0], String(version)).toEqual({ term: 'Address', value: "The address is the content's own hash" })
+      }
+    })
+
+    it('words a key as a key, whatever version the reader named, and the address of content only a source checks as followed too', () => {
+      const key = liveNameEvidence(feed({ version: UPDATE, pointers: [{ step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } }] }), NOW)
+      expect(key.line).toBe('Address verified: it names a key whose signed record was checked, 3 minutes ago')
+      const other = liveNameEvidence(provenance({ root: { identity: 'arw:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ' }, version: 'update-2', pointers: [{ step: 'contenthash', name: 'x', pointer: arweaveContent('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'), provenance: { via: 'address' } }] }), NOW)
+      expect(other.line).toBe(`Address verified: it ${FOLLOWED}, 3 minutes ago`)
+    })
+
+    it('words a pin of it as followed content when it was kept offline, and a pin of the address\'s own content as before', () => {
+      const pin = { identity: `cid:${CID}` as const, type: 'bzz', via: 'content' as const, pointersVerified: true }
+      const followed = pinnedNameEvidence({ ...pin, followed: true }, true)
+      expect(followed.line).toBe(`Kept offline from the content its address pointed to. The address ${FOLLOWED} when it was kept offline`)
+      expect(followed.rows[1]).toEqual({ term: 'Address', value: `The address ${FOLLOWED} when it was kept offline` })
+      expect(pinnedNameEvidence(pin, true).rows[1]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
+    })
+
+    it('says nothing of the address\'s hash when a node or a resolver that cannot prove its answer said it, or a DNSLink led to it', () => {
+      const unproven = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'bzz', via: 'content', pointersVerified: false, followed: true, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, true)
+      expect(unproven.rows[1]?.value).toBe('As dRPC said, not proven when it was kept offline')
+      expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'bzz', via: 'dnslink', pointersVerified: false, followed: true }, true).rows[1]?.value).toMatch(/DNSLink/)
+    })
+  })
 
   it('carries a DNSLink as unverified, and a failed file, into the content evidence', () => {
     const viaDns = liveNameEvidence(byReader({

@@ -437,6 +437,18 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
     }
   })
 
+  it('keeps a mark that the content was followed to the newest version its reader found, only in schema 2, never beside a key, and only as the one word true', () => {
+    const followed = { ...content, followed: true }
+    if (schema === 1) {
+      expect(read(followed)).toBeNull()
+    } else {
+      expect(read(followed)?.content).toEqual({ ...held, block: 20_000_000, pointersVerified: true, followed: true })
+      expect(read({ ...followed, ...named(CID, 'dnslink'), pointersVerified: false })?.content).toMatchObject({ via: 'dnslink', followed: true })
+      for (const bad of [{ ...followed, followed: false }, { ...followed, followed: 'true' }, { ...followed, followed: 1 }, { ...followed, followed: {} }, { ...followed, ...named(CID, 'key') }]) expect(read(bad), JSON.stringify(bad)).toBeNull()
+    }
+    expect(read(content)?.content).not.toHaveProperty('followed')
+  })
+
   it('reads a pin whose resolver records no row, which no reader can tie to a row of the browser', () => {
     const rowless = { ...content, resolver: { provider: 'Names', proven: true } }
     expect(read(rowless)?.content).toMatchObject({ resolver: { provider: 'Names', proven: true } })
