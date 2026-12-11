@@ -155,49 +155,26 @@ describe('liveNameEvidence', () => {
     ])
   })
 
-  it('names an offchain resolver, a signed IPNS record, and refused responses', () => {
+  it('names an offchain resolver and refused responses', () => {
     const evidence = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
-        { step: 'ipns-record', key: KEY, sequence: 100_001n, target: `/ipfs/${CID}` }
+        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
       ],
       ddoc: { status: 'met', refusals: [{ source: 'https://a.gateway', resource: CID }, { source: 'https://a.gateway', resource: KEY }] }
     }), NOW)
     expect(evidence.rows.map((r) => r.value)).toEqual(expect.arrayContaining([
       'Proven by Helios at block 1, through an offchain resolver the contract checked',
-      'Signed by its key k51qzi5uqu5d…bjipy834, sequence 100001',
       '2 response(s) from https://a.gateway failed their check and were not used'
     ]))
   })
 
-  it('names a signed Swarm feed update and calls a bzz:// address verified by what it names', () => {
-    const feed = liveNameEvidence(provenance({
-      root: { kind: 'swarm', cid: CID },
-      pointers: [
-        { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
-        { step: 'swarm-feed', owner: 'f77a13dc2f786b4523f5e0bf6db6757f4cf60ebb', topic: 'ab'.repeat(32), index: 91n, target: CID }
-      ]
-    }), NOW)
-    expect(feed.nameProven).toBe(true)
-    expect(feed.rows.map((r) => r.value)).toContain('Update 91, signed by its owner f77a13dc2f78…4cf60ebb')
+  it('calls a bzz:// address verified by what it names', () => {
     const byAddress = liveNameEvidence(provenance({
       root: { kind: 'swarm', cid: CID },
       pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'address' } }]
     }), NOW)
     expect(byAddress.line).toBe("Address verified: it is the content's own hash, 3 minutes ago")
     expect(byAddress.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
-  })
-
-  it('does not call a feed-backed bzz:// address the content\'s own hash', () => {
-    const evidence = liveNameEvidence(provenance({
-      root: { kind: 'swarm', cid: CID },
-      pointers: [
-        { step: 'contenthash', name: CID, pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'address' } },
-        { step: 'swarm-feed', owner: 'f77a13dc2f786b4523f5e0bf6db6757f4cf60ebb', topic: 'ab'.repeat(32), index: 3n, target: CID }
-      ]
-    }), NOW)
-    expect(evidence.line).toBe('Address verified: it names a feed whose signed update was checked, 3 minutes ago')
-    expect(evidence.rows[0]).toEqual({ term: 'Address', value: 'The address names a Swarm feed; the content is whatever its newest signed update names' })
   })
 
   it('carries a DNSLink as unverified, and a failed file, into the content evidence', () => {
@@ -215,14 +192,8 @@ describe('liveNameEvidence', () => {
     expect(liveNameEvidence(provenance({ ddoc: { status: 'failed', resource: '/app.js', refusals: [] } }), NOW).content).toMatchObject({ failedResource: '/app.js' })
   })
 
-  it('words a hop an installed source says it followed as that source\'s word, and never as verified', () => {
+  it('words a DNS hop an installed source says it followed as that source\'s word, and never as verified', () => {
     const named = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipns-key' as const, key: KEY }, provenance: { via: 'chain' as const, block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
-    const viaKey = liveNameEvidence(provenance({
-      pointers: [named, { step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}`, viaSource: 'Example source' }]
-    }), NOW)
-    expect(viaKey.nameProven).toBe(false)
-    expect(viaKey.line).toBe('Name not verified: Example source says where it leads, and Orivon did not check')
-    expect(viaKey.rows.map((r) => r.value)).toContain(`Example source says it followed the key ${KEY.slice(0, 12)}\u2026${KEY.slice(-8)}, which Orivon did not check`)
     const viaDns = liveNameEvidence(provenance({
       pointers: [{ ...named, pointer: { kind: 'dnslink', domain: 'app.example' } }, { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}`, viaSource: 'Example source' }]
     }), NOW)
@@ -240,8 +211,7 @@ describe('liveNameEvidence', () => {
     expect(byCid.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
     const byKey = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: KEY, pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } },
-        { step: 'ipns-record', key: KEY, sequence: 3n, target: `/ipfs/${CID}` }
+        { step: 'contenthash', name: KEY, pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } }
       ]
     }), NOW)
     expect(byKey.nameProven).toBe(true)

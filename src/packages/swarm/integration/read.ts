@@ -115,7 +115,7 @@ export function createFeedGet (deps: GetDeps): Get {
     const record: NameRecord = { type: 'contenthash', pointer: addressPointer(cid), provenance: { via: 'address' } }
     try {
       const site = await deps.reader.gatherer.mount(cid, [record], context.signal)
-      if (!site.pointers.some((step) => step.step === 'swarm-feed')) throw deps.refusal('the reference is not the manifest of a feed')
+      if (site.feeds.length === 0) throw deps.refusal('the reference is not the manifest of a feed')
       return await readFile(deps, site, given, context.signal)
     } catch (error) {
       return readError(deps, error)

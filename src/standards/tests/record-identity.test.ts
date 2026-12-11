@@ -51,23 +51,20 @@ describe('a record that names content by its hash fixes the identity', () => {
 describe('a mutable pointer leaves the choice to the source, which reports its own kind of identity', () => {
   const pointers: Array<[string, ContentPointer, readonly PointerStep[]]> = [
     ['an IPNS key', { kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' }, []],
-    ['a DNSLink', { kind: 'dnslink', domain: 'example.org' }, []],
-    ['a Swarm feed', { kind: 'swarm', cid: SWARM_CID }, [{ step: 'swarm-feed', owner: '0x' + '11'.repeat(20), topic: 'a'.repeat(64), index: 3n, target: OTHER_SWARM }]]
+    ['a DNSLink', { kind: 'dnslink', domain: 'example.org' }, []]
   ]
 
   it('accepts any identifier of the record type, and does not say the record fixed it', () => {
     expect(named('ipfs', pointers[0]![1], ipfs(OTHER_CID), pointers[0]![2])).toEqual({ ok: true, fixed: false })
     expect(named('ipfs', pointers[1]![1], ipfs(OTHER_CID), pointers[1]![2])).toEqual({ ok: true, fixed: false })
-    expect(named('bzz', pointers[2]![1], { kind: 'swarm', cid: OTHER_SWARM }, pointers[2]![2])).toEqual({ ok: true, fixed: false })
   })
 
   it('still refuses an identifier of another kind', () => {
-    for (const [, pointer, followed] of pointers.slice(0, 2)) expect(named('ipfs', pointer, { identity: `arw:${ARWEAVE_ID}` }, followed).ok).toBe(false)
-    expect(named('bzz', pointers[2]![1], ipfs(IPFS_CID), pointers[2]![2]).ok).toBe(false)
+    for (const [, pointer, followed] of pointers) expect(named('ipfs', pointer, { identity: `arw:${ARWEAVE_ID}` }, followed).ok).toBe(false)
   })
 
-  it('does not treat an IPNS record the source followed as the record naming the content', () => {
-    expect(recordIdentity({ kind: 'ipfs', cid: IPFS_CID }, [{ step: 'ipns-record', key: 'k', sequence: 1n, target: OTHER_CID }])).toBeUndefined()
+  it('does not treat a DNSLink the source followed as the record naming the content', () => {
+    expect(recordIdentity({ kind: 'ipfs', cid: IPFS_CID }, [{ step: 'dnslink', domain: 'example.org', target: `/ipfs/${OTHER_CID}` }])).toBeUndefined()
     expect(recordIdentity({ kind: 'ipfs', cid: IPFS_CID })).toBe(`cid:${IPFS_CID}`)
   })
 })

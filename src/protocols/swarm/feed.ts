@@ -6,7 +6,6 @@
 
 import { bytesToHex } from 'viem'
 import { ResolutionError } from '../resolution/records.js'
-import type { PointerStep } from '../resolution/records.js'
 import type { Refusal } from '../resolution/providers.js'
 import { lookUpSoc } from './chunk-fetch.js'
 import type { ChunkDeps } from './chunk-fetch.js'
@@ -176,10 +175,22 @@ function targetOf (wrapped: Uint8Array): string {
   return bytesToHex(payload.subarray(TIMESTAMP_BYTES, LEGACY_UPDATE_SPAN)).slice(2)
 }
 
+/**
+ * The hop a followed feed adds to a chain: a signed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. Only the Swarm gatherer makes it
+ * and only the Swarm package reads it, from the `feeds` of a mounted site: the chain a mount reports to the host holds the contenthash and DNSLink hops alone.
+ */
+export interface SwarmFeedStep {
+  readonly step: 'swarm-feed'
+  readonly owner: string
+  readonly topic: string
+  readonly index: bigint
+  readonly target: string
+}
+
 export interface ResolvedFeed {
   /** The reference the feed's newest update points at, lowercase hex. */
   readonly root: string
-  readonly step: PointerStep
+  readonly step: SwarmFeedStep
   readonly index: bigint
   /** The update's whole single-owner chunk, which is what `KeptFeedUpdates` keeps. */
   readonly chunk: Uint8Array

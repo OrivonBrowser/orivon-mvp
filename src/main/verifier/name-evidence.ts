@@ -143,12 +143,12 @@ function provenLine (provenance: Provenance): string {
 }
 
 /** What an `ipfs://`, `ipns://`, `bzz://` or `eth://` address itself establishes: only a CID names the content outright. */
-function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
+function addressLine (pointer: ContentPointer): string {
   switch (pointer.kind) {
     case 'ipfs': return "The address is the content's own hash"
     case 'ipns-key': return 'The address is a key; the content is whatever its signed record names'
     case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
-    case 'swarm': return viaFeed ? 'The address names a Swarm feed; the content is whatever its newest signed update names' : "The address is the content's own hash"
+    case 'swarm': return "The address is the content's own hash"
     case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
     case 'arweave': return 'The address names Arweave content'
     case 'magnet': return 'The address names a torrent, by its info-hash'
@@ -160,12 +160,10 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
   }
 }
 
-function stepRow (step: PointerStep, viaFeed: boolean): EvidenceRow {
+function stepRow (step: PointerStep): EvidenceRow {
   switch (step.step) {
-    case 'contenthash': return step.provenance.via === 'address' ? { term: 'Address', value: addressLine(step.pointer, viaFeed) } : { term: 'Name', value: provenLine(step.provenance) }
-    case 'ipns-record': return { term: 'IPNS record', value: step.viaSource === undefined ? `Signed by its key ${shortId(step.key)}, sequence ${step.sequence.toString()}` : `${step.viaSource} says it followed the key ${shortId(step.key)}, which Orivon did not check` }
+    case 'contenthash': return step.provenance.via === 'address' ? { term: 'Address', value: addressLine(step.pointer) } : { term: 'Name', value: provenLine(step.provenance) }
     case 'dnslink': return { term: 'DNSLink', value: step.viaSource === undefined ? `Via DNS: ${step.domain}, which anyone on the network path could forge` : `${step.viaSource} says it followed the DNS name ${step.domain}, which Orivon did not check` }
-    case 'swarm-feed': return { term: 'Swarm feed', value: `Update ${step.index.toString()}, signed by its owner ${shortId(step.owner)}` }
   }
 }
 
@@ -279,7 +277,7 @@ export function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
 
 /** The installed source that said it followed a hop of the chain, when one did: where the content is then is its word. */
 function sourceOfHop (steps: readonly PointerStep[]): string | undefined {
-  for (const step of steps) if ((step.step === 'ipns-record' || step.step === 'dnslink') && step.viaSource !== undefined) return step.viaSource
+  for (const step of steps) if (step.step === 'dnslink' && step.viaSource !== undefined) return step.viaSource
   return undefined
 }
 
@@ -291,8 +289,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
   if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
-    const viaFeed = provenance.pointers.some((step) => step.step === 'swarm-feed')
-    const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : viaFeed ? 'names a feed whose signed update was checked' : "is the content's own hash"
+    const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step === 'contenthash' && named.provenance.via === 'integration') {
@@ -317,7 +314,7 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
   const provenance = wordedAsCarried(verified, carriedRow, nodeRowOf)
   const loaded = loadedFromOf(provenance, installed)
   const rows = [
-    ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
+    ...provenance.pointers.map(stepRow),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
     ...(loaded === undefined ? [] : loadedFromRows(loaded)),
     { term: 'Checked', value: ago(now - provenance.mountedAt) },

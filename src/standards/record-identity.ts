@@ -15,7 +15,7 @@ import { recordTypeDefinition } from './record-types/index.js'
 const DDOC_REPORTERS: ReadonlySet<RecordType> = new Set<RecordType>(['https', 'http'])
 
 /** Hops a source followed that it chose: where a name's record leads is then the source's word. */
-const MUTABLE_HOPS: ReadonlySet<PointerStep['step']> = new Set<PointerStep['step']>(['ipns-record', 'dnslink', 'swarm-feed'])
+const MUTABLE_HOPS: ReadonlySet<PointerStep['step']> = new Set<PointerStep['step']>(['dnslink'])
 
 export type ReportCheck =
   /** `fixed`: the record named this identity itself, and the report is it. */

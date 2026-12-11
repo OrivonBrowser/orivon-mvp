@@ -11,6 +11,20 @@ import { parseContentPath } from './names.js'
 import type { PathTarget } from './names.js'
 import type { Refusal } from '../resolution/providers.js'
 
+/**
+ * The hop a followed IPNS key adds to a chain: its signed record, its signature and validity checked, and never older than the highest sequence seen for its key. Only this gatherer makes
+ * it and only the IPFS package reads it, from the `records` of a mounted site: the chain a mount reports to the host holds the contenthash and DNSLink hops alone.
+ */
+export interface IpnsRecordStep {
+  readonly step: 'ipns-record'
+  readonly key: string
+  readonly sequence: bigint
+  readonly target: string
+}
+
+/** A hop after the contenthash of a chain this gatherer followed. */
+export type FollowedStep = IpnsRecordStep | Extract<PointerStep, { step: 'dnslink' }>
+
 export interface PointerResolvers {
   readonly ipns: (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<VerifiedIpnsRecord>
   readonly resolveTxt: ResolveTxt
@@ -39,10 +53,10 @@ function next (value: string, from: string): PathTarget {
 }
 
 /** Throws a ResolutionError. `steps` holds only the hops after the contenthash itself. */
-export async function followPointer (pointer: ContentPointer, resolvers: PointerResolvers, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<{ root: CID, steps: PointerStep[] }> {
+export async function followPointer (pointer: ContentPointer, resolvers: PointerResolvers, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<{ root: CID, steps: FollowedStep[] }> {
   let target = targetOf(pointer)
   if (target === undefined) throw new ResolutionError('unsupported', pointer.kind === 'unsupported' ? `${pointer.protocol} content is not supported` : pointer.kind === 'ipfs' || pointer.kind === 'ipns-key' || pointer.kind === 'dnslink' ? 'malformed contenthash' : `a record of kind ${pointer.kind} is not IPFS content`)
-  const steps: PointerStep[] = []
+  const steps: FollowedStep[] = []
   // The DNSLink value a name's resolver already read and chose: followed as the first hop, with no second lookup.
   let named = pointer.kind === 'dnslink' ? pointer.target : undefined
   for (let hops = 0; ; hops++) {

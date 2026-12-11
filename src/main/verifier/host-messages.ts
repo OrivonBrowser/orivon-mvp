@@ -79,9 +79,7 @@ function isPointerStep (value: unknown): value is PointerStep {
   if (!isRecord(value)) return false
   switch (value.step) {
     case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance']) && (value['record'] === undefined || isRecordType(value['record']))
-    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
     case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
-    case 'swarm-feed': return typeof value['owner'] === 'string' && typeof value['topic'] === 'string' && typeof value['index'] === 'bigint' && typeof value['target'] === 'string'
     default: return false
   }
 }
