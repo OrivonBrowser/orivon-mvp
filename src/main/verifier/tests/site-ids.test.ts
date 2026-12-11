@@ -263,6 +263,26 @@ describe('the removal of an integration', () => {
     expect(restarted.owedTo(HOST)).toEqual([pair])
   })
 
+  it('owes the host a pair id a file written before pairs were recorded for the integration holds under the site\'s tag alone, once it is handed again, and never for an integration it was not made through', () => {
+    const before = idsOf()
+    const pair = before.hand(HOST, { owner: SITE, through: MIDDLE })
+    const kept = before.hand(HOST, { owner: SITE, through: OTHER_MIDDLE })
+    before.flush()
+    const written = JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')) as { handed: Record<string, Record<string, string>> }
+    const held = written.handed[HOST]
+    if (held === undefined) throw new Error('the pair was not recorded')
+    for (const id of [pair, kept]) held[id] = (held[id] ?? '').split(',')[0] ?? ''
+    writeFileSync(join(dir, SITE_IDS_FILE), JSON.stringify(written))
+    const restarted = idsOf()
+    expect(restarted.handedFor(MIDDLE)).toBe(false)
+    expect(restarted.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
+    expect(restarted.handedFor(MIDDLE)).toBe(true)
+    expect(restarted.handedFor(OTHER_MIDDLE)).toBe(false)
+    restarted.endOwn(MIDDLE)
+    expect(restarted.owedTo(HOST)).toEqual([pair])
+    expect(restarted.hand(HOST, { owner: SITE, through: MIDDLE })).not.toBe(pair)
+  })
+
   it('names no id anew from a file that cannot be read, and leaves it as it is', () => {
     writeFileSync(join(dir, SITE_IDS_FILE), 'not json')
     idsOf().endOwn(MIDDLE)

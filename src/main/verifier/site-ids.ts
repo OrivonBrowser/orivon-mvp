@@ -204,7 +204,14 @@ export class SiteIds {
   /** Writes down that `host` was handed `id`, made for the owner of `tag`: the host recorded for longest ago is the one let go of first when there are too many, so a host handed a new id is the newest. */
   private record (state: State, host: string, id: string, tag: string): void {
     const held = state.handed.get(host)
-    if (held?.has(id) === true) return
+    if (held?.has(id) === true) {
+      // A pair id handed before it was recorded for the integration too is recorded under both now, so the integration's removal owes it to the host.
+      if (held.get(id) !== tag) {
+        held.set(id, tag)
+        this.later()
+      }
+      return
+    }
     const ids = held ?? new Map<string, string>()
     ids.set(id, tag)
     state.handed.delete(host)
