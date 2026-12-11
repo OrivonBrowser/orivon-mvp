@@ -5,7 +5,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
-import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../../standards/content-id.js'
 import { INSPECT_LIMITS, planInspection } from '../../preview/preview-inspect-rules.js'
 import type { InspectFolderAsk, PreviewAsk } from '../../preview/preview-ports.js'
 import { MAX_HOST_LABEL } from '../../preview/preview-rules.js'
@@ -26,7 +26,7 @@ export function createIpfsPreviewProvider (env: BuiltinEnvironment): CodeProvide
       const parties = servedForHost(env, context)
       const who = { caller: parties.caller, origin: routeOriginOf(parties), sender: parties.sender, ms: msLeft(env, context), signal: context.signal }
       if (fn === 'previewInspectFolder') return await inspectFolder(env, who, args[0], args[1])
-      const cid = typeof args[0] === 'string' ? canonicalCid(args[0]) : undefined
+      const cid = typeof args[0] === 'string' ? canonicalContentId(args[0]) : undefined
       // Text that is no content id is invalid whether or not a tab could be opened.
       if (cid === undefined || cid.length > MAX_HOST_LABEL) throw fail('invalid', 'the request was refused')
       const ask = { cid, ...who }

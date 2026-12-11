@@ -7,7 +7,6 @@ import { MIN_UNPRIVILEGED_PORT } from '../../broker/policy/canonical-host.js'
 import { parsePortSpec } from '../../broker/policy/connect-patterns.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 
 /** The integration that answers a node's code, as far as its API is concerned. */
 export interface DeclaredNode {
@@ -135,12 +134,36 @@ export interface PageNodeSpec {
   readonly holder?: (principal: string, port: number) => PortHolder | undefined
 }
 
-export interface PageNode extends LocalNodeSubsystem {
+/**
+ * A local node as the rest of the shell reaches it: ask for it (`ensure`), read what it is doing, and tell it the verifier host went to sleep. No node runs in a process of the browser's own, so it has no process to
+ * restart, hold or forget: the page starts it at its first connection and deletes what it kept itself when the browser tells it every space is retired (`OrivonIntegrationHost.onForget`, `cleared`).
+ */
+export interface PageNode {
+  /** A mount needs the node: answers its state. Starts nothing, since the node's page starts it at its first connection. */
+  ensure: () => Promise<LocalNodeState>
+  /** What the node is doing; off while the integration is not installed or turned off. */
+  state: () => LocalNodeState
+  /** The node's API origin, `http://127.0.0.1:<port>`. */
+  endpoint: () => string
+  /** The person's switch for the node changed: reads it again, so a node that must not run says why. */
+  reconsider: () => void
+  /** The verifier host went to sleep: no process of the browser's own sleeps with it, so this does nothing. */
+  verifierIdle: () => void
+  /** What decides the node's arguments or route changed: no process of the browser's own is stopped and started again, so this does nothing. */
+  recycle: () => void
+  /** Called whenever what `state` says may have changed; returns the unsubscribe. */
+  onChange: (listener: () => void) => () => void
+  /**
+   * Called when the node's endpoint changed, because its port was taken: whoever fixed the old one in place (the
+   * verifier host holds it for as long as it runs) starts afresh. Returns the unsubscribe.
+   */
+  onEndpointChange: (listener: () => void) => () => void
   /** Reads the node again, tells the listeners when what `state` or `endpoint` says changed, and answers whether it did. */
   refresh: () => boolean
 }
 
-const NOWHERE = 'http://127.0.0.1:0'
+/** The endpoint a node reports while no installed integration declares it: a port nothing listens on. */
+export const NOWHERE = 'http://127.0.0.1:0'
 
 export function createPageNode (spec: PageNodeSpec): PageNode {
   const listeners = new Set<() => void>()
@@ -173,16 +196,10 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
   }
   return {
     ensure: async () => state(),
-    restart: async () => state(),
     state,
-    processInfo: () => undefined,
     endpoint,
-    // The files of a node that runs as a page are the page's own storage, out of the browser's reach: the page deletes its store itself when the browser tells it every space is retired (`OrivonIntegrationHost.onForget`, `cleared`).
-    forget: async () => {},
     reconsider: () => { refresh() },
     verifierIdle: () => {},
-    hold: () => {},
-    held: () => false,
     recycle: () => {},
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     onEndpointChange: (listener) => { endpointListeners.add(listener); return () => { endpointListeners.delete(listener) } },

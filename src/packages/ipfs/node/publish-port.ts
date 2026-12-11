@@ -49,7 +49,7 @@ export const YES_GRACE_MS = 10 * 60_000
 const FIRST_PORT = 49_152
 const PORTS = 16_000
 
-/** The node, as far as this needs it: `LocalNodeSubsystem`. */
+/** The node, as far as this needs it: the page's own controller of the node it runs. */
 export interface PublishedNode {
   /** Stops the node and starts it again with the options of the moment. */
   readonly restart: () => Promise<unknown>

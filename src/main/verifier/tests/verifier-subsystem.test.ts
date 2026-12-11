@@ -8,6 +8,7 @@ import { IDLE_STOP_MS } from '../host-lifecycle.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { lendIpfsNodeOver } from '../../../packages/ipfs/main/tests/ipfs-node-world.test-helpers.js'
 
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
 const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
@@ -75,9 +76,11 @@ async function launch (now = SHIPPED_AT_MS + DAY_MS, ctx: object = {}) {
   NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
   await subsystem.verifierSubsystem.afterReady?.(ctx as never)
   subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false })
+  // The IPFS node is the package's: the standards' install lends it to the list of nodes, and the order says whether the person reads IPFS from it.
+  const ipfs = await lendIpfsNodeOver(() => DEFAULT_LOAD_ORDER, () => [])
   const gate = registered.beforeRequest[0]
   if (gate === undefined) throw new Error('the listening gate was not registered')
-  return { ...subsystem, access, gate, request: async () => await gate({ url: 'https://vitalik.eth/' }, {}) }
+  return { ...subsystem, access, gate, ipfs, request: async () => await gate({ url: 'https://vitalik.eth/' }, {}) }
 }
 
 const tabs = { open: [] as Array<{ tabs: { ids: () => string[], liveWebContents: () => { getURL: () => string } }, window: { isDestroyed: () => boolean } }> }
@@ -150,11 +153,10 @@ describe('the verifier subsystem', () => {
     expect(second).toBe(true)
   })
 
-  it('registers the IPFS node under the words a site\'s evidence calls its endpoint', async () => {
-    await launch()
+  it('knows the IPFS node the package lends under the words a site\'s evidence calls its endpoint', async () => {
+    const { ipfs } = await launch()
     const { lentEndpointNames } = await import('../local-nodes.js')
-    const { ipfsNode } = await import('../ipfs-node.js')
-    expect(lentEndpointNames(undefined)[ipfsNode.endpoint()]).toBe("Orivon's IPFS node")
+    expect(lentEndpointNames(undefined)[ipfs.ipfsNode.endpoint()]).toBe("Orivon's IPFS node")
   })
 
   describe('where IPFS is read from', () => {
@@ -163,7 +165,9 @@ describe('the verifier subsystem', () => {
 
     async function launchWith (source: () => 'node' | 'gateways') {
       const launched = await launch()
-      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()) })
+      const order = (): ReturnType<typeof withIpfsRows> => withIpfsRows(DEFAULT_LOAD_ORDER, source())
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: order })
+      await lendIpfsNodeOver(order, () => ipfsRowSources(true))
       return launched
     }
 
@@ -186,13 +190,13 @@ describe('the verifier subsystem', () => {
 
     it('puts the host to sleep when the choice changes, and its next start follows the new choice', async () => {
       let source: 'node' | 'gateways' = 'node'
-      const { request, ipfsSettingsChanged } = await launchWith(() => source)
+      const { request, loadOrderChanged } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
       expect(started(0)?.config).toHaveProperty('ipfsNode')
       source = 'gateways'
-      ipfsSettingsChanged('source')
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(true)
       forks()[0]?.emit('exit', 0)
       void request()
@@ -201,11 +205,10 @@ describe('the verifier subsystem', () => {
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
-    it('stops the IPFS node whether it is held or not when the tunnel setting changes', async () => {
+    it('asks the IPFS node to recycle, and does not tell it the host slept, when the tunnel setting changes', async () => {
       const launched = await launchWith(() => 'node')
-      const { ipfsNode } = await import('../ipfs-node.js')
-      const recycled = vi.spyOn(ipfsNode, 'recycle')
-      const slept = vi.spyOn(ipfsNode, 'verifierIdle')
+      const recycled = vi.spyOn(launched.ipfs.ipfsNode, 'recycle')
+      const slept = vi.spyOn(launched.ipfs.ipfsNode, 'verifierIdle')
       launched.tunnelDefaultChanged()
       expect(recycled).toHaveBeenCalledTimes(1)
       expect(slept).not.toHaveBeenCalled()
@@ -267,9 +270,8 @@ describe('the verifier subsystem', () => {
     it('stops the nodes and the host when the answer about a proxy of the system moves while it decides their route, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
       const launched = await launchWith(() => 'node')
       launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
-      const { ipfsNode } = await import('../ipfs-node.js')
       const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
-      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const recycled = vi.spyOn(launched.ipfs.ipfsNode, 'recycle')
       const leaveOwnRequests = await wholeBrowser(() => true)
       let answer = 'DIRECT'
       // With the whole browser on the tunnel the host reads the answer when it builds its config, on the clock the tests run on: the questions are asked from there.
@@ -300,9 +302,8 @@ describe('the verifier subsystem', () => {
     it('restarts nothing at the first answer when that answer decides no route, a start with no proxy and the whole browser off, and still restarts at each change after it', async () => {
       const launched = await launchWith(() => 'node')
       launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
-      const { ipfsNode } = await import('../ipfs-node.js')
       const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
-      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const recycled = vi.spyOn(launched.ipfs.ipfsNode, 'recycle')
       let wide = false
       const leaveOwnRequests = await wholeBrowser(() => wide)
       let answer = 'DIRECT'
@@ -334,13 +335,13 @@ describe('the verifier subsystem', () => {
     })
 
     it('hands the host a per-profile salt for the node\'s partition keys, the same at every start', async () => {
-      const { request, ipfsSettingsChanged } = await launchWith(() => 'node')
+      const { request, idleHost } = await launchWith(() => 'node')
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
       const salt = started(0)?.config?.ipfsNode?.partitionSalt
       expect(salt).toMatch(/^[0-9a-f]{64}$/)
-      ipfsSettingsChanged('source')
+      idleHost()
       forks()[0]?.emit('exit', 0)
       void request()
       await vi.advanceTimersByTimeAsync(0)
@@ -366,32 +367,30 @@ describe('the verifier subsystem', () => {
 
     it('never forks the IPFS node for a host that asks for it while IPFS is read from public gateways, and says where to switch it on', async () => {
       let source: 'node' | 'gateways' = 'gateways'
-      const { request } = await launchWith(() => source)
-      const { ipfsNodeState } = await import('../ipfs-node.js')
+      const { request, ipfs } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
       forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
       await vi.advanceTimersByTimeAsync(0)
       expect(forks()).toHaveLength(1)
-      expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining('public gateways') as string })
-      expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
+      expect(ipfs.ipfsNode.state()).toMatchObject({ state: 'off', reason: expect.stringContaining('public gateways') as string })
+      expect(ipfs.ipfsNode.state()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
       source = 'node'
     })
 
     it('lets the node run again, with the refusal forgotten, once the person reads IPFS from it', async () => {
       let source: 'node' | 'gateways' = 'gateways'
-      const { request, ipfsSettingsChanged } = await launchWith(() => source)
-      const { ipfsNodeState, IPFS_NODE_MISSING } = await import('../ipfs-node.js')
+      const { request, loadOrderChanged, ipfs } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
       forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
       await vi.advanceTimersByTimeAsync(0)
       source = 'node'
-      ipfsSettingsChanged('source')
+      loadOrderChanged()
       // The gateways' refusal is gone: what is left is that no node is installed in this test.
-      expect(ipfsNodeState()).toEqual({ state: 'off', reason: IPFS_NODE_MISSING })
+      expect(ipfs.ipfsNode.state()).toEqual({ state: 'off', reason: ipfs.IPFS_NODE_MISSING })
     })
 
     it('lists the node\'s endpoint in the view while IPFS is read from it, and the gateways alone when it is not', async () => {

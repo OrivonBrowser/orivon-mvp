@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
 import { ADDRESS_PROBLEM, APP_UPDATES_NOTE, HELD_LINE, NO_SWITCH_NOTE, NYM_OFF_LINE, NYM_OFF_LINK, PROXY_UNSET_LINE, SETTINGS_LINK, TUNNEL_KINDS, addressChangeWords, openedLine, tunnelListModel } from '../site-info/tunnels-model.js'
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 const base: SiteInfo = {
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
@@ -103,11 +103,19 @@ describe('the rows of a website', () => {
     expect(row(tunnelListModel(withTunnel({ via: 'nym', blocked: { nym: 'nym-off' } }), noView), 'nym')?.disabled).toBe(false)
   })
 
-  it('keeps the hints: Swarm, and unreadable settings fix every switch', () => {
-    expect(tunnelListModel(withTunnel({ swarm: true }), noView).notes[0]?.text).toContain('Swarm')
+  it('keeps the hints: an address only a node reads, and unreadable settings fix every switch', () => {
+    expect(tunnelListModel(withTunnel({ nodeOnly: true, nodeOnlyBy: 'Swarm' }), noView).notes[0]?.text).toContain('Swarm loads this address only from a program on this computer')
     const unreadable = tunnelListModel(withTunnel({ unreadable: true, via: 'nym' }), noView)
     for (const one of unreadable.rows) expect(one.disabled).toBe(true)
     expect(unreadable.notes[0]).toMatchObject({ down: true })
+  })
+
+  it('names a third-party integration as every screen does, and drops the hint once the nodes follow the tunnel the site is on', () => {
+    const nodeOnly = { nodeOnly: true, nodeOnlyBy: 'Relay from relay.example' }
+    expect(tunnelListModel(withTunnel(nodeOnly), noView).notes[0]?.text).toContain('Relay from relay.example loads this address only from a program on this computer')
+    const browserTunnel = { via: 'nym', defaultKind: 'nym', nodes: true, blocked: {}, proxy: tunnel.proxy, unreadable: false, tabs: [] } as const
+    expect(tunnelListModel(withTunnel({ ...nodeOnly, via: 'nym' }, { browserTunnel }), noView).notes).toEqual([])
+    expect(tunnelListModel(withTunnel({ ...nodeOnly, via: 'nym' }, { browserTunnel: { ...browserTunnel, nodes: false } }), noView).notes[0]?.text).toContain('loads this address only from a program on this computer')
   })
 
   it('says what the profile gives the extensions', () => {

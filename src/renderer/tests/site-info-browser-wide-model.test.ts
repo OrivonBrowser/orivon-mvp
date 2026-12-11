@@ -8,7 +8,7 @@ import { ownRequestsWords, removedTunnelWords } from '../pages/shared/tunnel-wor
 // browser's tunnel, the switch for the nodes and what the prompt lists.
 
 const PROXY = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: PROXY }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: PROXY }
 const NODES = ['Alpha', 'Beta']
 const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: NODES, blocked: {}, proxy: PROXY, unreadable: false, tabs: [] }
 const base: SiteInfo = {

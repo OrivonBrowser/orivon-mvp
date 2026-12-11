@@ -3,9 +3,8 @@
 
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { ipfsNodeRowUsed } from './host-config.js'
+import { ipfsNodeEndpoint, ipfsNodeRowUsed } from './host-config.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
-import { ipfsNodeEndpoint } from './ipfs-node.js'
 import { lentEndpointRows } from './local-nodes.js'
 import { lightClientView } from './status-view.js'
 import type { LightClientView } from './status-view.js'
