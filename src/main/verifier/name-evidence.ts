@@ -9,7 +9,7 @@ import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf } from '../../protocols/resolution/loaded-under.js'
 import { nameOf, readerChecks } from '../../standards/record-reading.js'
-import { HELIOS, rootId } from '../../protocols/resolution/records.js'
+import { HELIOS, followedVersion, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
@@ -151,23 +151,31 @@ function contentWords (type: string): string {
   return name === undefined ? 'names content by its own identifier' : `names content by its own identifier (${name})`
 }
 
-/** What a typed address itself establishes. */
-function addressLine (pointer: ContentPointer): string {
+/** What an address of content that stays the same while its content moves (a feed) says it names: the content its reader followed to the latest version it found, never the content's own hash and never the newest version there is (no source can prove a feed's freshness). */
+const FOLLOWED_WORDS = 'names content its reader followed to the latest version it found'
+
+/** How an address of content says what it names: as followed content when its source followed it to a version of its own (`followedVersion`), else by what its type is read by (`contentWords`). */
+const namedWords = (type: string, followed: boolean): string => followed ? FOLLOWED_WORDS : contentWords(type)
+
+/** What a typed address itself establishes, as the words that follow "The address" (the row's value) and "Address verified: it" (the line). `followed`: its source followed the content to a version of its own, so the address is not the content's hash. */
+function addressWords (pointer: ContentPointer, followed: boolean): string {
   switch (pointer.kind) {
-    case 'content': return `The address ${contentWords(pointer.type)}`
-    case 'key': return 'The address is a key; the content is whatever its signed record names'
-    case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
-    case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
-    case 'web3': return 'The address names a contract that serves a site through web3://'
-    case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
-    case 'link': return 'The address is a link, which is shown and never loaded'
-    case 'unsupported': return `The address names ${pointer.protocol} content, which this build cannot load`
+    case 'content': return namedWords(pointer.type, followed)
+    case 'key': return 'is a key; the content is whatever its signed record names'
+    case 'dnslink': return 'is a DNS name, followed through DNSLink'
+    case 'url': return `names a web server (${new URL(pointer.url).host}), which nothing proves`
+    case 'web3': return 'names a contract that serves a site through web3://'
+    case 'ddoc-root': return 'names a DDOC bundle, by its hash'
+    case 'link': return 'is a link, which is shown and never loaded'
+    case 'unsupported': return `names ${pointer.protocol} content, which this build cannot load`
   }
 }
 
-function stepRow (step: PointerStep): EvidenceRow {
+const addressLine = (pointer: ContentPointer, followed: boolean): string => `The address ${addressWords(pointer, followed)}`
+
+function stepRow (step: PointerStep, followed: boolean): EvidenceRow {
   switch (step.step) {
-    case 'contenthash': return step.provenance.via === 'address' ? { term: 'Address', value: addressLine(step.pointer) } : { term: 'Name', value: provenLine(step.provenance) }
+    case 'contenthash': return step.provenance.via === 'address' ? { term: 'Address', value: addressLine(step.pointer, followed) } : { term: 'Name', value: provenLine(step.provenance) }
     case 'dnslink': return { term: 'DNSLink', value: step.viaSource === undefined ? `Via DNS: ${step.domain}, which anyone on the network path could forge` : `${step.viaSource} says it followed the DNS name ${step.domain}, which Orivon did not check` }
   }
 }
@@ -290,11 +298,12 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   const named = provenance.pointers[0]
   const viaDns = provenance.pointers.find((step) => step.step === 'dnslink')
   const term = named?.step === 'contenthash' && named.provenance.via === 'address' ? 'Address' : 'Name'
+  const followed = followedVersion(provenance.root, provenance.version) !== undefined
   const sourced = sourceOfHop(provenance.pointers)
   if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
   if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
-    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : named.pointer.kind === 'content' ? contentWords(named.pointer.type) : "is the content's own hash"
+    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : addressWords(named.pointer, followed)
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step === 'contenthash' && named.provenance.via === 'integration') {
@@ -318,8 +327,9 @@ function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: strin
 export function liveNameEvidence (verified: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined, nodeRowOf: NodeRowOf = () => undefined, carriedRow: (handle: string) => boolean = () => false): NameEvidence {
   const provenance = wordedAsCarried(verified, carriedRow, nodeRowOf)
   const loaded = loadedFromOf(provenance, installed)
+  const followed = followedVersion(provenance.root, provenance.version) !== undefined
   const rows = [
-    ...provenance.pointers.map(stepRow),
+    ...provenance.pointers.map((step) => stepRow(step, followed)),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
     ...(loaded === undefined ? [] : loadedFromRows(loaded)),
     { term: 'Checked', value: ago(now - provenance.mountedAt) },
@@ -369,7 +379,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
     : !content.pointersVerified
       ? content.via === 'key' ? "Through a key whose latest value only a reader said, which nothing here checked" : 'Through a DNSLink, which anyone on the network path could forge'
       : address
-        ? content.via === 'key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
+        ? content.via === 'key' ? 'A key whose signed record named the content when it was kept offline' : content.followed === true ? `The address ${FOLLOWED_WORDS} when it was kept offline` : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
     content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },

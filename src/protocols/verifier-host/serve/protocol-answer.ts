@@ -5,7 +5,7 @@
 import { MAX_FOLDER_ENTRIES, MAX_FOLDER_NAME } from '../../resolution/folder.js'
 import type { FolderEntry } from '../../resolution/folder.js'
 import { IDENTITY_TEXT, ResolutionError } from '../../resolution/records.js'
-import { MAX_GATHER_READ_BYTES, clipMessage } from '../protocol.js'
+import { MAX_GATHER_READ_BYTES, VERSION_TEXT, clipMessage } from '../protocol.js'
 import type { ProtocolForm } from '../protocol.js'
 
 /** The most a read may hand back, as the contract bounds it. */
@@ -27,8 +27,6 @@ export const MOUNT_PROBLEMS = ['not-found', 'unavailable', 'unsupported', 'refus
 export type MountProblem = typeof MOUNT_PROBLEMS[number]
 
 const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
-/** A version a row names for its mount sits inside the entity tag of the page: printable ASCII, and neither a space nor the quote that ends the tag. */
-const VERSION_TEXT = /^[\x21\x23-\x7e]{1,128}$/
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/
 const HEADER_VALUE = /^[\x20-\x7e]{0,1024}$/
 const MEDIA_TYPE = /^[A-Za-z0-9!#$&^_.+-]{1,127}\/[A-Za-z0-9!#$&^_.+-]{1,127}(?:\s*;[\x20-\x7e]*)?$/

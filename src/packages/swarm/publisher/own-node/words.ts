@@ -1,6 +1,8 @@
 // The sentences the person reads about the node they named. Fixed text: nothing a node answers is ever put into one, and none repeats any part of
 // the address or the token, because an address may hold a key.
 
+import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from '../own-node-page-words.js'
+
 /** How a check of the node ended, in the fixed words a report counts. */
 export const CHECK_OUTCOMES = ['ok', 'unreachable', 'not-a-node', 'token', 'address'] as const
 export type CheckOutcome = typeof CHECK_OUTCOMES[number]
@@ -27,16 +29,19 @@ export const CHECK_WORDS: Readonly<Record<Exclude<CheckOutcome, 'ok'>, string>> 
   address: 'That address cannot be used. Check what it starts with.'
 }
 
-/** What a request to the node that was in use says when it cannot be made. */
+/**
+ * What a request to the node that was in use says when it cannot be made, told to the site that asked: one line of at most 80 characters, which is all an integration's words may be.
+ * The longer words the person reads about the same node, on the Swarm package page, are above.
+ */
 export const NODE_WORDS = {
-  none: 'No node of yours is named on the Swarm package page, so nothing was sent. Name one there, or choose Orivon\'s own node.',
-  unreachable: 'Orivon could not reach your Swarm node. Check that it is running and that its address on the Swarm package page is right. Nothing was sent to any other node.',
-  token: 'Your Swarm node refused the token, or asks for one. Paste a token on the Swarm package page. Nothing was sent to any other node.',
-  notReady: 'Your Swarm node is not ready yet: it is still finding peers or syncing. Try again in a moment. Nothing was sent to any other node.',
-  browserNodeOnly: 'This call goes through Orivon\'s own Swarm node for now, and you chose a node of your own, so nothing was sent. Choose Orivon\'s own node on the Swarm package page to make it. An upload made with the newest Swarm code does go through your node.',
-  noStorage: 'Your Swarm node did not list its storage. Check that it is running and that the token is right, then try again.',
-  noBatch: 'Your Swarm node has no usable postage batch for this. Buy one on your node (for example with swarm-cli stamp buy), wait for it to be usable, then publish again. Orivon does not pay for your node\'s storage.',
-  notAgain: 'Your Swarm node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'
+  none: OWN_NODE_PAGE_WORDS.none,
+  unreachable: OWN_NODE_PAGE_WORDS.unreachable,
+  token: OWN_NODE_PAGE_WORDS.token,
+  notReady: OWN_NODE_PAGE_WORDS.notReady,
+  browserNodeOnly: "This needs Orivon's own node: choose it in the Swarm package. Nothing was sent.",
+  noStorage: OWN_NODE_PAGE_WORDS.noStorage,
+  noBatch: OWN_NODE_BATCH_WORDS['no-batch'],
+  notAgain: 'Your Swarm node answered, but not as asked, so Orivon did not accept it.'
 } as const
 
 /** What a token box holds that is not a token. */

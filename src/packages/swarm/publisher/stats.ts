@@ -14,8 +14,8 @@ import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
  */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'check-refused', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
 export type UploadOutcome = typeof UPLOAD_OUTCOMES[number]
-/** How a feed making or update ended: `bounded` is one past what a site may spend or have. */
-export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded'] as const
+/** How a feed making or update ended: `bounded` is one past what a site may spend or have, `refused` one the browser's own limit on its calls stopped, which the same call passes once it has gone quiet. */
+export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded', 'refused'] as const
 export type FeedOutcome = typeof FEED_OUTCOMES[number]
 export const VERDICT_KINDS = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned'] as const
 export type SwarmVerdict = typeof VERDICT_KINDS[number]

@@ -15,11 +15,11 @@ describe('Auto\'s first question', () => {
     expect(spec.message).toBe('In Auto, Helper goes ahead with no question when it changes something, reads a website, publishes, or reads an address it wrote itself.')
   })
 
-  it('says what a page it reads can do, what the check before publishing still does, that signing and paying still ask, and that the panel switches it back', () => {
+  it('says what a page it reads can do, that a check before publishing belongs to the integration, that signing and paying still ask, and that the panel switches it back', () => {
     const lines = (spec.detail ?? '').split('\n')
     expect(lines).toHaveLength(4)
     expect(lines[0]).toContain('A page it reads can steer it into sending what it knows or publishing')
-    expect(lines[1]).toContain('A check that finds a key or private data in a folder still stops the publish and tells the agent')
+    expect(lines[1]).toContain("The browser runs no check of what is published: a check before publishing is the publishing integration's own, if it runs one")
     expect(lines[2]).toContain('Signing with your Account and paying still ask you each time')
     expect(lines[3]).toContain('switch it back from the panel at any time')
   })
