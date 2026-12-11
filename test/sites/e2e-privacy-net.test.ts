@@ -201,7 +201,8 @@ it('shows the six privacy rows and the seven tunnel rows in Settings, saves a ch
     expect(await page.locator('#row-secure-dns option').allTextContents()).toEqual(['Quad9, or this computer\'s DNS if Quad9 cannot be reached', 'Off (use this computer\'s DNS)', 'Automatic (use secure DNS when the provider offers it)', 'Cloudflare only (1.1.1.1)', 'Quad9 only (9.9.9.9)'])
     await page.evaluate(() => { document.querySelector('.group-label')?.scrollIntoView() })
     await shoot(page, 'settings-privacy-rows')
-    await page.locator('#row-resolve-behind-proxy').scrollIntoViewIfNeeded()
+    // The page draws its rows again as main's first answers land (the profile's words, the history the visit adds), so one evaluation finds the row at the moment it scrolls: a handle held across the scroll's wait for the row to be stable is detached by a redraw.
+    await page.locator('#row-resolve-behind-proxy').evaluate((row) => { row.scrollIntoView({ block: 'nearest' }) })
     await shoot(page, 'settings-privacy-relay-row')
 
     await page.locator('a.nav-item[href="/tunnels"]').click()

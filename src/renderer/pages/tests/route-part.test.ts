@@ -91,6 +91,59 @@ describe('Nym in the tunnel part', () => {
   })
 })
 
+describe('a reload main pushed', () => {
+  const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+  const site: TunnelRowView = { origin: 'https://news.example', kind: 'site', entry: 'nym', state: 'ok', profile: 'nym', apart: true, apartIn: ['nym'] }
+
+  it('draws nothing when it finds what the page already shows, and draws a change', async () => {
+    let answer: unknown = { rows: [site], nym: { state: 'ready' } }
+    const { part: route, request, notify } = part(async () => answer)
+    await route.load()
+    notify.mockClear()
+    request.mockClear()
+
+    expect(route.handle('route.changed', undefined)).toBe(true)
+    await settle()
+    expect(request, 'it read the list and the status again').toHaveBeenCalledTimes(2)
+    expect(notify, 'a health tick that changes nothing shown').not.toHaveBeenCalled()
+
+    answer = { rows: [site], nym: { state: 'failed', reason: 'down' } }
+    route.handle('route.changed', undefined)
+    await settle()
+    expect(notify, 'what Nym is doing changed').toHaveBeenCalledTimes(1)
+
+    notify.mockClear()
+    answer = { rows: [], nym: { state: 'failed', reason: 'down' } }
+    route.handle('route.changed', undefined)
+    await settle()
+    expect(notify, 'a site left the list').toHaveBeenCalledTimes(1)
+
+    // Nym's own push moved what the page holds, so the next answer is drawn even when it is the one before.
+    notify.mockClear()
+    route.handle('nym.changed', { nym: { state: 'ready' } })
+    expect(notify).toHaveBeenCalledTimes(1)
+    notify.mockClear()
+    route.handle('route.changed', undefined)
+    await settle()
+    expect(route.nym).toEqual({ state: 'failed', reason: 'down' })
+    expect(notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('still draws a load the page or a press asked for, whatever it finds', async () => {
+    const { part: route, notify } = part({ rows: [site], nym: { state: 'ready' } })
+    await route.load()
+    await route.load()
+    expect(notify).toHaveBeenCalledTimes(2)
+    notify.mockClear()
+
+    const asked = route.load()
+    route.handle('route.changed', undefined)
+    await asked
+    await settle()
+    expect(notify, 'a push folded into a load the page asked for does not take that draw away').toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('what Settings says of a site that chose the installed tunnel', () => {
   const site = (patch: Partial<TunnelRowView> = {}): TunnelRowView => ({ origin: 'https://news.example', kind: 'site', entry: 'integration', state: 'idle', profile: 'integration', apart: true, apartIn: ['integration'], ...patch })
 
