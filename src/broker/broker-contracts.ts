@@ -203,6 +203,12 @@ export interface Broker extends BrokerPresenceGrants {
      * and cannot fail. */
     registeredOriginsSync(): readonly string[]
     /**
+     * Every site the browser's grants name, each once: the origins of the persisted apps, the origins registered this session, and the sites that hold a code grant (one that holds nothing else, such
+     * as a site that only publishes through an integration, is named by that alone). For a one-time move of what an earlier version kept for a site, which must reach every site that may own it.
+     * Synchronous and never throws, as `registeredOriginsSync` is; no integration is named.
+     */
+    grantedSitesSync(): readonly string[]
+    /**
      * The settings permissions list for apps NOT loaded this session, read off
      * disk. DISPLAY ONLY -- nothing here is a live grant, and no capability
      * call can be served from it (docs/open-questions.md A137). The app name
