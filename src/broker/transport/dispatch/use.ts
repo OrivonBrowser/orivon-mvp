@@ -197,7 +197,7 @@ async function providersDecided (router: UseRouter | undefined, codes: readonly 
   await new Promise<void>((resolve) => {
     const end = (): void => { abandoned.removeEventListener('abort', end); resolve() }
     abandoned.addEventListener('abort', end, { once: true })
-    void Promise.allSettled(waits).then(end)
+    void Promise.allSettled(waits).then(end) // orivon:floating-ok -- allSettled never rejects, and `end` only resolves
   })
   // For the report: the codes the request waited for and how the wait ended, never the asker.
   console.warn(`[use] a request of ${lacking.map(named).join(',')} found no provider while its providers were being decided, and waited ${String(Date.now() - began)} ms: ${abandoned.aborted ? 'its time ran out or its page left' : 'they were decided'}`)
