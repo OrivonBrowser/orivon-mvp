@@ -309,7 +309,7 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
       ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
       : undefined
   // The box that keeps the site's id is one more row of the same question: said once after what the site added.
-  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} forget it with the Delete unless you untick the box below` : undefined
+  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} are asked to forget it with the Delete unless you untick the box below` : undefined
   if (lead !== undefined) return id === undefined ? `${lead}:` : `${lead}. ${id}:`
   const libraries = status?.libraries ?? []
   const libraryLine = libraries.length === 0 ? undefined : `The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
@@ -317,8 +317,8 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
   return id === undefined ? `${first} ${libraryLine}` : `${first} ${libraryLine} ${id}:`
 }
 
-/** The text of the box that ends the site's id with the Delete: what the integrations that know the site do when it is ticked. */
-export const ID_ROW_WORDS = 'Forget it in every integration that knows it (what they kept for it goes with it)'
+/** The text of the box that ends the site's id with the Delete: what the integrations that know the site are asked to do when it is ticked. */
+export const ID_ROW_WORDS = 'Ask every integration that knows it to forget it, and what it kept for it'
 
 /** What the line under that box says of the id, ticked or not: ticked, the integrations are asked to let go and the site is handed a new id; unticked, the site keeps its id, and every integration it used can recognise it when it is added again, which is the cost of keeping what they kept. */
 export function idWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {
