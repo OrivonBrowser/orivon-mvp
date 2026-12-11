@@ -120,33 +120,31 @@ async function pageError (fn: string, args: readonly unknown[]): Promise<{ reado
   }, CODE, fn, [...args])
 }
 
-/** The report page, opened from the chrome when it is not open yet. */
-async function reportPage (): Promise<Page> {
+/** The report page, opened anew from the chrome: a report is the browser as it stands when its page opens, so each look at it begins by closing the page that was open. */
+async function openReportPage (): Promise<Page> {
   const open = (): Page | undefined => app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed())
-  if (open() === undefined) {
-    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
-    expect(await waitFor(() => open() !== undefined), 'orivon://report did not open').toBe(true)
-  }
+  for (let stale = open(); stale !== undefined; stale = open()) await stale.close()
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+  expect(await waitFor(() => open() !== undefined), 'orivon://report did not open').toBe(true)
   const page = open() as Page
   await page.waitForSelector('#report-what')
   return page
 }
 
 /**
- * The report the person would send now, made again until it states a count of the servers asked: the page tells its package what changed at most once a second. The description changes at
- * each try, so that the preview, which main rebuilds after each change, is the one asked for.
+ * The report the person would send now, looked at again until it states an attempt at a server: the page tells its package what changed at most once a second, so a report opened in the
+ * same moment as the reads is made before the first word of them arrives.
  */
 async function reportOfServers (): Promise<{ readonly text: string, readonly servers: ServersReported | undefined }> {
+  const what = 'The servers of Gnosis Chain'
   let read: { text: string, report: ReportRead | undefined } = { text: '', report: undefined }
-  let tries = 0
   const counted = await waitFor(async () => {
-    const what = `The servers of Gnosis Chain, read ${String(++tries)}`
-    const page = await reportPage()
+    const page = await openReportPage()
     await page.fill('#report-what', what)
     if (!await waitFor(async () => { read = await readReportPreview<ReportRead>(page); return read.report?.description === what }, 15_000)) return false
     return (read.report?.diagnostics?.packages?.helios?.gnosisServers?.tried ?? 0) > 0
   }, 45_000)
-  expect(counted, `the report never stated an attempt at a server: ${read.text.slice(0, 300)}`).toBe(true)
+  expect(counted, `the report never stated an attempt at a server; its packages read ${JSON.stringify(read.report?.diagnostics?.packages ?? null).slice(0, 700)}`).toBe(true)
   return { text: read.text, servers: read.report?.diagnostics?.packages?.helios?.gnosisServers }
 }
 
