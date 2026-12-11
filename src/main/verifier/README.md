@@ -242,7 +242,7 @@ host) would end the race for good, and is a change to the certificate check.
 **The certificate check goes on every session, through `session-created`.** A partition without
 it cannot load any host the verifier serves. A network service that restarts starts without it, so the check goes on each
 session again when that session's own context answers, and the host is put to sleep, so its next request starts one (its own `net`
-context ended with the old service; the IPFS and Swarm nodes stop with it and start again at their next ask); requests wait meanwhile ([`../sessions/README.md`](../sessions/README.md), the network service's design note).
+context ended with the old service); the nodes are pages of their own and are not stopped by it; requests wait meanwhile ([`../sessions/README.md`](../sessions/README.md), the network service's design note).
 
 **The proxy check runs in main, not in the host** ([`proxy-check.ts`](proxy-check.ts), asked by [`host-proxy.ts`](host-proxy.ts), which also hands the host the tunnel's front while the whole browser is on the tunnel, and the tunnel profile's front for the fetches of a website in that profile). It needs
 `app.resolveProxy`, and a `utilityProcess` has no `session` to ask. It runs once per host start,
@@ -254,19 +254,15 @@ answers `eth-rpc` for Ethereum; false with none installed or on, and before anyt
 feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host.** Each node is an installed integration's
+**A local node runs as its package's page, beside the verifier host.** Each node is an installed integration's
 page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
 adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host may ask for, whose state the host is told, whose endpoint the popover shows and whose person's choice a load order change reads: the
 IPFS package's is [`../../packages/ipfs/main/node-subsystem.ts`](../../packages/ipfs/main/node-subsystem.ts), the Swarm package's [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts); the list names no node of its own.
-No node runs in a process of the browser's own, so the node's page starts it at its first connection and the node answers `ready`, `starting`,
-`failed` or `off` with the reason in words; it has no process to hold, restart or forget, and `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing for it.
-It does
-not start when a proxy the system itself sets is configured (its sockets would go around it, T20); with the whole
-browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies
-it starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
-over on the node's `route-ask`, and tells it when the address stops being right), is switched to the other path by
-`tunnelDefaultChanged` when a setting or the proxy answer flips, and is off with the tunnel's reason when the
-tunnel cannot carry it
+The browser forks no process for a node, supervises none and stops none when it is idle: the integration's page holds the port from its own start and starts the node at its first connection,
+and the node answers `ready`, `starting`, `failed` or `off` with the reason in words. A node has no process to hold, restart or forget, so `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing
+for it, and the verifier host sleeping leaves it running. A node's connections go out through `orivon.net` as any integration's do: a proxy the system itself sets refuses its sockets rather than letting them go around it (T20),
+and the route its page leaves by is its integration host's ([`../integration-host/README.md`](../integration-host/README.md)). What stays here is the tunnel's side of it, in [`node-route.ts`](node-route.ts): whether the person asked the
+nodes to follow the tunnel ("Use tunnel to run network nodes", `network.tunnel.nodes`, default off), whether a proxy of the system decides it, and whether the nodes may serve a website of a tunnel
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 The Swarm node's chain reads are the node page's: [`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts) answers them, with the answerer and the broadcast gate beside it
@@ -284,11 +280,9 @@ storage for the node, so the gate refuses every transaction the node signs and c
 With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
-`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node does not start when its files are
-missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for
-each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
-then hashes the bytes it runs itself), or in a build that serves its content from its own endpoints. Both processes are
-kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
+`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node's page reads each of its files once and runs only the bytes it hashed against the pins the build holds
+(`../../protocols/local-node/pinned-file.ts`); [`local-node-artifact.ts`](local-node-artifact.ts) finds a node's files and checks them against those pins (`verifyArtifact`), which the specs that run a node's component live use.
+[`process-supervisor.ts`](process-supervisor.ts) keeps the verifier host's process, and the Nym host's ([`../route/nym-supervisor.ts`](../route/nym-supervisor.ts)): forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
 **Where IPFS is read from applies at once.** The IPFS node says it is switched off when the node's row of the load order (the registry's data-gathering rows) flips to Off, and runs again when it flips back (`ipfsChoiceFlipped` in the IPFS package's `node-subsystem.ts`); the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
@@ -304,7 +298,7 @@ is built at all. The lookup service does not restart the
 host: the reader integration reads the switch from the values its host is lent.
 `forgetNodeData` (cached data, all history) replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
 seconds at most), taking what it held in memory (`forget-node-data.ts`); a node that runs as a page deletes its own database when it is told the clear. Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
-data was cleared, which the announcer side answers by forgetting what it kept.
+data was cleared, which tells every integration host that every space is retired (`hosted-providers.ts`).
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierRecordFetch`,

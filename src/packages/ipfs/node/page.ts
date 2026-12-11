@@ -135,7 +135,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
-  // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and what it counts of its calls and holds.
+  // The page tells the browser's side what it keeps (the settings the main side keeps a copy of) and where the node stands in being reached, and what it counts of its calls and holds.
   const notes = createPublishNotes({ kept: () => names.count(), held: told.holds })
   const reporter = createReporter({
     notes,

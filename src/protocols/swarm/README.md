@@ -65,11 +65,11 @@ holds `ChunkChecker`, which answers what `verifyCac` answers and tells its calle
 the thread that asks. `SwarmGathererOptions.checker` is the one `ChunkSource` uses for a chunk fetched alone and for the leaves of a
 `/bytes` answer, and `BlockMemory.recallKept` is passed the same notion for a row read back from the store behind it. A process that
 wants the hashing off its own thread passes a checker that runs it elsewhere; this directory still imports nothing from `node:`, and no
-caller passes one today, so every chunk is checked in the thread that reads it. The
+caller passes one: the reader runs in the Swarm package's page, so every chunk is checked in the thread that reads it. The
 leaves of a `/bytes` answer are all handed to the checker as soon as they are whole, answered in order, and the first that fails ends
 the read: the leaves before it are used and that one and every one after it are fetched alone, as when each was checked in turn. A
 single-owner chunk is checked where it was, since a feed update is one chunk. The mount's log line and a large file's say where the
-checks ran: `checked on N threads`, or `checked in the host` when no thread was used.
+checks ran (`CheckTally`): `checked in the host`, which is how `CheckedOn` names the thread that asked, and no check runs on another thread.
 
 **The gatherer keeps verified chunks through an option, and never touches a disk.** `SwarmGathererOptions.memory` is the
 `BlockMemory` ([`../gateways/cache.ts`](../gateways/cache.ts)) a gatherer keeps chunks in between mounts; unset, it is an in-memory
