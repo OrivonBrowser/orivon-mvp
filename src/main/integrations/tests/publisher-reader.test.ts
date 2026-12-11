@@ -177,6 +177,23 @@ describe('who publishes a site, as far as this build can tell', () => {
     expect(await reader(owned(), recorded(null), { ok: true, values: ['/ipns/other.example.org'] }).read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
   })
 
+  it('reads the key of a DNSLink value with a slash after it or spaces around it, and a key only from a value of its record type\'s DNSLink namespace', async () => {
+    const dns = (...values: string[]) => reader(owned(), recorded(null), { ok: true, values })
+    expect(await dns(`/ipns/${KEY}/`).read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'dnslink', key: KEY } })
+    expect(await dns(` /ipns/${KEY} `).read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'dnslink', key: KEY } })
+    for (const value of [`ipns://${KEY}`, `/ipns/${KEY}//`, `/ipns/${KEY}/index.html`, `/ipfs/${KEY}`, `/ipns/${CID}`, `/IPNS/${KEY}`, KEY]) {
+      expect(await dns(value).read('https://example-com.ipns.orivon'), value).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    }
+  })
+
+  it('reads the key of a default record with a slash after it, and none from a default that is not of the IPNS protocol', async () => {
+    const result = (ownerDefault: Records['ownerDefault']) => reader(owned(), recorded(ownerDefault)).read('https://bisq.eth')
+    expect(await result({ type: 'ipns', value: `ipns://${KEY}/` })).toMatchObject({ publisher: { key: KEY } })
+    for (const ownerDefault of [{ type: 'ipfs', value: `ipns://${KEY}` }, { type: 'ipns', value: `/ipns/${KEY}` }, { type: 'ipns', value: `ipns://${KEY}/a` }, { type: 'web3', value: `ipns://${KEY}` }]) {
+      expect((await result(ownerDefault) as { publisher: object }).publisher, JSON.stringify(ownerDefault)).not.toHaveProperty('key')
+    }
+  })
+
   it('is no answer when DNS fails, publishes nothing or the read cannot be made', async () => {
     expect(await reader(owned(), recorded(null), { ok: false, failure: 'unavailable', reason: 'no resolver answered' }).read('https://example-com.ipns.orivon')).toEqual({ ok: false, reason: 'no resolver answered' })
     expect(await reader(owned(), recorded(null), { ok: false, failure: 'not-found', reason: 'example.com publishes no DNSLink' }).read('https://example-com.ipns.orivon')).toMatchObject({ ok: false })

@@ -9,7 +9,7 @@ import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { READER_ROW, checkedByReader } from './reader-checked.test-helpers.js'
-import { dnslinkName, ipfsContent, ipnsKey, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -237,6 +237,16 @@ describe('liveNameEvidence', () => {
     expect(byDnslink.nameProven).toBe(false)
     expect(byDnslink.line).toBe('Address not verified: it points through DNS (docs.ipfs.tech)')
     expect(byDnslink.rows[0]).toEqual({ term: 'Address', value: 'The address is a DNS name, followed through DNSLink' })
+  })
+
+  it('words an address of content only a source can check by the record type it is of, and the content a reader hashes block by block as its own hash', () => {
+    const wordOf = (pointer: ContentPointer): string | undefined => liveNameEvidence(provenance({ pointers: [{ step: 'contenthash', name: 'address', pointer, provenance: { via: 'address' } }] }), NOW).rows[0]?.value
+    expect(wordOf(arweaveContent('A'.repeat(43)))).toBe('The address names Arweave content by its own identifier')
+    expect(wordOf(magnetContent('0a'.repeat(20), 1))).toBe('The address names Torrent content by its own identifier')
+    expect(wordOf(magnetContent('0b'.repeat(32), 2))).toBe('The address names Torrent content by its own identifier')
+    expect(wordOf(ethfsFile(`0x${'ab'.repeat(20)}`))).toBe('The address names EthFS content by its own identifier')
+    expect(wordOf(ipfsContent(CID))).toBe("The address is the content's own hash")
+    expect(wordOf(swarmContent(CID))).toBe("The address is the content's own hash")
   })
 })
 

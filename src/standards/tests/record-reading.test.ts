@@ -14,7 +14,7 @@ import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { ContentPointer } from '../../protocols/resolution/records.js'
 import { referenceCid } from '../../protocols/swarm/reference.js'
 import { SWARM_ETH } from '../../protocols/swarm/tests/live-vectors.js'
-import { MAX_TEXT_RECORD_LENGTH, contentOf, dnslinkTypeOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, textKeyOf, writtenOf } from '../record-reading.js'
+import { MAX_TEXT_RECORD_LENGTH, contentOf, contenthashCodeOf, dnslinkTypeOf, keyCodecOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, readsDnsNames, textKeyOf, writtenOf } from '../record-reading.js'
 import type { RecordPointer } from '../record-reading.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES, recordTypeDefinition } from '../record-types/index.js'
 import { matchIdentifier } from '../record-type.js'
@@ -578,5 +578,29 @@ describe('every identity the codec reads', () => {
       const form = matchIdentifier(recordTypeDefinition(type) as NonNullable<ReturnType<typeof recordTypeDefinition>>, (pointer as Extract<RecordPointer, { kind: 'content' }>).identity)
       expect(form?.fixedByRecord, type).toBe(true)
     }
+  })
+})
+
+describe('what the types say about the records of their own', () => {
+  it('says which type reads a DNS name: the one whose text form reads a key or a DNS name', () => {
+    expect(RECORD_TYPES.filter((type) => readsDnsNames(type.recordType)).map((type) => type.recordType)).toEqual(['ipfs'])
+    expect(readsDnsNames('nosuch')).toBe(false)
+    expect(readsDnsNames('')).toBe(false)
+  })
+
+  it('gives the contenthash code of the content and of the key a type reads, and none for a type with no such code', () => {
+    expect(contenthashCodeOf('ipfs', 'content')).toBe(0xe3)
+    expect(contenthashCodeOf('ipfs', 'key-or-dns')).toBe(0xe5)
+    expect(contenthashCodeOf('bzz', 'content')).toBe(0xe4)
+    expect(contenthashCodeOf('arw', 'content')).toBe(0xb29910)
+    expect(contenthashCodeOf('bzz', 'key-or-dns')).toBeUndefined()
+    expect(contenthashCodeOf('magnet', 'content')).toBeUndefined()
+    expect(contenthashCodeOf('ethfs', 'content')).toBeUndefined()
+    expect(contenthashCodeOf('nosuch', 'content')).toBeUndefined()
+  })
+
+  it('gives the codec of the keys of a type that has them', () => {
+    expect(keyCodecOf('ipfs')).toBe(LIBP2P_KEY)
+    for (const type of ['bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'nosuch']) expect(keyCodecOf(type), type).toBeUndefined()
   })
 })

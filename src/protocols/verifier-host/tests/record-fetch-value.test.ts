@@ -90,4 +90,17 @@ describe('the record a page names by its address', () => {
   it('is refused for the web in words that say a page reaches it through its own network grants', () => {
     expect(refusal('https', 'https://example.com/')).toContain('network')
   })
+
+  it('is refused in the words of its record type: a page is told what its kind of record is', () => {
+    const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+    expect(refusal('ipfs', `${cid}/docs`)).toBe('an IPFS record is a content id and nothing else: no path, no name and no key')
+    expect(refusal('ipfs', KEY)).toBe('a key names something that is looked up, not content')
+    expect(refusal('ipfs', 'notacontentid')).toBe('that is not a content id')
+    expect(refusal('bzz', REFERENCE.slice(1))).toBe('a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id')
+    expect(refusal('arw', ARW.slice(1))).toBe('an Arweave record is a transaction id of 43 characters')
+    expect(refusal('magnet', 'zz'.repeat(20))).toBe('a torrent record is an info-hash, bare or in a magnet link')
+    expect(refusal('https', 'https://example.com/')).toBe('a page reaches the web through its own network grants, never through a fetch by address')
+    expect(refusal('ethfs', `0x${'ab'.repeat(20)}`)).toBe('a ethfs record is not content a fetch by address can read')
+    expect(refusal('ftp', 'ftp://example.com/')).toBe('a ftp record is not content a fetch by address can read')
+  })
 })
