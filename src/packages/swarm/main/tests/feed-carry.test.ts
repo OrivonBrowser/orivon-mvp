@@ -8,7 +8,6 @@ import { createFakeKeyring } from '../../../../main/passwords/dev-password-stora
 import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { SiteIds } from '../../../../main/verifier/site-ids.js'
-import { PROFILES } from '../../../../main/route/site-partition.js'
 import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_RECORDS_FILE } from '../../integration/declaration.js'
 import { forgetFeeds } from '../../integration/forget-feeds.js'
 import { createMemoryStore } from '../../integration/page-store.js'
@@ -34,10 +33,6 @@ const ELSEWHERE = integrationPrincipal('https://elsewhere.example', 'page') ?? '
 /** The browser's function that hands every call its id, over the file the profile keeps them in: the carry names a record with what it hands, never with a construction of its own. */
 let ids: SiteIds
 const idOf = (principal: string): string => ids.hand(NODE, { owner: principal })
-/** Every id a call for the principal is handed in any profile, from the shared one to each separate-storage profile's: the ids the carry names a feed under. */
-const everyIdOf = (principal: string): readonly string[] => ids.handEvery(NODE, [principal])[0] ?? []
-/** The names a principal's records are offered under: each feed label and the count of writes, under each of its ids. */
-const offeredFor = (principals: readonly string[], labels: readonly string[] = ['main', 'blog']): string[] => principals.flatMap(everyIdOf).flatMap((id) => [...labels.map((label) => feedIdOf(id, label)), `fb-${callerHash(id)}`])
 
 const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
 const pageSecrets: SecretsApi = { available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }
@@ -92,7 +87,7 @@ function browserOf (folder: string, known: readonly string[] = [GARDEN, SHOP], o
   const deps: FeedCarryDeps = {
     folder,
     principals: async () => known,
-    siteIdsOf: (principals) => ids.handEvery(NODE, principals),
+    siteIdOf: (principal) => known.includes(principal) ? idOf(principal) : undefined,
     vault: (file) => createCredentialVault({ path: join(folder, file), storage: createFakeKeyring() }),
     seal: async (plain) => {
       if (state.sealing === 'waiting') throw new Waiting('not ready')
@@ -162,16 +157,15 @@ describe('the feeds an earlier version made, carried from the profile into the n
     const body = await new Response(await offer.read(FEED_CARRY_PATH)).text()
     const { v, entries } = JSON.parse(body) as { v: number, entries: Record<string, string> }
     expect(v).toBe(1)
-    // Two sites, each with two feeds and the count of its writes, under every id the site is handed: the shared profile's and each separate-storage profile's.
-    expect(Object.keys(entries).sort()).toEqual(offeredFor([GARDEN, SHOP]).sort())
-    expect(Object.keys(entries)).toHaveLength(2 * 3 * (1 + PROFILES.length))
+    // Two sites, each with two feeds and the count of its writes.
+    expect(Object.keys(entries).sort()).toEqual([GARDEN, SHOP].flatMap((principal) => ['main', 'blog'].map((label) => feedIdOf(idOf(principal), label)).concat(`fb-${callerHash(idOf(principal))}`)).sort())
     expect(offer.offered.files[0]?.size).toBe(new TextEncoder().encode(body).length)
     const secrets = await Promise.all([GARDEN, SHOP].flatMap((principal) => ['main', 'blog'].map(async (label) => {
       const found = await profile.feeds.find(principal, label)
       return found.state === 'ok' ? [Buffer.from(found.record.key).toString('hex'), found.record.topic] : []
     })))
     for (const secret of secrets.flat()) expect(body).not.toContain(secret)
-    for (const named of [GARDEN, SHOP, STRANGER, ...everyIdOf(GARDEN), ...everyIdOf(SHOP)]) expect(`${body}${JSON.stringify(offer.offered)}`).not.toContain(named)
+    for (const named of [GARDEN, SHOP, STRANGER, idOf(GARDEN), idOf(SHOP)]) expect(`${body}${JSON.stringify(offer.offered)}`).not.toContain(named)
     expect(browser.noted.length).toBeGreaterThan(0)
   })
 
@@ -180,7 +174,7 @@ describe('the feeds an earlier version made, carried from the profile into the n
     const taking = page()
     expect(await importOffered(taking.deps(await offerOf(browserOf(profile.folder))))).toBe('imported')
     await taking.vault.ready()
-    expect([...taking.vault.ids()].sort()).toEqual(offeredFor([GARDEN, SHOP]).sort())
+    expect([...taking.vault.ids()].sort()).toEqual([GARDEN, SHOP].flatMap((principal) => ['main', 'blog'].map((label) => feedIdOf(idOf(principal), label)).concat(`fb-${callerHash(idOf(principal))}`)).sort())
     for (const principal of [GARDEN, SHOP]) {
       const before = await profile.feeds.find(principal, 'main')
       const after = await taking.feeds.find(idOf(principal), 'main')
@@ -394,7 +388,7 @@ describe('the feeds an earlier version made, carried from the profile into the n
   it('carries the records of the principals whose id can be named and leaves the others where they are, for the next start', async () => {
     const profile = await earlierProfile()
     const taking = page()
-    const browser = browserOf(profile.folder, [GARDEN, SHOP], { siteIdsOf: (principals) => principals.map((principal) => principal === GARDEN ? [] : everyIdOf(principal)) })
+    const browser = browserOf(profile.folder, [GARDEN, SHOP], { siteIdOf: (principal) => principal === GARDEN ? undefined : idOf(principal) })
     expect(await importOffered(taking.deps(await offerOf(browser)))).toBe('imported')
     await taking.vault.ready()
     expect(await taking.feeds.count(idOf(SHOP))).toBe(2)
@@ -402,62 +396,5 @@ describe('the feeds an earlier version made, carried from the profile into the n
     expect(recordsOf(profile, GARDEN)).toHaveLength(3)
     expect(recordsOf(profile, SHOP)).toEqual([])
     expect(browser.refused).toEqual([])
-  })
-
-  it('finds the earlier feed of a site used in a separate-storage profile under the id it is handed there, with the key of the shared profile, and leaves the shared profile\'s carry as it was', async () => {
-    const profile = await earlierProfile()
-    const taking = page()
-    expect(await importOffered(taking.deps(await offerOf(browserOf(profile.folder))))).toBe('imported')
-    await taking.vault.ready()
-    const before = await profile.feeds.find(GARDEN, 'main')
-    expect(before.state).toBe('ok')
-    const shared = ids.idOf(GARDEN)
-    expect(shared).toBe(idOf(GARDEN))
-    for (const apart of PROFILES) {
-      const there = ids.idOf(GARDEN, apart)
-      expect(there, `the id of the site in the ${apart} profile is another`).not.toBe(shared)
-      const found = await taking.feeds.find(there, 'main')
-      expect(found.state === 'ok' && before.state === 'ok' && found.record.owner === before.record.owner && found.record.topic === before.record.topic && Buffer.from(found.record.key).equals(Buffer.from(before.record.key))).toBe(true)
-      expect(await taking.feeds.count(there)).toBe(2)
-    }
-    const sharedFeed = await taking.feeds.find(shared, 'main')
-    expect(sharedFeed.state === 'ok' && before.state === 'ok' && sharedFeed.record.owner === before.record.owner).toBe(true)
-    expect(await taking.feeds.count(shared)).toBe(2)
-  })
-
-  it('names each of a site\'s ids for the page, so a Delete that ends the id of the site in one profile tells the page to drop the feeds it holds there and in no other', async () => {
-    const profile = await earlierProfile()
-    const taking = page()
-    expect(await importOffered(taking.deps(await offerOf(browserOf(profile.folder))))).toBe('imported')
-    await taking.vault.ready()
-    expect(ids.owedTo(NODE)).toEqual([])
-    const [apart] = PROFILES
-    const there = ids.idOf(GARDEN, apart)
-    ids.end(GARDEN, apart)
-    expect(ids.owedTo(NODE)).toEqual([there])
-    await forgetFeeds(taking.feeds, ids.owedTo(NODE))
-    expect(await taking.feeds.count(there)).toBe(0)
-    expect(await taking.feeds.count(idOf(GARDEN))).toBe(2)
-    expect(await taking.feeds.count(idOf(SHOP))).toBe(2)
-  })
-
-  it('records the ids of the principals that have a record only, so the ones the browser knows and the file does not hold cost nothing', async () => {
-    const profile = await earlierProfile()
-    const asked: Array<readonly string[]> = []
-    const browser = browserOf(profile.folder, [GARDEN, SHOP, 'https://silent.example'], { siteIdsOf: (principals) => { asked.push(principals); return ids.handEvery(NODE, principals) } })
-    await offerOf(browser)
-    expect(asked).toHaveLength(1)
-    expect([...(asked[0] ?? [])].sort()).toEqual([GARDEN, SHOP].sort())
-  })
-
-  it('offers nothing and removes nothing while the browser cannot record the ids, and no failure is reported: the next start offers them again', async () => {
-    const profile = await earlierProfile()
-    const waiting = browserOf(profile.folder, [GARDEN, SHOP], { siteIdsOf: () => { throw new Error('the ids handed to the host cannot be written down') } })
-    expect(await feedCarryOffer(waiting.deps)()).toBeUndefined()
-    expect(waiting.refused).toEqual([])
-    expect(recordsOf(profile, GARDEN)).toHaveLength(3)
-    expect(recordsOf(profile, SHOP)).toHaveLength(3)
-    expect(stateOf(profile.folder)).toBeUndefined()
-    expect((await offerOf(browserOf(profile.folder))).offered.files).toHaveLength(1)
   })
 })

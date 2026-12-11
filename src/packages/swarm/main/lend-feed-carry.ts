@@ -21,16 +21,16 @@ export interface LendFeedCarry extends FeedOwners {
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
 }
 
-export function lendFeedCarry ({ folder, principal, broker, principals, siteIdsOf }: LendFeedCarry): void {
+export function lendFeedCarry ({ folder, principal, broker, principals, siteIdOf }: LendFeedCarry): void {
   const secrets = (): Broker['secrets'] => {
     const live = broker()
     if (live === undefined) throw new NotReady()
     return live.secrets
   }
-  // The ids are handed to the node's own host: a Delete of a site that ends one tells that page, so it drops the feeds it holds under it, in whichever profile the site was used.
+  // The ids are handed to the node's own host: a Delete of a site that ends one tells that page, so it drops the feeds it holds under it.
   const host = hostIdOf(principal)
   lendHostOffer(principal, feedCarryOffer({
-    folder, principals, siteIdsOf: (sites) => siteIdsOf(sites, host),
+    folder, principals, siteIdOf: (site) => siteIdOf(site, host),
     vault: (file) => createCredentialVault({ path: join(folder, file), storage: devPasswordStorage() ?? safeStorage }),
     seal: async (plain) => await secrets().encrypt(principal, plain),
     open: async (sealed) => await secrets().decrypt(principal, sealed),

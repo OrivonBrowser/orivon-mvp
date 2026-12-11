@@ -41,7 +41,7 @@ the other node is the next index.
 `feedCreate(label)` makes a secp256k1 key for the caller and the label, here, and seals it through the vault (the package's `secrets` seal it
 in the page's storage, under ids that are hashes). The page answers every code's feeds, and the caller is the id of the site the call serves (`IntegrationCallContext.siteId`), which no other site is handed:
 a Clear of the site's data keeps its feeds, and a Delete of the site ends the id and drops them (`../integration/forget-feeds.ts`). A call that carries no id serves no site and has no feed. An earlier version's feeds were
-kept under the site's principal in a credential file of the profile; the browser carries them in once, each re-named by every id its principal has in each profile (`../main/feed-carry.ts`, `../node/feed-carry.ts`). The node never holds a feed key: the browser signs every update (`../../../protocols/swarm/feed-update.ts`) and the node
+kept under the site's principal in a credential file of the profile; the browser carries them in once, each re-named by the id its principal now has (`../main/feed-carry.ts`, `../node/feed-carry.ts`). The node never holds a feed key: the browser signs every update (`../../../protocols/swarm/feed-update.ts`) and the node
 is handed the signed single-owner chunk, which `../../../protocols/swarm/feed.ts` accepts and a changed byte does not. With no batch nothing is made.
 `feedUpdate(label, reference)` writes the next index of the feed. The index is kept with the key; an update whose end is not known is marked
 pending, and the next update asks the network where the feed ends rather than guess. A label another site made is `invalid`; a key this version
