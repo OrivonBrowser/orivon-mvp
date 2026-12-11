@@ -1,4 +1,4 @@
-import { CID_PATTERN } from '../../broker/policy/pin.js'
+import { CID_PATTERN, identityOfCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { readPointerOf } from '../../protocols/resolution/record-address.js'
 import { HELIOS, pinnedRootId } from '../../protocols/resolution/records.js'
@@ -31,6 +31,17 @@ function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdent
   return report.ok && report.fixed ? { cid: read.pointer.cid } : undefined
 }
 
+/**
+ * What each kind of pointer a pin may be made of says about its content: the record type that reads it and how the name led there. Until a pointer carries its own record type
+ * this is where today's kinds are told apart for a pin; a kind not listed is no content a pin may keep.
+ */
+const WAYS: ReadonlyMap<string, { readonly type: string, readonly via: ContentAddress['via'] }> = new Map([
+  ['ipfs', { type: 'ipfs', via: 'content' }],
+  ['swarm', { type: 'bzz', via: 'content' }],
+  ['ipns-key', { type: 'ipfs', via: 'key' }],
+  ['dnslink', { type: 'ipfs', via: 'dnslink' }]
+])
+
 /** Whether the name's first hop names a key: the value of the key is then what the reader said, nothing the browser read or the record fixes. */
 export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean {
   const first = provenance.pointers[0]
@@ -59,8 +70,8 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   const said = first.provenance.via === 'integration' ? first.provenance : undefined
   const row = said === undefined || provenance.nameRow === undefined ? undefined : rowOf(provenance.nameRow)?.row
   if (said !== undefined && row === undefined) throw new Error(`${provenance.host} was named by a name resolver this browser holds no row for, so its answer is not kept`)
-  const via = first.pointer.kind
-  if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  const way = WAYS.get(first.pointer.kind)
+  if (way === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.
   const record = first.record === 'ipfs' || first.record === 'bzz' ? first.record : undefined
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
@@ -68,8 +79,9 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
   const block = chain?.block ?? said?.block
   return {
-    cid: kept.cid,
-    via,
+    identity: identityOfCid(kept.cid),
+    type: way.type,
+    via: way.via,
     ...(record === undefined ? {} : { record }),
     ...(block === undefined ? {} : { block }),
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),

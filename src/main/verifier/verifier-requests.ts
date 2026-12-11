@@ -1,6 +1,7 @@
 // The requests the loader and the shell make of the verifier host: wait for it to listen, then ask. Split out of
 // ./verifier-subsystem.ts, which owns the host's state and hands this factory the reads it needs.
 
+import { contentCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
@@ -207,7 +208,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /** The content CID the name `host` names (a name a name resolver serves), read now in `partition` as a tab's load reads it, without the record an installed site pinned; undefined when it does not resolve. Never throws. */
   async function verifierNameContentCid (host: string, partition: string): Promise<string | undefined> {
     try {
-      return (await verifierContentAddress(`https://${host}`, partition))?.cid
+      return contentCid(await verifierContentAddress(`https://${host}`, partition))
     } catch {
       return undefined
     }

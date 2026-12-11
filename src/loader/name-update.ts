@@ -5,6 +5,7 @@
 
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
+import { contentCid } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { Manifest } from '../contracts/index.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
@@ -122,22 +123,23 @@ export function createNameUpdates (
 
   /** What `content`, the name's content now, means for the pin. */
   async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentAddress, context: LoadContext): Promise<LoadResult> {
-    const fromCid = pin.content?.cid
-    if (content.cid === fromCid) {
+    const fromCid = contentCid(pin.content)
+    const nowCid = contentCid(content)
+    if (nowCid === fromCid) {
       const previous = await loadCheckRecord(options.storage, origin)
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), previous?.validators, previous?.manifestLeaf ?? await pinnedManifestLeaf(options.storage, origin)))
       return { outcome: 'up-to-date', canonicalOrigin: origin, atPinnedContent: true }
     }
 
     const kept = offers.get(origin)
-    if (kept !== undefined && kept.fromCid === (fromCid ?? '') && kept.toCid === content.cid) return offerOf(origin, kept, content)
+    if (kept !== undefined && kept.fromCid === (fromCid ?? '') && kept.toCid === nowCid) return offerOf(origin, kept, content)
 
-    const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, content.cid)
+    const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, nowCid)
     if (read.kind === 'unread') return { outcome: 'rejected', reason: `the manifest at ${origin}'s new content could not be read: ${read.reason}` }
     if (read.kind === 'website') return { outcome: 'rejected', reason: `${origin}'s new content has no manifest` }
 
     if (await sameManifest(origin, pin, read.bytes)) {
-      const fetched = await fetchBundle(pinnedToRoot(options.fetch, content.cid), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
+      const fetched = await fetchBundle(pinnedToRoot(options.fetch, nowCid), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
       if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
       if (fetched.tree.root === pin.bundleHash) {
         return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
@@ -145,7 +147,7 @@ export function createNameUpdates (
       await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
     }
     const pinned = await pinnedManifest(options.storage, origin, pin)
-    const offered: ReadOffer = { fromCid: fromCid ?? '', toCid: content.cid, manifest: read.manifest, integrationsChanged: integrationFactsAgainst(pinned, read.manifest) }
+    const offered: ReadOffer = { fromCid: fromCid ?? '', toCid: nowCid, manifest: read.manifest, integrationsChanged: integrationFactsAgainst(pinned, read.manifest) }
     offers.set(origin, offered)
     return offerOf(origin, offered, content)
   }
@@ -154,7 +156,7 @@ export function createNameUpdates (
     const content = await contentOf(origin)
     if (content === undefined) return { outcome: 'rejected', reason: `${origin} no longer points at IPFS content` }
     if ('outcome' in content) return content
-    if (content.cid !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
+    if (contentCid(content) !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
     const fetched = await fetchBundle(pinnedToRoot(options.fetch, toCid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)

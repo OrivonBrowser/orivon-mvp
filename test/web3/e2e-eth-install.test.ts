@@ -56,8 +56,8 @@ it('installs a .eth app from verified content, pins its content identifier, and 
       const pinned = await waitFor(() => existsSync(pinFile), 25_000)
       check('the hint installed it: a pin exists for https://app.eth', pinned)
       if (!pinned) throw new Error(`no pin at ${pinFile}`)
-      const pin = JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { cid: string, via: string, pointersVerified: boolean }, assets: Array<{ path: string }> }
-      check(`the pin records the content identifier every file was verified against, and how it was read (${JSON.stringify(pin.content)})`, pin.content?.cid === root && pin.content.via === RIG_READ_KIND && pin.content.pointersVerified)
+      const pin = JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { identity: string, type: string, via: string, pointersVerified: boolean }, assets: Array<{ path: string }> }
+      check(`the pin records the content identifier every file was verified against, and how it was read (${JSON.stringify(pin.content)})`, pin.content?.identity === `cid:${root}` && pin.content.type === RIG_READ_KIND && pin.content.via === 'content' && pin.content.pointersVerified)
       check('the pin covers the manifest, the entry and its script', ['/.well-known/orivon.json', '/index.html', '/app.js'].every((path) => pin.assets.some((asset) => asset.path === path)))
       // The loader's requests come from no page, so the verifier gives them the name's own partition,
       // the one the tab used: installing asks the content store for the root no second time.
@@ -93,7 +93,7 @@ it('installs a .eth app from verified content, pins its content identifier, and 
       expect(versionRow).toBe('1.0.0')
 
       expect(await noNativeDialogs(running)).toEqual([])
-      expect(pin.content).toEqual({ cid: root, via: RIG_READ_KIND, pointersVerified: true })
+      expect(pin.content).toEqual({ identity: `cid:${root}`, type: RIG_READ_KIND, via: 'content', pointersVerified: true })
       expect(ran).toBe('ran')
     } finally {
       if (app !== undefined) await closeElectronApp(app)

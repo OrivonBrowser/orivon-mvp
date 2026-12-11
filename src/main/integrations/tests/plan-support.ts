@@ -49,7 +49,7 @@ export function providerTable (...providers: CodeProvider[]): ProviderTable {
   }
 }
 
-export const ROOT: ContentAddress = { cid: 'bafyroot', via: 'ipfs', pointersVerified: true }
+export const ROOT: ContentAddress = { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true }
 
 /** `over` is the rest of the manifest: its `id`, `name` and `package`. */
 export const manifestRead = (integrations: readonly Integration[] | undefined, origin = ORIGIN, over: Record<string, unknown> = {}): FirstManifest =>

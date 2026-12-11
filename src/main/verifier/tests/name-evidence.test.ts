@@ -277,11 +277,11 @@ describe('the node that answered', () => {
   })
 
   it('words a pin that records its node, and reads a pin that records none as proven by Helios', () => {
-    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)
+    const unproven = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)
     expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As dRPC said at block 7, not proven when it was kept offline' })
     expect(unproven.nameProven).toBe(false)
     expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'dRPC' })
-    const old = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)
+    const old = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true }, false)
     expect(old.rows[1]?.value).toBe('Proven by Helios at block 7 when it was kept offline')
     expect(old.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
   })
@@ -291,40 +291,40 @@ describe('pinnedNameEvidence', () => {
   it('words a pin that records a name resolver as that resolver said it, and holds the page to the nodes it read through', () => {
     const rowOf = (handle: string): { row: string, name: string } | undefined => handle === 'nabc' ? { row: 'node-row', name: 'A node' } : undefined
     const heldRowOf = (row: string): { row: string, name: string, carried: boolean } | undefined => row === 'ens-row' ? { row, name: 'Names', carried: true } : row === 'installed-row' ? { row, name: 'Names', carried: false } : undefined
-    const proven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nabc'] } }, false, rowOf, heldRowOf)
+    const proven = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nabc'] } }, false, rowOf, heldRowOf)
     expect(proven.rows[1]).toEqual({ term: 'Name', value: 'Names said, proven at block 7 when it was kept offline' })
     expect(proven.provedBy).toEqual([{ row: 'node-row', name: 'A node' }])
     expect(proven.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
-    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { row: 'ens-row', provider: 'Names', proven: false } }, false, undefined, heldRowOf)
+    const unproven = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, resolver: { row: 'ens-row', provider: 'Names', proven: false } }, false, undefined, heldRowOf)
     expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As Names said at block 7, not proven when it was kept offline' })
     expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'Names' })
     expect(unproven).not.toHaveProperty('provedBy')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'installed-row', provider: 'Names', proven: true } }, false, undefined, heldRowOf).rows[1]?.value).toBe('Names said, proven when it was kept offline')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false, undefined, heldRowOf).provedBy).toEqual([{ row: 'node:nunheld', name: 'a provider this browser no longer holds' }])
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true, resolver: { row: 'installed-row', provider: 'Names', proven: true } }, false, undefined, heldRowOf).rows[1]?.value).toBe('Names said, proven when it was kept offline')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false, undefined, heldRowOf).provedBy).toEqual([{ row: 'node:nunheld', name: 'a provider this browser no longer holds' }])
   })
 
   it('says what an installed app came from and how its name was proven', () => {
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)).toEqual({
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true }, false)).toEqual({
       content: { source: 'pinned', cid: CID, pointersVerified: true },
       nameProven: true,
       line: 'Kept offline from the content its name pointed to. Proven by Helios at block 7 when it was kept offline',
       rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven by Helios at block 7 when it was kept offline' }]
     })
-    expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)
   })
 
   it('says an app installed from an address needed no proof of a name, and is no test fixture', () => {
-    const evidence = pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, true)
+    const evidence = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true }, true)
     expect(evidence.line).toBe("Kept offline from the content its address pointed to. The address is the content's own hash")
     expect(evidence.rows[1]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when it was kept offline')
-    expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, true).rows[1]?.value).toMatch(/DNSLink/)
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when it was kept offline')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'dnslink', pointersVerified: false }, true).rows[1]?.value).toMatch(/DNSLink/)
   })
 })
 
 describe('chooseNameEvidence', () => {
-  const pinned = { cid: 'bafkreiapinnedcontentaddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', via: 'ipfs' as const, block: 7, pointersVerified: true }
+  const pinned = { identity: 'cid:bafkreiapinnedcontentaddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' as const, type: 'ipfs', via: 'content' as const, block: 7, pointersVerified: true }
 
   it('describes the bytes the tab shows: the pin when served from it, else the live mount', () => {
     expect(chooseNameEvidence(pinned, true, byReader({}), 'x', NOW, false).content).toMatchObject({ source: 'pinned' })
@@ -667,7 +667,7 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
   })
 
   it('words a pin of such a key as the reader\'s word, never as a DNSLink', () => {
-    const pinned = pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: false }, false)
+    const pinned = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: false }, false)
     expect(pinned.rows[1]?.value).toMatch(/key whose latest value only a reader said/)
     expect(pinned.rows[1]?.value).not.toMatch(/DNSLink/)
   })

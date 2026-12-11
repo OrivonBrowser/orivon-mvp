@@ -53,13 +53,13 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
   })
 
   it('is the node a pin recorded, and none for a pin that says the light client of the build proved it', () => {
-    const pinned = { cid: CID, pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
+    const pinned = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
     expect(pinnedNameEvidence(pinned, false, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
-    expect(pinnedNameEvidence({ cid: CID, pointersVerified: true, block: 5 } as never, false, nodeRowOf)).not.toHaveProperty('provedBy')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5 } as never, false, nodeRowOf)).not.toHaveProperty('provedBy')
   })
 
   it('is carried by the evidence chosen from a live mount and from a pin', () => {
-    const pinned = { cid: CID, pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
+    const pinned = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
     expect(chooseNameEvidence(undefined, false, provenance([{ id: HANDLE, provider: 'Added node' }]), 'x', NOW, false, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
     expect(chooseNameEvidence(pinned, true, null, 'x', NOW, false, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
   })

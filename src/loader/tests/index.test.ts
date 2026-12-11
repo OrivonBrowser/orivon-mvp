@@ -553,6 +553,25 @@ describe('createLoader: refetch against an existing pin', () => {
     expect(result.outcome).toBe('needs-reconsent')
   })
 
+  it('a pin of the current schema that names a record type this build does not define is unreadable: at least reconsent, never a silent re-install', async () => {
+    const storage = memoryStorage()
+    const routes: Record<string, RouteSpec> = {
+      [MANIFEST_URL]: { body: utf8(manifestJson()) },
+      [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+    }
+    const content = { identity: 'cid:bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi' as const, type: 'ipfs', via: 'content' as const, pointersVerified: true }
+    const loader = createLoader({ fetch: stubFetch(routes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER, contentAddress: async () => content })
+    const first = await loader.load(ORIGIN, NO_GRANTS)
+    expect(first.outcome).toBe('installed')
+    if (first.outcome !== 'installed') return
+    expect(first.pin).toMatchObject({ schema: 2, content })
+
+    storage.pins.set(ORIGIN, { ...first.pin, content: { ...content, type: 'nope' } })
+    expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).toBe('needs-reconsent')
+    storage.pins.set(ORIGIN, { ...first.pin, content })
+    expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).not.toBe('needs-reconsent')
+  })
+
   // apps/<hash>/pin.json can go missing (removed, a partial restore) while
   // the LEDGER -- versionFloor, grants -- survives independently in its own
   // storage. A missing pin for an origin the ledger already trusted must

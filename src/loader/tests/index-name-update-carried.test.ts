@@ -13,7 +13,7 @@ const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', ack
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const NEXT_CID = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
 const RESOLVER = { row: 'https://names.example#names', provider: 'Names', proven: false, provedBy: ['nabc'] } as const
-const CONTENT: ContentAddress = { cid: CID, via: 'ipfs', block: 20_000_000, pointersVerified: false, resolver: RESOLVER }
+const CONTENT: ContentAddress = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 20_000_000, pointersVerified: false, resolver: RESOLVER }
 
 function site (html: string, manifest: Record<string, unknown> = {}): { fetch: Fetch, requests: string[] } {
   const inner = stubFetch({ [MANIFEST_URL]: { body: utf8(manifestJson(manifest)) }, [`${ORIGIN}/index.html`]: { body: utf8(html) } })
@@ -39,7 +39,7 @@ describe('createLoader: an installed app whose pin holds a name resolver\'s answ
     const storage = memoryStorage()
     await installedV1(storage)
     const next = site('<!doctype html>v2', { version: '1.0.1' })
-    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', fromCid: CID, toCid: NEXT_CID, pointersVerified: false, resolver: { row: 'https://names.example#names', provider: 'Names', proven: false, provedBy: ['nabc'] }, manifest: { version: '1.0.1' } })
     expect(next.requests).toEqual([MANIFEST_URL])
     expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content).toEqual(CONTENT)
@@ -49,7 +49,7 @@ describe('createLoader: an installed app whose pin holds a name resolver\'s answ
     const storage = memoryStorage()
     await installedV1(storage)
     const broken = stubFetch({ [MANIFEST_URL]: { body: utf8('{"orivonApiVersion":1}') } })
-    const result = await loaderOver(storage, broken, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, broken, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result.outcome).toBe('rejected')
     expect((await loaderOver(storage, broken, () => CONTENT).pinFor(ORIGIN))?.content).toEqual(CONTENT)
   })
@@ -57,7 +57,7 @@ describe('createLoader: an installed app whose pin holds a name resolver\'s answ
   it('moves the pin silently, with the new answer, when the same files are republished under a new root', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
-    const moved: ContentAddress = { ...CONTENT, cid: NEXT_CID, block: 20_000_100, resolver: { row: 'https://other.example#names', provider: 'Names', proven: false, provedBy: ['ndef'] } }
+    const moved: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, block: 20_000_100, resolver: { row: 'https://other.example#names', provider: 'Names', proven: false, provedBy: ['ndef'] } }
     const same = site('<!doctype html>v1')
     expect((await loaderOver(storage, same.fetch, () => moved).load(ORIGIN, NO_GRANTS)).outcome).toBe('installed')
     expect((await loaderOver(storage, same.fetch, () => moved).pinFor(ORIGIN))?.content).toEqual(moved)

@@ -191,7 +191,7 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
 describe('verifierNameEvidence for a page kept offline from a name resolver\'s answer', () => {
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
   const ROW = { row: 'https://names.example#names', name: 'Names', carried: false }
-  const pinnedFrom = (row: string): PinRecord => ({ schema: 1, origin: 'https://kept.eth', bundleHash: 'a'.repeat(64), content: { cid: CID, via: 'ipfs', pointersVerified: true, block: 9, resolver: { row, provider: 'Names', proven: true } } }) as unknown as PinRecord
+  const pinnedFrom = (row: string): PinRecord => ({ schema: 1, origin: 'https://kept.eth', bundleHash: 'a'.repeat(64), content: { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 9, resolver: { row, provider: 'Names', proven: true } } }) as unknown as PinRecord
   const evidenceHolding = (heldRowOf?: (row: string) => typeof ROW | undefined) =>
     createSiteEvidence({ supervisor: () => ({ request: async () => null }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client', ...(heldRowOf === undefined ? {} : { heldRowOf }) })
 

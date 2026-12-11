@@ -3,6 +3,7 @@
 // the Website level is judged from. For a page served live by the verifier,
 // or an app installed from IPFS and served from its pin.
 
+import { contentCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
@@ -362,19 +363,19 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   const name = unprovenBy !== undefined
     ? said
     : !content.pointersVerified
-      ? content.via === 'ipns-key' ? "Through a key whose latest value only a reader said, which nothing here checked" : 'Through a DNSLink, which anyone on the network path could forge'
+      ? content.via === 'key' ? "Through a key whose latest value only a reader said, which nothing here checked" : 'Through a DNSLink, which anyone on the network path could forge'
       : address
-        ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
+        ? content.via === 'key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
-    content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
+    content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,
     ...(content.resolver === undefined ? {} : { resolvedBy: pinnedResolverRow(content.resolver, held) }),
     ...(content.reader === undefined ? {} : { readBy: pinnedReaderRow(content.reader, installed) }),
     ...(provedBy === undefined ? {} : { provedBy }),
     nameProven: content.pointersVerified,
     line: `Kept offline from the content its ${term.toLowerCase()} pointed to. ${name}`,
-    rows: [{ term: 'Kept offline from', value: shortId(content.cid) }, { term, value: name }]
+    rows: [{ term: 'Kept offline from', value: shortId(contentCid(content)) }, { term, value: name }]
   }
 }
 

@@ -2,7 +2,9 @@
 // else of the registry leaves: no grant, no switch, no setting, no order the person chose (the answer is sorted by name).
 import type { InstalledPackage, IntegrationType } from '../../contracts/index.js'
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import { contentCid } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { packagesOf } from '../integrations/packages.js'
 import type { PackageDetail, PackagesInput } from '../integrations/packages.js'
@@ -19,6 +21,8 @@ export interface InstalledListInput {
   readonly protocols: PackagesInput['protocols']
   /** The pin of `origin`, or null when it has none or it cannot be read. Never throws. */
   readonly pinOf: (origin: string) => Promise<PinFacts | null>
+  /** The schemes integrations serve now, in the order they were claimed: what says which scheme an address of some content is written under. */
+  readonly claims: readonly SchemeClaim[]
 }
 
 const BUNDLE_HASH = /^sha256:([0-9a-f]{64})$/
@@ -30,14 +34,18 @@ function typesOf (detail: PackageDetail): IntegrationType[] {
   return [...new Set(detail.members.map((member) => member.type))].sort((a, b) => (TYPE_ORDER.get(a) ?? 0) - (TYPE_ORDER.get(b) ?? 0))
 }
 
-/** Where a package was fetched from: the content address when the pin names one, else the origin of the site. */
-function sourceOf (origin: string, pin: PinFacts | null): string {
+/**
+ * Where a package was fetched from: the address of its content when the pin names one and an integration serves a scheme for content of its record type (the first claim, in the order they
+ * were claimed, whose identity is that type, and that is not held for one site's pages alone), else the origin of the site, which no scheme the browser serves says more about.
+ */
+function sourceOf (origin: string, pin: PinFacts | null, claims: readonly SchemeClaim[]): string {
   const content = pin?.content
   if (content === undefined) return origin
-  return content.via === 'swarm' || content.record === 'bzz' ? `bzz://${content.cid}` : `ipfs://${content.cid}`
+  const claim = claims.find((each) => each.identity === content.type && each.onlyFrom === undefined)
+  return claim === undefined ? origin : `${claim.scheme}://${contentCid(content)}`
 }
 
-async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pinOf']): Promise<InstalledPackage> {
+async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pinOf'], claims: readonly SchemeClaim[]): Promise<InstalledPackage> {
   const common = { package: detail.name, name: detail.title, types: typesOf(detail), members: detail.members.length }
   if (detail.builtIn || detail.origin === undefined) return { ...common, builtIn: true }
   const pin = await pinOf(detail.origin)
@@ -46,7 +54,7 @@ async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pi
     ...common,
     ...(pin === null ? {} : { version: pin.version }),
     ...(hash === undefined ? {} : { sha256: hash }),
-    source: sourceOf(detail.origin, pin),
+    source: sourceOf(detail.origin, pin, claims),
     builtIn: false
   }
 }
@@ -54,6 +62,6 @@ async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pi
 /** Every package the registry holds, built-ins included, sorted by package name. */
 export async function listInstalled (input: InstalledListInput): Promise<readonly InstalledPackage[]> {
   const details = packagesOf({ entries: input.entries, names: input.names, protocols: input.protocols }).slice(0, MAX_PACKAGES)
-  const listed = await Promise.all(details.map(async (detail) => await installedOf(detail, input.pinOf)))
+  const listed = await Promise.all(details.map(async (detail) => await installedOf(detail, input.pinOf, input.claims)))
   return listed.sort((a, b) => (a.package < b.package ? -1 : a.package > b.package ? 1 : 0))
 }

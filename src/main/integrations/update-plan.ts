@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { NETWORK_FREE_TYPES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
+import { contentCid } from '../../broker/policy/pin.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
@@ -160,7 +161,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
 }
 
 function offeredKeyOf (offered: InstallPlan, files: OfferedFiles | undefined): string {
-  if (offered.root !== undefined) return offered.root.cid
+  if (offered.root !== undefined) return contentCid(offered.root)
   const digest = createHash('sha256')
   for (const hash of offered.items.map((item) => item.declarationHash).sort()) digest.update(hash)
   if (files !== undefined) digest.update(files.root)

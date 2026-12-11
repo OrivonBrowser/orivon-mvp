@@ -69,8 +69,8 @@ it('[app:transient-gateway-error-does-not-abort-an-install] installs an app whos
 
       const pinned = await waitFor(() => existsSync(pinFile), 25_000)
       check(`the hint installed it: a pin exists for ${origin}`, pinned)
-      const pin = pinned ? JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { cid: string } } : {}
-      check(`the pin records the root CID (${JSON.stringify(pin.content)})`, pin.content?.cid === root)
+      const pin = pinned ? JSON.parse(readFileSync(pinFile, 'utf8')) as { content?: { identity: string } } : {}
+      check(`the pin records the root CID (${JSON.stringify(pin.content)})`, pin.content?.identity === `cid:${root}`)
       const askedFor = (path: string): number => gateway.requests.filter((r) => r.startsWith(`/ipfs/${gateway.blockOf('app', path)}`)).length
       check(`app.js was asked for again after its 502 (${String(askedFor('app.js'))} requests)`, askedFor('app.js') >= 2)
       check(`style.css was asked for again after its 502s (${String(askedFor('style.css'))} requests)`, askedFor('style.css') >= 4)
@@ -79,7 +79,7 @@ it('[app:transient-gateway-error-does-not-abort-an-install] installs an app whos
 
       expect(loaded.ok).toBe(true)
       expect(pinned).toBe(true)
-      expect(pin.content?.cid).toBe(root)
+      expect(pin.content?.identity).toBe(`cid:${root}`)
       expect(namesApp).toBe(true)
       expect(askedFor('app.js')).toBeGreaterThanOrEqual(2)
       expect(askedFor('style.css')).toBeGreaterThanOrEqual(4)

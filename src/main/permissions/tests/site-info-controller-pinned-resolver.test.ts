@@ -34,7 +34,7 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>): S
   return typeof level === 'number' ? { level, by: 'Attila' } : level
 }
 
-const pinned = (resolver: NonNullable<ContentAddress['resolver']> | undefined): ContentAddress => ({ cid: CID, via: 'ipfs', block: 9, pointersVerified: true, ...(resolver === undefined ? {} : { resolver }) })
+const pinned = (resolver: NonNullable<ContentAddress['resolver']> | undefined): ContentAddress => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 9, pointersVerified: true, ...(resolver === undefined ? {} : { resolver }) })
 
 async function trustOf (content: ContentAddress, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, held: HeldRowOf = heldRowOf) {
   const sources: SiteTrustSources = {

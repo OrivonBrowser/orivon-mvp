@@ -32,8 +32,8 @@ describe('the name resolver row the evidence of a mount names', () => {
 
   it('is none for a mount no row chose, and for a pin that records no resolver (a node or the light client said its name)', () => {
     expect(liveNameEvidence(provenance(), NOW, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
-    expect(pinnedNameEvidence({ cid: CID, pointersVerified: true } as never, false)).not.toHaveProperty('resolvedBy')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)).not.toHaveProperty('resolvedBy')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true } as never, false)).not.toHaveProperty('resolvedBy')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)).not.toHaveProperty('resolvedBy')
   })
 
   it('is a row nobody can name when the handle is none of the rows main holds, so the page is not let through as if no resolver chose it', () => {
@@ -46,8 +46,8 @@ describe('the name resolver row the evidence of a mount names', () => {
   })
 
   it('is carried by the evidence chosen from a live mount, and by the pin\'s when the page is served from the pin and the pin records a resolver', () => {
-    const noResolver = { cid: CID, via: 'ipfs', pointersVerified: true, block: 5 } as never
-    const pinned = { cid: CID, via: 'ipfs', pointersVerified: true, block: 5, resolver: { row: ROW.row, provider: 'First names', proven: true } } as never
+    const noResolver = { identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true, block: 5 } as never
+    const pinned = { identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, resolver: { row: ROW.row, provider: 'First names', proven: true } } as never
     expect(chooseNameEvidence(undefined, false, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf).resolvedBy).toEqual(ROW)
     expect(chooseNameEvidence(noResolver, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
     expect(chooseNameEvidence(pinned, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf, () => undefined, () => false, heldRowOf).resolvedBy).toEqual(ROW)
@@ -59,7 +59,7 @@ describe('the name resolver row the evidence of a mount names', () => {
 // A pin records the row of the resolver that said its name by the registry id, and the page is held to that row's rating as the live mount of the name is.
 describe('the name resolver row a pin records', () => {
   const pinOf = (resolver: { readonly row?: string, readonly provider?: string, readonly proven?: boolean, readonly provedBy?: readonly string[] }) =>
-    ({ cid: CID, via: 'ipfs' as const, block: 7, pointersVerified: true, resolver: { provider: 'First names', proven: true, ...resolver } })
+    ({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content' as const, block: 7, pointersVerified: true, resolver: { provider: 'First names', proven: true, ...resolver } })
 
   it('is the row the registry holds under the recorded id, by the name the person reads it under now, for an installed resolver and for one the build carries', () => {
     expect(pinnedNameEvidence(pinOf({ row: ROW.row }), false, () => undefined, heldRowOf).resolvedBy).toEqual(ROW)
@@ -112,7 +112,7 @@ describe('a name resolver of a package the build carries', () => {
   })
 
   it('is worded as the nodes in a pin too, when the pin records a row of a package the build carries', () => {
-    const pinned = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { row: CARRIED.row, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] } }, false, nodeRowOf, heldRowOf)
+    const pinned = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, resolver: { row: CARRIED.row, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] } }, false, nodeRowOf, heldRowOf)
     expect(pinned.rows[1]).toEqual({ term: 'Name', value: 'As Chain node said at block 7, not proven when it was kept offline' })
     expect(pinned.content).toMatchObject({ source: 'pinned', unprovenBy: 'Chain node' })
   })

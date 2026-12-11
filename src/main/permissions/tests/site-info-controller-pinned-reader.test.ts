@@ -32,7 +32,7 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>): S
   return typeof level === 'number' ? { level, by: 'Attila' } : level
 }
 
-const pinned = (reader: ContentAddress['reader']): ContentAddress => ({ cid: CID, via: 'ipns-key', block: 9, pointersVerified: false, ...(reader === undefined ? {} : { reader }) })
+const pinned = (reader: ContentAddress['reader']): ContentAddress => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key', block: 9, pointersVerified: false, ...(reader === undefined ? {} : { reader }) })
 
 async function trustOf (content: ContentAddress, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, installed: InstalledRows = READERS) {
   const sources: SiteTrustSources = {

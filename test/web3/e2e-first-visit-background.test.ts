@@ -225,8 +225,8 @@ it('[app:first-visit-follows-a-new-version] follows an app whose name is republi
       check('what the app stored is still there for the new version', await pageValue(after, `${origin}/`, 'document.body.dataset.kept') === 'kept-by-person')
       check('its grants are still held', savedGrants(profile, origin).includes('fs'))
       check('the new version is what is pinned', await waitFor(() => existsSync(pinPath(profile as string, origin)), 60_000))
-      const pinned = JSON.parse(readFileSync(pinPath(profile, origin), 'utf8')) as { content?: { cid?: string } }
-      check(`the pin names the new root (${String(pinned.content?.cid)})`, pinned.content?.cid === rig.gateway.roots['second'])
+      const pinned = JSON.parse(readFileSync(pinPath(profile, origin), 'utf8')) as { content?: { identity?: string } }
+      check(`the pin names the new root (${String(pinned.content?.identity)})`, pinned.content?.identity === `cid:${String(rig.gateway.roots['second'])}`)
       expect(await noNativeDialogs(after)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)

@@ -3,8 +3,8 @@
 **What lives here.** The security-critical decisions, as pure functions: capability matching,
 private-address classification, path confinement, origin derivation, the update decision table.
 
-**What it depends on.** [`src/contracts/`](../../contracts/), types only, and `tldts` (a pure lookup in the public-suffix list,
-which `extension-permission-words.ts` asks whether a wildcard host names a whole top-level name).
+**What it depends on.** [`src/contracts/`](../../contracts/), types only, and `tldts` (a public-suffix lookup). `pin.ts` also reads the
+record types (`standards/record-types/`) and `IDENTITY_TEXT` (`protocols/resolution/`).
 
 **What it must never import.** **`electron`, `node:fs`, `node:net`, `node:dns`, or anything
 that performs I/O.** This is what lets `createBroker({ dial, resolve, now, fs, keychain })` run

@@ -168,7 +168,7 @@ export function permissionsOf (
 /** The reference to a site's offline copy: what it was and where it came from. */
 export function keptOfflineOf (pin: Pick<PinRecord, 'version' | 'bundleHash' | 'pinnedAt' | 'content'> | null): KeptOfflineReference | null {
   if (pin === null) return null
-  return { version: pin.version, root: pin.content === undefined ? null : `cid:${pin.content.cid}`, bundleHash: pin.bundleHash, pinnedAt: pin.pinnedAt }
+  return { version: pin.version, root: pin.content === undefined ? null : pin.content.identity, bundleHash: pin.bundleHash, pinnedAt: pin.pinnedAt }
 }
 
 export interface ManifestInput {

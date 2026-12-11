@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nodeLoaderStorage } from '../node-storage.js'
 import { appRootDirectoryName } from '../storage.js'
 import { utf8 } from '../../tests/test-helpers.js'
-import { parsePinRecord } from '../../../broker/policy/pin.js'
+import { fromBundleTree, parsePinRecord } from '../../../broker/policy/pin.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 
 // Real temp directory, no mocking -- the same discipline
@@ -73,6 +73,24 @@ describe('nodeLoaderStorage', () => {
     await storage.writePin(APP, record)
 
     expect(await storage.readPin(APP)).toEqual(record)
+  })
+
+  it('keeps a pin of each schema as its file holds it: this build writes schema 2, and a file of schema 1 is read in the shape every pin is held in and left as it is', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+    const storage = nodeLoaderStorage(userData)
+    const OTHER = 'https://other.example'
+    const cid = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+    const written = fromBundleTree(APP, 'sha256:' + 'a'.repeat(64), pinRecord().assets, '1.0.0', 0, { identity: `cid:${cid}`, type: 'ipfs', via: 'key', pointersVerified: false })
+    await storage.writePin(APP, written)
+    const earlier = join(userData, 'apps', appRootDirectoryName(OTHER))
+    await mkdir(earlier, { recursive: true })
+    await fsWriteFile(join(earlier, 'pin.json'), JSON.stringify({ ...pinRecord({ origin: OTHER }), content: { cid, via: 'ipns-key', pointersVerified: false } }))
+
+    expect([...await storage.listPinnedOrigins()].sort()).toEqual([APP, OTHER].sort())
+    expect(JSON.parse(await fsReadFile(join(userData, 'apps', appRootDirectoryName(APP), 'pin.json'), 'utf8'))).toMatchObject({ schema: 2, content: { identity: `cid:${cid}`, type: 'ipfs', via: 'key' } })
+    expect(parsePinRecord(await storage.readPin(APP))).toEqual(written)
+    expect(parsePinRecord(await storage.readPin(OTHER))).toMatchObject({ schema: 1, content: { identity: `cid:${cid}`, type: 'ipfs', via: 'key', pointersVerified: false } })
+    expect(JSON.parse(await fsReadFile(join(earlier, 'pin.json'), 'utf8'))).toMatchObject({ schema: 1, content: { cid, via: 'ipns-key' } })
   })
 
   it('writePin overwrites whatever was there before', async () => {

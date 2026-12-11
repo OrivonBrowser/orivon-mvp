@@ -6,6 +6,7 @@
 // Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem, integrationsSubsystem, integrationHostSubsystem and childrenSubsystem.
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { contentCid } from '../../broker/policy/pin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
@@ -100,7 +101,7 @@ export const onTheFlySubsystem: Subsystem = {
 
     const onTheFly = withProtocolScopes(createOnTheFly({
       choices,
-      servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
+      servedRoot: async (origin) => contentCid((await loader.pinFor(origin))?.content),
       read: async (origin) => {
         const read = await loader.readManifest(`${origin}/`)
         return read.kind === 'app' ? read : undefined
