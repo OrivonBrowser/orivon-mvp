@@ -1,5 +1,7 @@
 // What the rows of the IPFS, Swarm and EthFS packages answer when asked for the one spelling of an address (`PROTOCOL_0_1` `canonical`), standing for `verifierCanonical` in the specs of a reader that asks it,
-// with a record of what was asked. Each row spells the way its own package does, and refuses (undefined) what it does not take.
+// with a record of what was asked. Each row spells the way its own package does, and refuses (undefined) what it does not take. The one place the readers do not follow a row is the fast path of
+// `scheme-content.ts`, which takes a libp2p key written as a CID for content and asks nobody, where the IPFS row spells it as the key (the unit of `scheme-content.test.ts` names the divergence).
+import { CID } from 'multiformats/cid'
 import { canonicalKey } from '../../../protocols/ipfs/names.js'
 import { parseReference, referenceCid } from '../../../protocols/swarm/reference.js'
 import { canonicalContentId } from '../../../standards/content-id.js'
@@ -13,8 +15,14 @@ export interface Spelling {
   readonly asked: Asked[]
 }
 
+/** The codec of a libp2p key: a key written as a CID, which the IPFS row spells as the IPNS key it is (`asKey` in its `canonical`) and not as content. */
+const LIBP2P_KEY_CODEC = 0x72
+const isKeyAsCid = (name: string): boolean => {
+  try { return CID.parse(name).code === LIBP2P_KEY_CODEC } catch { return false }
+}
+
 const SPELLERS: Readonly<Record<string, (name: string) => string | undefined>> = {
-  ipfs: (name) => canonicalContentId(name),
+  ipfs: (name) => isKeyAsCid(name) ? canonicalKey(name) : canonicalContentId(name),
   ipns: (name) => canonicalKey(name),
   bzz: (name) => {
     const reference = parseReference(name)

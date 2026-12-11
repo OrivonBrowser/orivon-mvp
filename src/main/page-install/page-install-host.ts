@@ -116,13 +116,15 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
       const install = deps.installer()
       if (deps.privateSession) return refuse('a private window')
       if (tab === undefined || install === undefined) return refuse('no tab or no installer')
-      // What the integration of the address's scheme may be asked is asked only once nothing else refuses the call: a private window or a hash that is no hash asks it nothing.
-      const at = isBundleHash(call.request.sha256) ? await contentName(call.request.address, call.origin, deps.spell) : undefined
-      if (at === undefined) return refuse('the address or the hash is not well formed')
-      // The call ended while its address was read: nothing is shown for it, and the press it spent is given back.
-      if (call.abandoned.aborted) { giveBack(); return 'cancelled' }
+      // The cheap refusals come first: a hash that is no hash, a tab with a sheet open and an origin turned away three times ask the integration nothing.
+      if (!isBundleHash(call.request.sha256)) return refuse('the address or the hash is not well formed')
       const started = rules.begin(call.sender as object, call.origin)
       if (!started.ok) return refuse(started.reason)
+      // The address is read as its integration spells it, which may take the integration's deadline; the tab holds its one ask while it is.
+      const at = await contentName(call.request.address, call.origin, deps.spell)
+      if (at === undefined) { started.end(false); return refuse('the address or the hash is not well formed') }
+      // The call ended while its address was read: nothing is shown for it, and the press it spent is given back.
+      if (call.abandoned.aborted) { started.end(false); giveBack(); return 'cancelled' }
       const done = await run(call, tab, install, at)
       started.end(done.dismissed)
       // A request that ended with nothing shown used no press: it may serve whatever else the person meant by it.

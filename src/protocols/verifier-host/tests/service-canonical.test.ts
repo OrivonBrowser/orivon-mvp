@@ -63,6 +63,15 @@ describe('a request for the spelling of an address', () => {
     expect(await refusing.host.answer({ kind: 'canonical', scheme: 'fixproto', name: 'x', partition: PAGE })).toMatchObject({ ok: false, refusal: 'that is not a name this integration takes', reason: expect.stringContaining('refused') })
   })
 
+  it('is a refusal, in the integration\'s name, for a spelling that is no name main takes: an upper-case answer, a character no name has, never an answer main would drop as a host\'s fault', async () => {
+    for (const spelling of ['Hello', 'a_b', 'a b']) {
+      const { host, calls } = await started({}, () => ({ name: spelling, refusal: null }))
+      const answer = await host.answer({ kind: 'canonical', scheme: 'fixproto', name: 'x', partition: PAGE })
+      expect(answer, spelling).toEqual({ ok: false, reason: 'Fixture Protocol gave a spelling that is no address' })
+      expect(calls, spelling).toHaveLength(1)
+    }
+  })
+
   it('is a refusal for a scheme no integration serves and for a claim held for one site, which the row is not asked about', async () => {
     const { host, calls } = await started()
     expect(await host.answer({ kind: 'canonical', scheme: 'nothing', name: 'x', partition: PAGE })).toMatchObject({ ok: false, reason: expect.stringContaining('no integration') })

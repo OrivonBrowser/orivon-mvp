@@ -85,14 +85,18 @@ describe('contentOfAddress -- any other spelling is asked of the integration, on
 })
 
 describe('contentOfAddress -- only the first scheme that shares an identity is taken at its word', () => {
-  it('asks the second scheme, whose spelling of a key in the shape of a content id is its own base36 one', async () => {
+  it('asks the second scheme, whose spelling of a key in the shape of a content id is its own base36 one, and takes the first at its word (a divergence from its row)', async () => {
     const spelling = spellingOfThePackages()
     expect(KEY_AS_CID).toMatch(/^baf[a-z2-7]{56}$/)
     expect(await contentOfAddress('ipns', KEY_AS_CID, PAGE, spelling.spell)).toBeUndefined()
     expect(spelling.asked).toEqual([{ scheme: 'ipns', name: KEY_AS_CID, partition: PAGE }])
     expect(canonicalKey(KEY_AS_CID)).toMatch(/^k[a-z0-9]+$/)
-    // The same bytes under ipfs:// are a content id's own spelling.
+    // The same bytes under ipfs:// have the shape of a content id's own spelling, so the fast path takes them as content and asks nobody. The IPFS row would spell them as the key (the helper does: asked, it
+    // answers the base36 key), so this is a known divergence of the fast path from the row, not a promise: the mount refuses such an origin, and an install of it fails then, the press given back.
+    const asked = spelling.asked.length
     expect(await contentOfAddress('ipfs', KEY_AS_CID, PAGE, spelling.spell)).toMatchObject({ scheme: 'ipfs', name: KEY_AS_CID })
+    expect(spelling.asked).toHaveLength(asked)
+    expect(await spelling.spell('ipfs', KEY_AS_CID, PAGE)).toBe(canonicalKey(KEY_AS_CID))
   })
 
   it('names nothing for ipns://<key> and ipns://<name>: what they name is not content spelled by its own identifier', async () => {

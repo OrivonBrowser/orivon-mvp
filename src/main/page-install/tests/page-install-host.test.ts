@@ -280,6 +280,62 @@ describe('an address read as its integration spells it', () => {
   })
 })
 
+describe('the limits of an ask come before the address is read', () => {
+  it('asks the integration nothing for an origin that was turned away three times, and gives the press back', async () => {
+    const s = setup({ answer: 'cancel' })
+    for (let i = 0; i < 3; i++) expect(await s.host.begin(call())).toBe('cancelled')
+    expect(await s.host.begin(call({ address: `ipfs://${CID_V0}` }))).toBe('refused')
+    expect(s.spelled).toEqual([])
+    expect(s.gaveBack).toHaveBeenCalledTimes(1)
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('silenced'))
+  })
+
+  it('asks the integration nothing for a tab that has a sheet open', async () => {
+    let press: (answer: SheetAnswer) => void = () => {}
+    const s = setup()
+    s.ask.mockImplementation(async () => await new Promise<SheetAnswer>((resolve) => { press = resolve }))
+    const sender = {}
+    const first = s.host.begin(call({ sender }))
+    await vi.waitFor(() => { expect(s.ask).toHaveBeenCalledTimes(1) })
+    expect(await s.host.begin(call({ sender, address: `ipfs://${CID_V0}` }))).toBe('refused')
+    expect(s.spelled).toEqual([])
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('busy'))
+    press('add')
+    expect(await first).toBe('installed')
+  })
+
+  it('holds the tab\'s one ask while the integration is asked, so a second press of the tab asks nobody', async () => {
+    let answerSpelling: (spelled: string) => void = () => {}
+    let asked = 0
+    const s = setup({ deps: { spell: async () => { asked++; return await new Promise<string>((resolve) => { answerSpelling = resolve }) } } })
+    const sender = {}
+    const first = s.host.begin(call({ sender, address: `ipfs://${CID_V0}` }))
+    await vi.waitFor(() => { expect(asked).toBe(1) })
+    expect(await s.host.begin(call({ sender, address: `ipfs://${CID_V0}` }))).toBe('refused')
+    expect(asked).toBe(1)
+    answerSpelling(CID_V0_AS_V1)
+    expect(await first).toBe('installed')
+  })
+
+  it('frees the tab, and counts no dismissal, when the integration spells nothing for the address', async () => {
+    const s = setup()
+    const sender = {}
+    for (let i = 0; i < 4; i++) expect(await s.host.begin(call({ sender, address: 'ipfs://notacontentid' }))).toBe('refused')
+    expect(s.spelled).toHaveLength(4)
+    expect(s.log).not.toHaveBeenCalledWith(expect.stringContaining('busy'))
+    expect(s.log).not.toHaveBeenCalledWith(expect.stringContaining('silenced'))
+    expect(await s.host.begin(call({ sender }))).toBe('installed')
+  })
+
+  it('frees the tab when the call ended while its address was read', async () => {
+    const stop = new AbortController()
+    const s = setup({ deps: { spell: async () => { stop.abort(); return CID_V0_AS_V1 } } })
+    const sender = {}
+    expect(await s.host.begin(call({ sender, address: `ipfs://${CID_V0}`, abandoned: stop.signal }))).toBe('cancelled')
+    expect(await s.host.begin(call({ sender }))).toBe('installed')
+  })
+})
+
 describe('a sheet whose page has gone', () => {
   it('is taken away when the call ends, and answers as if the person had not chosen', async () => {
     const stop = new AbortController()

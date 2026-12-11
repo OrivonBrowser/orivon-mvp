@@ -22,7 +22,7 @@ import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, clipMessage } from './protocol.js'
+import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
 import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -69,6 +69,7 @@ import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
 import { lookupRefusal, tunnelReadRefusal } from './tunnel-reads.js'
+import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
@@ -322,7 +323,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const spelled = async (request: Extract<HostRequest, { kind: 'canonical' }>, cancelled?: AbortSignal): Promise<HostReplies['canonical']> => {
     if (typeof request.scheme !== 'string' || typeof request.name !== 'string' || typeof request.partition !== 'string' || request.partition === '' || request.partition.length > MAX_CANONICAL_PARTITION) throw new Error('not an address to spell')
     try {
-      return { ok: true, name: await schemesIn(request.route).canonical(request.scheme, request.name, cancelled, undefined, request.partition) }
+      const name = await schemesIn(request.route).canonical(request.scheme, request.name, cancelled, undefined, request.partition)
+      // A spelling main would not take (a capital letter, a character no name has) is the integration's fault and answered as a refusal like any other: main's own check of this reply is left to catch a host that lies.
+      if (!PROTOCOL_CANONICAL_NAME.test(name)) {
+        const claim = schemeRows.claimOf(request.scheme)
+        return { ok: false, reason: clipMessage(`${claim === undefined ? `${request.scheme}://` : integrationLabel(claim.by)} gave a spelling that is no address`) }
+      }
+      return { ok: true, name }
     } catch (error) {
       if (!(error instanceof ResolutionError)) throw error
       return { ok: false, reason: clipMessage(error.message), ...(error.said === undefined ? {} : { refusal: clipMessage(error.said) }) }
