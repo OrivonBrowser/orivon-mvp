@@ -5,7 +5,7 @@ import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { contentAddressOf, namesKey } from '../content-address.js'
 import { checkedByReader } from './reader-checked.test-helpers.js'
-import { arweaveContent, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, cidOf, dnslinkName, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 
@@ -19,7 +19,7 @@ const SWARM_CID = `bah5acgza${'a'.repeat(52)}`
 /** `provenance`, as the walk leaves it for a reader that reported the CID the first hop names: only such an answer is a content address a pin may keep. */
 function viaReader (pointers: SiteProvenance['pointers']): SiteProvenance {
   const first = pointers[0]
-  const swarm = first?.step === 'contenthash' && (first.pointer.kind === 'swarm' || first.record === 'bzz')
+  const swarm = first?.step === 'contenthash' && (cidOf(first.pointer, 'bzz') !== undefined || first.record === 'bzz')
   return { ...provenance(pointers), root: { identity: `cid:${swarm ? SWARM_CID : CID}` }, servedFrom: checkedByReader(swarm ? 'bzz' : 'ipfs') }
 }
 
@@ -53,7 +53,7 @@ describe('contentAddressOf', () => {
 
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
     expect(contentAddressOf(viaReader([
-      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },
+      { step: 'contenthash', name: 'site.eth', pointer: dnslinkName('a.example'), provenance: { via: 'fixture' } },
       { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }
     ]))).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'dnslink', pointersVerified: false })
   })
@@ -119,14 +119,14 @@ describe('contentAddressOf', () => {
 
     it('refuses an identity that is not the CID the contenthash names, and a contenthash that names no CID', () => {
       expect(() => contentAddressOf(read(ipfsContent(CID), `cid:${OTHER}`, verified))).toThrow(/IPFS or Swarm/)
-      expect(() => contentAddressOf(read({ kind: 'dnslink', domain: 'a.example' }, `cid:${CID}`, verified))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(dnslinkName('a.example'), `cid:${CID}`, verified))).toThrow(/IPFS or Swarm/)
     })
   })
 
   describe('a DNS name\'s value the browser read, which an installed reader loaded', () => {
     const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
     const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-    const first = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }, provenance: { via: 'fixture' as const } }
+    const first = { step: 'contenthash' as const, name: 'site.eth', pointer: dnslinkName('a.example', `/ipfs/${CID}`), provenance: { via: 'fixture' as const } }
     const hop = { step: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }
     const read = (identity: string, hops: SiteProvenance['pointers'], served: SiteProvenance['servedFrom'] = verified): SiteProvenance => ({ ...provenance(hops), root: { identity }, servedFrom: served })
 
@@ -252,7 +252,7 @@ describe('contentAddressOf, for a name a name resolver said', () => {
   })
 
   it('records a hop after a resolver\'s as unverified whatever the resolver said, so the pin reads as the name did', () => {
-    const hops = { ...said({ proven: true }), pointers: [{ step: 'contenthash' as const, name: 'site.fixturens', pointer: { kind: 'dnslink' as const, domain: 'a.example' }, provenance: { via: 'integration' as const, provider: 'Fixture names', proven: true } }, { step: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }] }
+    const hops = { ...said({ proven: true }), pointers: [{ step: 'contenthash' as const, name: 'site.fixturens', pointer: dnslinkName('a.example'), provenance: { via: 'integration' as const, provider: 'Fixture names', proven: true } }, { step: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }] }
     expect(contentAddressOf(hops, rows)).toMatchObject({ via: 'dnslink', pointersVerified: false, resolver: { proven: true } })
   })
 
@@ -272,10 +272,10 @@ describe('what contentAddressOf writes is what a pin keeps and reads back', () =
   }
 
   it.each([
-    ['an IPFS CID', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: helios, record: 'ipfs' }])],
-    ['a Swarm reference', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: helios, record: 'bzz' }])],
-    ['a DNSLink', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } }, { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }])],
-    ['a key a reader read', { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios, record: 'ipfs' }]), root: { identity: `cid:${CID}` }, servedFrom: { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } } }]
+    ['an IPFS CID', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: helios, record: 'ipfs' }])],
+    ['a Swarm reference', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: swarmContent(SWARM_CID), provenance: helios, record: 'bzz' }])],
+    ['a DNSLink', viaReader([{ step: 'contenthash', name: 'site.eth', pointer: dnslinkName('a.example'), provenance: { via: 'fixture' } }, { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }])],
+    ['a key a reader read', { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: ipnsKey(KEY), provenance: helios, record: 'ipfs' }]), root: { identity: `cid:${CID}` }, servedFrom: { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } } }]
   ])('%s', (_name, mounted) => {
     const address = contentAddressOf(mounted)
     expect(address).toBeDefined()

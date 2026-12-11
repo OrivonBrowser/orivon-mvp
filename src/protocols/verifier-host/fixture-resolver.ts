@@ -4,14 +4,13 @@
 // and no others, whatever namespace they are in; a row above it that answers a name answers it first. The host installs it only
 // when the dev-grant build flag is compiled in.
 
-import { parseEthUrl } from '../resolution/pointer-text.js'
+import { readDefault, readText, readsDnsNames } from '../../standards/record-reading.js'
+import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-types/index.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
-import { parseReference, referenceCid } from '../swarm/reference.js'
 import { isPayableCoinType, recipientText } from '../resolution/coin-types.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../resolution/record-keys.js'
-import { parseTextRecord } from '../resolution/text-records.js'
 import { spellHost } from './host-spelling.js'
 import { NAMES_CODE } from './name-resolver-protocol.js'
 import type { FromHost } from './protocol.js'
@@ -44,20 +43,16 @@ const ACCOUNT_KEY = /^addr\.(0|[1-9][0-9]*)$/
 /** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `addr.<coinType>`, `delayMs` and `owner`. */
 export type FixtureRecords = string | Readonly<Record<string, string>>
 
-/** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>`, `bzz://<reference>` or `eth://0x<pointer>`. */
+/** The record type whose records may name a DNS name: what a fixture's `dnslink://` names. */
+const DNS_TYPE = RECORD_TYPE_DEFINITIONS.map((definition) => definition.recordType).find(readsDnsNames)
+
+/** `ipfs://<cid>`, `ipns://<key>`, `bzz://<reference>` or `eth://0x<pointer>`, read as a name's default is, and `dnslink://<domain>`, which only a fixture says. */
 export function fixturePointer (value: string): ContentPointer | undefined {
-  const ethfs = parseEthUrl(value)
-  if (ethfs !== undefined) return { kind: 'ethfs', pointer: ethfs }
-  const match = /^(ipfs|ipns|dnslink|bzz):\/\/([^/?#]+)$/.exec(value)
+  const match = /^(ipfs|ipns|dnslink|bzz|eth):\/\/([^/?#]+)$/.exec(value)
   if (match === null) return undefined
-  const [, kind, name] = match as unknown as [string, 'ipfs' | 'ipns' | 'dnslink' | 'bzz', string]
-  if (kind === 'ipfs') return { kind: 'ipfs', cid: name }
-  if (kind === 'bzz') {
-    const reference = parseReference(name)
-    return reference === undefined ? undefined : { kind: 'swarm', cid: referenceCid(reference) }
-  }
-  if (kind === 'ipns') return { kind: 'ipns-key', key: name }
-  return { kind: 'dnslink', domain: name }
+  const [, word, name] = match as unknown as [string, string, string]
+  if (word === 'dnslink') return DNS_TYPE === undefined ? undefined : { kind: 'dnslink', type: DNS_TYPE, domain: name }
+  return readDefault(word, value)
 }
 
 /** The wait an entry asks for, in milliseconds; 0 for none. Throws on a value that is not a whole number of at most 30 seconds. */
@@ -85,7 +80,7 @@ export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string
   const owner = values[OWNER_KEY]?.toLowerCase() ?? FIXTURE_OWNER
   if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new Error(`fixture owner ${owner} is not a 0x address`)
   const pointer = values['contenthash'] === undefined ? undefined : fixturePointer(values['contenthash'])
-  return { owner, ipnsKey: pointer?.kind === 'ipns-key' ? pointer.key : null }
+  return { owner, ipnsKey: pointer?.kind === 'key' ? pointer.key : null }
 }
 
 /** The account a fixture name is paid to on `coinType` in its canonical text, null when it names none: what a test build answers `name-pay-to` with, proving nothing a chain would. */
@@ -119,7 +114,7 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
     const key = RECORD_KEYS[type]
     const value = values[key]
     if (value === undefined) continue
-    const pointer = parseTextRecord(type, value)
+    const pointer = readText(type, value)
     if (pointer === undefined) throw new Error(`fixture name ${name} has a malformed ${key} record: ${value}`)
     records.push({ type, key, pointer, provenance })
   }

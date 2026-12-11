@@ -138,7 +138,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
 
   /** The name's mount in `space`, proved now and not taken from a mount kept before: a name that was updated is read as it is, not as it was a moment ago. */
   async function proven (space: string | undefined, name: string, signal: AbortSignal): Promise<{ readonly site: IpfsSite, readonly sequence: bigint } | CodeReply<never>> {
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: name }, provenance: { via: 'address' } }
+    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'key', type: 'ipfs', key: name }, provenance: { via: 'address' } }
     const site = await gate.run(space ?? '', async () => await deps.reader.mount(name, [record], signal, space), signal)
     const checked = checkedRecord(site, name)
     return 'ok' in checked ? checked : { site, sequence: checked.sequence }

@@ -8,6 +8,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf } from '../../protocols/resolution/loaded-under.js'
+import { nameOf, readerChecks } from '../../standards/record-reading.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -143,17 +144,13 @@ function provenLine (provenance: Provenance): string {
   }
 }
 
-/** What an `ipfs://`, `ipns://`, `bzz://` or `eth://` address itself establishes: only a CID names the content outright. */
+/** What a typed address itself establishes: content of a type only a block-hashing reader checks is the content's own hash; any other content is named by its own identifier, which the source reports. */
 function addressLine (pointer: ContentPointer): string {
   switch (pointer.kind) {
-    case 'ipfs': return "The address is the content's own hash"
-    case 'ipns-key': return 'The address is a key; the content is whatever its signed record names'
+    case 'content': return readerChecks(pointer.type) ? "The address is the content's own hash" : `The address names ${nameOf(pointer.type) ?? pointer.type} content by its own identifier`
+    case 'key': return 'The address is a key; the content is whatever its signed record names'
     case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
-    case 'swarm': return "The address is the content's own hash"
     case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
-    case 'arweave': return 'The address names Arweave content'
-    case 'magnet': return 'The address names a torrent, by its info-hash'
-    case 'ethfs': return 'The address names an EthFS file, by the pointer of its File'
     case 'web3': return 'The address names a contract that serves a site through web3://'
     case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
     case 'link': return 'The address is a link, which is shown and never loaded'
@@ -290,7 +287,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
   if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
-    const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : "is the content's own hash"
+    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step === 'contenthash' && named.provenance.via === 'integration') {

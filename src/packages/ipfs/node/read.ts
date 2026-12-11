@@ -4,6 +4,7 @@
 // nowhere else, so its read asks no gateway, whatever the person's order of sources says; the page that reads for a site on a tunnel gives the gateways' (`../tunnel/`).
 import { CID } from 'multiformats/cid'
 import type { IpfsGatherer, IpfsSite } from '../../../protocols/ipfs/gatherer.js'
+import { ipfsContentPointer } from '../../../protocols/ipfs/pointers.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { MountedSite } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
@@ -130,7 +131,7 @@ export class MountGate {
 
 /** The site `cid` names, mounted through the node's gatherer in `space`. Only the node is asked: the record is a content id and the gatherer has no other source. */
 async function mountOf (deps: ReadDeps, gate: MountGate, space: string | undefined, cid: string, signal: AbortSignal): Promise<IpfsSite> {
-  const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }
+  const record: NameRecord = { type: 'contenthash', pointer: ipfsContentPointer(cid), provenance: { via: 'address' } }
   deps.touch?.()
   return await gate.run(space ?? '', async () => await deps.reader.mount(cid, [record], signal, space), signal)
 }

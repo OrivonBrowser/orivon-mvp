@@ -27,7 +27,7 @@ import { DEFAULT_LIMITS } from './limits.js'
 import type { SwarmLimits } from './limits.js'
 import { startNode } from './node-wait.js'
 import type { Held, NodeStart, StartNode } from './node-wait.js'
-import { referenceCid, referenceOfCid } from './reference.js'
+import { swarmCidOf, referenceCid, referenceOfCid } from './reference.js'
 import type { RoutePace } from '../route-pace.js'
 
 export interface SwarmGathererOptions {
@@ -129,11 +129,11 @@ function counted (memory: BlockMemory, tally: Tally): BlockMemory {
 }
 
 function swarmRecord (records: readonly NameRecord[]): NameRecord | undefined {
-  return records.find((r) => r.pointer.kind === 'swarm')
+  return records.find((r) => swarmCidOf(r.pointer) !== undefined)
 }
 
 function rootOf (record: NameRecord): string {
-  const cid = record.pointer.kind === 'swarm' ? record.pointer.cid : ''
+  const cid = swarmCidOf(record.pointer) ?? ''
   let reference: string | undefined
   try {
     reference = referenceOfCid(CID.parse(cid))

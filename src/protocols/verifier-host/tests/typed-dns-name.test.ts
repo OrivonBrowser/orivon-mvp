@@ -16,6 +16,7 @@ import { ProtocolAddresses } from '../../address.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import { NameRouter } from '../../name-router.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { dnslinkName } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -41,7 +42,7 @@ describe('a name that is a DNS name, written after a scheme whose claim names th
   const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
 
   it('is the record the host looks up, as DNS says it', () => {
-    expect(dnsRecordOf(addresses, { identity: 'ipfs' }, 'Docs.Example')).toEqual({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'docs.example' }, provenance: { via: 'dns', domain: 'docs.example' } })
+    expect(dnsRecordOf(addresses, { identity: 'ipfs' }, 'Docs.Example')).toEqual({ type: 'contenthash', pointer: dnslinkName('docs.example'), provenance: { via: 'dns', domain: 'docs.example' } })
   })
 
   it('is none for a key or an id, a claim of another type or none, and a name the browser serves itself', () => {

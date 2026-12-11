@@ -18,7 +18,7 @@ const OTHER_CODE_MOUNTS = MAX_CONCURRENT_CODE_MOUNTS - PAGE_MOUNT_ROOM
 import { mustRemount } from '../site-facts.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW, WITH_SWARM, rowOf, sitesOf, swarmRowOf } from './ipfs-row.test-helpers.js'
-import { ipfsContent, swarmContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
+import { NOT_CONTENT, cidOf, ipfsContent, swarmContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 /** Two CIDs of each kind that a source of that kind may report: the walk refuses a report of any other shape. */
@@ -541,7 +541,7 @@ describe('Sites -- stale-while-revalidate', () => {
       const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: ipfsContent(CID_B) }, textRecord] }
       const asked: string[] = []
-      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: records[0]?.pointer.kind === 'ipfs' ? { identity: `cid:${records[0].pointer.cid}` } : site.root } } }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') !== undefined ? { identity: `cid:${cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs')}` } : site.root } } }
       const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
       await sites.get('a.eth', P)
       await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
@@ -556,7 +556,7 @@ describe('Sites -- stale-while-revalidate', () => {
       function held () {
         const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
         const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: ipfsContent(CID_B) }, textRecord] }
-        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : '') }
+        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') ?? '') }
         const clock = { now: 0 }
         return { sites: sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), () => clock.now, 50), clock }
       }

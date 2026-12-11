@@ -61,9 +61,9 @@
   keeps only the domain of such an address.
 - **The core holds no rule for any one domain.** Nothing in `src/` names `.onion`, `.i2p` or any other domain of this kind.
   `onion` leaves `RESERVED_TOP_LEVEL_DOMAINS`, so a name resolver may claim it like any domain the root zone does not hold. The
-  codec names `onion` and `onion3` stay in `src/protocols/resolution/contenthash.ts` and in `src/standards/record-types/unread-codes.json` (the names of the
+  codec names `onion` and `onion3` stay in `src/standards/record-types/unread-codes.json` (the names of the
   contenthash codes no record type reads, which only word an unsupported record): they are ENS's record format, not a rule about a name.
-  `check:no-domain-rules` fails the build when `src/` or `test/` names such a domain, those two files excepted.
+  `check:no-domain-rules` fails the build when `src/` or `test/` names such a domain, that file excepted.
 - **A domain the root zone holds is never found.** `.com` and every other domain DNS serves are never recorded as a proxy's, so a
   proxy cannot take a name DNS answers.
 

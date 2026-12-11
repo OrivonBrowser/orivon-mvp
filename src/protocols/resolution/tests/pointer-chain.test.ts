@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { pointerChainVerdict } from '../pointer-chain.js'
 import type { PointerStep } from '../records.js'
-import { ipfsContent, ipnsKey } from './content-pointers.test-helpers.js'
+import { dnslinkName, ipfsContent, ipnsKey } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dj8'
 
 const onChainIpfs: PointerStep = { step: 'contenthash', name: 'vitalik.eth', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 const onChainIpns: PointerStep = { step: 'contenthash', name: 'app.ens.eth', pointer: ipnsKey(KEY), provenance: { via: 'chain', block: 20_000_000, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
-const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: { kind: 'dnslink', domain: 'app.uniswap.org' }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: dnslinkName('app.uniswap.org'), provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 const dnslink: PointerStep = { step: 'dnslink', domain: 'app.uniswap.org', target: `/ipfs/${CID}` }
 
 describe('pointerChainVerdict', () => {

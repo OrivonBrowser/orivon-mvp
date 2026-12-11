@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../../protocols/resolution/records.js'
 import { referenceCid } from '../../protocols/swarm/reference.js'
 import { checkAddressReport, checkReport, recordIdentity, reportedIdentity } from '../record-identity.js'
-import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const IPFS_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
@@ -53,7 +53,7 @@ describe('a record that names content by its hash fixes the identity', () => {
 describe('a mutable pointer leaves the choice to the source, which reports its own kind of identity', () => {
   const pointers: Array<[string, ContentPointer, readonly PointerStep[]]> = [
     ['an IPNS key', ipnsKey('k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'), []],
-    ['a DNSLink', { kind: 'dnslink', domain: 'example.org' }, []]
+    ['a DNSLink', dnslinkName('example.org'), []]
   ]
 
   it('accepts any identifier of the record type, and does not say the record fixed it', () => {
@@ -77,7 +77,7 @@ describe('a source reports only the kind of identity of its own record type', ()
   it('refuses an IPFS identifier from an Arweave or torrent source, and a Swarm one from an IPFS source', () => {
     expect(named('arw', arweaveContent(ARWEAVE_ID), cidReport(IPFS_CID)).ok).toBe(false)
     expect(named('magnet', ipnsKey('k'), cidReport(IPFS_CID)).ok).toBe(false)
-    expect(named('ipfs', { kind: 'dnslink', domain: 'example.org' }, cidReport(SWARM_CID)).ok).toBe(false)
+    expect(named('ipfs', dnslinkName('example.org'), cidReport(SWARM_CID)).ok).toBe(false)
   })
 
   it('lets a web server report a hash of its files or the DDOC tree its name anchors, and nothing else', () => {

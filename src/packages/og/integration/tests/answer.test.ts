@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { HELIOS } from '../../../../protocols/resolution/records.js'
+import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
 import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { ipfsContent, ipnsKey, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -25,8 +26,8 @@ describe('pointerOf', () => {
   it('reads an IPNS key or a DNSLink name of the ipfs key', () => {
     expect(pointerOf('ipfs', `ipns://${IPNS_KEY}`)).toEqual(ipnsKey(IPNS_KEY))
     expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}`)).toEqual(ipnsKey(IPNS_KEY))
-    expect(pointerOf('ipfs', 'ipns://example.org')).toEqual({ kind: 'dnslink', domain: 'example.org' })
-    expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual({ kind: 'dnslink', domain: 'example.org' })
+    expect(pointerOf('ipfs', 'ipns://example.org')).toEqual(dnslinkName('example.org'))
+    expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual(dnslinkName('example.org'))
   })
 
   it('reads a Swarm reference of the bzz key as the CID of its root chunk, in either case', () => {
@@ -39,7 +40,7 @@ describe('pointerOf', () => {
     expect(pointerOf('ipfs', `/ipfs/${CID_V1}/`)).toEqual(ipfsContent(CID_V1))
     expect(pointerOf('ipfs', `ipns://${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
     expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
-    expect(pointerOf('ipfs', 'ipns://example.org/')).toEqual({ kind: 'dnslink', domain: 'example.org' })
+    expect(pointerOf('ipfs', 'ipns://example.org/')).toEqual(dnslinkName('example.org'))
     expect(pointerOf('bzz', `bzz://${REFERENCE}/`)).toEqual(swarmContent(referenceCid(REFERENCE)))
     for (const value of [`ipfs://${CID_V1}//`, `ipfs://${CID_V1}/ `, `ipfs://${CID_V1}/?x=1`, `ipfs://${CID_V1}/#x`, `/ipfs/${CID_V1}//`, `ipns://${IPNS_KEY}//`, `ipfs:///`, 'ipfs://', '/ipfs//', `/ipfs/${CID_V1}/index.html`]) {
       expect(pointerOf('ipfs', value), value).toBeNull()
@@ -107,7 +108,7 @@ describe('slotPointer', () => {
 
 describe('recordsOf', () => {
   const SLOT = `0x${'12'.repeat(32)}`
-  const FROM_SLOT = { kind: 'ipfs', cid: slotPointer(SLOT)?.cid }
+  const FROM_SLOT = slotPointer(SLOT)
   const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: HELIOS }
 
   it('lists the records that counted in the fixed order of the keys, each a contenthash record proven at the block', () => {
@@ -140,7 +141,7 @@ describe('recordsOf', () => {
   })
 
   it('answers one record, not two, when a text record names the same file as the slot', () => {
-    expect(recordsOf({ [REGISTRY_CONTENT]: SLOT, 'content.ipfs': `ipfs://${FROM_SLOT.cid ?? ''}` }, 1)).toHaveLength(1)
+    expect(recordsOf({ [REGISTRY_CONTENT]: SLOT, 'content.ipfs': `ipfs://${cidOf(FROM_SLOT as ContentPointer) ?? ''}` }, 1)).toHaveLength(1)
   })
 
   it('leaves out a slot that is not 32 bytes, and keeps every other record', () => {

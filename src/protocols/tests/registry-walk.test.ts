@@ -9,7 +9,7 @@ import { ProtocolRegistry } from '../registry.js'
 import { referenceCid } from '../swarm/reference.js'
 import type { WalkRequest } from '../registry.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { arweaveContent, ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
+import { NOT_CONTENT, arweaveContent, cidOf, dnslinkName, ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
@@ -44,7 +44,7 @@ const events: string[] = []
 /** What a source loading `record` reports by default: the identity the record names, as an honest source does. */
 function reportOf (record: NameRecord | undefined): MountedSite['root'] {
   const pointer = record?.pointer
-  return pointer?.kind === 'ipfs' || pointer?.kind === 'swarm' ? { identity: `cid:${pointer.cid}` } : { identity: `cid:${CID}` }
+  return { identity: `cid:${(pointer === undefined ? undefined : cidOf(pointer)) ?? CID}` }
 }
 
 function source (row: string, behaviour: Behaviour = async (records) => mounted(row, reportOf(records[0]))): Source {
@@ -108,7 +108,7 @@ describe('ProtocolRegistry.walk', () => {
 
   it('offers the gateways for a record the node never proved absent, though it proved another absent', async () => {
     const node = source(IPFS_NODE, async (records) => {
-      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      if (cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') === CID) throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
     })
     const gateways = source(IPFS_GATEWAYS)
@@ -225,7 +225,7 @@ describe('ProtocolRegistry.walk', () => {
 
   it('skips the same record on other rows after a not-found, and tries another record', async () => {
     const node = source(IPFS_NODE, async (records) => {
-      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      if (cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') === CID) throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
     })
     const gateways = source(IPFS_GATEWAYS)
@@ -379,8 +379,8 @@ describe('ProtocolRegistry.walk', () => {
 
   it('says unsupported for a DNS name whose DNSLink values are all Arweave or torrent, naming them to the page', async () => {
     const values = [
-      typed('arw', { kind: 'dnslink', domain: 'docs.example', target: `/arw/${'a'.repeat(43)}` }),
-      typed('magnet', { kind: 'dnslink', domain: 'docs.example', target: `/magnet/urn:btih:${'0a'.repeat(20)}` })
+      typed('arw', dnslinkName('docs.example', `/arw/${'a'.repeat(43)}`)),
+      typed('magnet', dnslinkName('docs.example', `/magnet/urn:btih:${'0a'.repeat(20)}`))
     ]
     const node = source(IPFS_NODE)
     const error = await registryOf({ [IPFS_NODE]: node }).walk('docs.example', values, request()).catch((e: unknown) => e)
@@ -390,7 +390,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('tries each value of a DNS name in turn until one loads, the second after the first cannot serve', async () => {
-    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', dnslinkName('docs.example', `/ipfs/${cid}`)))
     const node = source(IPFS_NODE, async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('unavailable', 'nobody has it')
       return mounted(IPFS_NODE)
@@ -404,7 +404,7 @@ describe('ProtocolRegistry.walk', () => {
     ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:true'], ['a:true', 'b:false']],
     ['only the same value follows, on another row, which the first row is told and the last is not', ['a'], ['a:true'], ['a:false']]
   ] as const)('tells a source that another row or a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
-    const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const node = source(IPFS_NODE, fails('unavailable'))
     const gateways = source(IPFS_GATEWAYS, fails('unavailable'))
     await registryOf({ [IPFS_NODE]: node, [IPFS_GATEWAYS]: gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
@@ -414,7 +414,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('still tells a row that another row follows with the same value, once the first value is proved absent', async () => {
-    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const node = source(IPFS_NODE, async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
@@ -426,7 +426,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('tells a row the person said yes to that a different value follows, as it does any row', async () => {
-    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const gateways = source(IPFS_GATEWAYS, fails('unavailable'))
     await registryOf({ [IPFS_GATEWAYS]: gateways }).walk('docs.example', values, request({ consent: () => true, order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'ask') })).catch(() => undefined)
     expect(gateways.calls.map((call) => call.hints?.fallback)).toEqual([true, false])

@@ -22,7 +22,7 @@ describe('the fixture seam of a test build', () => {
   it('holds the names of its map whatever their namespace, and answers each as a fixture', async () => {
     const seam = fixtureSeamOf(config(names), deps(true))
     expect(['a.eth', 'b.og', 'c.sol', 'd.eth'].map((name) => seam?.holds(name))).toEqual([true, true, true, false])
-    expect((await seam?.resolve('c.sol'))?.[0]).toMatchObject({ provenance: { via: 'fixture' }, pointer: { kind: 'ipns-key' } })
+    expect((await seam?.resolve('c.sol'))?.[0]).toMatchObject({ provenance: { via: 'fixture' }, pointer: { kind: 'key', type: 'ipfs' } })
     await expect(seam?.resolve('d.eth')).rejects.toMatchObject({ failure: 'unavailable' })
   })
 

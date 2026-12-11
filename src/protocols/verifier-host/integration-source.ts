@@ -7,6 +7,7 @@ import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
 import { DDOC_PATH, MAX_DDOC_BYTES, parseDdocDeclaration } from '../../loader/ddoc-declaration.js'
 import { leafOf } from '../../loader/leaf-hash.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadSource } from '../protocol.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
 import type { ContentPointer, NameRecord, PointerStep } from '../resolution/records.js'
@@ -59,10 +60,9 @@ const fault = (message: string): ResolutionError => new ResolutionError('unverif
 
 /** The value of `pointer` in the one spelling the record type's identifiers use, which a source is mounted with; undefined when the type does not load this pointer. */
 export function gatherValueOf (type: PageSourceRecordType, pointer: ContentPointer): string | undefined {
-  switch (type) {
-    case 'arw': return pointer.kind === 'arweave' ? pointer.id : undefined
-    case 'magnet': return pointer.kind === 'magnet' ? (pointer.version === 2 ? `btmh:1220${pointer.infohash}` : `btih:${pointer.infohash}`) : undefined
-  }
+  if (pointer.kind !== 'content' || pointer.type !== type) return undefined
+  // The prefix of an identity is dropped when the type has the one form; a type with several says which form it is in the value.
+  return recordTypeDefinition(type)?.identifierForms.length === 1 ? pointer.identity.slice(pointer.identity.indexOf(':') + 1) : pointer.identity
 }
 
 /** The party a call is made on behalf of: a name cut down to what a metering key and a progress line may carry. */

@@ -24,7 +24,7 @@ import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
-import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
+import { NOT_CONTENT, cidOf, ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -290,7 +290,7 @@ describe('the .eth loopback server', () => {
     const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
     const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(other), provenance: { via: 'fixture' } }
     const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
-    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: { identity: `cid:${records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : ROOT}` } }) }
+    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: { identity: `cid:${cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') ?? ROOT}` } }) }
     const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [rowOf(node)] })])
     const sites = sitesOf(own)
     const heldServer = createVerifierServer(own, new RoutedSites(sites, () => sitesOf(own)), certificate)

@@ -212,7 +212,7 @@ describe('the fixture seam of a test build, in place of a row at its turn', () =
     expect(await both.chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
     expect(both.calls.map((call) => call.provider)).toEqual(['r1'])
     const above = over([row('.sol', 'r1'), row('.sol', 'r2')], seam, { r1: FOUND })
-    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'ipfs' } }] })
+    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'content', type: 'ipfs' } }] })
     expect(above.calls.map((call) => call.provider)).toEqual(['r1'])
     expect(await over([row('.sol', 'r1')]).chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
   })
@@ -225,7 +225,7 @@ describe('the fixture seam of a test build, in place of a row at its turn', () =
     expect(await first.chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
     expect(first.calls).toEqual([])
     const above = over([row('.sol', 'r1', { standIn: true }), row('.sol', 'r2')], seam, { r2: FOUND })
-    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'ipfs' } }] })
+    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'content', type: 'ipfs' } }] })
     expect(above.calls).toEqual([])
   })
 

@@ -44,12 +44,12 @@ own `content` slot, each read at the one block every read was made at (`provenan
 
 | Record | Becomes |
 |---|---|
-| `content.ipfs`: `ipfs://<cid>`, `/ipfs/<cid>` or a bare CID, each with at most one trailing `/` | `ipfs` |
-| `content.ipfs`: `ipns://<libp2p key>` | `ipns-key` |
-| `content.ipfs`: `ipns://<dns name>` | `dnslink` |
-| `content.bzz`: 64 hexadecimal digits | `swarm` |
+| `content.ipfs`: `ipfs://<cid>`, `/ipfs/<cid>` or a bare CID, each with at most one trailing `/` | content of the record type `ipfs` |
+| `content.ipfs`: `ipns://<libp2p key>` | a key of the record type `ipfs` |
+| `content.ipfs`: `ipns://<dns name>` | `dnslink`, of the record type `ipfs` |
+| `content.bzz`: 64 hexadecimal digits | content of the record type `bzz` |
 | `content.bzz`: 128 hexadecimal digits (encrypted) | `unsupported`, named `bzz-encrypted` |
-| the registry's `content` slot, read as a sha2-256 digest of a dag-pb node | `ipfs` |
+| the registry's `content` slot, read as a sha2-256 digest of a dag-pb node | content of the record type `ipfs` |
 | `content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http`, `content.ddoc`, `contentcontract` | `unsupported`, named `arweave`, `magnet`, `ethfs`, `https`, `http`, `ddoc`, `web3` |
 
 A value that is not a well-formed address of its kind is no record. The IPFS gatherer opens the first record it can

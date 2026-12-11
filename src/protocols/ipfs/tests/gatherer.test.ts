@@ -10,7 +10,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { LOCAL_NODE_PARTITION_CONCURRENCY, createIpfsGatherer } from '../gatherer.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
-import { ipfsContent, ipnsKey } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ipfsContent, ipnsKey } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -38,7 +38,7 @@ describe('the IPFS gatherer', () => {
   it('supports IPFS, IPNS and DNSLink records, and nothing else', () => {
     const g = gatherer()
     expect(g.supports([onChain(ipfsContent(dag.root.toString()))])).toBe(true)
-    expect(g.supports([onChain({ kind: 'dnslink', domain: 'a.example' })])).toBe(true)
+    expect(g.supports([onChain(dnslinkName('a.example'))])).toBe(true)
     expect(g.supports([onChain({ kind: 'unsupported', protocol: 'arweave' })])).toBe(false)
   })
 
@@ -62,7 +62,7 @@ describe('the IPFS gatherer', () => {
 
   it('meets DDOC through a DNSLink too, every byte verified, and records the DNS hop among its pointers', async () => {
     const txt = { '_dnslink.app.example': `/ipfs/${dag.root.toString()}` }
-    const site = await gatherer(undefined, txt).mount('uniswap.eth', [onChain({ kind: 'dnslink', domain: 'app.example' })])
+    const site = await gatherer(undefined, txt).mount('uniswap.eth', [onChain(dnslinkName('app.example'))])
     expect(await read(site, '/app.js')).toBe('run()')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
     expect(site.pointers.at(-1)).toMatchObject({ step: 'dnslink', domain: 'app.example' })
@@ -72,7 +72,7 @@ describe('the IPFS gatherer', () => {
     const asked: string[] = []
     const resolveTxt = Object.assign(async (name: string): Promise<string[][]> => { asked.push(name); return [[`dnslink=/ipfs/${dag.root.toString()}`]] }, { refuses: (domain: string) => domain.endsWith('.tunnelled') })
     const refusing = createIpfsGatherer({ fetch: fakeGateways(dag.blocks).fetch, gateways: [A, B], resolveTxt, ipnsSequences: memorySequenceStore() })
-    const records = [onChain({ kind: 'dnslink', domain: 'shop.tunnelled' })]
+    const records = [onChain(dnslinkName('shop.tunnelled'))]
     await expect(refusing.mount('shop.eth', records)).rejects.toMatchObject({ failure: 'invalid-name' })
     await expect(refusing.mount('shop.eth', records, undefined, undefined, { report: () => {} })).rejects.toMatchObject({ failure: 'invalid-name' })
     expect(asked).toEqual([])

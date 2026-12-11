@@ -6,7 +6,7 @@ import type { DataGatherer, MountedSite, ServedFrom } from '../resolution/provid
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { arweaveContent, ipfsContent, ipnsKey } from '../resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ipfsContent, ipnsKey } from '../resolution/tests/content-pointers.test-helpers.js'
 
 // An identity an installed reader reports for IPFS or Swarm content is its own word: no hash of the host covers those bytes. The walk takes it as the check only for a reader that says it hashes
 // every block itself (`InstalledRow.checksIdentity`), and names that reader on the answer, so that what the reader is rated at limits the page and the read that rest on it.
@@ -65,9 +65,9 @@ describe('an installed reader that says it hashes the content of IPFS records it
 
 describe('a record that names a DNS name, whose published value the browser read', () => {
   const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
-  const named = typed('ipfs', { kind: 'dnslink', domain: 'example.org' })
+  const named = typed('ipfs', dnslinkName('example.org'))
   const hop = (target: string, viaSource?: string): PointerStep => ({ step: 'dnslink', domain: 'example.org', target, ...(viaSource === undefined ? {} : { viaSource }) })
-  const first: PointerStep = { step: 'contenthash', name: 'a.eth', pointer: { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }, provenance: chain, record: 'ipfs' }
+  const first: PointerStep = { step: 'contenthash', name: 'a.eth', pointer: dnslinkName('example.org', `/ipfs/${CID}`), provenance: chain, record: 'ipfs' }
   const served = async (identity: string, hops: readonly PointerStep[]) => await walk(registryOf({ [READER]: reports({ identity }, undefined, [first, ...hops]) }, installed), named, READER)
 
   it('names the content that value names, so the reader is believed for the identity it reports, as for a record that names it', async () => {
@@ -130,7 +130,7 @@ describe('a record that names a key, whose latest value only a reader could read
   })
 
   it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s, and names the reader whose word it is', async () => {
-    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', { kind: 'dnslink', domain: 'example.org' }), READER)
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', dnslinkName('example.org')), READER)
     expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: READER } })
   })
 })

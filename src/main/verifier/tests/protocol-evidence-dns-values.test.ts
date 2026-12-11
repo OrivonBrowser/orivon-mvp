@@ -4,6 +4,7 @@ import type { PointerStep, SourceFailure } from '../../../protocols/resolution/r
 import { shortDnslinkValue } from '../../../protocols/resolution/pointer-text.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
+import { dnslinkName } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A typed DNS name loads as one of the DNSLink values it publishes, so its evidence says which value loaded and which were passed over first, in the words a name's evidence uses (`Record`, `Tried first`).
 // A typed address that is no DNS name keeps the evidence it had.
@@ -15,7 +16,7 @@ const SECOND = `/ipns/${'k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59
 const page = { scheme: 'ipns', name: 'docs.example', integration: 'Mynet reader' }
 
 const valueStep = (target: string, record?: 'ipfs'): PointerStep => ({
-  step: 'contenthash', name: 'docs.example', pointer: { kind: 'dnslink', domain: 'docs.example', target }, provenance: { via: 'address' }, ...(record === undefined ? {} : { record })
+  step: 'contenthash', name: 'docs.example', pointer: dnslinkName('docs.example', target), provenance: { via: 'address' }, ...(record === undefined ? {} : { record })
 })
 const passedOver: SourceFailure = { source: ROW, record: 'contenthash', failure: 'unavailable', sourceFault: false, message: `no source served the root of its DNSLink value ${shortDnslinkValue(FIRST)} (offline)` }
 const mount = (pointers: readonly PointerStep[], servedFrom: SiteProvenance['servedFrom'] = { source: ROW, checks: 'unchecked' }): SiteProvenance => ({
@@ -75,7 +76,7 @@ describe('the evidence of a typed address that is no DNS name\'s value', () => {
   })
 
   it('keeps them when its first hop is a name\'s record that holds no value', () => {
-    const open: PointerStep = { step: 'contenthash', name: 'docs.example', pointer: { kind: 'dnslink', domain: 'docs.example' }, provenance: { via: 'dns', domain: 'docs.example' } }
+    const open: PointerStep = { step: 'contenthash', name: 'docs.example', pointer: dnslinkName('docs.example'), provenance: { via: 'dns', domain: 'docs.example' } }
     const evidence = protocolNameEvidence(mount([open, valueStep(SECOND)], failures), page, NOW, false, true, INSTALLED)
     expect(evidence.loadedFrom?.failed).toEqual([])
     expect(evidence.rows.map((each) => each.term)).toEqual(['Served by', 'Address', 'Mount reads', 'Checked'])

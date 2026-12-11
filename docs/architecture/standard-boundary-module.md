@@ -708,8 +708,7 @@ index of the folder (`record-types/index.ts`) validates every file and the list 
 type reads are named in `unread-codes.json` (format `orivon-unread-codes/1`), read only to word an unsupported record; a code a type reads is
 refused there.
 
-**The codec.** In this build every record of a name is still read by `src/protocols/resolution/` (`contenthash.ts`, `text-records.ts`, `pointer-text.ts`): nothing outside tests calls the codec yet, and `src/standards/tests/record-reading-parity.test.ts`
-holds the two equal, vector by vector, until the readers move. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data already. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
+**The codec.** Every record of a name is read through the record types: the host's resolvers, the ENS and `.og` packages, the IPFS and Swarm readers and the typed addresses of a claimed scheme call the codec, and no other code says which code, prefix or namespace means which network. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data too. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
 two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
 value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
 pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A

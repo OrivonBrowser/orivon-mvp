@@ -7,6 +7,7 @@ import { readCapped } from '../../../protocols/gateways/gateways.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import { ipfsContentPointer } from '../../../protocols/ipfs/pointers.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
@@ -199,7 +200,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
         const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
         if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')
         // The node is trusted to store, not to name: read the bytes back from the node alone, through the path that checks every block, and compare.
-        const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer: ipfsContentPointer(cid), provenance: { via: 'address' } }], ready.signal, space)
         const back = await readSiteFile(mounted, undefined, MAX_ADD_BYTES, ready.signal)
         if (!back.ok) return back
         if (!sameBytes(back.bytes, bytes)) return fail('unverifiable', 'the CID the node returned names other bytes than were added')
@@ -232,7 +233,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
         if (imported === undefined) return fail('unavailable', 'the node answered an import with something unexpected')
         if (imported.cid !== named.cid) return fail('unverifiable', 'the node kept other content than the CAR names')
         // The node is trusted to store, not to name: its root block is read back from the node alone, through the path that checks every block.
-        const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: imported.cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: ipfsContentPointer(imported.cid), provenance: { via: 'address' } }], ready.signal, space)
         const root = await mounted.open('/', undefined, ready.signal)
         await root.body[Symbol.asyncIterator]().return?.()
         return { ok: true, imported }

@@ -16,7 +16,7 @@ import type { AskRow } from '../name-chain.js'
 import { createNodeAsker, NodeCallFailed } from '../node-asker.js'
 import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
-import { ethfsFile, ipfsContent, ipnsKey, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ethfsFile, ipfsContent, ipnsKey, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
@@ -225,7 +225,7 @@ describe('recordsOfReply, a contentHash record', () => {
     const found = await pointers(hexOf(`ipns://${KEY}`), dnslink, hexOf(`bzz://${SWARM}`), arweave, hexOf(`ipfs://${CID}`).toUpperCase().replace('0X', '0x'))
     expect(found.map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipns-key', 'dnslink', 'swarm', 'arweave', 'ipfs'])
     expect(found[0]).toEqual(ipnsKey(KEY))
-    expect(found[1]).toEqual({ kind: 'dnslink', domain: 'docs.example' })
+    expect(found[1]).toEqual(dnslinkName('docs.example'))
     expect(found[4]).toEqual(ipfsContent(CID))
   })
 
@@ -317,7 +317,7 @@ describe('the row of an installed resolver', () => {
   it('answers a name whose only record is the contenthash the chain stores, and fails a name whose only record is one Orivon cannot read', async () => {
     const hash = bytesToHex(new Uint8Array([0xe3, 0x01, 0x01, 0x70, 0x12, 0x20, ...new Uint8Array(32).fill(3)]))
     const answer = await askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'contentHash', value: hash }] })))
-    expect(answer).toMatchObject({ kind: 'records', answeredBy: 'name-resolver', records: [{ type: 'contenthash', pointer: { kind: 'ipfs' }, provenance: SOURCE }] })
+    expect(answer).toMatchObject({ kind: 'records', answeredBy: 'name-resolver', records: [{ type: 'contenthash', pointer: { kind: 'content', type: 'ipfs' }, provenance: SOURCE }] })
     await expect(askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'contentHash', value: '0x' }] })))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, answered something Orivon cannot use' })
   })
 

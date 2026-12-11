@@ -12,6 +12,7 @@ import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { memorySequenceStore } from '../ipfs/ipns.js'
 import { buildDag, fakeGateways } from '../ipfs/tests/dag.test-helpers.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { dnslinkName } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const served = await buildDag({ 'index.html': '<h1>served</h1>' })
@@ -23,7 +24,7 @@ function valuesOf (...cids: string[]): NameRecord[] {
   return cids.map((cid, index): NameRecord => ({
     type: index === 0 ? 'contenthash' : 'ipfs',
     key: 'dnslink',
-    pointer: { kind: 'dnslink', domain: 'one.example', target: `/ipfs/${cid}` },
+    pointer: dnslinkName('one.example', `/ipfs/${cid}`),
     provenance: { via: 'address' }
   }))
 }

@@ -21,31 +21,21 @@ function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdent
   if (served?.record === undefined) return undefined
   const read = readPointerOf(served.record, pointer, provenance.pointers)
   // The reader's word for a key is no check of the bytes (`checks` stays `unchecked`): the walk names the reader on the answer (`ServedFrom.keyedBy`), and that is what the pin rests on.
-  if (read.pointer.kind === 'ipns-key') {
+  if (read.pointer.kind === 'key') {
     const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
     const cid = pinnedRootId(root)
     return served.keyedBy !== undefined && report.ok && root.identity.startsWith('cid:') && CID_PATTERN.test(cid) ? { cid, keyedByReader: { row: served.keyedBy.id } } : undefined
   }
-  if (served.checks !== 'verified' || (read.pointer.kind !== 'ipfs' && read.pointer.kind !== 'swarm')) return undefined
+  // This build pins content in the `cid` form alone: another form of identity (a transaction id, an info-hash, a file's pointer) is no content a pin may keep.
+  if (served.checks !== 'verified' || read.pointer.kind !== 'content' || !read.pointer.identity.startsWith('cid:')) return undefined
   const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
-  return report.ok && report.fixed ? { cid: read.pointer.cid } : undefined
+  return report.ok && report.fixed ? { cid: read.pointer.identity.slice('cid:'.length) } : undefined
 }
-
-/**
- * What each kind of pointer a pin may be made of says about its content: the record type that reads it and how the name led there. Until a pointer carries its own record type
- * this is where today's kinds are told apart for a pin; a kind not listed is no content a pin may keep.
- */
-const WAYS: ReadonlyMap<string, { readonly type: string, readonly via: ContentAddress['via'] }> = new Map([
-  ['ipfs', { type: 'ipfs', via: 'content' }],
-  ['swarm', { type: 'bzz', via: 'content' }],
-  ['ipns-key', { type: 'ipfs', via: 'key' }],
-  ['dnslink', { type: 'ipfs', via: 'dnslink' }]
-])
 
 /** Whether the name's first hop names a key: the value of the key is then what the reader said, nothing the browser read or the record fixes. */
 export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean {
   const first = provenance.pointers[0]
-  return first?.step === 'contenthash' && first.pointer.kind === 'ipns-key'
+  return first?.step === 'contenthash' && first.pointer.kind === 'key'
 }
 
 /**
@@ -70,8 +60,9 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   const said = first.provenance.via === 'integration' ? first.provenance : undefined
   const row = said === undefined || provenance.nameRow === undefined ? undefined : rowOf(provenance.nameRow)?.row
   if (said !== undefined && row === undefined) throw new Error(`${provenance.host} was named by a name resolver this browser holds no row for, so its answer is not kept`)
-  const way = WAYS.get(first.pointer.kind)
-  if (way === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  // How the name led to the content, and the record type that reads it, are the pointer's own: content named outright, a key, or a DNS name.
+  const pointer = first.pointer
+  if (pointer.kind !== 'content' && pointer.kind !== 'key' && pointer.kind !== 'dnslink') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.
   const record = first.record === 'ipfs' || first.record === 'bzz' ? first.record : undefined
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
@@ -80,8 +71,8 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   const block = chain?.block ?? said?.block
   return {
     identity: identityOfCid(kept.cid),
-    type: way.type,
-    via: way.via,
+    type: pointer.type,
+    via: pointer.kind,
     ...(record === undefined ? {} : { record }),
     ...(block === undefined ? {} : { block }),
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { dnsNameOf, publishedPointerOf, readPointerOf, recordAddressOf } from '../record-address.js'
 import type { NameRecord } from '../records.js'
 import { parseReference, referenceCid } from '../../swarm/reference.js'
-import { arweaveContent, ipfsContent, ipnsKey, swarmContent } from './content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ipfsContent, ipnsKey, swarmContent } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s'
@@ -28,11 +28,11 @@ describe('the address a record names', () => {
   })
 
   it('is what a DNS name published, once it is looked up, and any spelling the row gives for it; no value, no address', () => {
-    const named = { type: 'contenthash' as const, pointer: { kind: 'dnslink' as const, domain: 'example.org', target: `/ipfs/${CID}` } }
+    const named = { type: 'contenthash' as const, pointer: dnslinkName('example.org', `/ipfs/${CID}`) }
     expect(recordAddressOf(named)).toMatchObject({ written: CID, noun: 'content' })
     expect(recordAddressOf(named)?.spelledAs(CID)).toBe(true)
-    expect(recordAddressOf({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org' } })).toBeUndefined()
-    expect(dnsNameOf({ pointer: { kind: 'dnslink', domain: 'example.org' } })).toBe('example.org')
+    expect(recordAddressOf({ type: 'contenthash', pointer: dnslinkName('example.org') })).toBeUndefined()
+    expect(dnsNameOf({ pointer: dnslinkName('example.org') })).toBe('example.org')
     expect(dnsNameOf({ pointer: ipfsContent(CID) })).toBeUndefined()
   })
 })
@@ -40,7 +40,7 @@ describe('the address a record names', () => {
 describe('the identity the content a DNS name published is read as', () => {
   const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
   const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
-  const named = (value: string) => recordAddressOf({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org', target: value } })
+  const named = (value: string) => recordAddressOf({ type: 'contenthash', pointer: dnslinkName('example.org', value) })
 
   it('is the one its value names in the canonical form, so a report of another content is refused, and a value written in an older form is still the same content', () => {
     expect(named(`/ipfs/${CID}`)?.identifies(`cid:${CID}`)).toBe(true)
@@ -54,14 +54,14 @@ describe('the identity the content a DNS name published is read as', () => {
   })
 
   it('is read as the pointer the value names, only for a DNS name whose value was read', () => {
-    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${V0}` })).toEqual(ipfsContent(V1))
-    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org' })).toBeUndefined()
+    expect(publishedPointerOf('ipfs', dnslinkName('example.org', `/ipfs/${V0}`))).toEqual(ipfsContent(V1))
+    expect(publishedPointerOf('ipfs', dnslinkName('example.org'))).toBeUndefined()
     expect(publishedPointerOf('ipfs', ipfsContent(CID))).toBeUndefined()
-    expect(publishedPointerOf('contenthash', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` })).toBeUndefined()
+    expect(publishedPointerOf('contenthash', dnslinkName('example.org', `/ipfs/${CID}`))).toBeUndefined()
   })
 
   it('is judged with the hop the browser read taken out of the chain, and with a hop a source followed left in it', () => {
-    const pointer = { kind: 'dnslink' as const, domain: 'example.org' }
+    const pointer = dnslinkName('example.org')
     const read = { step: 'dnslink' as const, domain: 'example.org', target: `/ipfs/${CID}` }
     expect(readPointerOf('ipfs', pointer, [read])).toEqual({ pointer: ipfsContent(CID), followed: [] })
     expect(readPointerOf('ipfs', pointer, [{ ...read, viaSource: 'p0123456789cd' }])).toEqual({ pointer, followed: [{ ...read, viaSource: 'p0123456789cd' }] })

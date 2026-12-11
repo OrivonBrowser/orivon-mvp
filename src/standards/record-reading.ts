@@ -253,6 +253,22 @@ function writtenName (type: string, name: string): { readonly protocol: string, 
   return form === undefined ? undefined : { protocol: form.protocol, value: `${form.prefixes[0]}${name}` }
 }
 
+/** Whether the records of `type` may name a DNS name whose published value is the record: a text form of the type reads a key or a DNS name. */
+export function readsDnsNames (type: string): boolean {
+  return TYPES.get(type)?.definition.text?.some((form) => form.reads === 'key-or-dns') === true
+}
+
+/** The contenthash code (an ENSIP-7 protocol code) whose value is read as `reads` for records of `type`, or undefined when the type has none. */
+export function contenthashCodeOf (type: string, reads: 'content' | 'key-or-dns'): number | undefined {
+  const entry = TYPES.get(type)?.definition.contenthash?.find((candidate) => 'code' in candidate && candidate.reads === reads)
+  return entry !== undefined && 'code' in entry ? entry.code : undefined
+}
+
+/** The multicodec a key of `type` is a CID of, or undefined for a type whose records name no key. */
+export function keyCodecOf (type: string): number | undefined {
+  return TYPES.get(type)?.definition.key?.codec
+}
+
 /** What a person calls the records of `type` (the badge of a load order row), or undefined when its data gives none. */
 export function nameOf (type: string): string | undefined {
   return TYPES.get(type)?.definition.name

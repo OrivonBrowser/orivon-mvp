@@ -9,7 +9,7 @@ import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { READER_ROW, checkedByReader } from './reader-checked.test-helpers.js'
-import { ipfsContent, ipnsKey, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ipfsContent, ipnsKey, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -191,7 +191,7 @@ describe('liveNameEvidence', () => {
   it('carries a DNSLink as unverified, and a failed file, into the content evidence', () => {
     const viaDns = liveNameEvidence(byReader({
       pointers: [
-        { step: 'contenthash', name: 'uni.eth', pointer: { kind: 'dnslink', domain: 'app.example' }, provenance: { via: 'fixture' } },
+        { step: 'contenthash', name: 'uni.eth', pointer: dnslinkName('app.example'), provenance: { via: 'fixture' } },
         { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}` }
       ],
       ddoc: { status: 'met', refusals: [] }
@@ -206,7 +206,7 @@ describe('liveNameEvidence', () => {
   it('words a DNS hop an installed source says it followed as that source\'s word, and never as verified', () => {
     const named = { step: 'contenthash' as const, name: 'site.eth', pointer: ipnsKey(KEY), provenance: { via: 'chain' as const, block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
     const viaDns = liveNameEvidence(provenance({
-      pointers: [{ ...named, pointer: { kind: 'dnslink', domain: 'app.example' } }, { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}`, viaSource: 'Example source' }]
+      pointers: [{ ...named, pointer: dnslinkName('app.example') }, { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}`, viaSource: 'Example source' }]
     }), NOW)
     expect(viaDns.line).toBe('Name not verified: Example source says where it leads, and Orivon did not check')
     expect(viaDns.rows.map((r) => r.value)).toContain('Example source says it followed the DNS name app.example, which Orivon did not check')
@@ -230,7 +230,7 @@ describe('liveNameEvidence', () => {
     expect(byKey.rows[0]).toEqual({ term: 'Address', value: 'The address is a key; the content is whatever its signed record names' })
     const byDnslink = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: 'docs.ipfs.tech', pointer: { kind: 'dnslink', domain: 'docs.ipfs.tech' }, provenance: { via: 'address' } },
+        { step: 'contenthash', name: 'docs.ipfs.tech', pointer: dnslinkName('docs.ipfs.tech'), provenance: { via: 'address' } },
         { step: 'dnslink', domain: 'docs.ipfs.tech', target: `/ipfs/${CID}` }
       ]
     }), NOW)
@@ -500,7 +500,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     const value = `/ipfs/${CID}`
     const viaDnslink = (record: RecordType | undefined): SiteProvenance => provenance({
       pointers: [
-        { step: 'contenthash', name: 'docs.example', pointer: { kind: 'dnslink', domain: 'docs.example', target: value }, provenance: { via: 'address' }, ...(record !== undefined && { record }) },
+        { step: 'contenthash', name: 'docs.example', pointer: dnslinkName('docs.example', value), provenance: { via: 'address' }, ...(record !== undefined && { record }) },
         { step: 'dnslink', domain: 'docs.example', target: value }
       ],
       servedFrom: { source: IPFS_NODE, record: record ?? 'ipfs', checks: 'verified', failed: [] }
@@ -643,7 +643,7 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
     expect(assessed(read(ipfsContent(CID), `cid:${CID}`, unnamed))).toBeUndefined()
     expect(assessed(read(ipfsContent(CID), `cid:${CID}`, null))).toBeUndefined()
     expect(assessed(read(ipfsContent(CID), `cid:${OTHER}`))).toBeUndefined()
-    expect(assessed(read({ kind: 'dnslink', domain: 'a.example' }, `cid:${CID}`))).toBeUndefined()
+    expect(assessed(read(dnslinkName('a.example'), `cid:${CID}`))).toBeUndefined()
   })
 
   it('names the CID a reader reported for a key as the reader\'s word, with the name\'s pointers not verified', () => {

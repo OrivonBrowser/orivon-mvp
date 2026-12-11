@@ -4,56 +4,34 @@
 
 import { CID } from 'multiformats/cid'
 import { recordIdentity } from '../../standards/record-identity.js'
+import { contentOf, keyOf, readsDnsNames } from '../../standards/record-reading.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { ProtocolAddresses } from '../address.js'
-import { parseContentPath } from '../ipfs/names.js'
 import { dnsName } from '../resolution/dns-name.js'
-import { parseArweaveId, parseMagnet } from '../resolution/pointer-text.js'
 import { dnsNameOf } from '../resolution/record-address.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
-import { recordTypeOf } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
-import { parseReference, referenceCid } from '../swarm/reference.js'
 
-/** The codec of a libp2p key: a content id with it names an IPNS name, which is looked up and not read. */
-const LIBP2P_KEY = 0x72
-/** What a content id or a reference is written with; the only text any of their spellings holds. */
+/** What a content id is written with; the only text any spelling of one holds. */
 const WORD = /^[A-Za-z0-9]{1,128}$/
-const INFOHASH_V1 = /^(?:btih:)?([0-9a-fA-F]{40})$/
-const INFOHASH_V2 = /^btmh:(1220[0-9a-fA-F]{64})$/
 
 const NOT_THE_WEB = 'a page reaches the web through its own network grants, never through a fetch by address'
 
-/** The pointer `value` names in the spelling `recordType` uses, or why it names none. */
-function pointerOf (recordType: string, value: string): { readonly pointer: ContentPointer, readonly name: string } | string {
+/** Why `value` names no content of `recordType`: the words a page that asked is told. */
+function refusalOf (recordType: string, value: string): string {
   switch (recordType) {
     case 'ipfs': {
       if (!WORD.test(value)) return 'an IPFS record is a content id and nothing else: no path, no name and no key'
-      let cid: CID
       try {
-        cid = CID.parse(value).toV1()
+        if (CID.parse(value).code === recordTypeDefinition(recordType)?.key?.codec) return 'a key names something that is looked up, not content'
       } catch {
-        return 'that is not a content id'
+        // Not a content id at all.
       }
-      if (cid.code === LIBP2P_KEY) return 'a key names something that is looked up, not content'
-      return { pointer: { kind: 'ipfs', cid: cid.toString() }, name: cid.toString() }
+      return 'that is not a content id'
     }
-    case 'bzz': {
-      const reference = WORD.test(value) ? parseReference(value) : undefined
-      if (reference === undefined) return 'a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id'
-      const cid = referenceCid(reference)
-      return { pointer: { kind: 'swarm', cid }, name: cid }
-    }
-    case 'arw': {
-      const id = parseArweaveId(value)
-      return id === undefined ? 'an Arweave record is a transaction id of 43 characters' : { pointer: { kind: 'arweave', id }, name: id }
-    }
-    case 'magnet': {
-      const v1 = INFOHASH_V1.exec(value)?.[1]
-      const v2 = INFOHASH_V2.exec(value)?.[1]
-      // Only the info-hash of a link goes on: its trackers and web seeds are the page's text, which no source is handed.
-      const parsed = value.startsWith('magnet:?') ? parseMagnet(value) : parseMagnet(`magnet:?xt=urn:${v2 === undefined ? `btih:${v1 ?? ''}` : `btmh:${v2}`}`)
-      return parsed === undefined ? 'a torrent record is an info-hash, bare or in a magnet link' : { pointer: { kind: 'magnet', infohash: parsed.infohash, version: parsed.version }, name: parsed.infohash }
-    }
+    case 'bzz': return 'a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id'
+    case 'arw': return 'an Arweave record is a transaction id of 43 characters'
+    case 'magnet': return 'a torrent record is an info-hash, bare or in a magnet link'
     case 'https': case 'http': return NOT_THE_WEB
     default: return `a ${recordType.slice(0, 32)} record is not content a fetch by address can read`
   }
@@ -68,11 +46,10 @@ export interface FixedPointer {
 
 /** The content `value` names outright under `recordType`, by its hash; or why it names none (a name, a key, a path, a DNS name, the web). */
 export function fixedPointerOf (recordType: string, value: string): FixedPointer | string {
-  const made = pointerOf(recordType, value)
-  if (typeof made === 'string') return made
-  const identity = recordIdentity(made.pointer)
-  if (identity === undefined) return `a ${recordType} record that names no content by its hash is not read`
-  return { ...made, identity }
+  const made = contentOf(recordType, value)
+  const identity = made === undefined ? undefined : recordIdentity(made)
+  if (made === undefined || identity === undefined) return refusalOf(recordType, value)
+  return { pointer: made, name: identity.slice(identity.indexOf(':') + 1), identity }
 }
 
 /**
@@ -81,10 +58,9 @@ export function fixedPointerOf (recordType: string, value: string): FixedPointer
  * whether an address is a key of the claim's identity.
  */
 export function keyRecordOf (claim: SchemeClaim, name: string): { readonly key: string, readonly record: NameRecord } | undefined {
-  const target = claim.identity === undefined || typeof fixedPointerOf(claim.identity, name) !== 'string' ? undefined : parseContentPath(`/ipns/${name}`)
-  if (target?.kind !== 'ipns-key') return undefined
-  const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: target.key }, provenance: { via: 'address' } }
-  return recordTypeOf(record) === claim.identity ? { key: target.key, record } : undefined
+  const pointer = claim.identity === undefined ? undefined : keyOf(claim.identity, name)
+  if (pointer?.kind !== 'key') return undefined
+  return { key: pointer.key, record: { type: 'contenthash', pointer, provenance: { via: 'address' } } }
 }
 
 /**
@@ -94,9 +70,8 @@ export function keyRecordOf (claim: SchemeClaim, name: string): { readonly key: 
  */
 export function dnsRecordOf (addresses: Pick<ProtocolAddresses, 'servedName'>, claim: Pick<SchemeClaim, 'identity'>, name: string): NameRecord | undefined {
   const domain = dnsName(name)
-  if (domain === undefined || claim.identity === undefined || addresses.servedName(domain) !== undefined) return undefined
-  const record: NameRecord = { type: 'contenthash', pointer: { kind: 'dnslink', domain }, provenance: { via: 'dns', domain } }
-  return recordTypeOf(record) === claim.identity ? record : undefined
+  if (domain === undefined || claim.identity === undefined || addresses.servedName(domain) !== undefined || !readsDnsNames(claim.identity)) return undefined
+  return { type: 'contenthash', pointer: { kind: 'dnslink', type: claim.identity, domain }, provenance: { via: 'dns', domain } }
 }
 
 /**

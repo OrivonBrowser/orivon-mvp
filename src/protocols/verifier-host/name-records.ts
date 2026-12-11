@@ -2,13 +2,12 @@
 // them, written as the addresses a person reads. The answer is records and where they came from; no Ethereum call a page chooses
 // can pass through here, because the only thing asked of Ethereum is the name's own resolution.
 
-import { CID } from 'multiformats/cid'
+import { writtenOf } from '../../standards/record-reading.js'
 import { MAX_ADDRESS_NAME } from '../address.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../resolution/offchain-words.js'
 import type { ProtocolRegistry } from '../registry.js'
 import { ResolutionError } from '../resolution/records.js'
-import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
-import { referenceOfCid } from '../swarm/reference.js'
+import type { NameRecord, Provenance } from '../resolution/records.js'
 import { LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, clipMessage } from './protocol.js'
 import type { CodeReply, HostRequest, ListedRecordType, NameRecordsAnswer } from './protocol.js'
 
@@ -20,30 +19,6 @@ const isListed = (type: string): type is ListedRecordType => (LISTED_RECORD_TYPE
 const NO_SOURCE: NameRecordsAnswer['provenance'] = { by: 'Orivon', proven: false }
 
 const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason })
-
-/** A pointer as an address is written, with the protocol it is of; undefined for one this build cannot read or that is only a link. */
-function written (pointer: ContentPointer): { readonly protocol: string, readonly value: string } | undefined {
-  switch (pointer.kind) {
-    case 'ipfs': return { protocol: 'ipfs', value: `ipfs://${pointer.cid}` }
-    case 'ipns-key': return { protocol: 'ipns', value: `ipns://${pointer.key}` }
-    case 'dnslink': return { protocol: 'ipns', value: `ipns://${pointer.domain}` }
-    case 'swarm': {
-      try {
-        const reference = referenceOfCid(CID.parse(pointer.cid))
-        return reference === undefined ? undefined : { protocol: 'bzz', value: `bzz://${reference}` }
-      } catch {
-        return undefined
-      }
-    }
-    case 'arweave': return { protocol: 'arw', value: `ar://${pointer.id}` }
-    case 'magnet': return { protocol: 'magnet', value: pointer.version === 1 ? `magnet:?xt=urn:btih:${pointer.infohash}` : `magnet:?xt=urn:btmh:1220${pointer.infohash}` }
-    case 'ethfs': return { protocol: 'eth', value: `eth://${pointer.pointer}` }
-    case 'web3': return { protocol: 'web3', value: pointer.chain === 'eth' ? `web3://${pointer.address}` : `web3://${pointer.address}:${pointer.chain}` }
-    case 'url': return { protocol: pointer.scheme, value: pointer.url }
-    case 'ddoc-root': return { protocol: 'ddoc', value: pointer.bundleHash }
-    case 'link': case 'unsupported': return undefined
-  }
-}
 
 const fits = (value: string): boolean => value.length <= MAX_NAME_RECORD_VALUE
 
@@ -71,11 +46,11 @@ function weakestSource (records: readonly NameRecord[]): NameRecordsAnswer['prov
 /** The answer for records a resolver gave: the contenthash as the default, the listed text records after it, and nothing this build cannot read. */
 export function answerOfRecords (records: readonly NameRecord[]): NameRecordsAnswer {
   const defaultRecord = records.find((record) => record.type === 'contenthash')
-  const asDefault = defaultRecord === undefined ? undefined : written(defaultRecord.pointer)
+  const asDefault = defaultRecord === undefined ? undefined : writtenOf(defaultRecord.pointer)
   const listed: Array<{ readonly type: ListedRecordType, readonly value: string }> = []
   for (const record of records) {
     if (!isListed(record.type)) continue
-    const value = written(record.pointer)?.value
+    const value = writtenOf(record.pointer)?.value
     if (value !== undefined && fits(value) && listed.length < MAX_NAME_RECORDS) listed.push({ type: record.type, value })
   }
   return {

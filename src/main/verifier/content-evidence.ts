@@ -13,7 +13,7 @@ import { namesKey } from './content-address.js'
 /** The web server a mount's record named, when it is one. */
 export function serverOf (provenance: SiteProvenance): { host: string, scheme: 'https' | 'http' } | undefined {
   for (const step of provenance.pointers) {
-    if (step.step === 'contenthash' && step.pointer.kind === 'url' && URL.canParse(step.pointer.url)) return { host: new URL(step.pointer.url).host, scheme: step.pointer.scheme }
+    if (step.step === 'contenthash' && step.pointer.kind === 'url' && (step.pointer.scheme === 'https' || step.pointer.scheme === 'http') && URL.canParse(step.pointer.url)) return { host: new URL(step.pointer.url).host, scheme: step.pointer.scheme }
   }
   return undefined
 }

@@ -7,6 +7,7 @@ import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
 import { lightClientOnly } from '../../integration/tests/node-entries.test-helpers.js'
 import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
 import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
+import { cidOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // One world, answered by one model of ENS's contracts, read two ways: the manager's (`readContenthash`, over a `ChainRead`) and resolution's
 // (`createEnsResolver`, over an Eip1193 node that records which resolver answered the records). The resolver the manager asks and the contenthash
@@ -30,7 +31,7 @@ async function byResolution (world: World, name: string): Promise<Reached> {
   const node = chainNode(seen)
   const records = await createEnsResolver({ ethNet: lightClientOnly(node, noCcip) }).resolve(name).catch(() => [])
   const pointer = records.find((record) => record.type === 'contenthash')?.pointer
-  return { served: served.at(-1), address: pointer?.kind === 'ipfs' ? `ipfs://${pointer.cid}` : undefined }
+  return { served: served.at(-1), address: pointer === undefined || cidOf(pointer, 'ipfs') === undefined ? undefined : `ipfs://${cidOf(pointer, 'ipfs')}` }
 }
 
 interface Case {

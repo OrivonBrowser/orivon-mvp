@@ -30,13 +30,7 @@ export function reportedIdentity (report: ContentRoot | ContentIdentity): string
 /** The identity a record names outright, when it names content by its hash and nothing the source followed afterwards could change it. */
 export function recordIdentity (pointer: ContentPointer, followed: readonly PointerStep[] = []): string | undefined {
   if (followed.some((step) => MUTABLE_HOPS.has(step.step))) return undefined
-  switch (pointer.kind) {
-    case 'ipfs': case 'swarm': return `cid:${pointer.cid}`
-    case 'arweave': return `arw:${pointer.id}`
-    case 'magnet': return pointer.version === 2 ? `btmh:1220${pointer.infohash}` : `btih:${pointer.infohash}`
-    case 'ethfs': return `ethfs:${pointer.pointer.slice(2)}`
-    case 'ipns-key': case 'dnslink': case 'url': case 'ddoc-root': case 'link': case 'unsupported': return undefined
-  }
+  return pointer.kind === 'content' ? pointer.identity : undefined
 }
 
 /** The one spelling two identifiers are compared in: hashes in lower case, an Arweave transaction id exactly, since its letters carry case. */

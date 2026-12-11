@@ -2,39 +2,17 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import type { RecordPointer } from '../../standards/record-reading.js'
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-types/index.js'
 import { lookalikeKey } from './lookalike.js'
 import { MAX_STEP_BY } from './progress.js'
 
 /**
- * A contenthash, decoded (ENSIP-7). CIDs and keys stay strings here so this
- * directory needs no IPFS library; the gatherer parses them and refuses what
- * does not parse.
+ * What a record names, read by the record types' codec (`standards/record-reading.ts`): content by its identifier and the record type that spells it, a key whose latest value a reader
+ * of a type reads, or a DNS name whose published value is the record (`target`, once read). CIDs and keys stay strings here so this directory needs no IPFS library; the reader that
+ * follows one parses it and refuses what does not parse.
  */
-export type ContentPointer =
-  | { readonly kind: 'ipfs', readonly cid: string }
-  /** Swarm content: the root chunk's address as a CIDv1 of codec swarm-manifest over keccak-256. */
-  | { readonly kind: 'swarm', readonly cid: string }
-  /** An IPNS name that is a public key, as a libp2p-key CID string. Its record is signed. */
-  | { readonly kind: 'ipns-key', readonly key: string }
-  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. `target` is the one DNSLink value this record stands for, when the name's values were read already. */
-  | { readonly kind: 'dnslink', readonly domain: string, readonly target?: string }
-  /** A web server named by a record: `https` is checked against the site's own certificate and nothing else, `http` is not checked at all. */
-  | { readonly kind: 'url', readonly scheme: 'https' | 'http', readonly url: string }
-  /** An Arweave transaction id, in base64url. */
-  | { readonly kind: 'arweave', readonly id: string }
-  /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
-  | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
-  /** An EthFS file, named by the pointer of its File: `0x` and 40 hexadecimal digits, in lower case. */
-  | { readonly kind: 'ethfs', readonly pointer: string }
-  /** A contract that serves the name's website through web3://: its address in lower case, and the chain it is on (`eth`, `es-m` when it keeps its files in EthStorage, any other ERC-3770 name or id as written, which no row here reads). */
-  | { readonly kind: 'web3', readonly address: string, readonly chain: string }
-  /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
-  | { readonly kind: 'ddoc-root', readonly bundleHash: string }
-  /** A link a name offers a person to follow. It never loads. */
-  | { readonly kind: 'link', readonly url: string }
-  /** A codec this build does not know: shown as unsupported, never guessed at. */
-  | { readonly kind: 'unsupported', readonly protocol: string }
+export type ContentPointer = RecordPointer
 
 /**
  * The Ethereum node that answered a read, and whether it proves its answers. `provider` is the name the person sees ("Helios", "dRPC"),

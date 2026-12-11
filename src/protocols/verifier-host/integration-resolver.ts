@@ -6,8 +6,7 @@
 
 import { hexToBytes } from 'viem'
 import type { Hex } from 'viem'
-import { decodeContenthash } from '../resolution/contenthash.js'
-import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../resolution/text-records.js'
+import { MAX_TEXT_RECORD_LENGTH, readContenthash, readDefault, readText } from '../../standards/record-reading.js'
 import { RECORD_KEYS } from '../resolution/record-keys.js'
 import type { TextRecordType } from '../resolution/record-keys.js'
 import { RECORD_TYPES, ResolutionError, integrationSourceName } from '../resolution/records.js'
@@ -24,18 +23,8 @@ import { checkUrl } from './url-fence.js'
 /** The id a record of an installed resolver is credited to; the resolver's own name is the row's. */
 export const INSTALLED_RESOLVER_ID = 'name-resolver'
 
-/** The pointer kinds an ENS contenthash can name (an EthFS file included), and a contract that serves a site through web3://: all a resolver's default may name. */
-const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3', 'ethfs'])
-
-/** What a resolver writes a default as (`NAMES_0_1`'s `ownerDefault.type`), and the text record parser and prefix that read it. */
-const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, readonly prefix: string }>> = {
-  ipfs: { text: 'ipfs', prefix: 'ipfs://' },
-  ipns: { text: 'ipfs', prefix: 'ipns://' },
-  bzz: { text: 'bzz', prefix: 'bzz://' },
-  arw: { text: 'arw', prefix: 'ar://' },
-  web3: { text: 'web3', prefix: 'web3://' },
-  eth: { text: 'ethfs', prefix: 'eth://' }
-}
+/** The pointer kinds a resolver's default may name: content, a key or a DNS name, and a contract that serves a site through web3://. A link, a web server and a DDOC bundle are no default, and a codec this build cannot read is none. */
+const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['content', 'key', 'dnslink', 'web3'])
 
 /** The type a resolver gives a record whose value is a contenthash (`NAMES_0_1`'s `contentHash`), and the form it writes it in: `0x` and whole bytes in hexadecimal, as the chain stores it. */
 const CONTENT_HASH_TYPE = 'contentHash'
@@ -79,10 +68,8 @@ function textOf (value: unknown): { readonly type: string, readonly value: strin
 
 function ownerDefaultOf (value: unknown, provenance: Provenance): NameRecord | undefined {
   const given = textOf(value)
-  if (given === undefined || !Object.hasOwn(OWNER_DEFAULTS, given.type)) return undefined
-  const { text, prefix } = OWNER_DEFAULTS[given.type] as NonNullable<(typeof OWNER_DEFAULTS)[string]>
-  if (!given.value.startsWith(prefix)) return undefined
-  const pointer = parseTextRecord(text, given.value)
+  if (given === undefined) return undefined
+  const pointer = readDefault(given.type, given.value)
   return pointer !== undefined && OWNER_POINTER_KINDS.has(pointer.kind) ? { type: 'contenthash', pointer, provenance } : undefined
 }
 
@@ -92,13 +79,14 @@ function ownerDefaultOf (value: unknown, provenance: Provenance): NameRecord | u
  */
 function contentHashOf (value: string, provenance: Provenance): NameRecord | undefined {
   if (!CONTENT_HASH_HEX.test(value)) return undefined
-  const pointer = decodeContenthash(hexToBytes(value as Hex))
+  const pointer = readContenthash(hexToBytes(value as Hex))
   return pointer !== undefined && OWNER_POINTER_KINDS.has(pointer.kind) ? { type: 'contenthash', pointer, provenance } : undefined
 }
 
 /** The fence a record's URL passes before it is believed, without a name lookup: the host dials it again under the full fence when a row loads from it. */
 async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise<boolean> {
   if (pointer.kind !== 'url') return true
+  if (pointer.scheme !== 'https' && pointer.scheme !== 'http') return false
   const policy = { scheme: pointer.scheme, ports: [pointer.scheme === 'https' ? '443' : '80'], ...(allowLoopback && { allowLoopback: true }) } as const
   return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true }, policy)).ok
 }
@@ -127,7 +115,7 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
     }
     if (given === undefined || !(RECORD_TYPES as readonly string[]).includes(given.type) || !Object.hasOwn(RECORD_KEYS, given.type) || given.type === 'link') continue
     const type = given.type as TextRecordType
-    const pointer = parseTextRecord(type, given.value)
+    const pointer = readText(type, given.value)
     if (pointer === undefined || !(await fenced(pointer, allowLoopback))) continue
     found.push({ type, key: RECORD_KEYS[type], pointer, provenance })
   }

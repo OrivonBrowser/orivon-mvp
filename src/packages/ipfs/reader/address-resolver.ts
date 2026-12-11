@@ -6,6 +6,7 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import { parseContentPath } from '../../../protocols/ipfs/names.js'
 import type { PathTarget } from '../../../protocols/ipfs/names.js'
+import { pointerOfTarget } from '../../../protocols/ipfs/pointers.js'
 
 export type AddressScheme = 'ipfs' | 'ipns'
 
@@ -25,9 +26,5 @@ export function addressSpelling (target: PathTarget): string {
 }
 
 export function addressPointer (target: PathTarget): ContentPointer {
-  switch (target.kind) {
-    case 'ipfs': return { kind: 'ipfs', cid: target.cid.toString() }
-    case 'ipns-key': return { kind: 'ipns-key', key: target.key }
-    case 'dnslink': return { kind: 'dnslink', domain: target.domain }
-  }
+  return pointerOfTarget(target)
 }

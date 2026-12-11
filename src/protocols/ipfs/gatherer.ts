@@ -20,7 +20,7 @@ import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
 import { PieceTally, hostOf } from '../resolution/piece-tally.js'
-import { followPointer } from './pointers.js'
+import { followable, followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { FollowedStep, IpnsRecordStep, PointerResolvers } from './pointers.js'
 import { holdingBlock, probeRoot } from './root-probe.js'
@@ -104,10 +104,8 @@ export const LOCAL_NODE_BLOCK_RETRY: PatientRetry = { waitMs: LOCAL_NODE_MISS_ME
 export const LOCAL_NODE_RECORD_TIMEOUT_MS = 15_000
 
 const DNSLINK_LABEL = /^_dnslink\./i
-const LOADABLE = new Set(['ipfs', 'ipns-key', 'dnslink'])
-
 function loadable (records: readonly NameRecord[]): NameRecord | undefined {
-  return records.find((r) => LOADABLE.has(r.pointer.kind))
+  return records.find((r) => followable(r.pointer))
 }
 
 /** What an IPFS mount is rooted at: the CIDv1 in base32 whose blocks every served byte was checked against. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */

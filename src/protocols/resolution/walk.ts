@@ -4,20 +4,19 @@
 
 import { modeWithSay, rowTypeOf } from './load-order.js'
 import type { InstalledRows, LoadMode, LoadRow } from './load-order.js'
-import { unprovenSourceOf } from './records.js'
+import { RECORD_TYPES, unprovenSourceOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
+
+/** The record type named `word`, or undefined when this build defines none of that name. */
+const recordTypeNamed = (word: string): RecordType | undefined => RECORD_TYPES.find((known) => known === word)
 
 /** The row-level type of a record: what decides the rows that may load it. A contenthash takes the type of what it points at; undefined when no row could, because this build does not know the codec. */
 export function recordTypeOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordType | undefined {
   if (record.type !== 'contenthash') return record.type
   const pointer = record.pointer
   switch (pointer.kind) {
-    case 'ipfs': case 'ipns-key': case 'dnslink': return 'ipfs'
-    case 'swarm': return 'bzz'
-    case 'arweave': return 'arw'
-    case 'url': return pointer.scheme
-    case 'magnet': return 'magnet'
-    case 'ethfs': return 'ethfs'
+    case 'content': case 'key': case 'dnslink': return recordTypeNamed(pointer.type)
+    case 'url': return recordTypeNamed(pointer.scheme)
     case 'web3': return 'web3'
     case 'ddoc-root': return 'ddoc'
     case 'link': return 'link'
@@ -28,13 +27,10 @@ export function recordTypeOf (record: Pick<NameRecord, 'type' | 'pointer'>): Rec
 /** A string that is equal for two pointers exactly when they name the same thing, so a source is never asked for one twice. */
 export function pointerKey (pointer: ContentPointer): string {
   switch (pointer.kind) {
-    case 'ipfs': case 'swarm': return `${pointer.kind}:${pointer.cid}`
-    case 'ipns-key': return `ipns-key:${pointer.key}`
-    case 'dnslink': return pointer.target === undefined ? `dnslink:${pointer.domain}` : `dnslink:${pointer.domain}\n${pointer.target}`
+    case 'content': return `content:${pointer.type}:${pointer.identity}`
+    case 'key': return `key:${pointer.type}:${pointer.key}`
+    case 'dnslink': return pointer.target === undefined ? `dnslink:${pointer.type}:${pointer.domain}` : `dnslink:${pointer.type}:${pointer.domain}\n${pointer.target}`
     case 'url': return `url:${pointer.url}`
-    case 'arweave': return `arweave:${pointer.id}`
-    case 'magnet': return `magnet:${String(pointer.version)}:${pointer.infohash}`
-    case 'ethfs': return `ethfs:${pointer.pointer}`
     case 'web3': return `web3:${pointer.chain}:${pointer.address}`
     case 'ddoc-root': return `ddoc-root:${pointer.bundleHash}`
     case 'link': return `link:${pointer.url}`

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dnslinkRecordType, isAbsoluteUrlOf, parseArweaveId, parseDdocTxt, parseEthUrl, parseMagnet, shortDnslinkValue } from '../pointer-text.js'
+import { isAbsoluteUrlOf, parseArweaveId, parseDdocTxt, parseEthUrl, parseMagnet, shortDnslinkValue } from '../pointer-text.js'
 
 const ID = 'ZnV0dXJlLW9mLXRoZS13ZWItMDEyMzQ1Njc4OWFiY2Q'
 const HEX_V1 = '0123456789abcdef0123456789abcdef01234567'
@@ -125,37 +125,6 @@ describe('isAbsoluteUrlOf', () => {
     expect(isAbsoluteUrlOf('https://example.com\\evil', 'https')).toBe(false)
     expect(isAbsoluteUrlOf('https://exämple.com', 'https')).toBe(false)
     expect(isAbsoluteUrlOf(' https://example.com', 'https')).toBe(false)
-  })
-})
-
-describe('dnslinkRecordType', () => {
-  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-
-  it('gives ipfs for /ipfs/ and /ipns/ values', () => {
-    expect(dnslinkRecordType(`/ipfs/${CID}`)).toBe('ipfs')
-    expect(dnslinkRecordType('/ipns/docs.example')).toBe('ipfs')
-  })
-
-  it('gives arw for an Arweave id, and nothing for any other id', () => {
-    expect(dnslinkRecordType(`/arw/${ID}`)).toBe('arw')
-    expect(dnslinkRecordType(`/arw/${ID.slice(1)}`)).toBeUndefined()
-    expect(dnslinkRecordType('/arw/')).toBeUndefined()
-    expect(dnslinkRecordType(`/arw/${ID}/index.html`)).toBeUndefined()
-  })
-
-  it('gives magnet for a v1 or v2 hash, whole urn or bare, and nothing for a bad one', () => {
-    expect(dnslinkRecordType(`/magnet/urn:btih:${HEX_V1}`)).toBe('magnet')
-    expect(dnslinkRecordType(`/magnet/${HEX_V1}`)).toBe('magnet')
-    expect(dnslinkRecordType(`/magnet/urn:btmh:1220${HEX_V2}`)).toBe('magnet')
-    expect(dnslinkRecordType(`/magnet/1220${HEX_V2}`)).toBe('magnet')
-    expect(dnslinkRecordType(`/magnet/${HEX_V1.slice(1)}`)).toBeUndefined()
-    expect(dnslinkRecordType(`/magnet/urn:btih:${HEX_V1}&xt=urn:btih:${HEX_V1}`)).toBeUndefined()
-    expect(dnslinkRecordType(`/magnet/${HEX_V2}`)).toBeUndefined()
-    expect(dnslinkRecordType('/magnet/')).toBeUndefined()
-  })
-
-  it('ignores every other namespace, and a value with no namespace', () => {
-    for (const value of ['/bzz/abc', '/ipld/x', 'ipfs/x', '/IPFS/x', 'https://example.com', '', '/']) expect(dnslinkRecordType(value)).toBeUndefined()
   })
 })
 

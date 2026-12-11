@@ -15,7 +15,7 @@ import type { StepReport } from '../../../protocols/resolution/progress.js'
 import { hostOf } from '../../../protocols/resolution/piece-tally.js'
 import { deadlineSignal, unlessAborted } from '../../../protocols/resolution/timing.js'
 import { subDeadlineMs } from '../../../protocols/resolution/walk.js'
-import { decodeContenthash } from '../../../protocols/resolution/contenthash.js'
+import { readContenthash, readText } from '../../../standards/record-reading.js'
 import { causes, pinnedTo } from '../../../protocols/resolution/eth-call.js'
 import type { CallOptions } from '../../../protocols/resolution/eth-call.js'
 import { answeredBy } from '../../../protocols/resolution/eth-net-selection.js'
@@ -24,7 +24,6 @@ import { ensNameFromHost } from './name.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../../../protocols/resolution/record-keys.js'
 import type { TextRecordType } from '../../../protocols/resolution/record-keys.js'
-import { parseTextRecord } from '../../../protocols/resolution/text-records.js'
 
 /** ENS's Universal Resolver on mainnet, the address viem's chain definition ships. */
 export const UNIVERSAL_RESOLVER: Address = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
@@ -348,11 +347,11 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
       const outcome = outcomes[i]!
       if (typeof outcome === 'string') return
       if (item === 'contenthash') {
-        const pointer = decodeContenthash(hexToBytes(outcome.value as Hex))
+        const pointer = readContenthash(hexToBytes(outcome.value as Hex))
         if (pointer !== undefined) records.push({ type: 'contenthash', pointer, provenance })
         return
       }
-      const pointer = parseTextRecord(item, outcome.value)
+      const pointer = readText(item, outcome.value)
       if (pointer !== undefined) records.push({ type: item, key: RECORD_KEYS[item], pointer, provenance })
     })
     if (records.every((r) => r.type === 'link') && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)

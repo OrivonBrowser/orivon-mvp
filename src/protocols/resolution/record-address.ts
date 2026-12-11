@@ -3,11 +3,12 @@
 // so the row that loads such a record knows nothing of any integration. Which scheme the address belongs to is not here: it is the one of the integration that declared the
 // row (`LoadRowDeclaration`), which the row is told.
 
+import { readText } from '../../standards/record-reading.js'
 import { checkReport, recordIdentity } from '../../standards/record-identity.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { isContractIdentity, isContractSpelling } from './contract-identity.js'
 import { TEXT_RECORD_TYPES } from './record-keys.js'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from './records.js'
-import { parseTextRecord } from './text-records.js'
 import { recordTypeOf } from './walk.js'
 
 type DnslinkStep = Extract<PointerStep, { step: 'dnslink' }>
@@ -45,7 +46,7 @@ export function dnsNameOf (record: Pick<NameRecord, 'pointer'>): string | undefi
 export function publishedPointerOf (type: RecordType, pointer: ContentPointer): ContentPointer | undefined {
   if (pointer.kind !== 'dnslink' || pointer.target === undefined) return undefined
   const textType = TEXT_RECORD_TYPES.find((known) => known === type)
-  return textType === undefined ? undefined : parseTextRecord(textType, pointer.target)
+  return textType === undefined ? undefined : readText(textType, pointer.target)
 }
 
 /**
@@ -56,7 +57,7 @@ export function publishedPointerOf (type: RecordType, pointer: ContentPointer): 
 export function readPointerOf (type: RecordType, pointer: ContentPointer, followed: readonly PointerStep[]): { readonly pointer: ContentPointer, readonly followed: readonly PointerStep[] } {
   if (pointer.kind !== 'dnslink') return { pointer, followed }
   const read = followed.find((step): step is DnslinkStep => step.step === 'dnslink' && step.viaSource === undefined && step.domain === pointer.domain)
-  const named = read === undefined ? undefined : publishedPointerOf(type, { kind: 'dnslink', domain: read.domain, target: read.target })
+  const named = read === undefined ? undefined : publishedPointerOf(type, { kind: 'dnslink', type: pointer.type, domain: read.domain, target: read.target })
   return named === undefined ? { pointer, followed } : { pointer: named, followed: followed.filter((step) => step !== read) }
 }
 
@@ -81,12 +82,29 @@ function idAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: Conte
   }
 }
 
-/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id (an Arweave transaction id too) or a key, a DNS name's published value, or a file named by its own pointer. */
+/** The part of an identity after its form's prefix: the value as the type's spelling writes the content id. */
+const valueOfIdentity = (identity: string): string => identity.slice(identity.indexOf(':') + 1)
+
+/**
+ * The address of content `pointer` names: its identity's value, the one the integration is asked to spell. A type whose content is a file named by its own pointer (`file-pointer`) is
+ * asked for the file as the pointer writes it (with its `0x`), and what a read reports of itself is that identity exactly; a type whose content is a hash a link names (`info-hash`)
+ * has no address an integration is asked about, since its two hashes are told apart by the identity's own form.
+ */
+function contentAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: Extract<ContentPointer, { kind: 'content' }>): RecordAddress | undefined {
+  const spelling = recordTypeDefinition(pointer.type)?.content?.spelling
+  if (spelling === undefined || spelling === 'info-hash') return undefined
+  const value = valueOfIdentity(pointer.identity)
+  if (spelling !== 'file-pointer') return idAddress(record, pointer, value, true)
+  // A file's address is its pointer, written as the scheme writes it; what a read reports of itself is the record's type and the pointer without its `0x`.
+  const file = `0x${value}`
+  return { written: file, noun: 'file', spelledAs: (spelled) => spelled === file, identifies: (reported) => reported === pointer.identity }
+}
+
+/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id or a key, a DNS name's published value, or a file named by its own pointer. */
 export function recordAddressOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordAddress | undefined {
   const { pointer } = record
-  if ('cid' in pointer) return idAddress(record, pointer, pointer.cid, true)
-  if ('key' in pointer) return idAddress(record, pointer, pointer.key, true)
-  if (pointer.kind === 'arweave') return idAddress(record, pointer, pointer.id, true)
+  if (pointer.kind === 'content') return contentAddress(record, pointer)
+  if (pointer.kind === 'key') return idAddress(record, pointer, pointer.key, true)
   if (pointer.kind === 'dnslink') {
     const id = pointer.target === undefined ? undefined : publishedId(pointer.target)
     return id === undefined ? undefined : idAddress(record, pointer, id, false)
@@ -100,9 +118,5 @@ export function recordAddressOf (record: Pick<NameRecord, 'type' | 'pointer'>): 
       identifies: (identity) => isContractIdentity(identity, address)
     }
   }
-  if (!('pointer' in pointer)) return undefined
-  // A file's address is its pointer, written as the scheme writes it; what a read reports of itself is the record's type (a contenthash takes the type of what it points at) and the pointer without its `0x`.
-  const file = pointer.pointer
-  const identity = `${recordTypeOf(record) ?? record.type}:${file.slice(2)}`
-  return { written: file, noun: 'file', spelledAs: (spelling) => spelling === file, identifies: (reported) => reported === identity }
+  return undefined
 }

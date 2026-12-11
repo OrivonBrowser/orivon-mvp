@@ -5,7 +5,7 @@ import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createIpfsAddressResolvers } from './ipfs-protocol.test-helpers.js'
 import { DDOC_TXT_GRACE_MS } from '../../../../protocols/ipfs/dnslink.js'
 import type { ResolveTxt } from '../../../../protocols/ipfs/dnslink.js'
-import { ipfsContent, ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ipfsContent, ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const V0 = CID.parse(V1).toV0().toString()
@@ -78,7 +78,7 @@ describe('the ipns:// resolver, for a DNS name', () => {
     const [, over] = createIpfsAddressResolvers({ resolveTxt: rig.resolveTxt })
     return over!.resolve
   }
-  const link = (value: string, type: string): unknown => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: value }, provenance: { via: 'address' } })
+  const link = (value: string, type: string): unknown => ({ type, key: 'dnslink', pointer: dnslinkName('docs.example', value), provenance: { via: 'address' } })
 
   afterEach(() => { vi.useRealTimers() })
 

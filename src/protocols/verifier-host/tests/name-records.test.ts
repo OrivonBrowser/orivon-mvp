@@ -11,7 +11,7 @@ import type { NameResolver } from '../../resolution/providers.js'
 import { createFixtureResolver } from '../fixture-resolver.js'
 import { answerOfRecords, nameRecords } from '../name-records.js'
 import { MAX_NAME_RECORDS } from '../protocol.js'
-import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()
 const REFERENCE = 'ab'.repeat(32)
@@ -72,11 +72,11 @@ describe('the records of a name, written as addresses', () => {
   it('names the protocol of a contenthash by the address it is written as', () => {
     const typeOf = (pointer: NameRecord['pointer']): string | undefined => answerOfRecords(fixtureRecords([['contenthash', pointer]])).ownerDefault?.type
     expect(typeOf(ipnsKey('k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'))).toBe('ipns')
-    expect(typeOf({ kind: 'dnslink', domain: 'example.org' })).toBe('ipns')
+    expect(typeOf(dnslinkName('example.org'))).toBe('ipns')
     expect(typeOf(arweaveContent(ARWEAVE))).toBe('arw')
     expect(typeOf(ethfsFile(`0x${HASH}`))).toBe('eth')
     expect(answerOfRecords(fixtureRecords([['contenthash', ethfsFile(`0x${HASH}`)]])).ownerDefault).toEqual({ type: 'eth', value: `eth://0x${HASH}` })
-    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'dnslink', domain: 'example.org' }]])).ownerDefault?.value).toBe('ipns://example.org')
+    expect(answerOfRecords(fixtureRecords([['contenthash', dnslinkName('example.org')]])).ownerDefault?.value).toBe('ipns://example.org')
   })
 
   it('leaves out what this build cannot read and what is only a link, and answers no default for such a contenthash', () => {

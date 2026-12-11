@@ -3,7 +3,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { createFixtureResolver, FIXTURE_OWNER } from '../fixture-resolver.js'
 import { sourceOf } from '../name-records.js'
-import { ethfsFile, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ethfsFile, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()
 const fixture = { via: 'fixture' }
@@ -19,7 +19,7 @@ describe('the fixture resolver', () => {
       'many.eth': { url: 'https://example.com/about', 'content.https': 'https://example.com/app', 'content.ipfs': `ipfs://${cid}`, contenthash: `dnslink://example.org` }
     })
     expect(await resolver.resolve('many.eth')).toEqual([
-      { type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org' }, provenance: fixture },
+      { type: 'contenthash', pointer: dnslinkName('example.org'), provenance: fixture },
       { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(cid), provenance: fixture },
       { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://example.com/app' }, provenance: fixture },
       { type: 'link', key: 'url', pointer: { kind: 'link', url: 'https://example.com/about' }, provenance: fixture }

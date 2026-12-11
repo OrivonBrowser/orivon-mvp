@@ -14,13 +14,14 @@ import type { SchemeClaim } from '../../../scheme-claims.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asIpfsRow } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { Sites } from '../sites.js'
 import type { DnsRecordsOf } from '../scheme-mount.js'
+import { dnslinkName } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const CLAIM: SchemeClaim = { scheme: 'dnsproto', identity: 'ipfs', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture Protocol' } }
 const HOST = 'docs-example.dnsproto.orivon'
 const value = (target: string, index: number): NameRecord => ({
   type: index === 0 ? 'contenthash' : 'ipfs',
   key: 'dnslink',
-  pointer: { kind: 'dnslink', domain: 'docs.example', target },
+  pointer: dnslinkName('docs.example', target),
   provenance: { via: 'address' }
 })
 const ddoc: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'ab'.repeat(32)}` }, provenance: { via: 'dns', domain: 'docs.example' } }
@@ -94,6 +95,6 @@ describe('a typed DNS name of a claimed scheme', () => {
     registry.addresses.claimSchemes([CLAIM])
     const sites = new Sites(registry, Date.now, 5_000, undefined, undefined, undefined, setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on'), undefined, undefined, undefined, { mount: async () => { throw new Error('never mounted by the scheme') } })
     await expect(sites.get(HOST, 'https://page.example')).rejects.toBeDefined()
-    expect(asked.map((records) => records.map((record) => record.pointer))).toEqual([[{ kind: 'dnslink', domain: 'docs.example' }]])
+    expect(asked.map((records) => records.map((record) => record.pointer))).toEqual([[dnslinkName('docs.example')]])
   })
 })

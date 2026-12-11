@@ -2,9 +2,11 @@ import { CID } from 'multiformats/cid'
 import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
 import { parseContentPath } from '../../../protocols/ipfs/names.js'
+import { ipfsCidOf, ipfsContentPointer, pointerOfTarget } from '../../../protocols/ipfs/pointers.js'
 import { HELIOS } from '../../../protocols/resolution/records.js'
+import { writtenOf } from '../../../standards/record-reading.js'
 import type { ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
-import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { referenceCid, swarmContentPointer } from '../../../protocols/swarm/reference.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
 
 // What a `.og` name's counted records become on this build: one `contenthash` record each, in the fixed order of the keys, then the
@@ -59,11 +61,7 @@ function ipfsPointer (value: string): ContentPointer | null {
   if (name === null) return null
   const target = parseContentPath(`/${isIpns ? 'ipns' : 'ipfs'}/${name}`)
   if (target === undefined) return null
-  switch (target.kind) {
-    case 'ipfs': return { kind: 'ipfs', cid: target.cid.toString() }
-    case 'ipns-key': return { kind: 'ipns-key', key: target.key }
-    case 'dnslink': return { kind: 'dnslink', domain: target.domain }
-  }
+  return pointerOfTarget(target)
 }
 
 /** The pointer of a text record `value` of a listed `type`, or null when it is not a well-formed one. */
@@ -75,7 +73,7 @@ export function pointerOf (type: string, value: string): ContentPointer | null {
       const reference = rootOf(value, 'bzz://')
       if (reference === null) return null
       if (HEX_128.test(reference)) return { kind: 'unsupported', protocol: 'bzz-encrypted' }
-      return HEX_64.test(reference) ? { kind: 'swarm', cid: referenceCid(reference.toLowerCase()) } : null
+      return HEX_64.test(reference) ? swarmContentPointer(referenceCid(reference.toLowerCase())) : null
     }
     case 'arw': {
       const id = rootOf(value, 'ar://')
@@ -95,8 +93,8 @@ export function pointerOf (type: string, value: string): ContentPointer | null {
  * use the slot write it (a directory or file added to IPFS). The slot holds no type, so this is the one reading: a value that is anything else
  * names a file no one serves and fails to load; it can never open another site.
  */
-export function slotPointer (value: string): { readonly kind: 'ipfs', readonly cid: string } | null {
-  return SLOT.test(value) ? { kind: 'ipfs', cid: CID.createV1(DAG_PB, Digest.create(SHA2_256, hexToBytes(value as `0x${string}`))).toString() } : null
+export function slotPointer (value: string): ContentPointer | null {
+  return SLOT.test(value) ? ipfsContentPointer(CID.createV1(DAG_PB, Digest.create(SHA2_256, hexToBytes(value as `0x${string}`))).toString()) : null
 }
 
 /** Every key an answer is read from, with the type its value is read as: the content keys, then the contract's. */
@@ -116,7 +114,7 @@ export function recordsOf (counted: Readonly<Record<string, string | null | unde
   }
   const slot = counted[REGISTRY_CONTENT]
   const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
-  if (fromSlot !== null && !records.some((one) => one.pointer.kind === 'ipfs' && one.pointer.cid === fromSlot.cid)) add(fromSlot)
+  if (fromSlot !== null && !records.some((one) => ipfsCidOf(one.pointer) === ipfsCidOf(fromSlot))) add(fromSlot)
   return records
 }
 
@@ -142,9 +140,8 @@ function textOf (type: string, raw: string): string {
   switch (type) {
     case 'ipfs': {
       const pointer = ipfsPointer(raw)
-      if (pointer?.kind === 'ipfs') return `ipfs://${pointer.cid}`
-      if (pointer?.kind === 'ipns-key') return `ipns://${pointer.key}`
-      return pointer?.kind === 'dnslink' ? `ipns://${pointer.domain}` : raw
+      const written = pointer === null ? undefined : writtenOf(pointer)
+      return written === undefined ? raw : written.value
     }
     case 'bzz': return `bzz://${(rootOf(raw, 'bzz://') ?? '').toLowerCase()}`
     default: return raw
@@ -169,11 +166,13 @@ export function textAnswerOf (counted: Readonly<Record<string, string | null | u
       if (digits !== undefined) ownerDefault = { type: 'web3', value: `web3://0x${digits.toLowerCase()}` }
       continue
     }
-    if (pointer.kind === 'ipfs') held.add(pointer.cid)
+    const heldCid = ipfsCidOf(pointer)
+    if (heldCid !== undefined) held.add(heldCid)
     records.push({ type: type as TextRecordType, value: textOf(type, raw) })
   }
   const slot = counted[REGISTRY_CONTENT]
   const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
-  if (fromSlot !== null && !held.has(fromSlot.cid)) records.push({ type: 'ipfs', value: `ipfs://${fromSlot.cid}` })
+  const slotCid = fromSlot === null ? undefined : ipfsCidOf(fromSlot)
+  if (slotCid !== undefined && !held.has(slotCid)) records.push({ type: 'ipfs', value: `ipfs://${slotCid}` })
   return { ownerDefault, records }
 }

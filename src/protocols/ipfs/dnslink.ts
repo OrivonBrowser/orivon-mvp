@@ -2,9 +2,10 @@
 // DNS is unauthenticated here, so whatever this returns is only ever a
 // pointer "via DNS", never a verified one.
 
-import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, ResolutionError } from '../resolution/records.js'
+import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, RECORD_TYPES, ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
-import { dnslinkRecordType, parseDdocTxt } from '../resolution/pointer-text.js'
+import { parseDdocTxt } from '../resolution/pointer-text.js'
+import { dnslinkTypeOf } from '../../standards/record-reading.js'
 import { withTimeout } from '../resolution/timing.js'
 import { parseContentPath } from './names.js'
 
@@ -28,7 +29,7 @@ const textsOf = (records: readonly (readonly string[])[]): string[] => records.m
 /**
  * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
  * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` and of a
- * namespace `dnslinkRecordType` knows; an IPFS value counts only when `parseContentPath` follows it (a subpath, a bad CID or a bad
+ * namespace `dnslinkTypeOf` knows; an IPFS value counts only when `parseContentPath` follows it (a subpath, a bad CID or a bad
  * name is no value). A value of another form or namespace is no value either, and none counts toward the cap.
  * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
@@ -48,7 +49,7 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
     .sort()
   const values: string[] = []
   for (const value of sorted) {
-    const type = dnslinkRecordType(value)
+    const type = dnslinkTypeOf(value)
     if (type === undefined || (type === 'ipfs' && parseContentPath(value) === undefined)) continue
     values.push(value)
     if (values.length === MAX_DNSLINK_VALUES) break
@@ -62,7 +63,7 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
  * resolver of the same answer picks the same one.
  */
 export async function resolveDnslink (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string> {
-  const first = (await dnslinkValues(domain, resolveTxt, signal)).find((value) => dnslinkRecordType(value) === 'ipfs')
+  const first = (await dnslinkValues(domain, resolveTxt, signal)).find((value) => dnslinkTypeOf(value) === 'ipfs')
   if (first === undefined) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
   return first
 }
@@ -88,6 +89,9 @@ export async function ddocTxtOf (domain: string, resolveTxt: ResolveTxt, signal:
   return found.reduce<(typeof found)[number] | undefined>((best, next) => best === undefined || next.version > best.version ? next : best, undefined)
 }
 
+/** The record type whose records name a DNS name: the type of the pointer a DNSLink value is read through. */
+const DNS_TYPE = 'ipfs'
+
 /** How long a name waits for its `DDOC=` record after its DNSLink values have answered: the record is a check, and never holds a load. */
 export const DDOC_TXT_GRACE_MS = 1000
 
@@ -102,7 +106,8 @@ export async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, si
     const values = dnslinkValues(domain, resolveTxt, together)
     const ddoc = ddocTxtOf(domain, resolveTxt, together)
     const usable = (await values).flatMap((value) => {
-      const type = dnslinkRecordType(value)
+      const word = dnslinkTypeOf(value)
+      const type = RECORD_TYPES.find((known) => known === word)
       return type === undefined ? [] : [{ value, type }]
     })
     if (usable.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
@@ -110,7 +115,7 @@ export async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, si
     const records: NameRecord[] = usable.map(({ value, type }, index): NameRecord => ({
       type: index === firstIpfs ? 'contenthash' : type,
       key: 'dnslink',
-      pointer: { kind: 'dnslink', domain, target: value },
+      pointer: { kind: 'dnslink', type: DNS_TYPE, domain, target: value },
       provenance: { via: 'address' }
     }))
     // The lookup never rejects: only the wait for it can, and then the name goes on without it.

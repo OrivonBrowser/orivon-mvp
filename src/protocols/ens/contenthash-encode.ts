@@ -1,15 +1,24 @@
 // The contenthash a name's resolver stores for an address the person's browser published (ENSIP-7, EIP-1577): a varint
-// protocol code, then a binary CIDv1. The three forms are written exactly as `decodeContenthash` reads them, so a value
-// that was written reads back as the address it was written from.
+// protocol code, then a binary CIDv1. The three forms are written exactly as the record types' codec reads them, so a value
+// that was written reads back as the address it was written from. The codes and the codec of a key are the record types' data.
 
 import { varint } from 'multiformats'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
-import { bytesToHex, hexToBytes } from 'viem'
-import { IPFS_NS, IPNS_NS, KECCAK_256, LIBP2P_KEY, SWARM_MANIFEST, SWARM_NS, decodeContenthash } from '../resolution/contenthash.js'
+import { contentOf, contenthashCodeOf, keyCodecOf, readContenthash, writtenOf } from '../../standards/record-reading.js'
 
+/** A code the record types' data gives; a type without it is a build whose data does not agree with this writer, and stops it at load. */
+function required (value: number | undefined): number {
+  if (value === undefined) throw new Error('the record types give no contenthash code or key codec this writer needs')
+  return value
+}
+
+const IPFS_NS = required(contenthashCodeOf('ipfs', 'content'))
+const IPNS_NS = required(contenthashCodeOf('ipfs', 'key-or-dns'))
+const SWARM_NS = required(contenthashCodeOf('bzz', 'content'))
+const LIBP2P_KEY = required(keyCodecOf('ipfs'))
 const DAG_PB = 0x70
 const RAW = 0x55
 const MAX_MULTIHASH_BYTES = 66
@@ -55,7 +64,7 @@ function keyCid (text: string): CID | undefined {
 
 /**
  * The contenthash of `address`: `ipfs://<content id>` (a folder or a file, not a key), `ipns://<key>` (not a DNS name) or `bzz://<64 hex>`,
- * with no path, query or fragment. `address` in the answer is the one spelling of it that `decodeContenthash` reads back.
+ * with no path, query or fragment. `address` in the answer is the one spelling of it that the record types' codec reads back.
  */
 export function encodeContenthash (address: string): EncodedContenthash {
   const ipfs = IPFS_ADDRESS.exec(address)
@@ -73,22 +82,19 @@ export function encodeContenthash (address: string): EncodedContenthash {
   const swarm = SWARM_ADDRESS.exec(address)
   if (swarm !== null) {
     const reference = (swarm[1] as string).toLowerCase()
-    const cid = CID.createV1(SWARM_MANIFEST, Digest.create(KECCAK_256, hexToBytes(`0x${reference}`)))
-    return { ok: true, bytes: prefixed(SWARM_NS, cid.bytes), address: `bzz://${reference}` }
+    const content = contentOf('bzz', reference)
+    const cid = content?.kind === 'content' ? parse(content.identity.slice(content.identity.indexOf(':') + 1)) : undefined
+    return cid === undefined ? REFUSED : { ok: true, bytes: prefixed(SWARM_NS, cid.bytes), address: `bzz://${reference}` }
   }
   return REFUSED
 }
 
+/** The types whose contenthash this writer writes: a stored contenthash of another type is not one the browser wrote. */
+const WRITTEN_TYPES: ReadonlySet<string> = new Set(['ipfs', 'bzz'])
+
 /** The address a stored contenthash names, spelled as `encodeContenthash` spells it; null for no record and for a kind the browser does not write. */
 export function contenthashAddress (bytes: Uint8Array): string | null {
-  const pointer = decodeContenthash(bytes)
-  switch (pointer?.kind) {
-    case 'ipfs': return `ipfs://${pointer.cid}`
-    case 'ipns-key': return `ipns://${pointer.key}`
-    case 'swarm': {
-      const cid = parse(pointer.cid)
-      return cid === undefined ? null : `bzz://${bytesToHex(cid.multihash.digest).slice(2)}`
-    }
-    default: return null
-  }
+  const pointer = readContenthash(bytes)
+  if ((pointer?.kind !== 'content' && pointer?.kind !== 'key') || !WRITTEN_TYPES.has(pointer.type)) return null
+  return writtenOf(pointer)?.value ?? null
 }

@@ -13,7 +13,8 @@ import { createSession } from '../tail.js'
 import bundled from '../census.json'
 import { fakeChain } from './world.js'
 import type { NameState, World, WorldLog } from './world.js'
-import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { cidOf as cidOfPointer, ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 
 const address = (n: number): string => getAddress(`0x${n.toString(16).padStart(40, '0')}`)
 const ALICE = address(0xa11ce)
@@ -35,7 +36,7 @@ const entry = (overrides: Partial<NameEntry> = {}, value = V1, at = CHECKPOINT -
 })
 const census = (names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block: CHECKPOINT, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names })
 
-const cidOf = (value: string): { kind: 'ipfs', cid: string } => ipfsContent(value.replace('ipfs://', ''))
+const cidOf = (value: string): ReturnType<typeof ipfsContent> => ipfsContent(value.replace('ipfs://', ''))
 
 /** The name `sitename` as the chain has it now, with the logs after the checkpoint that the node would return: the pointers that count. */
 async function answer (options: { now?: Partial<NameState>, tail?: WorldLog[], census: Census }): Promise<unknown[]> {
@@ -154,7 +155,7 @@ describe("a name whose registry slot is in the census", () => {
   it("answers a text record the bundle vouched for before the slot's record, and one record when both name the same file", async () => {
     const both = census({ sitename: entry({ registry: slot() }) })
     expect(await answer({ now: { values: { 'content.ipfs': V1 }, registryContent: SLOT }, census: both })).toEqual([cidOf(V1), ...record(SLOT)])
-    const same = `ipfs://${slotPointer(SLOT)?.cid ?? ''}`
+    const same = `ipfs://${cidOfPointer(slotPointer(SLOT) as ContentPointer) ?? ''}`
     const matching = census({ sitename: entry({ registry: slot() }, same) })
     expect(await answer({ now: { values: { 'content.ipfs': same }, registryContent: SLOT }, census: matching })).toEqual([cidOf(same)])
   })
