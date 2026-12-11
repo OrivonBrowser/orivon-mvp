@@ -1,8 +1,9 @@
 // The first resolver of an ending decides where a name is paid, even when it cannot answer: a payTo call ends at a row that is stopped, revoked,
 // passed over for failing, asking or without a provider, and never reaches the second row, while a row the person turned off is skipped. A name lookup
-// (`resolve`) keeps its walk past every one of them.
+// (`resolve`) keeps its walk past every one of them. A resolver below the first never decides where a name is paid, whatever it says of its own answer.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { topLevel } from '../../../standards/call-context.js'
@@ -51,8 +52,11 @@ interface World {
   readonly unbind: Record<Which, () => void>
 }
 
-/** Two installed resolvers of `.fixturens`, the first above the second, and one of `.other`; each answers every call for its namespace through a provider bound to its row. */
-function world (): World {
+/**
+ * Two installed resolvers of `.fixturens`, the first above the second, and one of `.other`; each answers every call for its namespace through a provider bound to its row, with what
+ * `answers` gives for its function or, by default, `LOWER` as a proven answer.
+ */
+function world (answers: Partial<Record<Which, (fn: string) => unknown>> = {}): World {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   const standards = createStandardsService({ now: Date.now })
   const failing = new Set<string>()
@@ -73,6 +77,8 @@ function world (): World {
       id: `${id}-adapter`, name: id, where: 'this computer', codes: [NAMES, PAY],
       call: async (_code, fn) => {
         asked[id].push(fn)
+        const given = answers[id]
+        if (given !== undefined) return given(fn)
         return fn === 'payTo' ? { recipient: LOWER, provenance: { by: id, proven: true } } : { ownerDefault: null, records: [], provenance: { by: id, proven: true } }
       }
     }
@@ -178,6 +184,34 @@ describe('a payTo call when the first resolver of the ending cannot answer', () 
     expect(ids(w, PAY, principal)[0]).not.toBe('second-adapter')
     expect(await payTo(w, 'shop.fixturens', principal)).toMatchObject({ code: 'unavailable' })
     expect(w.asked.second).toEqual([])
+  })
+})
+
+describe('a payTo call when a resolver below the first says its answer was proven', () => {
+  const BELOW = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'
+  const claimsProof = (fn: string): unknown => fn === 'payTo' ? { recipient: BELOW, provenance: { by: 'FIRST', proven: true, block: 1 } } : { ownerDefault: null, records: [], provenance: { by: 'FIRST', proven: true } }
+
+  it('pays the account of the first resolver, as it said it, and never asks the one below', async () => {
+    const w = world({ first: (fn) => fn === 'payTo' ? { recipient: LOWER, provenance: { by: 'FIRST', proven: false } } : {}, second: claimsProof })
+    const answer = await payTo(w, 'shop.fixturens')
+    expect(answer).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'FIRST', proven: false } })
+    expect(JSON.stringify(answer).toLowerCase()).not.toContain(BELOW.slice(2))
+    expect(w.asked).toEqual({ first: ['payTo'], second: [], other: [] })
+  })
+
+  it('ends at the first resolver\'s failure, whatever the failure is, and the one below is never asked', async () => {
+    for (const failure of [() => { throw fail('unavailable', 'it is down') }, () => { throw new Error('it broke') }]) {
+      const w = world({ first: failure, second: claimsProof })
+      const answer = await payTo(w, 'shop.fixturens')
+      expect(answer).toBeInstanceOf(Error)
+      expect(JSON.stringify(answer, Object.getOwnPropertyNames(answer)).toLowerCase()).not.toContain(BELOW.slice(2))
+      expect(w.asked.second).toEqual([])
+    }
+  })
+
+  it('names the row of the resolver that answered, whoever the answer says gave it', async () => {
+    const w = world({ first: (fn) => fn === 'payTo' ? { recipient: LOWER, provenance: { by: 'SECOND', proven: true } } : {} })
+    expect(await payTo(w, 'shop.fixturens')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'FIRST', proven: true } })
   })
 })
 
