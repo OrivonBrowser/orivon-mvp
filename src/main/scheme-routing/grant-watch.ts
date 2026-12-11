@@ -17,5 +17,5 @@ export function forgetChoicesWhenGrantEnds (broker: WatchedBroker, choices: Pick
     if (!broker.app.isRegisteredSync(origin) && persisted === undefined) return
     if (broker.app.hasGrantsSync(origin) || Object.keys(persisted?.grants ?? {}).length > 0) return
     for (const scheme of schemes) choices.forget(scheme)
-  })
+  }, 'scheme-routing')
 }

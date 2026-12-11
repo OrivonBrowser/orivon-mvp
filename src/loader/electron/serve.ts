@@ -381,12 +381,15 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
   // A damaged cache must not wait out the update-check interval, or answer a
   // 304 for a manifest it no longer holds intact: the next visit checks in full.
   if (pinnedManifest === undefined) await saveCheckRecord(storage, origin, undefined)
+  // The reason is in the log, and so in a report: a site installed on this computer that no longer loads says why (a manifest this build refuses names the path it refused).
+  const why = resolved.ok ? '' : resolved.reason
   if (pinnedManifest === undefined && !carriesLiveAuthority(origin, broker)) {
     // README.md, "When the cached bundle fails verification": serve nothing,
     // so the origin loads as an ordinary website and its hint reinstalls it.
-    console.warn(`[loader] ${origin}'s cached bundle is missing or failed verification; not serving it, so its next visit can reinstall it`)
+    console.warn(`[loader] ${origin}'s cached bundle is missing or failed verification (${why}); not serving it, so its next visit can reinstall it`)
     return
   }
+  if (!resolved.ok) console.warn(`[loader] ${origin}'s cached bundle is missing or failed verification (${why}); it answers nothing`)
   if (broker !== undefined && pinnedManifest !== undefined) await broker.app.hydrateFromPinnedManifest(origin, pinnedManifest)
   const pin = resolved.ok ? resolved.pin : null
 

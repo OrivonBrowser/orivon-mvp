@@ -319,7 +319,7 @@ computer (`router.open(port)`, `router.close(port)`: `OrivonRouterPort` in `inte
 port ranges and whose wording is "Open port N on your router to the internet": a port no held pattern covers is refused `denied`, the router's own answer is
 returned as it is (`mapped`, `none`, `not-public`, or `off` when the integration follows a tunnel), and a port stays open, its lease renewed, until the integration closes it,
 the grant is withdrawn or the host ends. It opens no socket: the holder listens on the port under `listen.network`. The same grant lets the holder dial from those ports
-(`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none.
+(`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none. The grant is an integration's alone: a site's manifest that declares `net.tcp.router` is refused when it is read, and a grant of it is made to no other principal.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and

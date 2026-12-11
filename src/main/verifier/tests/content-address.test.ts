@@ -176,6 +176,39 @@ describe('contentAddressOf', () => {
     it('records nothing when the identity the reader reported is not the id the address names', () => {
       expect(() => contentAddressOf(typed(hop(ipfsContent(CID)), verified, `cid:${OTHER}`))).toThrow(/IPFS or Swarm/)
     })
+
+    describe('whose reader followed the content to a version of its own, as a feed is', () => {
+      const reference = `bah5acgza${'a'.repeat(52)}`
+      const update = `bah5acgza${'b'.repeat(52)}`
+      const swarm = { ...verified, record: 'bzz' as const }
+      const feed = (version: string | undefined): SiteProvenance => ({ ...typed(hop(swarmContent(reference)), swarm, `cid:${reference}`), ...(version === undefined ? {} : { version }) })
+
+      it('keeps the address as followed content, and as the same CID the address names, never as the content\'s own hash', () => {
+        expect(contentAddressOf(feed(update))).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true })
+      })
+
+      it('keeps an address whose version is its own content, or that names none, as the fixed content it was', () => {
+        for (const version of [undefined, reference, `cid:${reference}`]) {
+          const address = contentAddressOf(feed(version))
+          expect(address, String(version)).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true })
+          expect(address, String(version)).not.toHaveProperty('followed')
+        }
+      })
+
+      it('keeps a name that leads to one as followed content as well, and a followed pin is read back as it was written', () => {
+        const named = { ...feed(update), host: 'site.eth', pointers: [{ step: 'contenthash' as const, name: 'site.eth', pointer: swarmContent(reference), provenance: { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }, record: 'bzz' as const }] }
+        const address = contentAddressOf(named)
+        expect(address).toMatchObject({ via: 'content', pointersVerified: true, followed: true })
+        const leaf = `sha256:${'ab'.repeat(32)}`
+        const pin = fromBundleTree('https://site.eth', leaf, [{ path: MANIFEST_PATH, leaf }], '1.0.0', 1, address)
+        expect(parsePinRecord(JSON.parse(JSON.stringify(pin)) as unknown)?.content).toEqual(address)
+      })
+
+      it('still records nothing when the walk did not mark the page verified, whatever the version', () => {
+        expect(() => contentAddressOf({ ...feed(update), servedFrom: { ...swarm, checks: 'unchecked' } })).toThrow(/IPFS or Swarm/)
+        expect(() => contentAddressOf({ ...typed(hop(swarmContent(reference)), swarm, `cid:${CID}`), version: update })).toThrow(/IPFS or Swarm/)
+      })
+    })
   })
 
   describe('a name that leads to a key, whose latest value an installed reader read', () => {

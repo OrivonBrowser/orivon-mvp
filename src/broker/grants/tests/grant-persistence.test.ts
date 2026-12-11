@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { grantsToPersist, hydrateGrants, replaceHydratedGrants } from '../grant-persistence.js'
 import { memoryLedgerStorage } from '../../tests/index.test-helpers.js'
+import { integrationPrincipal } from '../../policy/principal.js'
 import type { CapabilityKind, Grant, Manifest } from '../../../contracts/index.js'
 
 const APP = 'https://app.example'
@@ -271,5 +272,25 @@ describe('replaceHydratedGrants (A168)', () => {
 
     expect(superseded).toEqual([])
     expect(grants.get('fs')?.id).toBe('first-id')
+  })
+})
+
+// `tcp.router` is an integration's kind: a site's record of one (left by an earlier build, or written by hand) is not restored, whatever its manifest says.
+describe('hydrateGrants -- tcp.router', () => {
+  const declared = manifestWith({ net: { tcp: { router: ['49152-65151'] } } })
+  const NODE = integrationPrincipal('https://nodes.example', 'node') ?? ''
+
+  function restoredFor (origin: string): ReadonlyMap<CapabilityKind, Grant> {
+    const storage = memoryLedgerStorage()
+    storage.grants.set(origin, { 'tcp.router': { patterns: ['49152-65151'], grantedAt: 1000 } })
+    return hydrateGrants(storage, origin, declared, () => 'fresh-id')
+  }
+
+  it('drops a site\'s persisted router grant even though its manifest declares the ports', () => {
+    expect(restoredFor(APP).size).toBe(0)
+  })
+
+  it('restores an integration\'s persisted router grant as before', () => {
+    expect(restoredFor(NODE).get('tcp.router')?.patterns).toEqual(['49152-65151'])
   })
 })

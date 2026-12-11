@@ -130,26 +130,71 @@ describe('a test\'s stand-in server and the broker\'s own route for a key', () =
 })
 
 describe('the loopback rule of a host instance', () => {
-  it('refuses a connection to a local port the gate says another route holds, before anything is dialled, and serves every other port', async () => {
+  it('refuses a connection to a local port the gate says another route holds, as a port nothing listens on, before anything is dialled, and serves every other port', async () => {
     const deps = dialing()
     const broker = routedBroker(undefined, deps)
     await registerAndGrant(broker, { net: { tcp: { connect: ['127.0.0.1:8080', '127.0.0.1:9090'] } } }, [['tcp.connect', ['127.0.0.1:8080', '127.0.0.1:9090']]])
     const instance = broker.netOn({ loopbackGate: (port) => port !== 8080 })
 
-    expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 8080 }))).code).toBe('denied')
+    const refused = await rejection(instance.connect(APP, { host: '127.0.0.1', port: 8080 }))
+    expect({ code: refused.code, message: refused.message, platformCode: refused.platformCode }).toEqual({ code: 'unreachable', message: 'the network operation failed', platformCode: 'ECONNREFUSED' })
     expect(deps.dial).not.toHaveBeenCalled()
     await instance.connect(APP, { host: '127.0.0.1', port: 9090 })
     expect(deps.dial).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a secure connection to such a port the same way', async () => {
+  it('tells an instance whose grant does not cover a gated local port nothing about it: denied, as for any port the grant does not cover', async () => {
     const deps = dialing()
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: ['127.0.0.1:9090'] } } }, [['tcp.connect', ['127.0.0.1:9090']]])
+    const instance = broker.netOn({ loopbackGate: (port) => port !== 8080 })
+
+    expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 8080 }))).code).toBe('denied')
+    expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 8081 }))).code).toBe('denied')
+    expect(deps.dial).not.toHaveBeenCalled()
+  })
+
+  it('refuses a secure connection to such a port the same way, as a port nothing listens on, and a grant that does not cover it is denied', async () => {
+    const deps = { ...dialing(), resolve: async () => ['127.0.0.1', '::1'] }
     const broker = routedBroker(undefined, deps)
     await registerAndGrant(broker, { net: { tcp: { connect: ['localhost:8443'] } } }, [['https.connect', ['localhost:8443']]])
     const instance = broker.netOn({ loopbackGate: () => false })
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'localhost', port: 8443 }))).code).toBe('denied')
+    const refused = await rejection(instance.connectSecure(APP, { host: 'localhost', port: 8443 }))
+    expect({ code: refused.code, message: refused.message, platformCode: refused.platformCode }).toEqual({ code: 'unreachable', message: 'the network operation failed', platformCode: 'ECONNREFUSED' })
+    expect((await rejection(instance.connectSecure(APP, { host: 'localhost', port: 8444 }))).code).toBe('denied')
     expect(deps.dialSecure).not.toHaveBeenCalled()
+  })
+
+  // The gate judges what a connection would reach, the addresses a name resolves to as the address itself: a name is no way to a local port another route holds.
+  it.each([['127.0.0.1', '127.0.0.1'], ['::1', '[::1]'], ['0.0.0.0', '0.0.0.0']])('refuses a name that resolves to %s on a gated local port as the address is, and dials nothing', async (address, pattern) => {
+    const deps = { ...dialing(), resolve: async () => [address] }
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: [`${pattern}:8080-9090`] } } }, [['tcp.connect', [`${pattern}:8080-9090`]]])
+    const instance = broker.netOn({ loopbackGate: (port) => port !== 8080 })
+
+    const byAddress = await rejection(instance.connect(APP, { host: address, port: 8080 }))
+    const byName = await rejection(instance.connect(APP, { host: 'nas.example', port: 8080 }))
+
+    expect({ code: byName.code, message: byName.message, platformCode: byName.platformCode }).toEqual({ code: byAddress.code, message: byAddress.message, platformCode: byAddress.platformCode })
+    expect([byName.code, byName.platformCode]).toEqual(['unreachable', 'ECONNREFUSED'])
+    expect(deps.dial).not.toHaveBeenCalled()
+    await instance.connect(APP, { host: 'nas.example', port: 9090 })
+    expect(deps.dial).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a name a handshake binds, that resolves to this computer, on a gated local port, and dials nothing', async () => {
+    const deps = { ...dialing(), resolve: async () => ['127.0.0.1'] }
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { https: { connect: ['nas.example:8080-9090'] } } }, [['https.connect', ['nas.example:8080-9090']]])
+    const instance = broker.netOn({ loopbackGate: (port) => port !== 8080 })
+
+    const refused = await rejection(instance.connectSecure(APP, { host: 'nas.example', port: 8080 }))
+
+    expect([refused.code, refused.message, refused.platformCode]).toEqual(['unreachable', 'the network operation failed', 'ECONNREFUSED'])
+    expect(deps.dialSecure).not.toHaveBeenCalled()
+    await instance.connectSecure(APP, { host: 'nas.example', port: 9090 })
+    expect(deps.dialSecure).toHaveBeenCalledTimes(1)
   })
 
   it('refuses a listener Orivon runs itself (the verifier\'s ports, a node\'s) to an instance on a route as to the broker\'s own net, whatever its gate says, for a raw and a secure connection', async () => {
@@ -161,8 +206,8 @@ describe('the loopback rule of a host instance', () => {
     const hosts = ['127.0.0.1', 'localhost', '[::1]']
     await registerAndGrant(broker, { net: { tcp: { connect: hosts.map((host) => `${host}:20000-32767`) } } }, [['tcp.connect', hosts.map((host) => `${host}:20000-32767`)], ['https.connect', ['localhost:20000-32767', '127.0.0.1:20000-32767']]])
     for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => route.route, loopbackGate: () => true })]) {
-      for (const host of hosts) expect((await rejection(instance.connect(APP, { host: host.replace(/[[\]]/g, ''), port: OWN_PORT }))).code, host).toBe('denied')
-      for (const host of ['127.0.0.1', 'localhost']) expect((await rejection(instance.connectSecure(APP, { host, port: OWN_PORT, rejectUnauthorized: false }))).code, host).toBe('denied')
+      for (const host of hosts) expect((await rejection(instance.connect(APP, { host: host.replace(/[[\]]/g, ''), port: OWN_PORT }))).code, host).toBe('unreachable')
+      for (const host of ['127.0.0.1', 'localhost']) expect((await rejection(instance.connectSecure(APP, { host, port: OWN_PORT, rejectUnauthorized: false }))).code, host).toBe('unreachable')
     }
     expect(deps.dial).not.toHaveBeenCalled()
     expect(deps.dialSecure).not.toHaveBeenCalled()
@@ -215,8 +260,10 @@ describe('the loopback rule of a host instance', () => {
     await registerAndGrant(broker, { net: { tcp: { connect: ['localhost:24451', '127.0.0.1:24451'] } } }, [['tcp.connect', ['localhost:24451', '127.0.0.1:24451']]])
     const instance = broker.netOn({ loopbackGate: () => false })
 
-    expect((await rejection(instance.connect(APP, { host: 'localhost', port: 24451 }))).code).toBe('denied')
-    expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 24451 }))).code).toBe('denied')
+    for (const host of ['localhost', '127.0.0.1']) {
+      const refused = await rejection(instance.connect(APP, { host, port: 24451 }))
+      expect({ code: refused.code, platformCode: refused.platformCode }, host).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+    }
     expect(deps.dial).not.toHaveBeenCalled()
   })
 

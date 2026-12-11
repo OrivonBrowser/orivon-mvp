@@ -269,13 +269,13 @@ export type VerifiedBundleResult =
 
 const NO_BUNDLE = 'this origin has no valid cached bundle'
 const FAILED_VERIFICATION = 'the cached bundle failed re-verification against disk'
+const UNREADABLE_MANIFEST = 'the cached manifest could not be read back'
 
-/** The manifest `bytes` parse to, as a resolved bundle of `pin`, or why they do not. */
+/** The manifest `bytes` parse to, as a resolved bundle of `pin`, or why they do not: a refusal of the parser is told in its own words (they name a manifest path, never a value), as it is for a site read from the network. */
 function resolvedFrom (pin: PinRecord, bytes: Uint8Array | undefined): VerifiedBundleResult {
   const manifestResult = bytes === undefined ? null : parseManifest(new TextDecoder().decode(bytes), { pinned: true })
-  if (manifestResult === null || !manifestResult.ok) {
-    return { ok: false, reason: 'the cached manifest could not be read back' }
-  }
+  if (manifestResult === null) return { ok: false, reason: UNREADABLE_MANIFEST }
+  if (!manifestResult.ok) return { ok: false, reason: `${UNREADABLE_MANIFEST}: ${manifestResult.reason}` }
   return { ok: true, pin, manifest: manifestResult.manifest }
 }
 

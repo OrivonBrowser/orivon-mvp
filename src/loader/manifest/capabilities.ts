@@ -450,8 +450,14 @@ function readIdCapability (raw: unknown, path: string): IdCapability {
   return curves === undefined ? {} : { curves }
 }
 
-/** Reads and validates the `capabilities` sub-tree. Called from manifest.ts's readManifest. */
-export function readCapabilities (raw: unknown, path: string): Capabilities {
+/** Who the `capabilities` are read for: a site's manifest, or an integration's declaration (`./integration-capabilities.ts`). */
+export interface CapabilitiesReader {
+  /** Whether the reader is an integration's declaration. Only an integration may declare `net.tcp.router`: a site has no door that opens a port on the router. Omitted, it is a site's. */
+  readonly integration?: boolean
+}
+
+/** Reads and validates the `capabilities` sub-tree. Called from manifest.ts's readManifest, for a site, and from ./integration-capabilities.ts, for an integration. */
+export function readCapabilities (raw: unknown, path: string, reader: CapabilitiesReader = {}): Capabilities {
   if (!isRecord(raw)) reject(`${path} must be an object, got ${describeValue(raw)}`)
   const extra = extraKey(raw, CAPABILITIES_KEYS)
   if (extra !== null) reject(`${path} has an unrecognised field: ${describeValue(extra)}`)
@@ -475,5 +481,8 @@ export function readCapabilities (raw: unknown, path: string): Capabilities {
   if (devicesRaw !== undefined) result.devices = readDevices(devicesRaw, `${path}.devices`)
   Object.assign(result, readBrowserReads(raw, path))
   if (protocols !== undefined) result.protocols = protocols
+  if (reader.integration !== true && result.net?.tcp?.router !== undefined) {
+    reject(`${path}.net.tcp.router is refused: only an integration's declaration may name router ports, and a site's manifest declares none`)
+  }
   return result
 }

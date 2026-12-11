@@ -2,7 +2,7 @@
 // `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's own provider says (`../../main/standards/failure-words.ts`),
 // because a site can act on them: show the person the setting to turn on, offer the bytes instead of a content id, or ask again when the node is free. The
 // host gives seven of them as the `reason` of the failure it answers and the shell passes a reason on only when it is exactly one of these, or begins with
-// `NODE_DOWN_WORDS`, whose tail is the node's own detail and stays in the host's reply; the announcer says the other two of its own switches. Nothing here
+// `NODE_DOWN_WORDS`, whose tail is the node's own detail and stays in the host's reply; the node's page says the other two of its own switches. Nothing here
 // names a content id, a key, a name, an address or a path.
 
 /** Visitors have no way to reach this computer: the router's port is switched off and no relay is named. */

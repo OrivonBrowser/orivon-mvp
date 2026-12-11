@@ -388,7 +388,7 @@ export interface DataGatheringIntegration extends IntegrationBase {
 /** Judgements about sites, published at an address. */
 export interface Web3ScoreIntegration extends IntegrationBase {
   readonly type: 'web3-score'
-  /** Where the provider's results are published: an `ipfs://` address, an ENS name or an `https:` URL. */
+  /** Where the provider's results are published: an `ipfs://` address, a name (lower case, two labels or more, 253 characters at most, under a top-level domain that is not kept for special use or for a home network, such as `localhost`, `test` or `local`) or an `https:` URL. */
   readonly address: string
   /** The kinds of verdict it gives. Omitted, every kind the format defines. */
   readonly outputs?: readonly string[]

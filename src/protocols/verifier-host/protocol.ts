@@ -53,6 +53,8 @@ export const MAX_SOURCE_MESSAGE = 1024
 export function clipMessage (text: string): string {
   return text.length > MAX_SOURCE_MESSAGE ? `${text.slice(0, MAX_SOURCE_MESSAGE - 1)}…` : text
 }
+/** A version a row names for its mount sits inside the entity tag of the page, and main shows nothing of it but whether there is one: printable ASCII of at most 128 characters, and neither a space nor the quote that ends the tag. */
+export const VERSION_TEXT = /^[\x21\x23-\x7e]{1,128}$/
 /** The most failed sources a served-from may list. */
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */
@@ -252,6 +254,11 @@ export interface SiteProvenance {
   readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */
   readonly root?: ContentRoot | ContentIdentity
+  /**
+   * The state of the content the source read for this mount (a feed's update), present only when it is not the content `root` names (`followedVersion`): the address then names content its source followed to the
+   * latest version it found, and the identity of `root` is not the content's own hash. Left out when the source named no version or the identity's own content.
+   */
+  readonly version?: string
   readonly pointers: readonly PointerStep[]
   readonly ddoc: DdocReport
   readonly mountedAt: number
