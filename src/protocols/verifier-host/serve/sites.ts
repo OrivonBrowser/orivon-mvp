@@ -19,7 +19,7 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
@@ -148,13 +148,12 @@ export class Sites {
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    // An own read is served what the site's entry already holds (a fresh entry, or a good record not too old to serve) and nothing else starts under the site's space.
-    if (unspaced && !this.holdsForOwnRead(current, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
+    const now = this.now()
+    if (unspaced && !servesOwnRead(current, now, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
-    const now = this.now()
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
@@ -175,8 +174,6 @@ export class Sites {
       return fresh ? await this.steps.forDocument(current.good.progress, Promise.resolve(current.good), host, partition) : current.good
     }
 
-    // An own read that a clock tick moved past what the entry could serve is still read in no space: nothing below starts a mount under the site's key.
-    if (unspaced) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
     // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
     // bytes, is refused and remembered as `moved`, never swapped in.
@@ -209,13 +206,6 @@ export class Sites {
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
     return await holdFor(this.entries, key, entry, fresh ? this.steps.forDocument(progress, entry.settled, host, partition) : entry.settled, signal)
-  }
-
-  /** Whether `entry` serves a read the shell makes for itself with no page behind it: a fresh entry it may join (a failed one only when no retry is asked), or a good record not too old to serve. */
-  private holdsForOwnRead (entry: Entry | undefined, retry: boolean): boolean {
-    if (entry === undefined) return false
-    const now = this.now()
-    return (entry.expires > now && !(retry && entry.failed)) || (entry.good !== undefined && now - entry.good.mountedAt <= STALE_SERVE_MS)
   }
 
   /**
