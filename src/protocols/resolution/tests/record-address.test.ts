@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { dnsNameOf, publishedPointerOf, readPointerOf, recordAddressOf } from '../record-address.js'
 import type { NameRecord } from '../records.js'
 import { parseReference, referenceCid } from '../../swarm/reference.js'
+import { arweaveContent, ipfsContent, ipnsKey, swarmContent } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s'
 
 describe('the address a record names', () => {
   it('is the content id of a pointer by id, spelled only as it is written, and confirmed by the identity form of its type', () => {
-    const address = recordAddressOf({ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID } })
+    const address = recordAddressOf({ type: 'contenthash', pointer: ipfsContent(CID) })
     expect(address).toMatchObject({ written: CID, noun: 'content' })
     expect(address?.spelledAs(CID)).toBe(true)
     expect(address?.spelledAs(CID.toUpperCase())).toBe(false)
@@ -20,7 +21,7 @@ describe('the address a record names', () => {
   })
 
   it('is the key of a pointer by key, spelled only as it is written', () => {
-    const address = recordAddressOf({ type: 'contenthash', pointer: { kind: 'ipns-key', key: KEY } })
+    const address = recordAddressOf({ type: 'contenthash', pointer: ipnsKey(KEY) })
     expect(address).toMatchObject({ written: KEY, noun: 'content' })
     expect(address?.spelledAs(KEY)).toBe(true)
     expect(address?.spelledAs('other')).toBe(false)
@@ -32,7 +33,7 @@ describe('the address a record names', () => {
     expect(recordAddressOf(named)?.spelledAs(CID)).toBe(true)
     expect(recordAddressOf({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org' } })).toBeUndefined()
     expect(dnsNameOf({ pointer: { kind: 'dnslink', domain: 'example.org' } })).toBe('example.org')
-    expect(dnsNameOf({ pointer: { kind: 'ipfs', cid: CID } })).toBeUndefined()
+    expect(dnsNameOf({ pointer: ipfsContent(CID) })).toBeUndefined()
   })
 })
 
@@ -53,25 +54,25 @@ describe('the identity the content a DNS name published is read as', () => {
   })
 
   it('is read as the pointer the value names, only for a DNS name whose value was read', () => {
-    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${V0}` })).toEqual({ kind: 'ipfs', cid: V1 })
+    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${V0}` })).toEqual(ipfsContent(V1))
     expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org' })).toBeUndefined()
-    expect(publishedPointerOf('ipfs', { kind: 'ipfs', cid: CID })).toBeUndefined()
+    expect(publishedPointerOf('ipfs', ipfsContent(CID))).toBeUndefined()
     expect(publishedPointerOf('contenthash', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` })).toBeUndefined()
   })
 
   it('is judged with the hop the browser read taken out of the chain, and with a hop a source followed left in it', () => {
     const pointer = { kind: 'dnslink' as const, domain: 'example.org' }
     const read = { step: 'dnslink' as const, domain: 'example.org', target: `/ipfs/${CID}` }
-    expect(readPointerOf('ipfs', pointer, [read])).toEqual({ pointer: { kind: 'ipfs', cid: CID }, followed: [] })
+    expect(readPointerOf('ipfs', pointer, [read])).toEqual({ pointer: ipfsContent(CID), followed: [] })
     expect(readPointerOf('ipfs', pointer, [{ ...read, viaSource: 'p0123456789cd' }])).toEqual({ pointer, followed: [{ ...read, viaSource: 'p0123456789cd' }] })
     expect(readPointerOf('ipfs', pointer, [{ ...read, domain: 'other.example' }])).toMatchObject({ pointer })
-    expect(readPointerOf('ipfs', { kind: 'ipfs', cid: CID }, [read])).toEqual({ pointer: { kind: 'ipfs', cid: CID }, followed: [read] })
+    expect(readPointerOf('ipfs', ipfsContent(CID), [read])).toEqual({ pointer: ipfsContent(CID), followed: [read] })
   })
 })
 
 describe('the address a record that names Swarm content gives a row', () => {
   const REFERENCE = referenceCid(parseReference('ab'.repeat(32)) as NonNullable<ReturnType<typeof parseReference>>)
-  const swarm = (cid: string): Pick<NameRecord, 'type' | 'pointer'> => ({ type: 'contenthash', pointer: { kind: 'swarm', cid } })
+  const swarm = (cid: string): Pick<NameRecord, 'type' | 'pointer'> => ({ type: 'contenthash', pointer: swarmContent(cid) })
 
   it('is the id as the record writes it, and the content it names', () => {
     const address = recordAddressOf(swarm(REFERENCE))
@@ -91,7 +92,7 @@ describe('the address a record that names Swarm content gives a row', () => {
 
 describe('the address a record that names Arweave content gives a row', () => {
   const ARWEAVE = 'a'.repeat(43)
-  const arweave = (): Pick<NameRecord, 'type' | 'pointer'> => ({ type: 'arw', pointer: { kind: 'arweave', id: ARWEAVE } })
+  const arweave = (): Pick<NameRecord, 'type' | 'pointer'> => ({ type: 'arw', pointer: arweaveContent(ARWEAVE) })
 
   it('is the transaction id as the record writes it, and the content it names', () => {
     const address = recordAddressOf(arweave())

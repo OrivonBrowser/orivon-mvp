@@ -15,6 +15,7 @@ import { createVerifierServer } from '../server.js'
 import { RoutedSites } from '../routed-sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 // Which reads of a file the server opens from behind: only a read of the shell's own that says it is being kept for later.
 
@@ -35,7 +36,7 @@ const site: MountedSite = {
   },
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = {
   id: 'stub',
   namespaces: ['.eth'],

@@ -24,6 +24,7 @@ import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -121,7 +122,7 @@ const held: MountedSite = {
     return { ...file, body: { [Symbol.asyncIterator]: () => ({ next: async () => await iterator.next(), return: async () => { released.push(`${path} ${range === undefined ? 'whole' : `${String(range.start)}-${String(range.end)}`}`); return await iterator.return?.() ?? { done: true as const, value: undefined } } }) } }
   }
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 /** A site anchored by a DDOC tree is a web server's: only its row is handed the tree's record and may report the tree as the root. */
 const serverRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://ddoc.example/' }, provenance: { via: 'fixture' } }
 const treeRecord: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: BUNDLE }, provenance: { via: 'dns', domain: 'ddoc.example' } }
@@ -261,7 +262,7 @@ describe('the .eth loopback server', () => {
     const clock = { now: 0 }
     let points = ROOT
     const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${points}` } }) }
-    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
+    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: ipfsContent(points), provenance: { via: 'fixture' } }] }
     const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [rowOf(moving)] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
     const movingServer = createVerifierServer(movingRegistry, new RoutedSites(sitesOf(movingRegistry, () => clock.now), () => sitesOf(movingRegistry)), certificate)
     await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
@@ -287,7 +288,7 @@ describe('the .eth loopback server', () => {
 
   it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
     const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
-    const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
+    const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(other), provenance: { via: 'fixture' } }
     const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: { identity: `cid:${records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : ROOT}` } }) }
     const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [rowOf(node)] })])

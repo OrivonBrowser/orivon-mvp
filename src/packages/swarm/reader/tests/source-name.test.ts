@@ -7,8 +7,9 @@ import { A, fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpe
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { SWARM_SOURCE_NAME } from '../../integration/declaration.js'
 import { createReader } from '../row.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
-const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
+const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
 describe('the Swarm package\'s reader naming its node in the progress of a load', () => {
   it('names the node the way the package\'s row does, in the first line and the last count', async () => {

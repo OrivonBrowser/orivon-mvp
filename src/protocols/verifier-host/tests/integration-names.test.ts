@@ -20,6 +20,7 @@ import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry, TunnelRou
 import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const dag = await buildDag({ 'index.html': '<h1>from a resolver</h1>' })
 const CID = dag.root.toString()
@@ -314,7 +315,7 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
   })
 
   it('reports the built-in resolver that answered, and the installed one only when it did', async () => {
-    const built = await resolveWith(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]))
+    const built = await resolveWith(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'fixture' } } as unknown as NameRecord]))
     expect(built).toMatchObject({ asked: 0, resolver: 'built-in' })
     expect(await resolveWith(resolverOf(async () => []))).toMatchObject({ asked: 1, resolver: 'name-resolver' })
   })
@@ -357,7 +358,7 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
 
   it('asks the built-in resolver alone when the list has no row of the namespace, as a host that was not given a list does', async () => {
     let asked = 0
-    const { registry } = chainOver(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]), { ask: async () => { asked++; return nothingToSay } }, [])
+    const { registry } = chainOver(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'fixture' } } as unknown as NameRecord]), { ask: async () => { asked++; return nothingToSay } }, [])
     expect((await registry.resolve('bisq.eth')).resolver).toBe('built-in')
     expect(asked).toBe(0)
   })
@@ -378,7 +379,7 @@ describe('the order of the rows of one namespace', () => {
   const ETH = describeProtocol({ id: 'eth-order', schemes: [], topLevelDomains: ['eth'] })
   const SOL = describeProtocol({ id: 'sol-order', schemes: [], topLevelDomains: ['sol'] })
   const entry = (namespace: string, handle: string, name: string): NameResolverEntry => ({ namespace, handle, name, reaches: false })
-  const FOUND = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
+  const FOUND = [{ type: 'ipfs', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'fixture' } } as unknown as NameRecord]
 
   /** The registry over `protocol` with the rows `entries`, each installed one of which has records for a name unless its handle is in `empty`. `handles` is every installed resolver asked so far, in order. */
   function registryOver (protocol: Protocol, entries: readonly NameChainEntry[], empty: readonly string[] = []): { readonly names: ReturnType<typeof createIntegrationNames>, readonly handles: string[], readonly resolve: (name: string) => Promise<{ readonly resolver?: string, readonly records: readonly NameRecord[] }> } {

@@ -11,6 +11,7 @@ import { lightClientOnly } from './node-entries.test-helpers.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../../protocols/resolution/offchain-words.js'
 import { TEXT_RECORD_TYPES } from '../../../../protocols/resolution/record-keys.js'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const universalResolverAbi = parseAbi([
   'function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)',
@@ -104,7 +105,7 @@ describe('a lookup told to follow no offchain gateway, through the light client'
   it('answers a name whose records are onchain as it always does', async () => {
     const { asked, request } = counting()
     const answered = await createEnsResolver({ ethNet: lightClientOnly(chainOf(['offchain']), request) }).resolve('plain.eth', undefined, undefined, { ccipRead: false })
-    expect(answered).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])
+    expect(answered).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])
     expect(asked).toEqual([])
   })
 })

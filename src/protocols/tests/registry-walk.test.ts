@@ -9,6 +9,7 @@ import { ProtocolRegistry } from '../registry.js'
 import { referenceCid } from '../swarm/reference.js'
 import type { WalkRequest } from '../registry.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { arweaveContent, ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
@@ -24,9 +25,9 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
-const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: chain })
+const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: ipfsContent(cid), provenance: chain })
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
-const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', { kind: 'ipfs', cid })
+const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', ipfsContent(cid))
 const server = (type: 'https' | 'http'): NameRecord => typed(type, { kind: 'url', scheme: type, url: `${type}://example.com/` })
 
 /** `root: null` is a source that vouches for no identity. */
@@ -229,7 +230,7 @@ describe('ProtocolRegistry.walk', () => {
     })
     const gateways = source(IPFS_GATEWAYS)
     const walked = await registryOf({ [IPFS_NODE]: node, [IPFS_GATEWAYS]: gateways }).walk('a.eth', [contenthash(), ipfsRecord(OTHER_CID)], request({ order: GATEWAYS_ON }))
-    expect(gateways.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+    expect(gateways.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(OTHER_CID)])
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.failure)).toEqual(['not-found', 'unavailable'])
   })
 
@@ -298,7 +299,7 @@ describe('ProtocolRegistry.walk', () => {
   it('walks only the first record of the type asked for', async () => {
     const node = source(IPFS_NODE, fails('unavailable'))
     await registryOf({ [IPFS_NODE]: node }).walk('a.eth', [ipfsRecord(OTHER_CID), ipfsRecord(CID)], request({ order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off'), only: 'ipfs' })).catch(() => {})
-    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(OTHER_CID)])
   })
 
   it('holds the walk to the record asked for: the owner\'s contenthash is never swapped for a text record, and a record that is gone is not-found', async () => {
@@ -306,7 +307,7 @@ describe('ProtocolRegistry.walk', () => {
     const order = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off')
     const registry = registryOf({ [IPFS_NODE]: node })
     await registry.walk('a.eth', [contenthash(OTHER_CID), ipfsRecord(CID)], request({ order, only: 'ipfs' }))
-    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: CID }])
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(CID)])
     const gone = await registry.walk('a.eth', [ipfsRecord(CID)], request({ order, only: 'contenthash' })).catch((e: unknown) => e)
     expect(gone).toBeInstanceOf(RecordsNotLoaded)
     expect(gone).toMatchObject({ failure: 'not-found' })
@@ -318,7 +319,7 @@ describe('ProtocolRegistry.walk', () => {
       return (await registryOf({ [row]: source(row, async () => mounted(row, root)) }).walk('a.eth', [record], request({ order }))).site.servedFrom?.checks
     }
     expect(await checksOf(IPFS_NODE, ipfsRecord(), { identity: `cid:${CID}` })).toBe('verified')
-    expect(await checksOf(SWARM_ROW, typed('bzz', { kind: 'swarm', cid: SWARM_CID }), { identity: `cid:${SWARM_CID}` })).toBe('verified')
+    expect(await checksOf(SWARM_ROW, typed('bzz', swarmContent(SWARM_CID)), { identity: `cid:${SWARM_CID}` })).toBe('verified')
     expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
     expect(await checksOf('https', server('https'), { identity: `sha256:${'0a'.repeat(32)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
@@ -339,7 +340,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
-    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: chain }
+    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: swarmContent(SWARM_CID), provenance: chain }
     const records = [ipfsRecord(OTHER_CID), swarmContenthash]
     const swarm = source(SWARM_ROW)
     const node = source(IPFS_NODE)
@@ -369,7 +370,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('says unsupported when no row can load any record, carrying the records so the page can say what they are', async () => {
-    const arweave = typed('arw', { kind: 'arweave', id: 'a' })
+    const arweave = typed('arw', arweaveContent('a'))
     const error = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [arweave], request()).catch((e: unknown) => e)
     expect((error as ResolutionError).failure).toBe('unsupported')
     expect(error).toBeInstanceOf(RecordsNotLoaded)
@@ -537,7 +538,7 @@ describe('ProtocolRegistry.walk', () => {
     it('mounts the candidate record by itself, in the partition given, and no other row', async () => {
       const node = source(IPFS_NODE)
       const swarm = source(SWARM_ROW)
-      const record = typed('bzz', { kind: 'swarm', cid: OTHER_CID })
+      const record = typed('bzz', swarmContent(OTHER_CID))
       const site = await registryOf({ [IPFS_NODE]: node, [SWARM_ROW]: swarm }).mountCandidate('a.eth', { row: SWARM_ROW, record }, [contenthash(), record], { signal: signal(), partition: 'https://top.example' })
       expect(site.gatherer).toBe(SWARM_ROW)
       expect(swarm.calls.map((call) => call.records)).toEqual([[record]])

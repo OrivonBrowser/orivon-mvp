@@ -6,17 +6,18 @@ import type { ContentPointer, NameRecord, Provenance, RecordType } from '../reco
 import { HELD_TRANSPORTS, heldTransportOf, isCheckedSource, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from '../walk.js'
 import type { WalkOptions } from '../walk.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const ALL_ROWS: WalkOptions = { gathered: new Set([IPFS_NODE, IPFS_GATEWAYS, 'https', 'http']), installed: IPFS_INSTALLED_ROWS }
 const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
 
-const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
+const ipfs = (cid = CID): ContentPointer => ipfsContent(cid)
 const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = CHAIN): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer, provenance })
 const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: CHAIN })
-const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
-const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
+const swarm: ContentPointer = swarmContent('bzzcid')
+const ethfs: ContentPointer = ethfsFile(`0x${'ab'.repeat(20)}`)
 const web3: ContentPointer = { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }
 /** The row of the Swarm package, an installed-style row, and the order a profile holds it in: among the first sources, after the IPFS node. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
@@ -38,13 +39,13 @@ function words (records: readonly NameRecord[], order: readonly LoadRow[] = DEFA
 describe('recordTypeOf', () => {
   it.each([
     [contenthash(ipfs()), 'ipfs'],
-    [contenthash({ kind: 'ipns-key', key: 'k51' }), 'ipfs'],
+    [contenthash(ipnsKey('k51')), 'ipfs'],
     [contenthash({ kind: 'dnslink', domain: 'example.com' }), 'ipfs'],
     [contenthash(swarm), 'bzz'],
-    [contenthash({ kind: 'arweave', id: 'abc' }), 'arw'],
+    [contenthash(arweaveContent('abc')), 'arw'],
     [contenthash(url('https')), 'https'],
     [contenthash(url('http')), 'http'],
-    [contenthash({ kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), 'magnet'],
+    [contenthash(magnetContent('a'.repeat(40), 1)), 'magnet'],
     [contenthash({ kind: 'unsupported', protocol: 'skynet' }), undefined],
     [record('ipfs', ipfs()), 'ipfs'],
     [record('bzz', swarm), 'bzz'],
@@ -63,8 +64,8 @@ describe('pointerKey', () => {
     expect(pointerKey(ipfs())).toBe(pointerKey(ipfs()))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(ipfs(OTHER_CID)))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(swarm))
-    expect(pointerKey(ethfs)).toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }))
-    expect(pointerKey(ethfs)).not.toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'cd'.repeat(20)}` }))
+    expect(pointerKey(ethfs)).toBe(pointerKey(ethfsFile(`0x${'ab'.repeat(20)}`)))
+    expect(pointerKey(ethfs)).not.toBe(pointerKey(ethfsFile(`0x${'cd'.repeat(20)}`)))
     expect(pointerKey(web3)).toBe(pointerKey({ kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }))
     expect(pointerKey(web3)).not.toBe(pointerKey({ ...web3, chain: 'es-m' }))
     expect(pointerKey(web3)).not.toBe(pointerKey({ kind: 'web3', address: `0x${'cd'.repeat(20)}`, chain: 'eth' }))
@@ -141,7 +142,7 @@ describe('planWalk', () => {
   })
 
   it('gives an empty plan with no candidates for records no row gathers', () => {
-    const plan = planWalk([record('arw', { kind: 'arweave', id: 'a' }), record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), record('link', { kind: 'link', url: 'https://x.example/' })], DEFAULT_WITH_IPFS, ALL_ROWS)
+    const plan = planWalk([record('arw', arweaveContent('a')), record('magnet', magnetContent('a'.repeat(40), 1)), record('link', { kind: 'link', url: 'https://x.example/' })], DEFAULT_WITH_IPFS, ALL_ROWS)
     expect(plan).toEqual({ steps: [], candidates: [] })
   })
 

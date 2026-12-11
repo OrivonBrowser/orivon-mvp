@@ -9,6 +9,7 @@ import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { READER_ROW, checkedByReader } from './reader-checked.test-helpers.js'
+import { ipfsContent, ipnsKey, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -22,7 +23,7 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
     host: 'site.eth',
     resolver: 'ens',
     root: { identity: `cid:${CID}` },
-    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 3 * 60_000,
     ...overrides
@@ -164,7 +165,7 @@ describe('liveNameEvidence', () => {
   it('names an offchain resolver and refused responses', () => {
     const evidence = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+        { step: 'contenthash', name: 'app.ens.eth', pointer: ipnsKey(KEY), provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
       ],
       ddoc: { status: 'met', refusals: [{ source: 'https://a.gateway', resource: CID }, { source: 'https://a.gateway', resource: KEY }] }
     }), NOW)
@@ -177,7 +178,7 @@ describe('liveNameEvidence', () => {
   it('calls a bzz:// address verified by what it names', () => {
     const byAddress = liveNameEvidence(provenance({
       root: { identity: `cid:${CID}` },
-      pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'address' } }]
+      pointers: [{ step: 'contenthash', name: CID, pointer: swarmContent(CID), provenance: { via: 'address' } }]
     }), NOW)
     expect(byAddress.line).toBe("Address verified: it is the content's own hash, 3 minutes ago")
     expect(byAddress.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
@@ -203,7 +204,7 @@ describe('liveNameEvidence', () => {
   })
 
   it('words a DNS hop an installed source says it followed as that source\'s word, and never as verified', () => {
-    const named = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipns-key' as const, key: KEY }, provenance: { via: 'chain' as const, block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+    const named = { step: 'contenthash' as const, name: 'site.eth', pointer: ipnsKey(KEY), provenance: { via: 'chain' as const, block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
     const viaDns = liveNameEvidence(provenance({
       pointers: [{ ...named, pointer: { kind: 'dnslink', domain: 'app.example' } }, { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}`, viaSource: 'Example source' }]
     }), NOW)
@@ -214,14 +215,14 @@ describe('liveNameEvidence', () => {
   it('calls an ipfs:// or ipns:// address verified by what it names, with no light client involved', () => {
     const byCid = liveNameEvidence(provenance({
       host: `${CID}.ipfs.orivon`,
-      pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }]
+      pointers: [{ step: 'contenthash', name: CID, pointer: ipfsContent(CID), provenance: { via: 'address' } }]
     }), NOW)
     expect(byCid.nameProven).toBe(true)
     expect(byCid.line).toBe("Address verified: it is the content's own hash, 3 minutes ago")
     expect(byCid.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
     const byKey = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: KEY, pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } }
+        { step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } }
       ]
     }), NOW)
     expect(byKey.nameProven).toBe(true)
@@ -241,7 +242,7 @@ describe('liveNameEvidence', () => {
 
 describe('the node that answered', () => {
   const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => byReader({
-    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy } }]
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy } }]
   })
 
   it('says a node that proves its answers proved the name', () => {
@@ -260,7 +261,7 @@ describe('the node that answered', () => {
 
   it('says an offchain resolver was checked only when the node that answered proves its answers', () => {
     const offchain = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance({
-      pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: true, answeredBy } }]
+      pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 7, offchain: true, answeredBy } }]
     })
     expect(liveNameEvidence(offchain({ id: 'helios', provider: 'Helios', proven: true }), NOW).rows[0]?.value).toBe('Proven by Helios at block 7, through an offchain resolver the contract checked')
     expect(liveNameEvidence(offchain({ id: 'drpc', provider: 'dRPC', proven: false }), NOW).rows[0]?.value).toBe('As dRPC said at block 7, not proven, through an offchain resolver')
@@ -489,7 +490,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it('names the address itself as the record for a step read from the address', () => {
     const viaAddress = provenance({
-      pointers: [{ step: 'contenthash', name: `ipfs://${CID}`, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }],
+      pointers: [{ step: 'contenthash', name: `ipfs://${CID}`, pointer: ipfsContent(CID), provenance: { via: 'address' } }],
       servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified', failed: [] }
     })
     expect(liveNameEvidence(viaAddress, NOW).loadedFrom?.record).toBe('the address itself')
@@ -576,7 +577,7 @@ describe('liveNameEvidence, what comparing the site with a second source found',
 })
 
 describe('liveNameEvidence, for a name an installed resolver said', () => {
-  const said = byReader({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+  const said = byReader({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
 
   it('words the name row as the resolver said it, not proven, and the line says the name is not verified', () => {
     const evidence = liveNameEvidence(said, NOW)
@@ -591,7 +592,7 @@ describe('liveNameEvidence, for a name an installed resolver said', () => {
 })
 
 describe('liveNameEvidence, for a name an installed resolver said it proved', () => {
-  const claimed = (proof: { readonly proven: boolean, readonly block?: number }): SiteProvenance => byReader({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }] })
+  const claimed = (proof: { readonly proven: boolean, readonly block?: number }): SiteProvenance => byReader({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Fixture names', ...proof } }] })
 
   it('words the name row as the resolver said it, proven at its block, and the line says the name is verified', () => {
     const evidence = liveNameEvidence(claimed({ proven: true, block: 18_000_000 }), NOW)
@@ -632,33 +633,33 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
   const assessed = (p: SiteProvenance) => { const content = liveNameEvidence(p, NOW).content; return content === undefined ? undefined : websiteLevel(content, { status: 'not-published' } as DdocVerdict, undefined, false).assessable }
 
   it('names the CID for a provider when the walk marked the answer verified and named the reader', () => {
-    expect(assessed(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`))).toEqual({ kind: 'cid', value: CID })
-    expect(liveNameEvidence(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`), NOW).content).toMatchObject({ source: 'live', cid: CID, pointersVerified: true })
+    expect(assessed(read(ipfsContent(CID), `cid:${CID}`))).toEqual({ kind: 'cid', value: CID })
+    expect(liveNameEvidence(read(ipfsContent(CID), `cid:${CID}`), NOW).content).toMatchObject({ source: 'live', cid: CID, pointersVerified: true })
   })
 
   it('names nothing for an answer nothing marked verified, one that names no reader, an identity the record does not name, and a claim of any other identity', () => {
-    expect(assessed(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, { ...verified, checks: 'unchecked' }))).toBeUndefined()
+    expect(assessed(read(ipfsContent(CID), `cid:${CID}`, { ...verified, checks: 'unchecked' }))).toBeUndefined()
     const { checkedBy: _named, ...unnamed } = verified
-    expect(assessed(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, unnamed))).toBeUndefined()
-    expect(assessed(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, null))).toBeUndefined()
-    expect(assessed(read({ kind: 'ipfs', cid: CID }, `cid:${OTHER}`))).toBeUndefined()
+    expect(assessed(read(ipfsContent(CID), `cid:${CID}`, unnamed))).toBeUndefined()
+    expect(assessed(read(ipfsContent(CID), `cid:${CID}`, null))).toBeUndefined()
+    expect(assessed(read(ipfsContent(CID), `cid:${OTHER}`))).toBeUndefined()
     expect(assessed(read({ kind: 'dnslink', domain: 'a.example' }, `cid:${CID}`))).toBeUndefined()
   })
 
   it('names the CID a reader reported for a key as the reader\'s word, with the name\'s pointers not verified', () => {
     const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
-    const content = liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed), NOW).content
-    expect(liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed), NOW).readBy).toEqual({ row: 'ipfs', name: 'IPFS' })
+    const content = liveNameEvidence(read(ipnsKey(KEY), `cid:${CID}`, keyedServed), NOW).content
+    expect(liveNameEvidence(read(ipnsKey(KEY), `cid:${CID}`, keyedServed), NOW).readBy).toEqual({ row: 'ipfs', name: 'IPFS' })
     expect(content).toMatchObject({ source: 'live', cid: CID, pointersVerified: false, keyedBy: 'IPFS' })
     expect(websiteLevel(content, { status: 'not-published' } as DdocVerdict, undefined, false)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID }, because: expect.stringContaining('said the key this name points to names') })
     const { keyedBy: _unnamed, ...unnamed } = keyedServed
-    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, unnamed))).toBeUndefined()
-    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, verified))).toBeUndefined()
+    expect(assessed(read(ipnsKey(KEY), `cid:${CID}`, unnamed))).toBeUndefined()
+    expect(assessed(read(ipnsKey(KEY), `cid:${CID}`, verified))).toBeUndefined()
   })
 
   it('keeps the reader named, and no longer as the one whose CID a provider is asked about, when the person\'s providers rate it Level 1', () => {
     const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
-    const held = withoutReadersCheck(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed))
+    const held = withoutReadersCheck(read(ipnsKey(KEY), `cid:${CID}`, keyedServed))
     expect(assessed(held)).toBeUndefined()
     expect(held.servedFrom).toMatchObject({ checks: 'unchecked', checkedBy: { id: 'ipfs', name: 'IPFS' } })
     expect(held.servedFrom).not.toHaveProperty('keyedBy')

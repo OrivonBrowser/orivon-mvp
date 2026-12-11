@@ -20,6 +20,7 @@ import { swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/hos
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { ETH_OG_PATHS, ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -357,7 +358,7 @@ describe('startHost', () => {
     // and a reader that declares that type its identity hashes every block, so the page is checked by that row (what the row is rated at is main's to say) and the address is proven by itself.
     expect(provenance).toMatchObject({
       source: { name: 'IPFS' },
-      pointers: [{ step: 'contenthash', name: cid, pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }],
+      pointers: [{ step: 'contenthash', name: cid, pointer: ipfsContent(cid), provenance: { via: 'address' } }],
       root: { identity: `cid:${cid}` },
       servedFrom: { checks: 'verified', record: 'ipfs', checkedBy: { id: expect.any(String) } }
     })

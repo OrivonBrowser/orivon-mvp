@@ -13,6 +13,7 @@ import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { NODE_NOT_TUNNELLED } from '../integration-source.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -187,7 +188,7 @@ describe('the first hop of a typed address a row checked, which an install keeps
     const mounted = await mountOf(host)
     const cid = dag.root.toString()
     expect(mounted.root).toEqual({ identity: `cid:${cid}` })
-    expect(mounted.pointers).toEqual([{ step: 'contenthash', name: cid, pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }])
+    expect(mounted.pointers).toEqual([{ step: 'contenthash', name: cid, pointer: ipfsContent(cid), provenance: { via: 'address' } }])
     expect(mounted.servedFrom).toMatchObject({ checks: 'verified', record: 'ipfs', checkedBy: { id: GATEWAYS_ROW_ID } })
   })
 })

@@ -3,6 +3,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { createFixtureResolver, FIXTURE_OWNER } from '../fixture-resolver.js'
 import { sourceOf } from '../name-records.js'
+import { ethfsFile, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()
 const fixture = { via: 'fixture' }
@@ -10,7 +11,7 @@ const fixture = { via: 'fixture' }
 describe('the fixture resolver', () => {
   it('maps a name given as a string to its contenthash', async () => {
     const resolver = createFixtureResolver({ 'one.eth': `ipfs://${cid}` })
-    expect(await resolver.resolve('one.eth')).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: fixture }])
+    expect(await resolver.resolve('one.eth')).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid), provenance: fixture }])
   })
 
   it('maps a name given as an object to its contenthash and every text record, in the order a chain read gives them', async () => {
@@ -19,7 +20,7 @@ describe('the fixture resolver', () => {
     })
     expect(await resolver.resolve('many.eth')).toEqual([
       { type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org' }, provenance: fixture },
-      { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid }, provenance: fixture },
+      { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(cid), provenance: fixture },
       { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://example.com/app' }, provenance: fixture },
       { type: 'link', key: 'url', pointer: { kind: 'link', url: 'https://example.com/about' }, provenance: fixture }
     ])
@@ -29,8 +30,8 @@ describe('the fixture resolver', () => {
     const pointer = `0x${'5a'.repeat(20)}`
     const resolver = createFixtureResolver({ 'chain.eth': { contenthash: `eth://${pointer}`, 'content.ethfs': `eth://${pointer.toUpperCase().replace('0X', '0x')}` } })
     expect(await resolver.resolve('chain.eth')).toEqual([
-      { type: 'contenthash', pointer: { kind: 'ethfs', pointer }, provenance: fixture },
-      { type: 'ethfs', key: 'content.ethfs', pointer: { kind: 'ethfs', pointer }, provenance: fixture }
+      { type: 'contenthash', pointer: ethfsFile(pointer), provenance: fixture },
+      { type: 'ethfs', key: 'content.ethfs', pointer: ethfsFile(pointer), provenance: fixture }
     ])
     expect(() => createFixtureResolver({ 'bad.eth': { contenthash: 'eth://snake.svg' } })).toThrow('bad.eth')
     expect(() => createFixtureResolver({ 'bad.eth': { 'content.ethfs': 'eth://snake.svg' } })).toThrow('content.ethfs')

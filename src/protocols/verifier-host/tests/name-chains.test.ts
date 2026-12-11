@@ -13,6 +13,7 @@ import { createIntegrationNames } from '../integration-names.js'
 import { FAILED_OUTCOME_TTL_MS, HANDOFF_TTL_MS, MAX_KEPT_OUTCOMES, OUTCOME_TTL_MS, createNameChains } from '../name-chains.js'
 import type { NameChains } from '../name-chains.js'
 import type { NameChainEntry, NameResolverEntry } from '../protocol.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ETH = describeProtocol({ id: 'eth-chains', schemes: [], topLevelDomains: ['eth'] })
@@ -21,7 +22,7 @@ const FOUND = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records:
 const NOTHING = { ownerDefault: null, records: [] }
 const ADDRESSES = { ownerDefault: null, records: [{ type: 'ipv4', value: '93.184.216.34' }] }
 const ROUTE = { allowLoopback: false, budgetMs: () => 5000, log: () => {} }
-const ENS_RECORDS: NameRecord[] = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
+const ENS_RECORDS: NameRecord[] = [{ type: 'ipfs', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'fixture' } } as unknown as NameRecord]
 
 const row = (namespace: string, handle: string, extra: Partial<NameResolverEntry> = {}): NameResolverEntry => ({ namespace, handle, name: `Names ${handle}`, reaches: false, ...extra })
 const ENS_ROW = row('.eth', 'r0', { own: true })

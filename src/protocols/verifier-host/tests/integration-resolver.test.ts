@@ -16,6 +16,7 @@ import type { AskRow } from '../name-chain.js'
 import { createNodeAsker, NodeCallFailed } from '../node-asker.js'
 import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
+import { ethfsFile, ipfsContent, ipnsKey, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
@@ -89,7 +90,7 @@ describe('recordsOfReply, for a reply that lies', () => {
     expect(records.some((record) => record.pointer.kind === 'url')).toBe(false)
     expect(records.map((record) => record.type)).not.toContain('rumour')
     expect(records.length).toBeLessThanOrEqual(1 + 16)
-    expect(records[0]).toMatchObject({ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID } })
+    expect(records[0]).toMatchObject({ type: 'contenthash', pointer: ipfsContent(CID) })
   })
 
   it('reads at most sixteen records however many it was given, before any is parsed', async () => {
@@ -125,11 +126,11 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
   it('takes an EthFS file as the default, written as `eth` with an `eth://` value or as the contenthash bytes the chain stores, and no other value as that type', async () => {
     const file = `0x${'ab'.repeat(20)}`
     const kinds = async (type: string, value: string): Promise<unknown[]> => (await records({ ownerDefault: { type, value }, records: [] })).map((record) => record.pointer)
-    expect(await kinds('eth', `eth://${file}`)).toEqual([{ kind: 'ethfs', pointer: file }])
+    expect(await kinds('eth', `eth://${file}`)).toEqual([ethfsFile(file)])
     expect(await kinds('eth', `ipfs://${CID}`)).toEqual([])
     expect(await kinds('eth', 'eth://not-an-address')).toEqual([])
     const stored = bytesToHex(new TextEncoder().encode(`eth://${file}`))
-    expect((await records({ ownerDefault: null, records: [{ type: 'contentHash', value: stored }] })).map((record) => [record.type, record.pointer])).toEqual([['contenthash', { kind: 'ethfs', pointer: file }]])
+    expect((await records({ ownerDefault: null, records: [{ type: 'contentHash', value: stored }] })).map((record) => [record.type, record.pointer])).toEqual([['contenthash', ethfsFile(file)]])
   })
 
   it('takes a web3 record as the contract that serves the name, in the form NAMES_0_2 writes it, and a default of that type too', async () => {
@@ -138,7 +139,7 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
     expect(found.map((record) => [record.type, record.key, record.pointer])).toEqual([
       ['contenthash', undefined, { kind: 'web3', address, chain: 'eth' }],
       ['web3', 'contentcontract', { kind: 'web3', address, chain: 'es-m' }],
-      ['ipfs', 'content.ipfs', { kind: 'ipfs', cid: CID }]
+      ['ipfs', 'content.ipfs', ipfsContent(CID)]
     ])
     for (const record of found) expect(record.provenance).toEqual(SOURCE)
   })
@@ -213,9 +214,9 @@ describe('recordsOfReply, a contentHash record', () => {
 
   it('keeps the bytes the chain stores as the Site Owner Default, credited to the registry row, with no key of a text record', async () => {
     const found = await hashes(hexOf(`ipfs://${CID}`))
-    expect(found).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: SOURCE }])
-    expect(await pointers(EIP_1577_IPFS)).toEqual([{ kind: 'ipfs', cid: 'bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4' }])
-    expect(await pointers(EIP_1577_SWARM)).toEqual([{ kind: 'swarm', cid: 'bah5acgza2hpjtffu2a47mvendeplez4go2pvqcajevvunbppgfuakjs6ufra' }])
+    expect(found).toEqual([{ type: 'contenthash', pointer: ipfsContent(CID), provenance: SOURCE }])
+    expect(await pointers(EIP_1577_IPFS)).toEqual([ipfsContent('bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4')])
+    expect(await pointers(EIP_1577_SWARM)).toEqual([swarmContent('bah5acgza2hpjtffu2a47mvendeplez4go2pvqcajevvunbppgfuakjs6ufra')])
   })
 
   it('reads an IPNS key, a DNSLink name, a Swarm hash and an Arweave id as an ENS contenthash does, and in either case of hexadecimal digit', async () => {
@@ -223,9 +224,9 @@ describe('recordsOfReply, a contentHash record', () => {
     const arweave = coded(0xb29910, new Uint8Array(32).fill(7))
     const found = await pointers(hexOf(`ipns://${KEY}`), dnslink, hexOf(`bzz://${SWARM}`), arweave, hexOf(`ipfs://${CID}`).toUpperCase().replace('0X', '0x'))
     expect(found.map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipns-key', 'dnslink', 'swarm', 'arweave', 'ipfs'])
-    expect(found[0]).toEqual({ kind: 'ipns-key', key: KEY })
+    expect(found[0]).toEqual(ipnsKey(KEY))
     expect(found[1]).toEqual({ kind: 'dnslink', domain: 'docs.example' })
-    expect(found[4]).toEqual({ kind: 'ipfs', cid: CID })
+    expect(found[4]).toEqual(ipfsContent(CID))
   })
 
   it('drops an empty value, malformed hexadecimal, bytes no contenthash is and a codec this build does not read', async () => {

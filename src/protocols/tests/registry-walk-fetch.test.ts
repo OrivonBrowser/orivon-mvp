@@ -10,6 +10,7 @@ import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PARTY = 'fetch for app.example'
@@ -18,7 +19,7 @@ const ORDER = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'on')
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-const record: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }
+const record: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'address' } }
 
 /** `root: null` is a source that vouches for no identity. */
 const mountedBy = (row: string, root: MountedSite['root'] | null): MountedSite =>

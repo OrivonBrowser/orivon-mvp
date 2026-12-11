@@ -3,12 +3,13 @@ import type { StepReport } from '../../resolution/progress.js'
 import type { GatherAsk, GatherAsker } from '../gather-asker.js'
 import { createIntegrationSource } from '../integration-source.js'
 import type { GatherSource } from '../protocol.js'
+import { arweaveContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const MIB = 1024 * 1024
 const ROW = 'https://arweave.example#arw-source'
 const ARW = 'a'.repeat(43)
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
-const RECORDS = [{ type: 'arw', pointer: { kind: 'arweave', id: ARW }, provenance: { via: 'fixture' } }] as const
+const RECORDS = [{ type: 'arw', pointer: arweaveContent(ARW), provenance: { via: 'fixture' } }] as const
 const FILE = Uint8Array.from({ length: Math.floor(2.5 * MIB) }, (_, index) => (index * 7 + 1) % 251)
 
 /** A source holding one file, `/index.html`, that records the ask of each call. */

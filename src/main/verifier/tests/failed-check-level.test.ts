@@ -6,6 +6,7 @@ import { websiteLevel } from '../../../trust/website-level.js'
 import type { ContentEvidence } from '../../../trust/website-level.js'
 import { liveNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
+import { ipfsContent, ipnsKey } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A page any of whose files failed its check is never shown above Level 1, whichever reader read it and however the page is known: by its CID, by an identity a source reported, by a contract an integration
 // read, or by its typed address. The mount says so in `ddoc` (`failed`, with the path), and every kind of evidence made from it carries that.
@@ -29,19 +30,19 @@ const checked = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as
 
 describe('the level of a name whose reader refused a file as failing its check', () => {
   it('is Level 1 for the CID a reader checked, and says which file failed, where the same mount that failed nothing is Level 2', () => {
-    const fine = liveNameEvidence(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, checked, MET), NOW).content
+    const fine = liveNameEvidence(read(ipfsContent(CID), `cid:${CID}`, checked, MET), NOW).content
     expect(fine).toMatchObject({ cid: CID })
     expect(levelOf(fine)).toBe(2)
-    const failed = liveNameEvidence(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, checked, FAILED), NOW).content
+    const failed = liveNameEvidence(read(ipfsContent(CID), `cid:${CID}`, checked, FAILED), NOW).content
     expect(failed).toMatchObject({ source: 'live', cid: CID, failedResource: '/app.js' })
     expect(websiteLevel(failed as ContentEvidence, none, undefined, false)).toMatchObject({ level: 1, because: expect.stringContaining('/app.js') })
   })
 
   it('is Level 1 when the reader\'s word does not count, and for a key\'s CID', () => {
-    const held = withoutReadersCheck(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, checked, FAILED))
+    const held = withoutReadersCheck(read(ipfsContent(CID), `cid:${CID}`, checked, FAILED))
     expect(liveNameEvidence(held, NOW).content).toMatchObject({ identity: `cid:${CID}`, failedResource: '/app.js' })
     expect(levelOf(liveNameEvidence(held, NOW).content)).toBe(1)
-    const keyed = read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, { source: 'ipfs', record: 'ipfs', checks: 'unchecked', keyedBy: READER }, FAILED)
+    const keyed = read(ipnsKey(KEY), `cid:${CID}`, { source: 'ipfs', record: 'ipfs', checks: 'unchecked', keyedBy: READER }, FAILED)
     expect(liveNameEvidence(keyed, NOW).content).toMatchObject({ cid: CID, keyedBy: 'IPFS', failedResource: '/app.js' })
     expect(levelOf(liveNameEvidence(keyed, NOW).content)).toBe(1)
   })
@@ -62,7 +63,7 @@ describe('the level of a name whose reader refused a file as failing its check',
 
 describe('the level of a typed address whose reader refused a file as failing its check', () => {
   const page = { scheme: 'ipfs', name: CID, integration: 'Mynet reader' }
-  const hop = { step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } } as const
+  const hop = { step: 'contenthash', name: CID, pointer: ipfsContent(CID), provenance: { via: 'address' } } as const
   const mount = (served: SiteProvenance['servedFrom'], ddoc: SiteProvenance['ddoc'], pointers: SiteProvenance['pointers'] = []): SiteProvenance =>
     ({ host: `${CID}.ipfs.orivon`, resolver: CLAIM, source: { id: CLAIM, name: 'Mynet reader' }, root: { identity: `cid:${CID}` }, pointers, ddoc, mountedAt: NOW - 60_000, ...(served === undefined ? {} : { servedFrom: served }) })
   const verified = { source: CLAIM, record: 'ipfs', checks: 'verified', checkedBy: { id: 'https://reader.example#reader@ipfs', name: 'IPFS Mynet reader' } } as const

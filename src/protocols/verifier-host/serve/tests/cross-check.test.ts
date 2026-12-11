@@ -9,13 +9,14 @@ import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_S
 import { CrossCheck, MAX_CONCURRENT_COMPARES, SECOND_SOURCE_RETRY_MS, secondCandidateOf } from '../cross-check.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 /** The row of the Swarm package, an installed-style row; a profile that holds it has it On after the IPFS package's node row. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 const WITH_SWARM: readonly LoadRow[] = DEFAULT_WITH_IPFS.flatMap((row) => row.id === NODE_ROW_ID ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
-const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'fixture' } })
+const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: ipfsContent(cid), provenance: { via: 'fixture' } })
 
 async function* bodyOf (...parts: Uint8Array[]): AsyncGenerator<Uint8Array> {
   for (const part of parts) yield part

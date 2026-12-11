@@ -19,6 +19,7 @@ import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { ShellRelay } from '../shell-relay.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -37,7 +38,7 @@ const site: MountedSite = {
   open: async (path): Promise<GatheredFile> => ({ servedPath: path, size: verifierBytes.length, body: (async function * () { yield verifierBytes })() }),
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = {
   id: 'stub',
   namespaces: ['.eth'],

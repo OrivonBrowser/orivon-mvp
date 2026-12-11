@@ -9,11 +9,12 @@ import { referenceCid } from '../reference.js'
 import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedIndexStore } from '../feed.js'
 import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm, text } from './swarm.test-helpers.js'
+import { ipfsContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const OWNER = ownerOf(TEST_KEY)
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function memoryFeeds (): FeedIndexStore & { saved: Map<string, bigint> } {
@@ -52,7 +53,7 @@ describe('the Swarm gatherer', () => {
   it('supports records naming Swarm content, and nothing else', () => {
     const { gatherer } = harness()
     expect(gatherer.supports([recordFor('aa'.repeat(32))])).toBe(true)
-    expect(gatherer.supports([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'fixture' } }])).toBe(false)
+    expect(gatherer.supports([{ type: 'contenthash', pointer: ipfsContent('bafy'), provenance: { via: 'fixture' } }])).toBe(false)
     expect(gatherer.supports([{ type: 'contenthash', pointer: { kind: 'unsupported', protocol: 'arweave' }, provenance: { via: 'fixture' } }])).toBe(false)
   })
 
@@ -86,7 +87,7 @@ describe('the Swarm gatherer', () => {
     const { gatherer } = harness(store)
     const site = await gatherer.mount('site.eth', [recordFor(root)])
     expect(site.gatherer).toBe('swarm')
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(root) })
+    expect(site.root).toEqual(swarmContent(referenceCid(root)))
     expect(site.pointers).toHaveLength(1)
     expect(site.pointers[0]).not.toHaveProperty('record')
     expect(await read(site, '/style.css')).toBe('body{}')
@@ -248,7 +249,7 @@ describe('the Swarm gatherer', () => {
       const { gatherer, feeds } = harness(store)
       const site = await gatherer.mount('swarm.eth', [recordFor(feedRoot)])
       expect(await read(site, '/')).toBe('update 2')
-      expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+      expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
       expect(site.pointers.map((p) => p.step)).toEqual(['contenthash'])
       expect(site.feeds).toEqual([{ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) }])
       expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)

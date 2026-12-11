@@ -4,6 +4,7 @@ import { UNNAMED_READER, UNREPLIED_ROW } from '../../../protocols/verifier-host/
 import type { HostRequest, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders, creditsUnaskedRow, handleForm, heldToReplied, nameAskedOf } from '../reader-claims.js'
 import type { RepliedClaims, Unreplied } from '../reader-claims.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The host's word of which providers a resolver's reads went through is held to the handles main replied with for the name asked about: a handle main gave no reply for is held as the
 // provider nobody can name, which is rated as no provider is.
@@ -23,7 +24,7 @@ const outcome = (provedBy?: readonly string[]): NameOutcome => ({ kind: 'address
 const mount = (provedBy: readonly string[] | undefined, via: 'integration' | 'chain' = 'integration'): SiteProvenance => ({
   host: HOST, resolver: 'name-resolver', nameRow: ROW, root: { identity: `cid:${CID}` },
   pointers: [{
-    step: 'contenthash', name: HOST, pointer: { kind: 'ipfs', cid: CID },
+    step: 'contenthash', name: HOST, pointer: ipfsContent(CID),
     provenance: via === 'chain' ? { via: 'chain', block: 9, offchain: false, answeredBy: { id: BEST, provider: 'Node', proven: false } } : { via: 'integration', provider: 'ENS', proven: true, ...(provedBy === undefined ? {} : { provedBy }) }
   }],
   ddoc: { status: 'met', refusals: [] }, mountedAt: 1

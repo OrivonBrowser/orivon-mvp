@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { buildSiteTrust, providerIdFor } from '../../browsing/site-trust.js'
 import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A page an integration served for a typed address of a scheme it claims is shown as checked only when the walk named the row that checked it (`ServedFrom.checkedBy`): that row's word is the check, so
 // the surfaces carry the row and what it is rated at limits the page (`site-trust-reader.ts`). A page the walk named no row for says what it always said, and so does a document another row served.
@@ -86,7 +87,7 @@ describe('a document another row served than the mount\'s', () => {
 
 describe('the evidence of a typed address of a scheme whose record type fixes an identity (a content id), checked by a named reader', () => {
   const OTHER = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
-  const hop = { step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } } as const
+  const hop = { step: 'contenthash', name: CID, pointer: ipfsContent(CID), provenance: { via: 'address' } } as const
   const checkedBy = { source: CLAIM, record: 'ipfs', checks: 'verified', checkedBy: READER } as const
   const typed = (servedFrom: SiteProvenance['servedFrom'], root: SiteProvenance['root'] = { identity: `cid:${CID}` }, pointers: SiteProvenance['pointers'] = [hop]): SiteProvenance => ({ ...mount(servedFrom), root, pointers })
   const filedUnder = (evidence: ReturnType<typeof protocolNameEvidence>): string | undefined => providerIdFor(buildSiteTrust('https://x.ipfs.orivon', null, false, undefined, undefined, NOW, evidence))

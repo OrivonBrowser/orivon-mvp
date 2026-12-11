@@ -7,6 +7,7 @@ import { A, fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpe
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { memoryFeedIndexes } from '../feed-indexes.js'
 import { createReader } from '../row.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const BIG_FILE_BYTES = 300_000
 const QUICK = { chunkTimeoutMs: 150, feedGuessTimeoutMs: 20, hedgeDelayMs: 10, feedCheckTimeoutMs: 150 }
@@ -17,7 +18,7 @@ describe('the Swarm reader saying what it did', () => {
     const root = buildSite({ 'index.html': '<h1>home</h1>', 'big.js': 'x'.repeat(BIG_FILE_BYTES) }, store)
     const lines: string[] = []
     const reader = createReader({ fetch: fakeSwarm(store).fetch, feedIndexes: memoryFeedIndexes(), endpoint: A, limits: QUICK, log: (line) => { lines.push(line) } })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(root) }, provenance: { via: 'address' } }
+    const record: NameRecord = { type: 'contenthash', pointer: swarmContent(referenceCid(root)), provenance: { via: 'address' } }
     const site = await reader.gatherer.mount('swarm.eth', [record], undefined, 'space-one')
     const file = await site.open('/big.js')
     let read = 0
@@ -32,7 +33,7 @@ describe('the Swarm reader saying what it did', () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite({ 'index.html': '<h1>home</h1>' }, store)
     const reader = createReader({ fetch: fakeSwarm(store).fetch, feedIndexes: memoryFeedIndexes(), endpoint: A, limits: QUICK })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(root) }, provenance: { via: 'address' } }
+    const record: NameRecord = { type: 'contenthash', pointer: swarmContent(referenceCid(root)), provenance: { via: 'address' } }
     const site = await reader.gatherer.mount('swarm.eth', [record], undefined, 'space-one')
     const file = await site.open('/')
     let read = 0

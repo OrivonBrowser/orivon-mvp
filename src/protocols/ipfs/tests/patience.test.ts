@@ -8,10 +8,11 @@ import { createIpfsGatherer } from '../gatherer.js'
 import { DEFAULT_LIMITS, lengthened } from '../limits.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>site</h1>' })
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'address' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(dag.root.toString()), provenance: { via: 'address' } }
 
 /** A gateway that holds every answer back for `heldMs` before it gives it. */
 function held (heldMs: number): Fetch {

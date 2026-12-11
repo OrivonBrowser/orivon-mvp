@@ -12,6 +12,7 @@ import { liveNameEvidence } from '../../verifier/name-evidence.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders, creditsUnaskedRow, heldToReplied } from '../../verifier/reader-claims.js'
 import { UNNAMED_NODES } from '../address-answerers.js'
 import { READER_ROW, checkedByReader } from '../../verifier/tests/reader-checked.test-helpers.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A `.eth` page whose name a resolver package answered, proving it through its own reads of an Ethereum node, is shown at no more than the lowest of what the resolver's row and
 // that node's row are rated at, so a node the person put above the light client lends the page its own level and never the resolver's. The page here is a local origin in developer
@@ -36,7 +37,7 @@ const judged3 = (id: string | undefined) => mixedVerdict([id === undefined
 /** The mount of `site.eth` the ENS resolver answered, the way the verifier host reports it: the nodes its reads went through are on the record. */
 const mount = (provedBy: readonly string[] | undefined): SiteProvenance => ({
   host: 'site.eth', resolver: 'name-resolver', nameRow: 'r1', root: { identity: `cid:${CID}` },
-  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'ENS', proven: true, block: 9, ...(provedBy === undefined ? {} : { provedBy }) } }],
+  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'ENS', proven: true, block: 9, ...(provedBy === undefined ? {} : { provedBy }) } }],
   ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 60_000, servedFrom: checkedByReader('ipfs')
 })
 
