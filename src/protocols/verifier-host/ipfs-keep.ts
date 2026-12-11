@@ -10,7 +10,7 @@ import { partitionStoreKey } from './partition-key.js'
 import { MAX_PINS, clipMessage } from './protocol.js'
 import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsPin, TunnelRoute } from './protocol.js'
 import { allowlisted } from './egress.js'
-import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NO_NODE_WORDS, SPACE_FULL_WORDS, lacksWords } from './keep-words.js'
+import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NO_NODE_WORDS, lacksWords } from './keep-words.js'
 import type { NodeFeature } from './keep-words.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
@@ -49,7 +49,7 @@ export interface Prepared {
   readonly endpoint: string
   readonly headers: Readonly<Record<string, string>>
   readonly signal: AbortSignal
-  /** Sends a request to the node's endpoint that changes, or lists, what it holds. */
+  /** Sends a request to the node's endpoint that lists what it holds. */
   readonly write: WebFetch
   /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
   readonly advertised: readonly string[]
@@ -84,21 +84,10 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
 
-/** The pages in which the node says the space kept for every site together is used up, not one site's own cap: a pin over the budget, and an add whose file and pins would pass it. */
-const SHARED_BUDGET_PAGE = /across all partitions|bytes of the store, over the budget/
-/** Longer than any page the node sends for a status. */
-const MAX_STATUS_PAGE_BYTES = 8 * 1024
-
-/** What a node's status says about a request that did not succeed. A 507 is a limit of the one site unless its page says the shared budget is what ran out, which is nothing the site did alone. */
+/** What a node's status says about a list that did not succeed: a 404 is nothing there, any other status is a node that cannot answer. */
 export async function statusFailure (response: Response, what: string): Promise<CodeReply<never>> {
   const { status } = response
-  if (status === 507) {
-    const page = await readCapped(response, MAX_STATUS_PAGE_BYTES).then((bytes) => new TextDecoder().decode(bytes), () => '')
-    if (SHARED_BUDGET_PAGE.test(page)) return fail('unavailable', SPACE_FULL_WORDS)
-    return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
-  }
   await response.body?.cancel()
-  if (status === 413) return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
   if (status === 404) return fail('not-found', `the node has no such ${what}`)
   return fail('unavailable', `the node answered ${String(status)} to ${what}`)
 }

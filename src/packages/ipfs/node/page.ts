@@ -11,7 +11,7 @@ import { durableLists } from './durable-list.js'
 import { PENDING_SITES, createForget, createSiteForget, PENDING_FORGETS, siteForgetHandler, storeEmptiedAfter, takeEndedIds } from './forget.js'
 import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
-import { PinTurns, createKeeps } from './keep.js'
+import { createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import type { NodeRun } from './lifecycle.js'
 import { createNamedReads } from './named-reads.js'
@@ -208,7 +208,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), pinTurns: new PinTurns(), readied: () => { void forget.retry(); void sites.retry() }, kept: kept.note }
+  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unsent(reason) })

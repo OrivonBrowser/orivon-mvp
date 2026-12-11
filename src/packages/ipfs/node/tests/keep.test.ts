@@ -43,7 +43,7 @@ async function started (options: { features?: string, intercept?: Intercept, out
     return await fetch(url, init)
   }
   const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
-  return { keeps: createKeeps({ endpoint: node.url, send, readBack, pinTurns: new PinTurns(), ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -144,11 +144,10 @@ describe('adding bytes to the node', () => {
 describe('pinning on the node', () => {
   it('pins a CID the node holds in the space it was given and lists it there only', async () => {
     const { keeps, node } = await started({ features: 'add,pin' })
-    const cid = await added(keeps)
-    const pinned = await keeps.pin(SPACE, cid, false)
-    expect(pinned).toMatchObject({ ok: true, pin: { cid } })
-    expect(node.pinsOf(SPACE)).toContain(cid)
-    expect(await keeps.pins(SPACE)).toMatchObject({ ok: true, pins: [{ cid }] })
+    const cid = await added(keeps, 'keep me')
+    expect(await keeps.pin(SPACE, cid, false)).toEqual({ ok: true, pin: { cid, blocks: 1, bytes: 7 } })
+    expect(node.pinsOf(SPACE)).toEqual([cid])
+    expect(await keeps.pins(SPACE)).toEqual({ ok: true, pins: [{ cid, blocks: 1, bytes: 7 }] })
     expect(await keeps.pins(OTHER)).toEqual({ ok: true, pins: [] })
   })
 
@@ -199,13 +198,15 @@ describe('pinning on the node', () => {
   })
 
   it('refuses a CID that is not base32 CIDv1 and a space that is no stamp, and says a node without the pin feature cannot list', async () => {
-    const { keeps } = await started({ features: 'add' })
+    const { keeps, node } = await started({ features: 'add,pin' })
     expect(failure(await keeps.pin(SPACE, 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', false))).toMatchObject({ failure: 'refused' })
     expect(failure(await keeps.pins('https://app.example'))).toMatchObject({ failure: 'refused' })
-    expect(failure(await keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
+    expect(node.requests).toEqual([])
+    const lacking = await started({ features: 'add' })
+    expect(failure(await lacking.keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
   })
 
-  it('gives a space one pin at a time, and lets go of a pin and lists pins without waiting for a turn', async () => {
+  it('gives a space one pin at a time, and lists pins while that pin runs', async () => {
     const { keeps, hung } = await started({ features: 'add,pin', hangOn: '/orivon/pin/' })
     const cid = await added(keeps)
     const first = new AbortController()
@@ -343,6 +344,26 @@ describe('pins take their turns', () => {
     slot.letGo()
     expect((await last).ok).toBe(true)
     expect(slot.refused).toBe(0)
+  })
+
+  it('lets go of a pin and lists pins at once while another space\'s pin holds the node\'s one slot, and neither is answered 429', async () => {
+    const slot = oneSlot()
+    const { keeps, node } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(keeps, 'first'), await added(keeps, 'second')]
+    const mine = keeps.pin(SPACE, second, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    slot.letGo()
+    expect((await mine).ok).toBe(true)
+    expect(node.pinsOf(SPACE)).toEqual([second])
+    const hog = keeps.pin(OTHER, first, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    expect(await keeps.pin(SPACE, second, true)).toEqual({ ok: true, pin: { cid: second } })
+    expect(node.pinsOf(SPACE)).toEqual([])
+    expect((await keeps.pins(SPACE)).ok).toBe(true)
+    expect(slot.running).toBe(1)
+    expect(slot.refused).toBe(0)
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
   })
 })
 

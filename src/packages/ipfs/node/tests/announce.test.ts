@@ -16,7 +16,7 @@ import { keyScopeOf } from '../../../../protocols/verifier-host/partition-key.js
 import { createAnnounced } from '../announce.js'
 import type { AnnounceDeps } from '../announce.js'
 import { createForget, createSiteForget, siteForgetHandler } from '../forget.js'
-import { failUnsent, PinTurns } from '../keep.js'
+import { failUnsent } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createPublishOps } from '../publish.js'
 import { createSiteNames } from '../site-names.js'
@@ -39,7 +39,7 @@ async function rig () {
     sent.push({ path: new URL(url).pathname, keys: new Headers(init.headers).get(KEYS_HEADER) ?? undefined })
     return await fetch(url, init)
   }
-  const deps = { endpoint: node.url, send, readBack: { mount: async () => { throw new Error('no read-back here') } }, pinTurns: new PinTurns() }
+  const deps = { endpoint: node.url, send, readBack: { mount: async () => { throw new Error('no read-back here') } } }
   const store = memoryList()
   const names = createSiteNames({ node: deps, store, on: () => true })
   return { deps, ops: createPublishOps(deps), names, store, sent }
