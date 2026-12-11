@@ -43,7 +43,7 @@ async function started (options: { features?: string, intercept?: Intercept, out
     return await fetch(url, init)
   }
   const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
-  return { keeps: createKeeps({ endpoint: node.url, send, readBack, pinTurns: new PinTurns(), ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -144,11 +144,10 @@ describe('adding bytes to the node', () => {
 describe('pinning on the node', () => {
   it('pins a CID the node holds in the space it was given and lists it there only', async () => {
     const { keeps, node } = await started({ features: 'add,pin' })
-    const cid = await added(keeps)
-    const pinned = await keeps.pin(SPACE, cid, false)
-    expect(pinned).toMatchObject({ ok: true, pin: { cid } })
-    expect(node.pinsOf(SPACE)).toContain(cid)
-    expect(await keeps.pins(SPACE)).toMatchObject({ ok: true, pins: [{ cid }] })
+    const cid = await added(keeps, 'keep me')
+    expect(await keeps.pin(SPACE, cid, false)).toEqual({ ok: true, pin: { cid, blocks: 1, bytes: 7 } })
+    expect(node.pinsOf(SPACE)).toEqual([cid])
+    expect(await keeps.pins(SPACE)).toEqual({ ok: true, pins: [{ cid, blocks: 1, bytes: 7 }] })
     expect(await keeps.pins(OTHER)).toEqual({ ok: true, pins: [] })
   })
 
@@ -199,13 +198,15 @@ describe('pinning on the node', () => {
   })
 
   it('refuses a CID that is not base32 CIDv1 and a space that is no stamp, and says a node without the pin feature cannot list', async () => {
-    const { keeps } = await started({ features: 'add' })
+    const { keeps, node } = await started({ features: 'add,pin' })
     expect(failure(await keeps.pin(SPACE, 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', false))).toMatchObject({ failure: 'refused' })
     expect(failure(await keeps.pins('https://app.example'))).toMatchObject({ failure: 'refused' })
-    expect(failure(await keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
+    expect(node.requests).toEqual([])
+    const lacking = await started({ features: 'add' })
+    expect(failure(await lacking.keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
   })
 
-  it('gives a space one pin at a time, and lets go of a pin and lists pins without waiting for a turn', async () => {
+  it('gives a space one pin at a time, and lists pins while that pin runs', async () => {
     const { keeps, hung } = await started({ features: 'add,pin', hangOn: '/orivon/pin/' })
     const cid = await added(keeps)
     const first = new AbortController()
@@ -215,6 +216,154 @@ describe('pinning on the node', () => {
     expect((await keeps.pins(SPACE)).ok).toBe(true)
     first.abort()
     expect(failure(await running).failure).toBe('unavailable')
+  })
+})
+
+/** A node whose one pin slot is the real node's: a pin runs until it is let go or its request is dropped, and another asked meanwhile is answered 429 at once. */
+function oneSlot (): { intercept: Intercept, readonly running: number, readonly refused: number, readonly reached: string[], letGo: () => void } {
+  let running = 0
+  let refused = 0
+  const reached: string[] = []
+  const waiting: Array<() => void> = []
+  return {
+    intercept: async (url, init) => {
+      if (init.method !== 'POST' || !url.pathname.startsWith('/orivon/pin/')) return undefined
+      if (running > 0) { refused++; return new Response('another pin is running; retry when it ends', { status: 429 }) }
+      running++
+      reached.push(url.pathname.slice('/orivon/pin/'.length))
+      try {
+        await new Promise<void>((resolve, reject) => {
+          waiting.push(resolve)
+          init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true })
+        })
+      } finally { running-- }
+      return undefined
+    },
+    get running () { return running },
+    get refused () { return refused },
+    reached,
+    letGo: () => { for (const resume of waiting.splice(0)) resume() }
+  }
+}
+
+describe('pins take their turns', () => {
+  it('holds a second space\'s pin in the page until the first space\'s ends, so the node\'s one pin slot never answers it 429', async () => {
+    const slot = oneSlot()
+    const { keeps } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(keeps, 'first'), await added(keeps, 'second')]
+    const hog = keeps.pin(OTHER, first, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const victim = keeps.pin(SPACE, second, false)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(slot.refused).toBe(0)
+    expect(slot.reached).toEqual([first])
+    slot.letGo()
+    expect(await hog).toMatchObject({ ok: true, pin: { cid: first } })
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect(await victim).toMatchObject({ ok: true, pin: { cid: second } })
+    expect(slot.refused).toBe(0)
+  })
+
+  it('gives the spaces that wait their turns in the order they asked', async () => {
+    const turns = new PinTurns()
+    const signal = new AbortController().signal
+    const ran: string[] = []
+    const gates = new Map<string, () => void>()
+    const turn = async (space: string): Promise<Response | undefined> => await turns.run(space, async () => {
+      ran.push(space)
+      await new Promise<void>((resolve) => { gates.set(space, resolve) })
+      return new Response('ok')
+    }, signal)
+    const runs = ['p0', 'p1', 'p2'].map(turn)
+    for (const space of ['p0', 'p1', 'p2']) {
+      await vi.waitFor(() => { expect(ran).toHaveLength(['p0', 'p1', 'p2'].indexOf(space) + 1) })
+      gates.get(space)?.()
+    }
+    expect((await Promise.all(runs)).every((reply) => reply?.ok === true)).toBe(true)
+    expect(ran).toEqual(['p0', 'p1', 'p2'])
+  })
+
+  it('takes a pin the caller stopped waiting for out of the queue at once, and its space is not left counted as waiting', async () => {
+    const slot = oneSlot()
+    const { keeps } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(keeps, 'first'), await added(keeps, 'second')]
+    const hog = keeps.pin(OTHER, first, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const caller = new AbortController()
+    const waiting = keeps.pin(SPACE, second, false, caller.signal)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    caller.abort()
+    expect(failure(await waiting)).toMatchObject({ failure: 'unavailable' })
+    expect(slot.reached).toEqual([first])
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
+    // It left the queue without ever taking the turn: the next pin of its space is neither refused nor held behind it.
+    const retry = keeps.pin(SPACE, second, false)
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await retry).ok).toBe(true)
+    expect(slot.refused).toBe(0)
+  })
+
+  it('stops waiting for a turn when the time the caller was given runs out, and then leaves the queue', async () => {
+    const slot = oneSlot()
+    const { keeps } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(keeps, 'first'), await added(keeps, 'second')]
+    const hog = keeps.pin(OTHER, first, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const began = Date.now()
+    expect(failure(await keeps.pin(SPACE, second, false, undefined, 60))).toMatchObject({ failure: 'unavailable' })
+    expect(Date.now() - began).toBeLessThan(2_000)
+    expect(slot.reached).toEqual([first])
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
+    const retry = keeps.pin(SPACE, second, false)
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await retry).ok).toBe(true)
+  })
+
+  it('ends a running pin when the caller stops it or the time it was given runs out, and frees the turn for the next space', async () => {
+    const slot = oneSlot()
+    const { keeps } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second, third] = [await added(keeps, 'first'), await added(keeps, 'second'), await added(keeps, 'third')]
+    const caller = new AbortController()
+    const stopped = keeps.pin(SPACE, first, false, caller.signal)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const next = keeps.pin(OTHER, second, false)
+    caller.abort()
+    expect(failure(await stopped)).toMatchObject({ failure: 'unavailable' })
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await next).ok).toBe(true)
+    expect(failure(await keeps.pin(SPACE, third, false, undefined, 60))).toMatchObject({ failure: 'unavailable' })
+    await vi.waitFor(() => { expect(slot.running).toBe(0) })
+    const last = keeps.pin(OTHER, third, false)
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second, third, third]) })
+    slot.letGo()
+    expect((await last).ok).toBe(true)
+    expect(slot.refused).toBe(0)
+  })
+
+  it('lets go of a pin and lists pins at once while another space\'s pin holds the node\'s one slot, and neither is answered 429', async () => {
+    const slot = oneSlot()
+    const { keeps, node } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(keeps, 'first'), await added(keeps, 'second')]
+    const mine = keeps.pin(SPACE, second, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    slot.letGo()
+    expect((await mine).ok).toBe(true)
+    expect(node.pinsOf(SPACE)).toEqual([second])
+    const hog = keeps.pin(OTHER, first, false)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    expect(await keeps.pin(SPACE, second, true)).toEqual({ ok: true, pin: { cid: second } })
+    expect(node.pinsOf(SPACE)).toEqual([])
+    expect((await keeps.pins(SPACE)).ok).toBe(true)
+    expect(slot.running).toBe(1)
+    expect(slot.refused).toBe(0)
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
   })
 })
 

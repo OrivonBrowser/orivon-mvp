@@ -23,7 +23,7 @@ import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
-import { isFolder, isPin } from './ipfs-keep-reply-shapes.js'
+import { isPin } from './ipfs-keep-reply-shapes.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
 import { ethTestSeam } from './test-seam.js'
@@ -354,8 +354,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'mount': return isSiteProvenance(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'record-fetch': return isCodeReply(value, isFetched)
-    case 'ipfs-folder': return isCodeReply(value, isFolder)
-    case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)

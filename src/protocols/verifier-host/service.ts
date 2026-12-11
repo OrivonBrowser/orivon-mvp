@@ -43,8 +43,8 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
-import { ipfsFolder, ipfsGet } from './code-reads.js'
-import { ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { ipfsGet } from './code-reads.js'
+import { ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { failingClosed } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
@@ -345,14 +345,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'canonical': return await spelled(request, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
-      case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
-      case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)

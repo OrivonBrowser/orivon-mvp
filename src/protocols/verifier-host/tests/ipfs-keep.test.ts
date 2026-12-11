@@ -1,5 +1,5 @@
-// What the code of a principal asks the IPFS node to keep: bytes added and read back, a CID pinned and let go, all in the principal's own
-// partition. The node is the end-to-end suite's fixture, over real loopback HTTP; a node without the features answers `unavailable`.
+// What the browser asks the IPFS node to list of a principal's keeps, in the principal's own partition, and what a principal's code reads of
+// the node. The node is the end-to-end suite's fixture, over real loopback HTTP; a node without the features answers `unavailable`.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
@@ -14,8 +14,6 @@ import { buildDag } from '../../ipfs/tests/dag.test-helpers.js'
 import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
-import { PinTurns } from '../ipfs-keep.js'
-import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -76,7 +74,6 @@ async function started (options: { features?: string, config?: Partial<HostConfi
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 type Added = { readonly ok: true, readonly cid: string } | { readonly ok: false, readonly reason: string }
-type Pinned = CodeReply<{ readonly pin: IpfsPin }>
 type Listed = CodeReply<{ readonly pins: readonly IpfsPin[] }>
 /** What a site's node page (`src/packages/ipfs/node/`) does for an add: the bytes go to the node in the site's space, and the node says their CID. The host has no request for it. */
 const add = async (_host: RunningHost, data: Uint8Array, partition = PARTITION): Promise<Added> => {
@@ -86,22 +83,24 @@ const add = async (_host: RunningHost, data: Uint8Array, partition = PARTITION):
   if (!response.ok) return { ok: false, reason: `the node answered ${String(response.status)}` }
   return { ok: true, cid: ((await response.json()) as { cid: string }).cid }
 }
-const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number, cancelled?: AbortSignal): Promise<Pinned> =>
-  await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }, cancelled) as Pinned
+/** What a site's node page does for a pin: the node fetches the CID it holds and keeps it in the site's space. The host has no request for it. */
+const keep = async (cid: string, partition = PARTITION): Promise<void> => {
+  const node = currentNode
+  if (node === undefined) throw new Error('no node is running')
+  const response = await fetch(`${node.url}/orivon/pin/${cid}`, { method: 'POST', headers: { [PARTITION_HEADER]: partitionStoreKey(SALT, partition) } })
+  if (!response.ok) throw new Error(`the node answered ${String(response.status)} to a pin`)
+}
 const pins = async (host: RunningHost, partition = PARTITION): Promise<Listed> => await host.answer({ kind: 'ipfs-pins', partition }) as Listed
 function failure (reply: CodeReply<object>): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
   return reply
 }
 
-describe('a keep the shell cancels', () => {
-  it.each([
-    ['a pin', '/orivon/pin', async (host: RunningHost, shell: AbortSignal) => await host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('a page pins this'))).toString(), partition: PARTITION }, shell)],
-    ['a listing of pins', '/orivon/pins', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell)]
-  ])('ends the request %s made to the node, and ends with a failure', async (_what, path, ask) => {
-    const { host, hung } = await started({ features: 'add,pin', hangOn: path })
+describe('a listing the shell cancels', () => {
+  it('ends the request made to the node, and ends with a failure', async () => {
+    const { host, hung } = await started({ features: 'add,pin', hangOn: '/orivon/pins' })
     const shell = new AbortController()
-    const asked = ask(host, shell.signal)
+    const asked = host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell.signal)
     await vi.waitFor(() => { expect(hung).toHaveLength(1) })
     expect(hung[0]?.aborted).toBe(false)
     shell.abort()
@@ -109,288 +108,40 @@ describe('a keep the shell cancels', () => {
     expect(failure(await asked as CodeReply<object>)).toMatchObject({ failure: 'unavailable' })
   })
 
-  it('does not reach the node for a keep cancelled before it began', async () => {
+  it('does not reach the node for a listing cancelled before it began', async () => {
     const { host, node } = await started({ features: 'add,pin' })
     const shell = new AbortController()
     shell.abort()
-    await expect(host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('x'))).toString(), partition: PARTITION }, shell.signal)).rejects.toThrow()
+    await expect(host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell.signal)).rejects.toThrow()
     expect(node.requests).toEqual([])
   })
 })
 
-describe('pinning on the node', () => {
-  it('pins a CID the node holds in the principal\'s partition and lists it there only', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
+describe('listing what the node keeps', () => {
+  it('lists the CIDs the node keeps in the principal\'s partition there only', async () => {
+    const { host } = await started({ features: 'add,pin' })
     const added = await add(host, bytes('keep me'))
     const cid = added.ok ? added.cid : ''
-    const pinned = await pin(host, cid)
-    expect(pinned).toMatchObject({ ok: true, pin: { cid, blocks: 1, bytes: 7 } })
-    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([cid])
+    await keep(cid)
     expect(await pins(host)).toEqual({ ok: true, pins: [{ cid, blocks: 1, bytes: 7 }] })
     expect(await pins(host, OTHER)).toEqual({ ok: true, pins: [] })
   })
 
-  it('lets go of a pin, and says a CID the node cannot find is not found', async () => {
+  it('refuses a partition that is a website\'s, and says a node without the pin feature cannot list', async () => {
     const { host, node } = await started({ features: 'add,pin' })
-    const added = await add(host, bytes('keep me'))
-    const cid = added.ok ? added.cid : ''
-    await pin(host, cid)
-    expect(await pin(host, cid, true)).toEqual({ ok: true, pin: { cid } })
-    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([])
-    const absent = CID.createV1(0x55, await sha256.digest(bytes('nobody has this'))).toString()
-    expect(failure(await pin(host, absent))).toMatchObject({ failure: 'not-found', reason: NOT_ON_NETWORK_WORDS })
-  })
-
-  it('does not say a pin it was asked to let go of was content it could not fetch', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(404, 'no such pin', /^\/orivon\/pin\//) })
-    const gone = failure(await pin(host, await added(host), true))
-    expect(gone).toMatchObject({ failure: 'not-found' })
-    expect(gone.reason).not.toBe(NOT_ON_NETWORK_WORDS)
-  })
-
-  it('says a pin the node ended with no block landing, or ran out of time fetching, is content it could not fetch, and any other status is not', async () => {
-    const stalled = await started({ features: 'add,pin', intercept: answering(504, '3 blocks fetched, could not fetch block bafkreiabc and 2 more (no provider has this block)', /^\/orivon\/pin\//) })
-    expect(failure(await pin(stalled.host, await added(stalled.host)))).toMatchObject({ failure: 'unavailable', reason: NOT_ON_NETWORK_WORDS })
-    const nobody = await started({ features: 'add,pin', intercept: answering(404, 'no provider', /^\/orivon\/pin\//) })
-    expect(failure(await pin(nobody.host, await added(nobody.host)))).toMatchObject({ failure: 'not-found', reason: NOT_ON_NETWORK_WORDS })
-    const timedOut = await started({ features: 'add,pin', intercept: answering(504, 'pinning took longer than 600 s', /^\/orivon\/pin\//) })
-    expect(failure(await pin(timedOut.host, await added(timedOut.host)))).toMatchObject({ failure: 'unavailable', reason: NOT_ON_NETWORK_WORDS })
-    const busy = await started({ features: 'add,pin', intercept: answering(503, 'busy', /^\/orivon\/pin\//) })
-    const refused = failure(await pin(busy.host, await added(busy.host)))
-    expect(refused).toMatchObject({ failure: 'unavailable' })
-    expect(refused.reason).not.toBe(NOT_ON_NETWORK_WORDS)
-  })
-
-  it.each([
-    [500, 'the node could not fetch block bafkreiabc: the store failed', NODE_FAULT_WORDS],
-    [429, 'another pin is running', NODE_BUSY_WORDS],
-    [400, 'bafkreiabc is hashed with multihash code 0xb220, and this node reads and pins blocks hashed with sha2-256 only', CANNOT_KEEP_WORDS]
-  ])('tells a pin the node answered %i in the words of that answer, none of them those of content the network lacks, and as words a page may be told', async (status, detail, words) => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(status, detail, /^\/orivon\/pin\//) })
-    const refused = failure(await pin(host, await added(host)))
-    expect(refused).toEqual({ ok: false, failure: 'unavailable', reason: words })
-    expect(refused.reason).not.toBe(NOT_ON_NETWORK_WORDS)
-    expect(keepWordsOf(refused.reason)).toBe(words)
-  })
-
-  it('does not give the words of a pin to a pin the node was asked to let go of', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(500, 'the store failed', /^\/orivon\/pin\//) })
-    const refused = failure(await pin(host, await added(host), true))
-    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('500') })
-    expect(keepWordsOf(refused.reason)).toBeUndefined()
-  })
-
-  it('refuses a CID that is not base32 CIDv1 and a partition that is a website\'s', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    expect(failure(await pin(host, 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'))).toMatchObject({ failure: 'refused' })
     expect(failure(await pins(host, 'https://app.example'))).toMatchObject({ failure: 'refused' })
     expect(node.requests).toEqual([])
-  })
-
-  it('says a node without the pin feature cannot list either', async () => {
-    const { host } = await started({ features: 'add' })
-    expect(failure(await pins(host))).toMatchObject({ failure: 'unavailable' })
+    const bare = await started({ features: 'add' })
+    expect(failure(await pins(bare.host))).toMatchObject({ failure: 'unavailable' })
   })
 })
 
-/** A node answering a request with the status and page it would send when it is full. */
-const answering = (status: number, detail: string, path: RegExp): Intercept => async (url) =>
-  path.test(url.pathname) ? new Response(`<!doctype html><html><body><main><h1>Insufficient Storage</h1><p>${detail}</p></main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }) : undefined
-
-describe('a node that is full', () => {
-  const BUDGET = 'pinning would keep 134217729 bytes across all partitions, over the budget of 134217728'
-  const CAP = 'pinning would keep 33554433 bytes in this partition, over the cap of 33554432'
-  const ADD_BUDGET = 'the file and the pins would take 134217729 bytes of the store, over the budget of 134217728'
-
-  it('tells a site its own pins are over what the node keeps for one site when its cap is what ran out', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(507, CAP, /^\/orivon\/pin\//) })
-    expect(failure(await pin(host, await added(host)))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('over what it keeps for one site') })
-  })
-
-  it('does not tell a site its content is too large when the space the node keeps for every site is what ran out', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(507, BUDGET, /^\/orivon\/pin\//) })
-    const cid = await added(host)
-    const refused = failure(await pin(host, cid))
-    expect(refused).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
-    expect(refused.reason).not.toContain('one site')
-  })
-
-  it('keeps a 507 whose page does not name the shared budget a limit', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(507, 'no room', /^\/orivon\/pin\//) })
-    expect(failure(await pin(host, await added(host)))).toMatchObject({ failure: 'limit' })
-  })
-})
-
-/** A node whose one pin slot is the real node's: a pin runs until it is let go or its request is dropped, and another asked meanwhile is answered 429 at once. */
-function oneSlot (): { intercept: Intercept, readonly running: number, readonly refused: number, readonly reached: string[], letGo: () => void } {
-  let running = 0
-  let refused = 0
-  const reached: string[] = []
-  const waiting: Array<() => void> = []
-  return {
-    intercept: async (url, init) => {
-      if (init?.method !== 'POST' || !url.pathname.startsWith('/orivon/pin/')) return undefined
-      if (running > 0) { refused++; return new Response('another pin is running; retry when it ends', { status: 429 }) }
-      running++
-      reached.push(url.pathname.slice('/orivon/pin/'.length))
-      try {
-        await new Promise<void>((resolve, reject) => {
-          waiting.push(resolve)
-          init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true })
-        })
-      } finally { running-- }
-      return undefined
-    },
-    get running () { return running },
-    get refused () { return refused },
-    reached,
-    letGo: () => { for (const resume of waiting.splice(0)) resume() }
-  }
-}
-
-/** The CID of some bytes the node holds, so a pin of it succeeds once the node lets it. */
+/** The CID of some bytes the node holds. */
 async function added (host: RunningHost, text = 'something to keep'): Promise<string> {
   const reply = await add(host, bytes(text))
   if (!reply.ok) throw new Error(`the add failed: ${reply.reason}`)
   return reply.cid
 }
-
-describe('pins take their turns', () => {
-  it('holds a second site\'s pin in the host until the first site\'s ends, so the node\'s one pin slot never answers it 429', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    const hog = pin(host, first, false, OTHER)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    const victim = pin(host, second)
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    expect(slot.refused).toBe(0)
-    expect(slot.reached).toEqual([first])
-    slot.letGo()
-    expect(await hog).toMatchObject({ ok: true, pin: { cid: first } })
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect(await victim).toMatchObject({ ok: true, pin: { cid: second } })
-    expect(slot.refused).toBe(0)
-  })
-
-  it('gives the sites that wait their turns in the order they asked', async () => {
-    const turns = new PinTurns()
-    const signal = new AbortController().signal
-    const ran: string[] = []
-    const gates = new Map<string, () => void>()
-    const turn = async (partition: string): Promise<Response | undefined> => await turns.run(partition, async () => {
-      ran.push(partition)
-      await new Promise<void>((resolve) => { gates.set(partition, resolve) })
-      return new Response('ok')
-    }, signal)
-    const runs = ['p0', 'p1', 'p2'].map(turn)
-    for (const partition of ['p0', 'p1', 'p2']) {
-      await vi.waitFor(() => { expect(ran).toHaveLength(['p0', 'p1', 'p2'].indexOf(partition) + 1) })
-      gates.get(partition)?.()
-    }
-    expect((await Promise.all(runs)).every((reply) => reply?.ok === true)).toBe(true)
-    expect(ran).toEqual(['p0', 'p1', 'p2'])
-  })
-
-  it('lets a site wait for one pin, and refuses its next while that one is running or waiting', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    const running = pin(host, first)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    expect(failure(await pin(host, second))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('already has a pin') })
-    expect(slot.reached).toEqual([first])
-    slot.letGo()
-    expect((await running).ok).toBe(true)
-    const again = pin(host, second)
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect((await again).ok).toBe(true)
-  })
-
-  it('stops waiting for a turn when the time the caller was given runs out, and then leaves the queue', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    const hog = pin(host, first, false, OTHER)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    const began = Date.now()
-    expect(failure(await pin(host, second, false, PARTITION, 60))).toMatchObject({ failure: 'unavailable' })
-    expect(Date.now() - began).toBeLessThan(2_000)
-    expect(slot.reached).toEqual([first])
-    slot.letGo()
-    expect((await hog).ok).toBe(true)
-    // The site that gave up is not queued any more: its next pin is not refused for waiting.
-    const retry = pin(host, second)
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect((await retry).ok).toBe(true)
-  })
-
-  it('takes a pin the shell cancelled out of the queue at once, and its site is not left counted as waiting', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    const hog = pin(host, first, false, OTHER)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    const shell = new AbortController()
-    const waiting = pin(host, second, false, PARTITION, undefined, shell.signal)
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    shell.abort()
-    expect(failure(await waiting)).toMatchObject({ failure: 'unavailable' })
-    expect(slot.reached).toEqual([first])
-    slot.letGo()
-    expect((await hog).ok).toBe(true)
-    // It left the queue without ever taking the turn: the next pin of its site is neither refused nor held behind it.
-    const retry = pin(host, second)
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect((await retry).ok).toBe(true)
-    expect(slot.refused).toBe(0)
-  })
-
-  it('ends a pin the shell cancelled while it runs, and frees the turn for the next site', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    const shell = new AbortController()
-    const running = pin(host, first, false, PARTITION, undefined, shell.signal)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    const next = pin(host, second, false, OTHER)
-    shell.abort()
-    expect(failure(await running)).toMatchObject({ failure: 'unavailable' })
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect((await next).ok).toBe(true)
-    expect(slot.refused).toBe(0)
-  })
-
-  it('ends a running pin when the time the caller was given runs out, and frees the turn', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
-    expect(failure(await pin(host, first, false, PARTITION, 60))).toMatchObject({ failure: 'unavailable' })
-    await vi.waitFor(() => { expect(slot.running).toBe(0) })
-    const next = pin(host, second, false, OTHER)
-    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
-    slot.letGo()
-    expect((await next).ok).toBe(true)
-    expect(slot.refused).toBe(0)
-  })
-
-  it('does not make letting go of a pin, or listing pins, wait for a turn', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const first = await added(host, 'first')
-    const hog = pin(host, first, false, OTHER)
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    expect(await pin(host, first, true)).toEqual({ ok: true, pin: { cid: first } })
-    expect(await pins(host)).toMatchObject({ ok: true })
-    slot.letGo()
-    await hog
-  })
-})
 
 describe('reads of the code of one site', () => {
   /** A node that never answers a block of the CIDs added to `dead`, and ends the request only when its caller gives up. */

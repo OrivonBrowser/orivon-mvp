@@ -10,7 +10,7 @@ const KEY = 'k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s'
 
 function reads (send: KeepDeps['send'] = vi.fn(async () => new Response('', { status: 200 }))) {
   const mount = vi.fn()
-  const node = { endpoint: 'http://localhost:1', send, readBack: { mount: vi.fn() }, pinTurns: {} } as unknown as KeepDeps
+  const node = { endpoint: 'http://localhost:1', send, readBack: { mount: vi.fn() } } as unknown as KeepDeps
   return { named: createNamedReads({ node, reader: { mount } as never, sequences: memorySequenceStore() }), mount, send }
 }
 
