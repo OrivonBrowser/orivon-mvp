@@ -160,3 +160,29 @@ describe('the badge of the same read', () => {
     expect(await softeningLookupFromContext({ scoreSofteningFor: undefined }, () => undefined)(SITE, true)).toEqual({ level: undefined, badge: undefined })
   })
 })
+
+describe('the tab that asked', () => {
+  it('reaches the shield read, for the badge and for the softening alike, and is left out when no surface knows it', async () => {
+    const seen: Array<number | undefined> = []
+    const lookup = createScoreSoftening(sources({ shownScore: async (_origin, asking) => { seen.push(asking); return FIRST_L4 } }))
+    await lookup(SITE, true, 41)
+    await lookup(SITE, false, 42)
+    await lookup(SITE, true)
+    expect(seen).toEqual([41, 42, undefined])
+  })
+
+  it('reaches the shield read beside a developer override, whose badge still reads the shield for the warnings', async () => {
+    const seen: Array<number | undefined> = []
+    const lookup = createScoreSoftening(sources({ developerOverride: () => 2, shownScore: async (_origin, asking) => { seen.push(asking); return FIRST_L4 } }))
+    await lookup(SITE, true, 43)
+    expect(seen).toEqual([43])
+  })
+
+  it('is passed on by the lookup a surface builds from the shell\'s, and left out of the developer override\'s own answer', async () => {
+    const seen: Array<number | undefined> = []
+    const published = createScoreSoftening(sources({ shownScore: async (_origin, asking) => { seen.push(asking); return FIRST_L4 } }))
+    await softeningLookupFromContext({ scoreSofteningFor: published }, () => undefined)(SITE, true, 44)
+    expect(seen).toEqual([44])
+    expect(await softeningLookupFromContext({ scoreSofteningFor: undefined }, () => 3)(SITE, true, 44)).toEqual({ level: 3, badge: { level: 3 } })
+  })
+})

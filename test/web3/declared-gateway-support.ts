@@ -13,6 +13,9 @@ import { withDeclaredTree } from './first-visit-support.js'
 /** The web host the resolver lists as serving its names. It does not resolve in a hermetic run, so a page that loads from it can only have come through the name. */
 export const GATEWAY_HOST = 'names.gateway.test'
 const NAMESPACE = '.fixturens'
+/** What the resolver is called on the Name resolution page, and the heading of the group its row stands under. */
+export const RESOLVER_TITLE = 'Declared gateway names'
+export const NAMES_HEADING = `Names ending ${NAMESPACE}`
 
 /** The name a page of the rig is opened as. */
 export const nameOf = (label: string): string => `${label}${NAMESPACE}`
@@ -34,7 +37,7 @@ export async function startGatewayRig (pages: Record<string, Record<string, stri
   const labels = Object.keys(pages)
   const roots = await rigRootsOf(pages)
   const resolver = await withDeclaredTree(fixturensResolverFiles({
-    title: 'Declared gateway names',
+    title: RESOLVER_TITLE,
     gateways: [{ host: GATEWAY_HOST, namespace: NAMESPACE }],
     names: Object.fromEntries(labels.map((label) => [nameOf(label), pageAnswer(roots[label]!)]))
   }))

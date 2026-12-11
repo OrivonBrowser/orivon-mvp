@@ -17,6 +17,8 @@ import { handleControlRequest } from '../ipc.js'
 import { createControlLimiter } from '../control-limiter.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, stubBroker } from './ipc.test-helpers.js'
 import type { BrokerCall } from './ipc.test-helpers.js'
+import { leavingPage } from './page-sender.js'
+import type { LeavingPage } from './page-sender.js'
 
 const NET = 'BTC_NET_0_1'
 const tick = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -122,6 +124,134 @@ describe('use.request', () => {
     expect(withProvider).toMatchObject({ ok: true, result: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
     expect(without).toMatchObject({ ok: true, result: [null] })
     expect(asked).toBe(0)
+  })
+
+  it('waits once for the providers of a code that are being decided, then answers its handle, and answers null at once when nothing is being decided', async () => {
+    const w = world()
+    grantAll(w)
+    let decided = false
+    let settlings = 0
+    let end!: () => void
+    const deciding = new Promise<void>((resolve) => { end = () => { decided = true; resolve() } })
+    const router: UseRouter = { hasProvider: () => decided, settling: () => { settlings += 1; return decided ? undefined : deciding }, call: async () => 1 }
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const waiting = handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: router }))
+    let answered = false
+    void waiting.then(() => { answered = true })
+    await tick()
+    expect(answered, 'held while the providers are being decided').toBe(false)
+    end()
+    expect(await waiting).toMatchObject({ ok: true, result: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
+    expect(settlings).toBe(1)
+    expect(warn.mock.calls.map((line) => String(line[0])), 'one line for the report: the code and how the wait ended, no site').toEqual([expect.stringMatching(/^\[use\] a request of BTC_NET_0_1 found no provider while its providers were being decided, and waited \d+ ms: they were decided$/)])
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain(APP)
+    warn.mockRestore()
+
+    decided = false
+    settlings = 0
+    const nothing: UseRouter = { hasProvider: () => false, settling: () => { settlings += 1; return undefined }, call: async () => 1 }
+    const at = Date.now()
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: nothing }))).toMatchObject({ ok: true, result: [null] })
+    expect(Date.now() - at, 'no wait for a code nothing is deciding for').toBeLessThan(500)
+    expect(settlings).toBe(1)
+  })
+
+  it('does not ask what is being decided for a code that has a provider, and adds no time to the request\'s own', async () => {
+    const w = world()
+    grantAll(w)
+    let settlings = 0
+    const served: UseRouter = { hasProvider: () => true, settling: () => { settlings += 1; return undefined }, call: async () => 1 }
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: served }))).toMatchObject({ ok: true })
+    expect(settlings).toBe(0)
+
+    const never: UseRouter = { hasProvider: () => false, settling: () => new Promise<void>(() => {}), call: async () => 1 }
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }, 60), w.transport, undefined, ctxWith({ standards: never }))
+    expect(response, 'the request ends at its own time, as any request does').toMatchObject({ ok: false, code: 'timeout' })
+    quiet.mockRestore()
+  })
+
+  it('answers a code the person declined null at once while another page waits for that code\'s first read, asks nothing of what is being decided, and writes no line for it', async () => {
+    const w = world()
+    grantRead(w, OTHER)
+    let settlings = 0
+    let end!: () => void
+    const deciding = new Promise<void>((resolve) => { end = resolve })
+    let decided = false
+    const router: UseRouter = { hasProvider: () => decided, settling: () => { settlings += 1; return decided ? undefined : deciding }, call: async () => 1 }
+    const declined = ctxWith({ askCodeGrant: async () => ({ decision: 'not-now' as const, groups: [] }), standards: router })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, declined)).toMatchObject({ ok: false, code: 'denied' })
+
+    // A page the person gave the code to is held while the first read is on its way.
+    const waiting = handleControlRequest(w.broker, frameFor(OTHER), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, declined)
+    await tick()
+    expect(settlings, 'the granted page is held').toBe(1)
+
+    const at = Date.now()
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, declined), 'the declined page is told what a page with no Account on is told').toMatchObject({ ok: true, result: [null] })
+    expect(Date.now() - at, 'no wait: a clock tells a page nothing of what is installed').toBeLessThan(500)
+    expect(settlings, 'what is being decided was never asked about for the declined code').toBe(1)
+
+    decided = true
+    end()
+    expect(await waiting).toMatchObject({ ok: true, result: [{ code: NET }] })
+    expect(warn.mock.calls.filter((line) => String(line[0]).includes('found no provider')), 'one line, for the page that waited').toHaveLength(1)
+    warn.mockRestore()
+    quiet.mockRestore()
+  })
+
+  it('waits for no code the page was never given, whatever else the request asks', async () => {
+    const w = world()
+    let settlings = 0
+    const router: UseRouter = { hasProvider: () => false, settling: () => { settlings += 1; return new Promise<void>(() => {}) }, call: async () => 1 }
+    const never = ctxWith({ askCodeGrant: async () => allow(NET, []), standards: router })
+    const at = Date.now()
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, never)).toMatchObject({ ok: true, result: [null] })
+    expect(Date.now() - at).toBeLessThan(500)
+    expect(settlings).toBe(0)
+  })
+
+  it('names in its report line only the codes it waited for, never a code a site defined', async () => {
+    const w = world()
+    grantAll(w)
+    const defined = 'SHOP_0_1@shop.eth'
+    const asked: string[] = []
+    let end!: () => void
+    const deciding = new Promise<void>((resolve) => { end = resolve })
+    const router: UseRouter = { hasProvider: () => false, settling: (code) => { asked.push(code); return deciding }, call: async () => 1 }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const waiting = handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET, defined] }), w.transport, undefined, ctxWith({ askCodeGrant: async () => allow(defined, ['send']), standards: router }))
+    await tick()
+    end()
+    expect(await waiting).toMatchObject({ ok: true, result: [null, null] })
+    expect(asked, 'only a code the page holds is asked about').toEqual([NET])
+    const lines = warn.mock.calls.map((line) => String(line[0])).filter((line) => line.includes('found no provider'))
+    warn.mockRestore()
+    expect(lines).toEqual([expect.stringMatching(/^\[use\] a request of BTC_NET_0_1 found no provider /)])
+    expect(lines.join('\n')).not.toContain('shop.eth')
+  })
+
+  it.each([
+    ['its document is replaced by another', (page: LeavingPage) => { page.navigate() }],
+    ['its process is gone', (page: LeavingPage) => { page.crash() }],
+    ['its tab is closed', (page: LeavingPage) => { page.close() }]
+  ])('ends the wait for the providers, and answers the page closed, when %s', async (_name, leave) => {
+    const w = world()
+    grantAll(w)
+    const router: UseRouter = { hasProvider: () => false, settling: () => new Promise<void>(() => {}), call: async () => 1 }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const page = leavingPage(APP)
+    let response: unknown
+    const running = handleControlRequest(w.broker, page.event, { id: 'req-1', method: 'use.request', payload: { codes: [NET], groups: ['read'] }, timeoutMs: 60_000 }, w.transport, undefined, ctxWith({ standards: router })).then((value) => { response = value })
+    await tick()
+    expect(response, 'held while the providers are being decided, with its own time far off').toBeUndefined()
+    leave(page)
+    await running
+    expect(response).toMatchObject({ ok: false, code: 'closed' })
+    warn.mockRestore()
   })
 
   it('asks the provider table about the principal the broker derived, never one from the payload', async () => {

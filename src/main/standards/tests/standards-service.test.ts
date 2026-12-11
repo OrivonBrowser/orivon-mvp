@@ -115,6 +115,15 @@ describe('the standards service', () => {
     expect(providers.settling(BTC), 'a removed pass is not asked').toBeUndefined()
   })
 
+  it('hands the page-facing door the same settlement, for a code the registry defines and for none it does not', () => {
+    const service = createStandardsService({ now: Date.now })
+    const on = new Promise<void>(() => {})
+    service.providers.settlesWith([BTC, 'NOT_A_MODULE_0_1'], () => on)
+    expect(service.useRouter.settling?.(BTC)).toBeDefined()
+    expect(service.useRouter.settling?.(ETH_READ), 'a code the pass does not name').toBeUndefined()
+    expect(service.useRouter.settling?.('NOT_A_MODULE_0_1'), 'a code the registry does not define has no providers to decide').toBeUndefined()
+  })
+
   it('ends a wait when every pass named for the code has ended, and never rejects for a pass that failed', async () => {
     const { providers } = createStandardsService({ now: Date.now })
     providers.settlesWith([BTC], () => Promise.reject(new Error('the pass failed')))
