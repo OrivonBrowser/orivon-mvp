@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createFakeKeyring } from '../../../main/passwords/dev-password-storage.js'
+import { PROFILES } from '../../../main/route/site-partition.js'
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
@@ -34,6 +35,8 @@ const REFERENCE = 'cd'.repeat(32)
 const LABELS = ['main', 'blog']
 /** The last index the earlier version wrote on `main`: the next update goes to the one after it. */
 const LAST_WRITTEN = 4n
+/** The ids a site is handed: the shared profile's and each separate-storage profile's. The page holds each carried feed and each count of writes under every one of them. */
+const IDS = 1 + PROFILES.length
 
 let world: World
 let site: AppServer | undefined
@@ -111,8 +114,8 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the feeds an earlier vers
     expect(await updateAtOn(world.node, main.owner, main.topic, LAST_WRITTEN + 1n)).toEqual({ reference: REFERENCE })
     expect(world.node.seen.filter((each) => each.method === 'GET' && (each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')))).toEqual([])
 
-    // The page holds the two feeds and the count of the site's writes, and only sealed; the stranger's were not carried, as the browser does not know whose they are.
-    expect(await feedStorageOf(second.app, world.node)).toMatchObject({ feeds: 2, counts: 1, unsealed: 0, sentToNode: 0 })
+    // The page holds the two feeds and the count of the site's writes under each of the site's ids, and only sealed; the stranger's were not carried, as the browser does not know whose they are.
+    expect(await feedStorageOf(second.app, world.node)).toMatchObject({ feeds: 2 * IDS, counts: IDS, unsealed: 0, sentToNode: 0 })
 
     // The move is done: the site's records are gone from the earlier file, the other principal's stay where they were (with the file), and the browser wrote that it is done.
     expect(recordsOf(profile, origin)).toEqual([])
@@ -147,8 +150,10 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a sit
   try {
     expect(await verifierListening(second.app)).toBe(true)
     await stubNativeDialogs(second.app)
-    // Only a tab that carries `window.orivon` needs the site registered, which a first document does; the code grant is the one the first run left, never given again here.
+    // The carry has run by now, with the grant the first run left as the only thing that names the site: nothing registered it when the browser started. Only a tab that carries `window.orivon` needs it
+    // registered, and its page's own use is given the grant again, as the first test does.
     await registerBareSite(second.app, origin, 'swarm-carry-grants')
+    for (const { code, groups } of GRANTS) await grantCode(second.app, origin, code, groups)
     const view = await visit(second.app, second.chrome, `${origin}/`)
     expect(await useAnswers(held as AppServer, view, UPLOADS, ['publish'], 60_000)).toBe(true)
 
@@ -159,7 +164,7 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a sit
     expect(written).toMatchObject({ asked: true, outcome: { ok: true, value: { owner: main.owner, index: Number(LAST_WRITTEN) + 1 } } })
     expect(await updateAtOn(world.node, main.owner, main.topic, LAST_WRITTEN + 1n)).toEqual({ reference: REFERENCE })
     expect(world.node.seen.slice(seenBefore).filter((each) => each.method === 'GET' && (each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')))).toEqual([])
-    expect(await feedStorageOf(second.app, world.node)).toMatchObject({ feeds: 2, counts: 1, unsealed: 0, sentToNode: 0 })
+    expect(await feedStorageOf(second.app, world.node)).toMatchObject({ feeds: 2 * IDS, counts: IDS, unsealed: 0, sentToNode: 0 })
     expect(recordsOf(profile, origin)).toEqual([])
     expect(JSON.parse(readFileSync(join(profile, FEED_CARRY_STATE), 'utf8'))).toEqual({ state: 'done' })
     expect(await noNativeDialogs(second.app)).toEqual([])
