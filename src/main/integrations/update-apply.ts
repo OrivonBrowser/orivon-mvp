@@ -11,7 +11,7 @@ import type { Integration } from '../../contracts/index.js'
 import { BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
-import { BROWSER_SCOPE, isPackagePage, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, isPackagePage, isPageKey, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
@@ -398,8 +398,12 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     let edit: RegistryEdit = { ok: true, entries: rows }
     for (const item of items) {
       if (!edit.ok) break
-      if (item.next === undefined || item.kind === 'same') continue
+      if (item.next === undefined) continue
       const { declaration, declarationHash } = item.next
+      // Whether a dashboard is its package's page is decided by the manifest the update moves to, as an install decides it: adding `package.gui` marks it, dropping it unmarks it.
+      const page = isPackagePage(declaration, update.offered.read.manifest.package?.gui)
+      // A declaration as accepted moves nothing, except a dashboard whose page mark the manifest changes.
+      if (item.kind === 'same' && !(declaration.type === 'dashboard' && edit.entries.some((entry) => entry.id === item.id && isPageKey(entry.key) !== page))) continue
       if (item.kind === 'type-changed' && declaration.type === 'link-scheme') {
         for (const key of keysOf(declaration)) {
           if (edit.ok) edit = withAskEachTime(edit.entries, key)
@@ -407,8 +411,6 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         if (!edit.ok) break
       }
       const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
-      // Whether a dashboard is its package's page is decided by the manifest the update moves to, as an install decides it: adding `package.gui` marks it, dropping it unmarks it.
-      const page = isPackagePage(declaration, update.offered.read.manifest.package?.gui)
       edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys, page })
     }
     return edit

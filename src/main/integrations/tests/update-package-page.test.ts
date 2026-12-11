@@ -42,6 +42,30 @@ describe('an update of a dashboard', () => {
     expect(keysOf(made)).toEqual(['dashboard'])
   })
 
+  it('makes it the package\'s page when only package.gui and the version change and the dashboard\'s declaration is as accepted', async () => {
+    const made = rig({ site: { integrations: [records()], files: FILES, manifest: { id: NAME, name: 'Records' } } })
+    const up = updatesRig(made)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(keysOf(made)).toEqual(['dashboard'])
+
+    made.serve({ version: '2.0.0', integrations: [records()], manifest: { id: NAME, name: 'Records', package: { gui: 'records.html' } } })
+    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    expect(keysOf(made)).toEqual(['page:records'])
+  })
+
+  it('makes it an ordinary dashboard again when only the version and the dropped package.gui change and the declaration is as accepted', async () => {
+    const made = rig({ site: { integrations: [records()], files: FILES, manifest: { id: NAME, name: 'Records', package: { gui: 'records.html' } } } })
+    const up = updatesRig(made)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(keysOf(made)).toEqual(['page:records'])
+
+    made.serve({ version: '2.0.0', integrations: [records()], manifest: { id: NAME, name: 'Records' } })
+    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    expect(keysOf(made)).toEqual(['dashboard'])
+  })
+
   it('stays the page when the version names the same file, and a dashboard that is not that file stays a dashboard', async () => {
     const made = rig({ site: { integrations: [records()], files: FILES, manifest: { id: NAME, name: 'Records', package: { gui: 'records.html' } } } })
     const up = updatesRig(made)
