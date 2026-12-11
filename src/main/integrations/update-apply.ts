@@ -11,7 +11,7 @@ import type { Integration } from '../../contracts/index.js'
 import { BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
-import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, isPackagePage, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
@@ -407,7 +407,9 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         if (!edit.ok) break
       }
       const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
-      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys })
+      // Whether a dashboard is its package's page is decided by the manifest the update moves to, as an install decides it: adding `package.gui` marks it, dropping it unmarks it.
+      const page = isPackagePage(declaration, update.offered.read.manifest.package?.gui)
+      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys, page })
     }
     return edit
   })
