@@ -4,7 +4,7 @@
 // other packet, so nothing else reads through the node, and no reader or package stands beside it; the packet and its probes are `test/apps/integrations/node-pages/README.md`. A spec of one package's own node, which needs
 // the node under that package's code, hands the code and the script that answers it in (`node`), and the integration the package brings beside the node in (`companion`).
 import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Server } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Manifest } from '../../src/contracts/index.js'
@@ -59,8 +59,32 @@ export async function listFixtureNode (port: number = FIXTURE_NODE_PORT, options
   return writeListing([], [packet])
 }
 
-/** What one request for a listener came to: it opened, or the code it was refused with. */
-export interface Attempt { readonly ok: boolean, readonly code?: string, readonly platformCode?: string }
+/** What one request for a listener came to: it opened, or everything a page reads of the refusal (its code, its words and the system's word). */
+export interface Attempt { readonly ok: boolean, readonly code?: string, readonly message?: string, readonly platformCode?: string }
+
+/** Whether two refusals read the same to a page in every field it reads of one: the code, the words and the system's word. */
+export function readsAlike (first: Attempt, second: Attempt): boolean {
+  return !first.ok && !second.ok && first.code === second.code && first.message === second.message && first.platformCode === second.platformCode
+}
+
+/**
+ * A loopback listener on `port` that counts the connections it is made and answers nothing, for a spec that must show a refusal kept every connection from a port: a refusal that is
+ * gone shows as a count above zero. It listens on the IPv6 loopback as well when this computer has one, so a name that resolves to either address is counted.
+ */
+export async function countingListener (port: number): Promise<{ readonly connections: () => number, readonly close: () => Promise<void> }> {
+  let count = 0
+  const servers: Server[] = []
+  for (const host of ['127.0.0.1', '::1']) {
+    const server = createServer((socket) => { count += 1; socket.destroy() })
+    try {
+      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve) })
+      servers.push(server)
+    } catch (error) {
+      if (host === '127.0.0.1') throw error
+    }
+  }
+  return { connections: () => count, close: async () => { await Promise.all(servers.map(async (server) => await new Promise<void>((resolve) => { server.close(() => { resolve() }) }))) } }
+}
 
 /**
  * What the install granted the fixture node, read from its page host: the host is started, asked whether its page holds the port its declaration lists (the grant served that
@@ -90,18 +114,18 @@ export async function grantLoopbackReach (app: ElectronApplication, origin: stri
 
 /**
  * One `orivon.net.connect` that the page showing `view` makes to `host:port`, as a script the page itself loaded (`asPage`: `serve` stores the script and `scriptUrl` is where the page's own
- * server returns it). A socket that opened is closed again. The answer is whether it opened, or the code it was refused with.
+ * server returns it). A socket that opened is closed again. The answer is whether it opened, or the code, the words and the system's word it was refused with.
  */
 export async function connectAsPage (view: Page, serve: (js: string) => void, scriptUrl: string, host: string, port: number): Promise<Attempt> {
-  return await asPage(view, serve, scriptUrl, async (target: string, at: number): Promise<{ ok: boolean, code?: string, platformCode?: string }> => {
+  return await asPage(view, serve, scriptUrl, async (target: string, at: number): Promise<{ ok: boolean, code?: string, message?: string, platformCode?: string }> => {
     const orivon = (window as unknown as { orivon: { net: { connect: (options: { host: string, port: number }) => Promise<{ close?: () => Promise<void> }> } } }).orivon
     try {
       const socket = await orivon.net.connect({ host: target, port: at })
       await socket.close?.()
       return { ok: true }
     } catch (error) {
-      const { code, platformCode } = (error ?? {}) as { code?: unknown, platformCode?: unknown }
-      return { ok: false, code: typeof code === 'string' ? code : `threw ${String(error)}`, ...(typeof platformCode === 'string' ? { platformCode } : {}) }
+      const { code, message, platformCode } = (error ?? {}) as { code?: unknown, message?: unknown, platformCode?: unknown }
+      return { ok: false, code: typeof code === 'string' ? code : `threw ${String(error)}`, ...(typeof message === 'string' ? { message } : {}), ...(typeof platformCode === 'string' ? { platformCode } : {}) }
     }
   }, host, port)
 }

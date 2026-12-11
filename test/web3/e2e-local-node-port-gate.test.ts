@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants, readsAlike } from '../integrations/node-port-listing.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
 const AS_PAGE_SCRIPT = '__as-page-script.js'
@@ -125,10 +125,13 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const viaControl = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', controlPort)
       const viaNode = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', nodePort)
       const viaNodeByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', nodePort)
-      // The refusal is a closed port's: the same grant, asked a port nothing holds, answers in the same code and the same system word, so the refusal tells the page nothing of which ports are held.
-      const viaIdle = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', await freeLoopbackPort())
-      const alike = !viaIdle.ok && viaNode.code === viaIdle.code && viaNode.platformCode === viaIdle.platformCode && viaNodeByName.code === viaIdle.code && viaNodeByName.platformCode === viaIdle.platformCode
-      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)}), as a port nothing holds (${JSON.stringify(viaIdle)})`,
+      // The refusal is a closed port's: the same grant, asked a port nothing holds, by the same spelling, answers in every field a page reads of it (the code, the words and the system's word), so
+      // the refusal tells the page nothing of which ports are held. The time a refusal takes is not compared: a port held answers with no dial.
+      const idlePort = await freeLoopbackPort()
+      const viaIdle = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', idlePort)
+      const viaIdleByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', idlePort)
+      const alike = readsAlike(viaNode, viaIdle) && readsAlike(viaNodeByName, viaIdleByName)
+      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and by name (${JSON.stringify(viaNodeByName)}), as a port nothing holds is (${JSON.stringify(viaIdle)} by address, ${JSON.stringify(viaIdleByName)} by name)`,
         viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike)
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
