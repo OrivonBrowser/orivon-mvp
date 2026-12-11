@@ -15,7 +15,7 @@
  * - `namespace` is one of the resolver's own `namespaces`, never `*`.
  *
  * The browser refuses the install when a host is a public suffix, ICANN's or a private one, or is equal to, under or over a host another
- * installed integration declares or the browser lists itself. Declaring a gateway grants nothing: the install question lists it as
+ * installed name resolver declares or the browser lists itself. Declaring a gateway grants nothing: the install question lists it as
  * "Opens links to <host> as <namespace> names", and it is in force only while the resolver's row for the namespace is on and that grant is
  * on. An update that names a host the person did not accept asks again.
  *
@@ -23,9 +23,13 @@
  * excepted), whenever the browser can load the name now and the person's setting to open gateway addresses as names is on. A link copied
  * from a name of the namespace is written with the first gateway in force, and a namespace with none has no such link.
  *
- * A protocol integration lists them too (`ProtocolIntegration.gateways`), with `namespace` the `<scheme>:` of one of its schemes, and the same
- * host rules. The difference is that they are for links alone: a link copied from an address of that scheme is written with the first, and no
- * address under the host is opened as a name or as anything else in Orivon. The install asks nothing about them, since they open nothing.
+ * A protocol integration lists them too (`ProtocolIntegration.gateways`), as a different thing that shares this shape. Its `namespace` is the
+ * `<scheme>:` of one of its schemes, and `{ host: 'gateway.example', namespace: 'web3:' }` stands for the link `https://<label>.gateway.example/<path>`
+ * of `web3://<label>/<path>`, where the name is one lower-case DNS label of at most 63 characters: the address under the host is never read back. They are
+ * for links alone and only while that integration is in use for the scheme; no address under the host is opened as a name or as anything else in
+ * Orivon, the browser never fetches from it, and the install asks nothing, since they open and claim nothing (two protocol integrations may list the same
+ * host). Their host is refused when it is a public suffix, equal to, under or over a host a name resolver or the browser lists, or under `.orivon` or
+ * `.localhost`.
  */
 export interface NameGateway {
   readonly host: string

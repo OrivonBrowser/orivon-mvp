@@ -32,15 +32,17 @@ export interface OrivonTrust {
    * the content another record names. A name no resolver serves names
    * nothing.
    *
-   * An address of a scheme is read when the integration that serves it
-   * names, as its `identity`, the record type of what its addresses serve,
-   * and the address names that content outright, the name being the
-   * content's own identifier (`ipfs://<cid>[/...]` and
-   * `bzz://<reference>[/...]` are examples). A name written in a spelling the
-   * integration does not use for that content is read as the integration
-   * spells it, so both spellings get one answer; a name the integration does
-   * not accept, and a scheme whose integration names no such record type,
-   * name nothing.
+   * An address of a scheme is read when the protocol integration in use for
+   * it names, as its `identity`, the record type of what its addresses serve,
+   * and the address names that content outright: the name, less a leading
+   * `0x`, is an identifier of that record type in a form the record fixes
+   * (`ipfs://<cid>[/...]` and `bzz://<reference>[/...]` are examples). The
+   * name in such an address is read as its integration spells it: another
+   * spelling of the same content is answered only when that integration
+   * answers it within its deadline, and a scheme it holds to one site's pages
+   * is read only for that site. When it does not answer, the address names
+   * nothing, as it does for a name the integration does not accept and for a
+   * scheme whose integration names no such record type.
    *
    * The browser's own catalogue rates the entries it lists the same way, as
    * the site an entry names: those lookups draw on that site's allowance and

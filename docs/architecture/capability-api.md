@@ -518,11 +518,13 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > bare `<name>`, or an address of a scheme an installed protocol integration serves, each with an
 > optional path. Of the first two, `<name>` is a name under a top-level domain a name resolver the person
 > has on serves now (`.eth` is one); a name no resolver serves names nothing. An address of a scheme is
-> read when the integration that serves it names, as its `identity`, the record type of what its addresses
-> serve, and the address names that content outright, the name being the content's own identifier
-> (`ipfs://<cid>` and `bzz://<reference>` are examples). A name written in a spelling the integration does
-> not use for that content is read as the integration spells it, so both spellings get one answer; a name
-> the integration does not accept names nothing. The answer is the provider's own judged level for that content, `1` to `4`,
+> read when the protocol integration in use for it names, as its `identity`, the record type of what its
+> addresses serve, and the address names that content outright: the name, less a leading `0x`, is an
+> identifier of that record type in a form the record fixes (`ipfs://<cid>` and `bzz://<reference>` are
+> examples). The name in such an address is read as its integration spells it: another spelling of the same
+> content is answered only when that integration answers it within its deadline, and a scheme it holds to one
+> site's pages is read only for that site. When it does not answer, the address names nothing, as it does for a
+> name the integration does not accept and for a scheme whose integration names no such record type. The answer is the provider's own judged level for that content, `1` to `4`,
 > with the provider's name; the page applies the shield's display rule itself, and nothing here
 > changes what Orivon shows or what a capability warning says, except that a judged level 3 or 4 is
 > answered only where the shield would count it: at a name the evaluation lists or at the content's
@@ -545,7 +547,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
 > it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
 > what the lead provider resolves (the first, in the person's order, that judged it). `of` is
-> required: an address as `websiteScore` reads it (a name is read as its integration spells it), or an identifier `<type>:<value>` of a type
+> required: an address as `websiteScore` reads it, or an identifier `<type>:<value>` of a type
 > `web3-score-provider.md` section Identifiers lists for a website (`cid`, `sha256`, `arw`, `btmh`,
 > `btih`), at most 2048 characters. `size` is `s` or `m` (default `m`). `mark` optionally names a mark
 > id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the

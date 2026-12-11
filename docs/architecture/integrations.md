@@ -219,7 +219,8 @@ asks about them names every scheme, and eight fill about four lines, so a declar
 `followsNames: true`, the only value accepted, which says that a name under a top-level domain Orivon serves (`.eth`) written
 after the scheme opens that name's own site and never asks this integration; and a `loadingScreen`, a `title` of 1 to 48
 characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads; and `gateways`, at most four, the web hosts
-any browser opens an address of one of its schemes at, as `<name>.<host>` (section Name gateways, under Name resolution). A text with a control, format or
+any browser opens an address of one of its schemes at, which write the link copied from an address and nothing else (section Name gateways, under
+Name resolution). A text with a control, format or
 bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol runs as a page or a component, and
 provides the browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
 Its network is only what it declares in `capabilities.net` (section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
@@ -875,7 +876,7 @@ confirmation and the sheet that read a declaration follow.
 `{ host: 'eth.limo', namespace: '.eth' }` serves `vitalik.eth` at `vitalik.eth.limo`, so an address `<labels>.<host>` stands for the name
 `<labels><namespace>`. A host is lower-case ASCII of two labels or more, with no scheme, port or path, and each is listed once; the namespace
 is one of the resolver's own, never `*`. The browser refuses the install when a host is a public suffix, ICANN's or a private one, or is equal
-to, under or over a host another installed integration declares or the browser lists itself. A declaration grants nothing: the install
+to, under or over a host another installed name resolver declares or the browser lists itself. A declaration grants nothing: the install
 question lists the gateways in one row ("Opens links to eth.limo and eth.link as .eth names", risk 6, *provisional*), and an update that names
 a host the person has not accepted asks again. A gateway is in force while the resolver's row for the namespace is on and not revoked and the
 person's record holds that row on (the rows the browser ships list theirs themselves and have no row to accept).
@@ -884,13 +885,19 @@ browser can load the name now and the person's setting to open gateway addresses
 browser opens for a name in the namespace is written with the first gateway in force for it, and a namespace with none has no such link. The
 core holds the setting and the mapping and no host: every host comes from a declaration.
 
-A protocol integration may declare `gateways` too, each with a `namespace` of the form `<scheme>:` for one of its schemes (`{ host: 'gateway.example',
-namespace: 'web3:' }` stands for `web3://<name>` at `<name>.gateway.example`): at most four, in the order a link should prefer them, each host once,
-under the host rules above (two labels or more, no public suffix, not equal to, under or over a host another installed integration declares or the
-browser lists itself). They are for links alone. A link copied from an address of the scheme is written with the first, for a name that is one
-lower-case DNS label of at most 63 characters, and a scheme with none, or a name of another shape, has no such link. Nothing else changes: an address
-under the host is never opened as the name or as anything else in Orivon, a gateway of a protocol never enters the rule that opens gateway addresses as
-names, and the install asks nothing about it, since it grants and opens nothing.
+A protocol integration may declare `gateways` too, as a different thing that shares the shape. Each has a `namespace` of the form `<scheme>:` for one of its
+schemes (`{ host: 'gateway.example', namespace: 'web3:' }`): at most four, in the order a link should prefer them, each host once, a host lower-case ASCII of
+two labels or more with no scheme, port or path. They write links and nothing else. A link copied from `web3://<label>/<path>` is
+`https://<label>.gateway.example/<path>`, written with the first host of the integration in use for the scheme (its row on and not revoked; an idle or off
+integration's hosts write no link), and only for a name that is one lower-case DNS label of at most 63 characters: any other name, and a scheme with no
+host, has no such link, so a name a page chooses never moves the link to another host. The address under the host is never read back.
+
+Declaring one grants nothing and opens nothing in Orivon. An address under the host is never opened as the name or as anything else, a gateway of a
+protocol never enters the rule that opens gateway addresses as names, the browser never fetches from the host, and the member adds nothing to what the
+integration may reach (`capabilities.net`). The install asks nothing about it, and it claims nothing: it refuses no other integration's install, and two
+protocol integrations may list the same host. The browser refuses the install when a host is a public suffix, or equal to, under or over a host a name resolver or
+the browser lists as a gateway (so a copied link never opens as a name in Orivon), or under `.orivon` or `.localhost`, which only Orivon or the reader's
+own machine answers.
 
 **The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
 resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
