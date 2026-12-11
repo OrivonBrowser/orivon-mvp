@@ -57,15 +57,15 @@ export function readOrIgnore<T extends { readonly ignored: readonly string[] }, 
 }
 
 /**
- * Whether `value` is a name: lower-case labels of letters, digits and hyphens, one to 63 characters each, at most 253 in all, under a top-level
- * domain that starts with a letter (so no IP literal is a name) and is not one the browser keeps for itself (`RESERVED_TOP_LEVEL_DOMAINS`).
- * Which resolver answers it is decided when it is read, as for any name.
+ * The top-level domain of `value` when it is made as a name is: lower-case labels of letters, digits and hyphens, one to 63 characters each, at
+ * most 253 in all, under a top-level domain that starts with a letter (so no IP literal is a name). Whether that domain is one the browser keeps
+ * for itself (`RESERVED_TOP_LEVEL_DOMAINS`) is for the caller, and which resolver answers the name is decided when it is read, as for any name.
  */
-function isName (value: string): boolean {
-  if (value.length > MAX_NAME) return false
+function nameTopLevel (value: string): string | undefined {
+  if (value.length > MAX_NAME) return undefined
   const labels = value.split('.')
   const top = labels.pop()
-  return top !== undefined && labels.length > 0 && labels.every((label) => NAME_LABEL.test(label)) && TOP_LEVEL_LABEL.test(top) && !RESERVED_TOP_LEVEL_DOMAINS.has(top)
+  return top !== undefined && labels.length > 0 && labels.every((label) => NAME_LABEL.test(label)) && TOP_LEVEL_LABEL.test(top) ? top : undefined
 }
 
 function ipfsAddress (value: string): boolean {
@@ -150,7 +150,9 @@ export function address (raw: Fields, path: string, key: string): string {
   const value = present(raw, key)
   if (value === undefined) reject(`${path}.${key} is required`)
   if (typeof value !== 'string') reject(`${path}.${key} must be a string, got ${describeValue(value)}`)
-  if (!isName(value) && !ipfsAddress(value) && httpsUrlRejection(value) !== null) {
+  const top = nameTopLevel(value)
+  if (top !== undefined && RESERVED_TOP_LEVEL_DOMAINS.has(top)) reject(`${path}.${key} must not be a name under .${top}, a top-level domain kept for special use, got ${describeValue(value)}`)
+  if (top === undefined && !ipfsAddress(value) && httpsUrlRejection(value) !== null) {
     reject(`${path}.${key} must be an ipfs:// address, a name or an https: URL, got ${describeValue(value)}`)
   }
   return value

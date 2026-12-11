@@ -316,24 +316,29 @@ describe('manifest.integrations: a name as the address of a Web3 Score provider'
     ['a port', 'scores.sol:443'],
     ['a path', 'scores.sol/score'],
     ['a name that is not ASCII', 'scorès.sol'],
-    ['a name with a space', 'scores .sol'],
-    ['a name under .localhost', 'scores.localhost'],
-    ['a name under .test', 'scores.test'],
-    ['a name under .example', 'scores.example'],
-    ['a name under .invalid', 'scores.invalid'],
-    ['a name under .alt', 'scores.alt'],
-    ['a name under .arpa', 'scores.home.arpa'],
-    ['a name under .local', 'scores.local'],
-    ['a name under .internal', 'scores.internal'],
-    ['a name under .orivon', 'scores.orivon'],
-    ['a name under .mail', 'scores.mail']
+    ['a name with a space', 'scores .sol']
   ])('refuses %s', (_label, address) => {
     expect(addressRefusal(address)).toContain('integrations[0].address must be an ipfs:// address, a name or an https: URL')
   })
 
+  it.each([
+    ['localhost', 'scores.localhost'],
+    ['test', 'scores.test'],
+    ['example', 'scores.example'],
+    ['invalid', 'scores.invalid'],
+    ['alt', 'scores.alt'],
+    ['arpa', 'scores.home.arpa'],
+    ['local', 'scores.local'],
+    ['internal', 'scores.internal'],
+    ['orivon', 'scores.orivon'],
+    ['mail', 'scores.mail']
+  ])('refuses a name under .%s, naming the top-level domain and why', (top, address) => {
+    expect(addressRefusal(address)).toContain(`integrations[0].address must not be a name under .${top}, a top-level domain kept for special use, got "${address}"`)
+  })
+
   it('reads a name of a catalogue feed by the same rule, whatever its top-level domain', () => {
     expect(read([{ ...SAMPLES.catalogue, feed: 'feed.sol' }]).integrations?.[0]).toMatchObject({ type: 'catalogue', feed: 'feed.sol' })
-    expect(rejection([{ ...SAMPLES.catalogue, feed: 'feed.localhost' }])).toContain('integrations[0].feed must be an ipfs:// address, a name or an https: URL')
+    expect(rejection([{ ...SAMPLES.catalogue, feed: 'feed.localhost' }])).toContain('integrations[0].feed must not be a name under .localhost, a top-level domain kept for special use')
   })
 
   it('still reads an ipfs:// address and an https: URL, and still refuses an http: one', () => {

@@ -64,7 +64,7 @@ its own declaration names ([integrations.md](integrations.md), section The icon)
 ## How it is read
 
 - **By content identifier only.** A catalogue row names its feed as `ipfs://<cid>`, the
-  identifier of the file itself. An IPNS key, a web address and an ENS name are refused, both when
+  identifier of the file itself. An IPNS key, a web address and a name are refused, both when
   a site offers the catalogue and when the row is read, because each can be made to say something
   else tomorrow. What a person added is what they get, until they add something else.
 - **Ahead of any need.** The file is fetched through the verifier, which checks every block
