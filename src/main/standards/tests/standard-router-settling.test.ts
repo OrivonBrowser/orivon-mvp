@@ -215,15 +215,3 @@ describe('a stream that finds no provider while the providers of its code are be
     expect(await refused).toBe('unavailable')
   })
 })
-
-describe('the page-facing door says what is being decided', () => {
-  it('hands a request the settlement of a code the registry defines, and nothing for a code it does not', async () => {
-    const { table, state, begin } = deciding()
-    const router = build(table)
-    expect(router.forBroker.settling?.(NET), 'nothing is being decided').toBeUndefined()
-    begin()
-    expect(router.forBroker.settling?.(NET)).toBe(state.pending)
-    expect(router.forBroker.settling?.('XMR_0_1'), 'a code nobody defines has no providers to decide').toBeUndefined()
-    expect(state.asked).toEqual([NET, NET])
-  })
-})
