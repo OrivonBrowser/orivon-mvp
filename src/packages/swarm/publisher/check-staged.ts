@@ -1,4 +1,4 @@
-// The check the Swarm package makes of the files a site handed over, before anything is sent: the rules the browser's check before publishing applies (secrets, the
+// The check the Swarm package makes of the files a site handed over, before anything is sent, by the rules `src/main/publish-scan/` holds (secrets, the
 // position and details inside photos, source maps, the other servers a page loads from), read over the archive's files in memory. The package decides what a finding means for
 // its own upload: a file it can name is told to the site as a path to leave out, a finding with no file of its own as the kind. There is no sheet to the person here: nothing a
 // finding blocks is published, and the asker is told what to change.

@@ -1,8 +1,8 @@
 # `src/packages/ipfs/pinning/`: the pinning integration (`ipfs-pinning`)
 
-**What lives here.** A declaration of the IPFS packet, separate from the node's page, that keeps a published folder at the pinning service the person chose. The
+**What lives here.** A declaration of the IPFS packet, separate from the node's page, that can keep a folder at the pinning service the person chose. The
 service speaks the IPFS Pinning Service API (a bearer token, `POST /pins`, `GET /pins`, `DELETE /pins/{id}`). Which service, and paying for it, are the person's; the
-declaration asks it nothing until the person named it, and the browser asks it nothing after a publish or at a Delete: a folder is kept there only by a call of the code's `keep`.
+declaration asks it nothing until the person named it, and the browser asks it nothing after a publish or at a Delete: nothing in this build calls the code's `keep`.
 
 The declaration is `network-node` with `hosting: 'page'` and answers the standard code `PINNING_0_1` ([`../../../standards/official/pinning-0-1.json`](../../../standards/official/pinning-0-1.json)).
 Its grants are the install question's: `https.connect *:443`, `tcp.connect localhost:9097` (the usual port of a pinning service on this computer: a list that asks at use is never empty), `secrets`,

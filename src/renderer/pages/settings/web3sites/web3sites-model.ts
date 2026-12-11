@@ -318,7 +318,7 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
 }
 
 /** The text of the box that ends the site's id with the Delete: what the integrations that know the site are asked to do when it is ticked. */
-export const ID_ROW_WORDS = 'Ask every integration that knows it to forget it, and what it kept for it'
+export const ID_ROW_WORDS = 'Ask every integration that knows this site to forget it, and what it kept for it'
 
 /** What the line under that box says of the id, ticked or not: ticked, the integrations are asked to let go and the site is handed a new id; unticked, the site keeps its id, and every integration it used can recognise it when it is added again, which is the cost of keeping what they kept. */
 export function idWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {

@@ -45,7 +45,7 @@ describe('the box that ends the site\'s id with a Delete', () => {
   })
 
   it('says beside the box, ticked, that the integrations are asked to let go and the site is handed a new id, and unticked, that every integration it used can recognise it again', () => {
-    expect(ID_ROW_WORDS).toBe('Ask every integration that knows it to forget it, and what it kept for it')
+    expect(ID_ROW_WORDS).toBe('Ask every integration that knows this site to forget it, and what it kept for it')
     expect(idWords(site, false)).toBe('Orivon ends the site\'s id and asks every integration that was handed it to let go of what it kept under it. Added again, scoresite.eth is handed a new id.')
     expect(idWords(site, true)).toBe('Orivon keeps the site\'s id. What integrations kept for scoresite.eth under it stays, and every integration it used can recognise it if you add it again.')
     expect(`${ID_ROW_WORDS} ${idWords(site, true)} ${idWords(site, false)}`).not.toMatch(/IPFS|Swarm|address|feed|ipfs|swarm/)

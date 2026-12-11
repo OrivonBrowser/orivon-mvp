@@ -163,7 +163,7 @@ it('deletes the keys a site made and stops the peer finding what it announced wh
 
   expect(await row.locator('#w3s-remove-addresses').count()).toBe(0)
   expect(await row.locator('#w3s-armed-addresses').count()).toBe(0)
-  expect(await row.locator('#w3s-remove-id li').textContent()).toBe('Ask every integration that knows it to forget it, and what it kept for it')
+  expect(await row.locator('#w3s-remove-id li').textContent()).toBe('Ask every integration that knows this site to forget it, and what it kept for it')
   expect(await row.locator('#w3s-remove-id input').isChecked()).toBe(true)
   expect(await row.locator('#w3s-armed-id').textContent()).toMatch(/^Orivon ends the site's id and asks every integration that was handed it to let go of what it kept under it\. Added again, .+ is handed a new id\.$/)
   expect(await peerHas(cid)).toBe(true)
