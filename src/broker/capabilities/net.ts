@@ -10,9 +10,9 @@ import type { HandleTable } from '../handles/handles.js'
 import type { FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { mapIoError } from '../io-errors.js'
+import { closedPortRefusal, dialRefusal, mapIoError } from '../io-errors.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
-import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
+import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
@@ -25,7 +25,7 @@ import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import type { Broker, CreateBrokerOptions, DialedSocket } from '../broker-contracts.js'
-import type { CapabilityKind, ConnectOptions, LookupAddress, OrivonError, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, ConnectOptions, LookupAddress, Pattern } from '../../contracts/index.js'
 import { mapRouteError } from '../route/provider.js'
 
 /**
@@ -52,13 +52,6 @@ import { mapRouteError } from '../route/provider.js'
  * `net.lookup` under either one hands back a mapping, never a new ability.
  */
 const OUTBOUND_CAPABILITIES: readonly CapabilityKind[] = ['tcp.connect', 'udp.send']
-
-/**
- * What a dial to a port nothing listens on answers, through the one mapping every failed dial goes through (`mapIoError` of the system's `ECONNREFUSED`): `unreachable`, the network
- * operation's words and the system's own word. A connection to a port held for another principal (a listener Orivon runs, a port an integration's declaration holds, a port another
- * route holds) answers it, so a caller that holds a loopback grant cannot map those listeners by telling the answer of a held port from a closed one.
- */
-const closedPortRefusal = (): OrivonError => mapIoError(Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }), 'net')
 
 export interface NetCapabilityOptions {
   readonly deps: CreateBrokerOptions
@@ -196,8 +189,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           const standIn = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
           // A port held for another principal (the loopback listeners Orivon runs, the ports an integration's declaration holds, a port another route's host holds) is no destination of
           // a connection a loopback grant covers. It is judged only for an address the grant covers, so a caller whose grant does not reach it is told what it is told of any
-          // address, and it answers as a closed port does, at the place a dial would have happened: after the checks a dial to a closed port passes, with nothing dialled.
-          const held = (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) ||
+          // address, and it answers as a closed port does (`closedPortRefusal`), at the place a dial would have happened: after the checks a dial to a closed port passes, with nothing
+          // dialled. The addresses are what is judged, never the name asked: a name that resolves to this computer is the same destination as the address.
+          const held = (reachesThisComputer(decision.addresses) && deps.loopbackGate?.(opts.port) === false) ||
             reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key) ||
             (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key))
           // Checked here too, not only after `dial` resolves below: without
@@ -208,7 +202,12 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
           if (held) throw closedPortRefusal()
-          dialed = standIn !== undefined ? await deps.dial(['127.0.0.1'], standIn, signal) : sourcePort === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(decision.addresses, opts.port, signal, sourcePort)
+          // A dial that fails answers in the words of every failed dial (`dialRefusal`): the address it tried is not for a page, which could not read it of a held port.
+          try {
+            dialed = standIn !== undefined ? await deps.dial(['127.0.0.1'], standIn, signal) : sourcePort === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(decision.addresses, opts.port, signal, sourcePort)
+          } catch (error) {
+            throw dialRefusal(error)
+          }
           const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port)
         }
