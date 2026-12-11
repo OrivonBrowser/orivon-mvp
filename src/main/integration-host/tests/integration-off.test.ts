@@ -315,7 +315,7 @@ describe('the channel of a node an install is testing', () => {
       mayRun: () => false
     })
     const withdraw = hub.expecting(NODE, { provides: [NET], uses: [NET] })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'install-check')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
     expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true })

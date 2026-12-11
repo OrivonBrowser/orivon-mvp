@@ -268,10 +268,10 @@ describe('the channel of a node an install is testing', () => {
   it('is made from what the install expects of it, before any row of it exists, and not once the expectation is withdrawn', () => {
     const { hosted, doc, observers, log } = setup()
     const withdraw = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
-    observers[0]?.(TESTED, doc.adapter)
+    observers[0]?.(TESTED, doc.adapter, undefined, 'install-check')
     expect(log.join()).not.toContain('has no channel')
     withdraw()
-    observers[0]?.(TESTED, document().adapter)
+    observers[0]?.(TESTED, document().adapter, undefined, 'install-check')
     expect(log.join()).toContain('has no channel')
   })
 
@@ -279,14 +279,14 @@ describe('the channel of a node an install is testing', () => {
     const call = (hosted: ReturnType<typeof setup>['hosted']) => hosted.hub.channelFor(TESTED).then((channel) => channel.call({ code: 'ETH_NET_0_1', fn: 'definedByTheSite', args: [], depth: 1, deadlineAt: Date.now() + 50, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 50 } }))
     const named = setup({ ownerOfPort: TESTED })
     named.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] }, (code) => code === READ ? ['definedByTheSite'] : [])
-    named.observers[0]?.(TESTED, named.doc.adapter)
+    named.observers[0]?.(TESTED, named.doc.adapter, undefined, 'install-check')
     named.doc.deliver({ type: 'ready', provides: [READ] })
     void call(named.hosted).catch(() => {})
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(named.doc.sent).toContainEqual(expect.objectContaining({ type: 'call', code: READ, fn: 'definedByTheSite' }))
     const unnamed = setup({ ownerOfPort: TESTED })
     unnamed.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
-    unnamed.observers[0]?.(TESTED, unnamed.doc.adapter)
+    unnamed.observers[0]?.(TESTED, unnamed.doc.adapter, undefined, 'install-check')
     unnamed.doc.deliver({ type: 'ready', provides: [READ] })
     await expect(call(unnamed.hosted)).rejects.toMatchObject({ code: 'unavailable' })
   })
@@ -296,7 +296,7 @@ describe('the channel of a node an install is testing', () => {
       const { hosted, doc, observers, log, levels } = setup({ ownerOfPort: principal })
       const fn = 'chainId'
       if (expected) hosted.hub.expecting(principal, { provides: [READ], uses: [] })
-      observers[0]?.(principal, doc.adapter)
+      observers[0]?.(principal, doc.adapter, undefined, expected ? 'install-check' : 'installed')
       doc.deliver({ type: 'ready', provides: [READ] })
       const asked = hosted.hub.channelFor(principal).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn, args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
       asked.catch(() => {})
@@ -314,15 +314,40 @@ describe('the channel of a node an install is testing', () => {
     expect(installedOne.levels.at(-1)).toBe('warn')
   })
 
+  it('gives the expectation to the install-check host alone: a host of another kind, or of no kind, of the same principal is made no channel from it', () => {
+    for (const kind of ['installed', 'on-the-fly', undefined] as const) {
+      const { hosted, doc, observers, log } = setup()
+      hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+      observers[0]?.(TESTED, doc.adapter, undefined, kind)
+      expect(log.join()).toContain('has no channel')
+    }
+  })
+
+  it('writes the refusals of an installed host as failures, not as the install\'s check, while the install expects the same principal', async () => {
+    const { hosted, doc, observers, log, levels } = setup({ ownerOfPort: PRINCIPAL })
+    hosted.hub.expecting(PRINCIPAL, { provides: [READ], uses: [] })
+    observers[0]?.(PRINCIPAL, doc.adapter, undefined, 'installed')
+    doc.deliver({ type: 'ready', provides: [READ] })
+    const asked = hosted.hub.channelFor(PRINCIPAL).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
+    asked.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const call = doc.sent.find((message) => (message as { type?: unknown }).type === 'call') as { id: number } | undefined
+    doc.deliver({ type: 'reply', id: call?.id ?? 0, ok: false, code: 'invalid' })
+    await expect(asked).rejects.toMatchObject({ code: 'invalid' })
+    expect(log.filter((line) => line.includes('failed'))).toEqual([`[integration-host] ${PRINCIPAL} ${READ}.chainId failed (invalid)`])
+    expect(log.join()).not.toContain('install check')
+    expect(levels.at(-1)).toBe('warn')
+  })
+
   it('leaves the declaration of an installed integration to the registry, and a later expectation of the same principal alone', () => {
     const { hosted, doc, observers, log } = setup()
     const first = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
     const second = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
     first()
-    observers[0]?.(TESTED, doc.adapter)
+    observers[0]?.(TESTED, doc.adapter, undefined, 'install-check')
     expect(log.join()).not.toContain('has no channel')
     second()
-    observers[0]?.(PRINCIPAL, document().adapter)
+    observers[0]?.(PRINCIPAL, document().adapter, undefined, 'installed')
     expect(log.join()).not.toContain('has no channel')
   })
 })

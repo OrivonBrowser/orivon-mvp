@@ -26,8 +26,8 @@ const chain: CheckNetworks = {
   }
 }
 
-/** `installed`: the host is the installed integration's, a row of the registry that may run. */
-function rig (installed = false) {
+/** `installed`: the host is the installed integration's, a row of the registry; it may run unless `own.mayRun` says it may not. `own.declared` is what its own declaration provides and uses. */
+function rig (installed = false, own: { readonly declared?: typeof DECLARED, readonly mayRun?: boolean } = {}) {
   const ledger = new CodeGrantLedger({ now: () => Date.now() })
   const use = createUseCapability({ ledger, standards: view, now: () => Date.now(), canonical: (origin) => origin })
   const router = createStandardRouter({ registry: view, providers: { providersFor: () => [], coreFor: () => [] }, now: () => Date.now() })
@@ -37,9 +37,9 @@ function rig (installed = false) {
     routeOfPort: () => undefined,
     broker: () => use,
     router: () => router.forBroker,
-    declared: () => installed ? DECLARED : undefined,
+    declared: () => installed ? own.declared ?? DECLARED : undefined,
     registry: view,
-    mayRun: () => installed,
+    mayRun: () => own.mayRun ?? installed,
     strike: () => undefined
   })
   const sent: ToIntegration[] = []
@@ -66,14 +66,14 @@ describe('the host an install tests, with no grant and nothing answering', () =>
   it('is given no handle for a code it uses when no network is brought: the browser answers a host with no grant nothing', async () => {
     const { hub, document, ask } = rig()
     hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code))
-    hub.attach(TESTED, document)
+    hub.attach(TESTED, document, undefined, 'install-check')
     expect(await ask({ type: 'use', id: 1, codes: [READ] }, 1)).toMatchObject({ ok: true, value: [null] })
   })
 
   it('is answered by the network the test brought: a handle on the functions of the code, and the chain the test describes', async () => {
     const { hub, document, ask } = rig()
     hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
-    hub.attach(TESTED, document)
+    hub.attach(TESTED, document, undefined, 'install-check')
     const handle = await ask({ type: 'use', id: 1, codes: [READ] }, 1)
     expect(handle).toMatchObject({ ok: true, value: [{ code: READ, functions: expect.arrayContaining(['chainId', 'getBalance']) as unknown }] })
     expect(handle.ok && (handle.value as Array<{ functions: string[] }>)[0]?.functions).toEqual(view.functionsFor(READ))
@@ -83,7 +83,7 @@ describe('the host an install tests, with no grant and nothing answering', () =>
   it('is refused unavailable for a read the network does not answer, and denied for a function the code does not have', async () => {
     const { hub, document, ask } = rig()
     hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
-    hub.attach(TESTED, document)
+    hub.attach(TESTED, document, undefined, 'install-check')
     expect(await ask({ type: 'call-code', id: 1, code: READ, fn: 'getBalance', args: ['0x0000000000000000000000000000000000000000', 'latest'] }, 1)).toMatchObject({ ok: false, code: 'unavailable' })
     expect(await ask({ type: 'call-code', id: 2, code: READ, fn: 'broadcastTransaction', args: ['0x00'] }, 2)).toMatchObject({ ok: false, code: 'denied' })
   })
@@ -91,7 +91,7 @@ describe('the host an install tests, with no grant and nothing answering', () =>
   it('leaves every other code, and a code it does not declare, to the browser', async () => {
     const { hub, document, ask } = rig()
     hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
-    hub.attach(TESTED, document)
+    hub.attach(TESTED, document, undefined, 'install-check')
     expect(await ask({ type: 'use', id: 1, codes: [OTHER] }, 1)).toMatchObject({ ok: true, value: [null] })
     expect(await ask({ type: 'call-code', id: 2, code: 'WEB3_SCORE_0_1', fn: 'websiteScore', args: ['x.eth'] }, 2)).toMatchObject({ ok: false, code: 'denied' })
   })
@@ -100,7 +100,31 @@ describe('the host an install tests, with no grant and nothing answering', () =>
     const { hub, document, ask } = rig(true)
     const withdraw = hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
     withdraw()
-    hub.attach(TESTED, document)
+    hub.attach(TESTED, document, undefined, 'install-check')
     expect(await ask({ type: 'use', id: 1, codes: [READ] }, 1)).toMatchObject({ ok: true, value: [null] })
+  })
+
+  it('brings nothing of the test to a host of the same principal that is not the test: not its network, not its declared list, not the right to run with no row on', async () => {
+    for (const kind of ['installed', 'on-the-fly', undefined] as const) {
+      // The installed declaration uses only OTHER; the test expects READ answered by its own chain.
+      const mine = { provides: [], uses: [OTHER] }
+      const kept = rig(true, { declared: mine })
+      kept.hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
+      kept.hub.attach(TESTED, kept.document, undefined, kind)
+      expect(await kept.ask({ type: 'use', id: 1, codes: [READ] }, 1)).toMatchObject({ ok: false, code: 'denied' })
+      expect(await kept.ask({ type: 'call-code', id: 2, code: READ, fn: 'chainId', args: [] }, 2)).toMatchObject({ ok: false, code: 'denied' })
+      // Its row is off: the test's expectation does not let it use the browser.
+      const off = rig(true, { mayRun: false })
+      off.hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
+      off.hub.attach(TESTED, off.document, undefined, kind)
+      expect(await off.ask({ type: 'use', id: 1, codes: [OTHER] }, 1)).toMatchObject({ ok: false, code: 'denied' })
+    }
+  })
+
+  it('still lets the install-check host use the browser with no row on, and answers it by the declaration the install expects', async () => {
+    const { hub, document, ask } = rig(true, { declared: { provides: [], uses: [OTHER] }, mayRun: false })
+    hub.expecting(TESTED, DECLARED, (code) => view.functionsFor(code), chain)
+    hub.attach(TESTED, document, undefined, 'install-check')
+    expect(await ask({ type: 'call-code', id: 1, code: READ, fn: 'chainId', args: [] }, 1)).toMatchObject({ ok: true, value: 1 })
   })
 })

@@ -79,8 +79,8 @@ export interface IntegrationHost extends HostPool {
   start: (principal: Principal, route?: TunnelKind) => Promise<AcquireResult>
   /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
   startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
-  /** Calls `observer` with the principal, the adapter and the route (none for the own host) of every host the pool forks, before the document is opened. The channel of the host is made there. */
-  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => void
+  /** Calls `observer` with the principal, the adapter, the route (none for the own host) and the kind of every host the pool forks, before the document is opened. The channel of the host is made there. */
+  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown) => void
   /** How long each host lives and whether the integration behind it is well. */
   readonly lifetime: IntegrationLifetime
   /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
@@ -122,7 +122,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
-      const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
+      const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown> = []
       let functionsOf: FunctionsOf = () => []
       let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
       const views = new Set<unknown>()
@@ -263,7 +263,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
             // Every stream ends in the turn the host does, so a connection routed through it never outlives the tunnel.
             adapter.on('exit', () => { bridge.close() })
           }
-          for (const observe of observers) observe(spec.principal, adapter, spec.route)
+          for (const observe of observers) observe(spec.principal, adapter, spec.route, spec.kind)
           return adapter
         },
         // A host the pool no longer holds has no kind: both of its declaration's sessions are cleared, the one in memory costing nothing when it was never made.

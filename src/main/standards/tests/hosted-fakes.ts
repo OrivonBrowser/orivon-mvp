@@ -4,7 +4,7 @@ import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile } from '../../integrations/tests/support.js'
-import type { AcquireResult } from '../../integration-host/host-pool.js'
+import type { AcquireResult, HostSpec } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders } from '../hosted-providers.js'
@@ -83,7 +83,7 @@ export function setup (options: SetupOptions = {}) {
   service.install(options.mine !== undefined ? installed(options.mine.declaration, options.mine.key) : installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : node, READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
-  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
+  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown> = []
   const started: Principal[] = []
   const startedRoutes: Array<'nym' | 'socks5' | 'integration' | undefined> = []
   let routeStarted: 'nym' | 'socks5' | 'integration' | undefined
@@ -108,7 +108,7 @@ export function setup (options: SetupOptions = {}) {
       }
     }),
     integrationHost: {
-      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => { observers.push(observer) },
+      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
       lifetime: {
         noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
