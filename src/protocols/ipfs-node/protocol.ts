@@ -3,12 +3,8 @@
 // about it.
 
 import type { NodeIdentity } from '../local-node/kind.js'
-import type { LocalNodeState } from '../local-node/protocol.js'
 
 export const IPFS_NODE_IDENTITY: NodeIdentity = { name: 'ipfs-node', noun: 'IPFS node' }
-
-/** What main tells the verifier host about the node (the wiring phase carries it over the host's own port). */
-export type IpfsNodeState = LocalNodeState
 
 /** What the verifier host tells the person when an IPFS mount waits on the node and it does not come. */
 export const IPFS_NODE_WORDS = { content: 'IPFS content', starting: "Orivon's IPFS node is still starting. Try again in a moment." } as const

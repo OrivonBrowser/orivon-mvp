@@ -11,7 +11,7 @@ the pinned-file check, the start, the idle stop and the backoff) is shared: see 
 
 **Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the process it runs
 in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main process's side is
-[`../../main/verifier/`](../../main/verifier/) (`ipfs-node.ts`).
+the IPFS package's `main/node-subsystem.ts`.
 
 **What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types).
 

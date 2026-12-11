@@ -4,6 +4,7 @@
 // its own; the subsystem passes in what it owns.
 
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { AnsweredRoute, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
@@ -11,7 +12,7 @@ import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
-import { ipfsNodeEndpoint } from './ipfs-node.js'
+import { localNodeEndpoint } from './local-nodes.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { hostShell } from './shell-serves.js'
@@ -83,6 +84,9 @@ export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowF
   const networkRows = new Set(sources.filter((source) => source.idle !== true && source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true && source.endpoint !== true).map((source) => source.row))
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
+
+/** The node's trustless-gateway endpoint the IPFS protocol reads from: where the list of local nodes says the node the host asks for by that name listens. */
+export const ipfsNodeEndpoint = (): string => localNodeEndpoint(IPFS_NODE_IDENTITY.name)
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
   const { routesOf } = inputs
