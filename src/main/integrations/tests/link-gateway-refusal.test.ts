@@ -6,6 +6,7 @@ import { gatewayRefusalOf, installedGatewayClaims } from '../gateway-claims.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { linkGatewayRefusalOf, linkGatewaysOf, linkHostRefusal } from '../link-gateway-refusal.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { OTHER_ORIGIN, builtIn, installed } from './support.js'
@@ -62,6 +63,10 @@ describe('the link hosts a protocol integration may list', () => {
     expect(made.integrations.change((rows) => add(rows, installed(first, '.demo', OTHER_ORIGIN))).ok).toBe(true)
     expect(refusalOf(await run())).toEqual({ code: 'gateway-declaration', words: `Demo pages was not added. Its gateway ${host} is refused: ${words}.` })
     expect(made.asked).toEqual([])
+  })
+
+  it('accepts the two hosts the IPFS package declares for its links, so the package installs where a browser ships it', () => {
+    expect(linkGatewayRefusalOf(IPFS_DECLARATION, [{ host: 'eth.limo', by: 'the browser' }, { host: 'eth.link', by: 'the browser' }])).toBeUndefined()
   })
 
   it('refuses a host a name resolver of the same site lists, when the resolver is checked before it', async () => {
