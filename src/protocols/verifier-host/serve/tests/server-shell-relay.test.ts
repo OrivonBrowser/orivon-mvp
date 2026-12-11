@@ -32,7 +32,7 @@ const TOKEN = 'a-secret-chosen-at-random'
 const verifierBytes = Buffer.from('from the verifier')
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path): Promise<GatheredFile> => ({ servedPath: path, size: verifierBytes.length, body: (async function * () { yield verifierBytes })() }),
   ddoc: () => ({ status: 'met', refusals: [] })

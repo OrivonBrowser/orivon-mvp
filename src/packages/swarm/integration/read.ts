@@ -51,7 +51,7 @@ export interface GetDeps {
 export type Get = (context: IntegrationCallContext, reference: unknown, path?: unknown) => Promise<Uint8Array>
 
 /** The file at `path` of `site`, held to `MAX_READ_BYTES`: a folder, a file past the bound and what the node could not serve each end the call as the asker is told. */
-async function readFile (deps: GetDeps, site: MountedSite, path: string | undefined, signal: AbortSignal): Promise<Uint8Array> {
+async function readFile (deps: GetDeps, site: Pick<MountedSite, 'open'>, path: string | undefined, signal: AbortSignal): Promise<Uint8Array> {
   const file = await site.open(targetOf(path), undefined, signal)
   if (file.listing === true) throw deps.refusal('that names a folder, not a file')
   if (file.size > MAX_READ_BYTES) throw deps.limit(`the file is ${String(file.size)} bytes, over the limit of ${String(MAX_READ_BYTES)}`)

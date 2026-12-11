@@ -8,7 +8,7 @@ import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /**
- * The CID a pin may record for a mounted site, or undefined when its root names none. A root that is a CID is the host's own word. A root that is an identity (a site an installed
+ * The CID a pin may record for a mounted site, or undefined when its root names none (a DDOC bundle's hash is no CID). A root that is an identity (a site an installed
  * reader read: the IPFS and Swarm readers are such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
  * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID. A DNS name's value the browser read itself
  * names its content outright, as a record of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified. A key's latest
@@ -16,7 +16,7 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
  * is rated at limits the page, and `keyedByReader` says the chain from the key to the CID was never checked here. Any other reader's word about a CID the record does not name is not a content address the pin may keep.
  */
 function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): { readonly cid: string, readonly keyedByReader?: { readonly row: string } } | undefined {
-  if (!('identity' in root)) return root.kind === 'ddoc' ? undefined : { cid: root.cid }
+  if (!('identity' in root)) return undefined
   const served = provenance.servedFrom
   if (served?.record === undefined) return undefined
   const read = readPointerOf(served.record, pointer, provenance.pointers)
@@ -49,7 +49,7 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   const first = provenance.pointers[0]
   if (first?.step === 'contenthash' && first.pointer.kind === 'url') {
     const root = provenance.root
-    const anchored = root !== undefined && !('identity' in root) && root.kind === 'ddoc'
+    const anchored = root !== undefined && !('identity' in root)
     if (first.pointer.scheme === 'http' && !anchored) throw new Error(`${provenance.host} came over plain HTTP, and a bundle that crossed the network in clear text is never installed`)
     return undefined
   }

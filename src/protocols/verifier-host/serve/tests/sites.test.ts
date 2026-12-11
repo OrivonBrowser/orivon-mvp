@@ -27,7 +27,7 @@ const SWARM_A = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f16
 const SWARM_B = referenceCid('ab'.repeat(32))
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
 const GATEWAYS_ON = setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on')
-const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+const site: MountedSite = { gatherer: 'stub', root: { identity: `cid:${CID_A}` }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function registry (resolve: () => Promise<NameRecord[]>): { registry: ProtocolRegistry, calls: { n: number } } {
   const calls = { n: 0 }
@@ -287,7 +287,7 @@ describe('Sites -- stale-while-revalidate', () => {
       const mounts = { node: true }
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
       const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
-      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
+      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${SWARM_B}` } }) }
       const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
       return { clock, mounts, sites: sitesOf(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
     }
@@ -547,7 +547,7 @@ describe('Sites -- stale-while-revalidate', () => {
       const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
       const asked: string[] = []
-      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: records[0]?.pointer.kind === 'ipfs' ? { kind: 'ipfs', cid: records[0].pointer.cid } : site.root } } }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: records[0]?.pointer.kind === 'ipfs' ? { identity: `cid:${records[0].pointer.cid}` } : site.root } } }
       const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
       await sites.get('a.eth', P)
       await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
@@ -558,7 +558,7 @@ describe('Sites -- stale-while-revalidate', () => {
     })
 
     describe('found by the root it serves', () => {
-      const mounted = (cid: string): MountedSite => ({ ...site, root: { kind: 'ipfs', cid } })
+      const mounted = (cid: string): MountedSite => ({ ...site, root: { identity: `cid:${cid}` } })
       function held () {
         const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
         const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
@@ -571,7 +571,7 @@ describe('Sites -- stale-while-revalidate', () => {
         const { sites } = held()
         await sites.get('a.eth', P)
         await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
-        expect((await sites.held('a.eth', P, CID_A))?.site.root).toEqual({ kind: 'ipfs', cid: CID_A })
+        expect((await sites.held('a.eth', P, CID_A))?.site.root).toEqual({ identity: `cid:${CID_A}` })
         expect(await sites.held('a.eth', P, CID_B)).toBeUndefined()
         expect(await sites.held('a.eth', 'https://other.example', CID_A)).toBeUndefined()
         expect(await sites.held('b.eth', P, CID_A)).toBeUndefined()

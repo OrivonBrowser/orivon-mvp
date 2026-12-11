@@ -38,7 +38,7 @@ async function outcomeOf (setup: ReturnType<typeof harness>, said: NameOutcome):
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const mount = (provedBy: readonly string[], nameRow?: string): SiteProvenance => ({
-  host: HOST, resolver: 'name-resolver', ...(nameRow === undefined ? {} : { nameRow }), root: { kind: 'ipfs', cid: CID },
+  host: HOST, resolver: 'name-resolver', ...(nameRow === undefined ? {} : { nameRow }), root: { identity: `cid:${CID}` },
   pointers: [{ step: 'contenthash', name: HOST, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Web2 names', proven: true, provedBy } }],
   ddoc: { status: 'met', refusals: [] }, mountedAt: 1
 })

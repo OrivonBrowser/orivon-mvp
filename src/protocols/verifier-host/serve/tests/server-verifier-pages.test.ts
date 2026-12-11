@@ -29,7 +29,7 @@ let file: Partial<GatheredFile> = {}
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, range) => ({ servedPath: path, size: BODY.length, body: (async function * () { yield range === undefined ? BODY : BODY.subarray(range.start, range.end + 1) })(), ...file }),
   ddoc: () => ({ status: 'met', refusals: [] })

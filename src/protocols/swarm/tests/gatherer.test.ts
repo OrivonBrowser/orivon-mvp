@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { concat } from 'viem'
 import type { MountedSite } from '../../resolution/providers.js'
-import { ResolutionError, rootId } from '../../resolution/records.js'
+import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import type { SwarmGathererOptions } from '../gatherer.js'
@@ -32,7 +32,7 @@ function harness (store = new Map<string, Uint8Array>(), options: Partial<SwarmG
   return { store, swarm, feeds, gatherer }
 }
 
-async function read (site: MountedSite, path: string, range?: { start: number, end: number }): Promise<string> {
+async function read (site: Pick<MountedSite, 'open'>, path: string, range?: { start: number, end: number }): Promise<string> {
   const file = await site.open(path, range)
   const parts: Uint8Array[] = []
   for await (const part of file.body) parts.push(part)
@@ -257,11 +257,11 @@ describe('the Swarm gatherer', () => {
     it('shows a newer update on the next mount, and never an older one after it', async () => {
       const { store, feedRoot, roots } = await feedSite(2)
       const { gatherer, feeds } = harness(store)
-      expect(rootId((await gatherer.mount('x', [recordFor(feedRoot)])).root!)).toBe(referenceCid(roots[1]!))
+      expect((await gatherer.mount('x', [recordFor(feedRoot)])).root.cid).toBe(referenceCid(roots[1]!))
       const root = buildSite({ 'index.html': 'update 2' }, store)
       const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 2, wrapped: legacyUpdate(root) })
       store.set(signed.address, signed.chunk)
-      expect(rootId((await gatherer.mount('x', [recordFor(feedRoot)])).root!)).toBe(referenceCid(root))
+      expect((await gatherer.mount('x', [recordFor(feedRoot)])).root.cid).toBe(referenceCid(root))
       store.delete(signed.address)
       await expect(gatherer.mount('x', [recordFor(feedRoot)])).rejects.toMatchObject({ failure: 'unavailable' })
       expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)

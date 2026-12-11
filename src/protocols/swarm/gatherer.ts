@@ -144,7 +144,21 @@ function rootOf (record: NameRecord): string {
   return reference
 }
 
-export function createSwarmGatherer (options: SwarmGathererOptions): DataGatherer {
+/** What a Swarm mount is rooted at: the root chunk's address as a CIDv1 of codec swarm-manifest over keccak-256, the CID form of its reference. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface SwarmRoot {
+  readonly kind: 'swarm'
+  readonly cid: string
+}
+
+/** A site this gatherer mounts: a `MountedSite` whose root is the CID of the reference it was read from. */
+export type SwarmSite = Omit<MountedSite, 'root'> & { readonly root: SwarmRoot }
+
+/** What `createSwarmGatherer` makes: a data gatherer whose mounts are rooted at the reference they read. */
+export type SwarmGatherer = Omit<DataGatherer, 'mount'> & {
+  readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<SwarmSite>
+}
+
+export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGatherer {
   const limits: SwarmLimits = { ...DEFAULT_LIMITS, ...options.limits }
   /** No pool without an endpoint: the host starts with none configured, and each mount then says why nothing loads. */
   const deps: ChunkDeps | undefined = options.endpoints.length === 0
@@ -158,7 +172,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<SwarmSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')

@@ -9,7 +9,7 @@ import type { DataGatherer, MountHints, MountedSite } from '../resolution/provid
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PARTY = 'fetch for app.example'
@@ -24,13 +24,13 @@ const record: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: {
 const mountedBy = (row: string, root: MountedSite['root'] | null): MountedSite =>
   ({ gatherer: row, root: root ?? undefined, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
 
-function source (row: string, root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }): DataGatherer & { readonly hints: (MountHints | undefined)[] } {
+function source (row: string, root: MountedSite['root'] | null = { identity: `cid:${CID}` }): DataGatherer & { readonly hints: (MountHints | undefined)[] } {
   const hints: (MountHints | undefined)[] = []
   return { id: row, hints, supports: () => true, async mount (_name, _records, _signal, _partition, given) { hints.push(given); return mountedBy(row, root) } }
 }
 
 const walk = async (sources: Record<string, DataGatherer>, over: Partial<WalkRequest> = {}) =>
-  await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row) })) })])
+  await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asHashingIpfsRow(row) })) })])
     .walk('record:ipfs', [record], { order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, ...over })
 
 describe('a walk for a page', () => {

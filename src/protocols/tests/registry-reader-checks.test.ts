@@ -142,16 +142,17 @@ describe('an installed reader that does not say so', () => {
   })
 })
 
-describe('a source of the host\'s own', () => {
-  it('cannot name the reader whose word its answer rests on: only the walk does', async () => {
-    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }, { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }) }), ipfsRecord, IPFS_NODE)
+describe('a source that names the reader whose word its answer rests on', () => {
+  const claimed = { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }
+  const sources = { [READER]: reports({ identity: `cid:${CID}` }, claimed) }
+
+  it('is not believed: only the walk names a reader, and none for a row that does not say it hashes the content', async () => {
+    const walked = await walk(registryOf(sources, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), ipfsRecord, READER)
     expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
   })
 
-
-  it('is verified by the hashes the host made, and names no reader: its bytes are nobody\'s word', async () => {
-    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }) }), ipfsRecord, IPFS_NODE)
-    expect(walked.site.servedFrom).toMatchObject({ source: IPFS_NODE, checks: 'verified' })
-    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  it('is not believed for a row that says it hashes the content either: the walk names the row itself', async () => {
+    const walked = await walk(registryOf(sources, { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }), ipfsRecord, READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: READER } })
   })
 })

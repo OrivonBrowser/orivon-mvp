@@ -5,12 +5,14 @@ import type { ContentPointer, NameRecord, RecordType } from '../resolution/recor
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { referenceCid } from '../swarm/reference.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_HASHING_ROWS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 // What a source says it loaded is checked against the record it was asked to load (`../../standards/record-identity.ts`): a report the record does
 // not allow is a source that sent what failed its check, and the walk goes on to the next row.
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+const SWARM_CID = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e')
 const ARWEAVE_ID = 'bNbA3TEQVL60xlgCcqdz4ZPHFZ711cZ3hmkpGttDt_U'
 const MIRROR = 'https://arweave.example#mirror'
 const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
@@ -34,10 +36,12 @@ const walk = async (registry: ProtocolRegistry, records: NameRecord[], order: re
   await registry.walk('a.eth', records, { order, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000 })
 
 const GATEWAYS_ON = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'on')
+/** Both rows of the package as readers that hash every block of the content themselves, whose report of `cid:<cid>` the walk takes as the check. */
+const HASHING = IPFS_HASHING_ROWS
 
 describe('a source that reports an identity the record does not name', () => {
   it('is a source fault, and the next row loads the site', async () => {
-    const registry = registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: OTHER_CID }), [IPFS_GATEWAYS]: reports({ kind: 'ipfs', cid: CID }) })
+    const registry = registryOf({ [IPFS_NODE]: reports({ identity: `cid:${OTHER_CID}` }), [IPFS_GATEWAYS]: reports({ identity: `cid:${CID}` }) }, HASHING)
     const walked = await walk(registry, [typed('ipfs', { kind: 'ipfs', cid: CID })], GATEWAYS_ON)
     expect(walked.site.servedFrom).toMatchObject({ source: IPFS_GATEWAYS, checks: 'verified' })
     expect(walked.site.servedFrom?.failed).toEqual([expect.objectContaining({ source: IPFS_NODE, failure: 'unverifiable', sourceFault: true })])
@@ -45,7 +49,7 @@ describe('a source that reports an identity the record does not name', () => {
   })
 
   it('ends the load as a source fault when no row reports what the record names', async () => {
-    const registry = registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: OTHER_CID }), [IPFS_GATEWAYS]: reports({ kind: 'swarm', cid: CID }) })
+    const registry = registryOf({ [IPFS_NODE]: reports({ identity: `cid:${OTHER_CID}` }), [IPFS_GATEWAYS]: reports({ identity: `cid:${SWARM_CID}` }) }, HASHING)
     const error = await walk(registry, [typed('ipfs', { kind: 'ipfs', cid: CID })], GATEWAYS_ON).catch((e: unknown) => e)
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
@@ -91,7 +95,7 @@ describe('an installed source that reports an identity of its own kind', () => {
   })
 
   it('cannot report an IPFS content id a provider has rated', async () => {
-    const error = await walk(registryOf({ [MIRROR]: reports({ kind: 'ipfs', cid: CID }) }, installed), [record], order).catch((e: unknown) => e)
+    const error = await walk(registryOf({ [MIRROR]: reports({ identity: `cid:${CID}` }) }, installed), [record], order).catch((e: unknown) => e)
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
 

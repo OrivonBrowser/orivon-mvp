@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha256, sha512 } from 'multiformats/hashes/sha2'
-import { SourceNotRunning, rootId } from '../../resolution/records.js'
+import { SourceNotRunning } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { generateKeyPair } from '@libp2p/crypto/keys'
@@ -26,7 +26,7 @@ function gatherer (gw = fakeGateways(dag.blocks), txt: Record<string, string> = 
 
 const onChain = (pointer: NameRecord['pointer']): NameRecord => ({ type: 'contenthash', pointer, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
-async function read (site: MountedSite, path: string): Promise<string> {
+async function read (site: Pick<MountedSite, 'open'>, path: string): Promise<string> {
   const file = await site.open(path)
   let text = ''
   for await (const chunk of file.body) text += new TextDecoder().decode(chunk)
@@ -173,7 +173,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
       return await gw.fetch(url, init)
     }
     const site = await nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain({ kind: 'ipns-key', key: name })])
-    expect(rootId(site.root!)).toBe(dag.root.toString())
+    expect(site.root.cid).toBe(dag.root.toString())
     expect(asked).toBe(2)
   })
 

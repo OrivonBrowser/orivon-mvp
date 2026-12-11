@@ -8,7 +8,7 @@ import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
-import { DEFAULT_WITH_IPFS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -26,7 +26,7 @@ const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repe
 const signal = (): AbortSignal => new AbortController().signal
 
 /** `root: null` is a source that vouches for no identity. */
-const mounted = (row: string, root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }): MountedSite =>
+const mounted = (row: string, root: MountedSite['root'] | null = { identity: `cid:${CID}` }): MountedSite =>
   ({ gatherer: row, root: root ?? undefined, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
 
 type Source = DataGatherer & { readonly calls: unknown[] }
@@ -37,7 +37,7 @@ function source (row: string, behaviour: () => Promise<MountedSite> = async () =
 }
 
 const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
-  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row) })) })])
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asHashingIpfsRow(row) })) })])
 
 const request = (overrides: Partial<WalkRequest> = {}): WalkRequest =>
   ({ order: DEFAULT_WITH_IPFS, signal: signal(), deadlineAt: Date.now() + 10_000, loading: (row) => { events.push(`loading ${row}`) }, ...overrides })

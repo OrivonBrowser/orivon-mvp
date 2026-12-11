@@ -21,7 +21,7 @@ const NONE_BOUNDED: RepliedClaims = { of: () => undefined, bounded: () => true }
 
 const outcome = (provedBy?: readonly string[]): NameOutcome => ({ kind: 'address', addresses: ['93.184.216.34'], ...(provedBy === undefined ? {} : { provedBy }) })
 const mount = (provedBy: readonly string[] | undefined, via: 'integration' | 'chain' = 'integration'): SiteProvenance => ({
-  host: HOST, resolver: 'name-resolver', nameRow: ROW, root: { kind: 'ipfs', cid: CID },
+  host: HOST, resolver: 'name-resolver', nameRow: ROW, root: { identity: `cid:${CID}` },
   pointers: [{
     step: 'contenthash', name: HOST, pointer: { kind: 'ipfs', cid: CID },
     provenance: via === 'chain' ? { via: 'chain', block: 9, offchain: false, answeredBy: { id: BEST, provider: 'Node', proven: false } } : { via: 'integration', provider: 'ENS', proven: true, ...(provedBy === undefined ? {} : { provedBy }) }

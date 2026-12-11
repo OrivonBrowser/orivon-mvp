@@ -25,7 +25,7 @@ function held (heldMs: number): Fetch {
   }
 }
 
-const text = async (site: MountedSite): Promise<string> => {
+const text = async (site: Pick<MountedSite, 'open'>): Promise<string> => {
   let out = ''
   for await (const chunk of (await site.open('/index.html')).body) out += new TextDecoder().decode(chunk)
   return out

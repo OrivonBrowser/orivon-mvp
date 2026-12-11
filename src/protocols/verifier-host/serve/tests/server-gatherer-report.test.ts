@@ -83,7 +83,7 @@ async function ended (progress: LoadProgress): Promise<void> {
 /** A site that streams a page of 192 KB in three chunks, and hands what `open` is given to `seen`. */
 const streaming = (open: (path: string, report: StepReport | undefined) => void): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: 'ipfs-node', checks: 'verified' },
   open: async (path, _range, _signal, report) => {
@@ -100,7 +100,7 @@ describe('what a gatherer says while the document is read, on the page step', ()
     // The clock never moves: the first block is said at once and the rest as the document's read ends.
     const gatherer = createIpfsGatherer({ fetch: gateways.fetch, gateways: ['https://a.gateway'], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), now: () => 1_000 })
     const mounted = await gatherer.mount('doc.eth', [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'fixture' } }], undefined, 'site')
-    const { record, progress, pageLines } = loaded({ ...mounted, servedFrom: { source: 'ipfs-node', checks: 'verified' } })
+    const { record, progress, pageLines } = loaded({ ...mounted, root: { identity: `cid:${mounted.root.cid}` }, servedFrom: { source: 'ipfs-node', checks: 'verified' } })
     records.set('blocks.eth', record)
     expect(await get('blocks.eth', DOCUMENT)).toBe(200)
     await ended(progress)

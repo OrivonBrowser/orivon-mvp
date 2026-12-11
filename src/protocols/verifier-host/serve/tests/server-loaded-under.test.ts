@@ -22,7 +22,7 @@ const PAGE = Buffer.from('<h1>home</h1>')
 
 const mount = (over: Partial<MountedSite>): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { yield range === undefined ? PAGE : PAGE.subarray(range.start, range.end + 1) })() }),
   ddoc: () => ({ status: 'met', refusals: [] }),

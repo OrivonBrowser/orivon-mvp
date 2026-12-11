@@ -57,14 +57,14 @@ function harness (store: Map<string, Uint8Array>, kept: ReadonlyMap<string, Uint
   return { swarm, gatherer }
 }
 
-async function readBytes (site: MountedSite, path: string, signal?: AbortSignal): Promise<Uint8Array> {
+async function readBytes (site: Pick<MountedSite, 'open'>, path: string, signal?: AbortSignal): Promise<Uint8Array> {
   const file = await site.open(path, undefined, signal)
   const parts: Uint8Array[] = []
   for await (const part of file.body) parts.push(part)
   return concat(parts)
 }
 
-const read = async (site: MountedSite, path: string): Promise<string> => text(await readBytes(site, path))
+const read = async (site: Pick<MountedSite, 'open'>, path: string): Promise<string> => text(await readBytes(site, path))
 
 /** The address of the chunk holding exactly `content`. */
 function addressOf (store: ReadonlyMap<string, Uint8Array>, content: string): string {

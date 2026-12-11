@@ -2,21 +2,32 @@ import { describe, expect, it } from 'vitest'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { contentAddressOf, namesKey } from '../content-address.js'
+import { checkedByReader } from './reader-checked.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 
 function provenance (pointers: SiteProvenance['pointers']): SiteProvenance {
-  return { host: 'site.eth', resolver: 'ens', root: { kind: 'ipfs', cid: CID }, pointers, ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  return { host: 'site.eth', resolver: 'ens', root: { identity: `cid:${CID}` }, pointers, ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+}
+
+/** A Swarm reference as the CID the reader reports for it: the CID of an IPFS record is no spelling of it. */
+const SWARM_CID = `bah5acgza${'a'.repeat(52)}`
+
+/** `provenance`, as the walk leaves it for a reader that reported the CID the first hop names: only such an answer is a content address a pin may keep. */
+function viaReader (pointers: SiteProvenance['pointers']): SiteProvenance {
+  const first = pointers[0]
+  const swarm = first?.step === 'contenthash' && (first.pointer.kind === 'swarm' || first.record === 'bzz')
+  return { ...provenance(pointers), root: { identity: `cid:${swarm ? SWARM_CID : CID}` }, servedFrom: checkedByReader(swarm ? 'bzz' : 'ipfs') }
 }
 
 describe('contentAddressOf', () => {
   it('records the root, what the contenthash named, and the block it was proven at', () => {
-    expect(contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])))
+    expect(contentAddressOf(viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])))
       .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true })
   })
 
   it('records a node that cannot prove its answers, and leaves Helios unrecorded', () => {
-    const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy } }])
+    const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy } }])
     expect(contentAddressOf(answered({ id: 'drpc', provider: 'dRPC', proven: false })))
       .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } })
     expect(contentAddressOf(answered({ id: 'helios', provider: 'Helios', proven: true }))).not.toHaveProperty('answeredBy')
@@ -34,38 +45,36 @@ describe('contentAddressOf', () => {
     const { root: _root, ...rootless } = provenance([http])
     expect(() => contentAddressOf({ ...rootless, ddoc: { status: 'unchecked', refusals: [] } })).toThrow(/plain HTTP/)
     expect(() => contentAddressOf({ ...provenance([http]), root: { identity: `btih:${'0a'.repeat(20)}` } })).toThrow(/plain HTTP/)
-    expect(() => contentAddressOf({ ...provenance([http]), root: { kind: 'ipfs', cid: CID } })).toThrow(/plain HTTP/)
+    expect(() => contentAddressOf({ ...provenance([http]), root: { identity: `cid:${CID}` } })).toThrow(/plain HTTP/)
   })
 
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
-    expect(contentAddressOf(provenance([
+    expect(contentAddressOf(viaReader([
       { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },
       { step: 'dnslink', domain: 'a.example', target: `/ipfs/${CID}` }
     ]))).toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
   })
 
-  it('records a Swarm site, a signed feed hop counting as verified', () => {
-    const swarm = { ...provenance([
-      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
-      { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: CID }
-    ]), root: { kind: 'swarm' as const, cid: CID } }
-    expect(contentAddressOf(swarm)).toEqual({ cid: CID, via: 'swarm', block: 7, pointersVerified: true })
+  it('records a Swarm site', () => {
+    const swarm = viaReader([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])
+    expect(contentAddressOf(swarm)).toEqual({ cid: SWARM_CID, via: 'swarm', block: 7, pointersVerified: true })
   })
 
   it('records the text record a site was mounted from, and nothing for the owner\'s contenthash', () => {
     const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
-    const fromRecord = (record: 'ipfs' | 'bzz' | 'contenthash', pointer: ContentPointer, kind: 'ipfs' | 'swarm'): SiteProvenance =>
-      ({ ...provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: helios, ...(record === 'contenthash' ? {} : { record }) }]), root: { kind, cid: CID } })
-    expect(contentAddressOf(fromRecord('ipfs', { kind: 'ipfs', cid: CID }, 'ipfs'))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
-    expect(contentAddressOf(fromRecord('bzz', { kind: 'swarm', cid: CID }, 'swarm'))).toEqual({ cid: CID, via: 'swarm', record: 'bzz', block: 7, pointersVerified: true })
-    expect(contentAddressOf(fromRecord('contenthash', { kind: 'ipfs', cid: CID }, 'ipfs'))).not.toHaveProperty('record')
+    const fromRecord = (record: 'ipfs' | 'bzz' | 'contenthash', pointer: ContentPointer): SiteProvenance =>
+      viaReader([{ step: 'contenthash', name: 'site.eth', pointer, provenance: helios, ...(record === 'contenthash' ? {} : { record }) }])
+    expect(contentAddressOf(fromRecord('ipfs', { kind: 'ipfs', cid: CID }))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('bzz', { kind: 'swarm', cid: SWARM_CID }))).toEqual({ cid: SWARM_CID, via: 'swarm', record: 'bzz', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('contenthash', { kind: 'ipfs', cid: CID }))).not.toHaveProperty('record')
   })
 
   it.each([
-    ['an Arweave record', { kind: 'arweave' as const, id: 'a'.repeat(43) }],
-    ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }]
-  ])('refuses a site mounted from %s', (_what, pointer) => {
-    expect(() => contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }]))).toThrow(/IPFS or Swarm/)
+    ['an Arweave record', { kind: 'arweave' as const, id: 'a'.repeat(43) }, 'arw' as const, `arw:${'a'.repeat(43)}`],
+    ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }, 'magnet' as const, `btih:${'a'.repeat(40)}`]
+  ])('refuses a site mounted from %s, whose reader reported the identity the record names and was believed for it', (_what, pointer, record, identity) => {
+    const hop = { step: 'contenthash' as const, name: 'site.eth', pointer, provenance: { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+    expect(() => contentAddressOf({ ...provenance([hop]), root: { identity }, servedFrom: checkedByReader(record) })).toThrow(/IPFS or Swarm/)
   })
 
   it('refuses a site with no root, and a site whose root is a DDOC bundle', () => {
@@ -200,9 +209,9 @@ describe('contentAddressOf', () => {
       expect(namesKey(provenance([]))).toBe(false)
     })
 
-    it('leaves a key the browser itself hashed the content of as it was: verified when the signed record was', () => {
-      const hashed = { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios }, { step: 'ipns-record', key: KEY, sequence: 3n, target: CID }]), root: { kind: 'ipfs' as const, cid: CID } }
-      expect(contentAddressOf(hashed)).toEqual({ cid: CID, via: 'ipns-key', block: 7, pointersVerified: true })
+    it('records nothing for the content of a key that no reader named, though a signed record of the key was followed: no hash of the browser\'s stands behind it', () => {
+      const unnamed = provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios }, { step: 'ipns-record', key: KEY, sequence: 3n, target: CID }])
+      expect(() => contentAddressOf(unnamed)).toThrow(/IPFS or Swarm/)
     })
   })
 
@@ -213,7 +222,7 @@ describe('contentAddressOf', () => {
 
 describe('contentAddressOf, for a name a name resolver said', () => {
   const said = (proof: { readonly proven: boolean, readonly block?: number, readonly provedBy?: readonly string[] }, nameRow: string | null = 'rcarried'): SiteProvenance => ({
-    ...provenance([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }]),
+    ...viaReader([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }]),
     ...(nameRow === null ? {} : { nameRow })
   })
   // The rows of main's list: a package the build carries and a resolver a person installed. The pin cannot tell them apart, and does not need to: it records the registry id.

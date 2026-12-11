@@ -26,7 +26,7 @@ const BYTES = Buffer.from('run()')
 const openedBehind: boolean[] = []
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (_path, range, _signal, _report, _query, behind): Promise<GatheredFile> => {
     openedBehind.push(behind === true)

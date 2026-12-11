@@ -6,7 +6,7 @@
 import { readCapped } from '../../../protocols/gateways/gateways.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
-import type { DataGatherer } from '../../../protocols/resolution/providers.js'
+import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
@@ -45,7 +45,7 @@ export interface KeepDeps {
   /** Reaches the node's endpoint and nothing else: the page's `fetch`, which the browser holds to the pattern the declaration lists. */
   readonly send: Send
   /** The node's row alone, which the read-back after an add is made through: a gatherer with the node's endpoint and no gateway, so no public source can vouch for an added CID. */
-  readonly readBack: Pick<DataGatherer, 'mount'>
+  readonly readBack: Pick<IpfsGatherer, 'mount'>
   /** Told each time the node passed its health check and has the features asked for: what waited for the node may be tried again. */
   readonly readied?: () => void
   /**

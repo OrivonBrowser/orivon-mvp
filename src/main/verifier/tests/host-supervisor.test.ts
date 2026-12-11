@@ -175,7 +175,7 @@ describe('HostSupervisor', () => {
     const reply = supervisor.request(ASK)
     const sent = hosts[0]?.sent[1] as { id: number }
     // 'name-forget' promises a count of what was forgotten, never a SiteProvenance -- this looks like one, but for the wrong request.
-    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
+    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { identity: `cid:${'bafy'}` }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
     await expect(reply).rejects.toThrow(/name-forget.*not one/)
   })
 

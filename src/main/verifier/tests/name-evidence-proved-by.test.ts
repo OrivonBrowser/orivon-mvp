@@ -14,7 +14,7 @@ function provenance (answeredBy: { id: string, provider: string, proven?: boolea
   return {
     host: 'site.eth',
     resolver: 'ens',
-    root: { kind: 'ipfs', cid: CID },
+    root: { identity: `cid:${CID}` },
     pointers: answeredBy.map((node) => ({ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipfs' as const, cid: CID }, provenance: chain(node.id, node.provider, node.proven) })),
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000
@@ -66,7 +66,7 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
 
 // A name resolver that proves its answer through its own reads names the nodes those reads went through on the record it answers with.
 const resolverStep = (provedBy: readonly string[] | undefined, proven = true): SiteProvenance['pointers'][number] => ({ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'ENS', proven, ...(provedBy === undefined ? {} : { provedBy }) } })
-const throughResolver = (...steps: SiteProvenance['pointers']): SiteProvenance => ({ host: 'site.eth', resolver: 'name-resolver', nameRow: 'r1', root: { kind: 'ipfs', cid: CID }, pointers: steps, ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 60_000 })
+const throughResolver = (...steps: SiteProvenance['pointers']): SiteProvenance => ({ host: 'site.eth', resolver: 'name-resolver', nameRow: 'r1', root: { identity: `cid:${CID}` }, pointers: steps, ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 60_000 })
 
 describe('the Ethereum node rows a resolver\'s record names', () => {
   it('is the row of each node the resolver\'s reads went through, beside the resolver\'s own row', () => {

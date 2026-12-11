@@ -38,7 +38,7 @@ function provenance (pointer: Parameters<typeof step>[0], source: string, via?: 
     resolver: 'name-resolver',
     nameRow: 'r1',
     pointers: [step(pointer)],
-    root: { kind: 'ipfs', cid: CID },
+    root: { identity: `cid:${CID}` },
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,
     servedFrom: { source, checks: 'verified', ...(via === undefined ? {} : { via }) }

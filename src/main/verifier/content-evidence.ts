@@ -89,10 +89,8 @@ export function contentOf (provenance: SiteProvenance, pointersVerified: boolean
   if ('identity' in root && reader === undefined && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
   if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...said }
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
-  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
-  return root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
-    : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
+  if (provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
+  return { source: 'live', tree: root.bundleHash, pointersVerified, ...said }
 }
 
 /**

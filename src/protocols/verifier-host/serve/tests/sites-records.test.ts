@@ -23,7 +23,7 @@ const LABEL = `record:ipfs:cid:${CID}`
 
 interface Mount { readonly name: string, readonly partition: string | undefined, readonly hints: MountHints | undefined }
 
-function rig (root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }) {
+function rig (root: MountedSite['root'] | null = { identity: `cid:${CID}` }) {
   const mounts: Mount[] = []
   const resolved: string[] = []
   const gatherer: DataGatherer = {

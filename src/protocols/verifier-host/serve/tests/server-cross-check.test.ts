@@ -44,7 +44,7 @@ function openFile (path: string, range?: { start: number, end: number }): Gather
 const opens: string[] = []
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, range) => { opens.push(path); return openFile(path, range) },
   ddoc: () => ({ status: 'met', refusals: [] })

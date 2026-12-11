@@ -110,8 +110,17 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => LOADABLE.has(r.pointer.kind))
 }
 
+/** What an IPFS mount is rooted at: the CIDv1 in base32 whose blocks every served byte was checked against. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface IpfsRoot {
+  readonly kind: 'ipfs'
+  readonly cid: string
+}
+
+/** A site this gatherer mounts: a `MountedSite` whose root is the CID it was read from. */
+export type IpfsSite = Omit<MountedSite, 'root'> & { readonly root: IpfsRoot }
+
 /** A mounted site that can also be read with more patience: `within` is the same site (its blocks, memory and verdicts) waiting `patienceMs` for a block's first byte when that is longer than the gatherer waits (`lengthened`). */
-export type PatientSite = MountedSite & { readonly within: (patienceMs: number) => MountedSite }
+export type PatientSite = IpfsSite & { readonly within: (patienceMs: number) => IpfsSite }
 
 /** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition, or for every one. */
 export type IpfsGatherer = Omit<DataGatherer, 'mount'> & {
@@ -208,7 +217,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
         throw error
       }
 
-      const siteOver = (reading: BlockSource): MountedSite => ({
+      const siteOver = (reading: BlockSource): IpfsSite => ({
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
@@ -262,7 +271,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
           return { status: 'met', refusals: seen }
         }
       })
-      return Object.assign(siteOver(counted), { within: (patienceMs: number): MountedSite => siteOver(counted.within(patienceMs)) })
+      return Object.assign(siteOver(counted), { within: (patienceMs: number): IpfsSite => siteOver(counted.within(patienceMs)) })
     }
   }
 }

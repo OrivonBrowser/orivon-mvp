@@ -158,7 +158,7 @@ describe('isFromHost gather-call', () => {
 })
 
 describe('isHostReplyValue, for where a site was served from', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
   it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: `0x${'a'.repeat(40)}:eth` } }])('accepts %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(servedFrom === undefined ? {} : { servedFrom }) })).toBe(true)
@@ -170,7 +170,7 @@ describe('isHostReplyValue, for where a site was served from', () => {
 })
 
 describe('isHostReplyValue, for the source a site was loaded through', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
   it.each([undefined, { id: 'ipfs-node', name: 'IPFS node' }, { id: 'pinning@ipfs', name: 'Pinning gateway' }])('accepts %j', (source) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(source === undefined ? {} : { source }) })).toBe(true)
@@ -198,7 +198,7 @@ describe('isHostReplyValue, for a served-from the host clamped', () => {
 })
 
 describe('isHostReplyValue, for the widened record model', () => {
-  const base = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const base = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
   const onAddress = { via: 'address' }
   const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
   const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onAddress, ...extra })
@@ -290,11 +290,13 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'torrent' })] })).toBe(false)
   })
 
-  it('accepts a DDOC bundle root and no root, and refuses a malformed root', () => {
+  it('accepts a DDOC bundle root and no root, and refuses a malformed root, and the root of a CID a gatherer of the host checked, which no host sends any more', () => {
     expect(mount({ root: { kind: 'ddoc', bundleHash: `sha256:${'d'.repeat(64)}` } })).toBe(true)
     expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
     expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
     expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
+    expect(mount({ root: { kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+    expect(mount({ root: { kind: 'swarm', cid: 'bafy' } })).toBe(false)
     const { root: _root, ...withoutRoot } = base
     expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
   })
