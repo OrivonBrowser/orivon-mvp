@@ -60,7 +60,7 @@ export async function listFixtureNode (port: number = FIXTURE_NODE_PORT, options
 }
 
 /** What one request for a listener came to: it opened, or the code it was refused with. */
-export interface Attempt { readonly ok: boolean, readonly code?: string }
+export interface Attempt { readonly ok: boolean, readonly code?: string, readonly platformCode?: string }
 
 /**
  * What the install granted the fixture node, read from its page host: the host is started, asked whether its page holds the port its declaration lists (the grant served that
@@ -93,15 +93,15 @@ export async function grantLoopbackReach (app: ElectronApplication, origin: stri
  * server returns it). A socket that opened is closed again. The answer is whether it opened, or the code it was refused with.
  */
 export async function connectAsPage (view: Page, serve: (js: string) => void, scriptUrl: string, host: string, port: number): Promise<Attempt> {
-  return await asPage(view, serve, scriptUrl, async (target: string, at: number): Promise<{ ok: boolean, code?: string }> => {
+  return await asPage(view, serve, scriptUrl, async (target: string, at: number): Promise<{ ok: boolean, code?: string, platformCode?: string }> => {
     const orivon = (window as unknown as { orivon: { net: { connect: (options: { host: string, port: number }) => Promise<{ close?: () => Promise<void> }> } } }).orivon
     try {
       const socket = await orivon.net.connect({ host: target, port: at })
       await socket.close?.()
       return { ok: true }
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code
-      return { ok: false, code: typeof code === 'string' ? code : `threw ${String(error)}` }
+      const { code, platformCode } = (error ?? {}) as { code?: unknown, platformCode?: unknown }
+      return { ok: false, code: typeof code === 'string' ? code : `threw ${String(error)}`, ...(typeof platformCode === 'string' ? { platformCode } : {}) }
     }
   }, host, port)
 }

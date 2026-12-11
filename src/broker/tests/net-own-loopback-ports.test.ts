@@ -8,12 +8,17 @@ import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 // A loopback grant reaches the person's own services, never the loopback
 // listeners Orivon runs itself (the verifier, held local nodes, route fronts):
 // those are kept from pages by the webRequest gate, which an orivon.net socket
-// never passes through, so the broker refuses them where it decides.
+// never passes through, so the broker refuses them where it decides. A connection
+// to one answers as a connection to a port nothing listens on does, so a loopback
+// grant cannot be used to list which of the ports it covers are held.
 
 const OWN_PORT = 23456
 const OTHER_PORT = 23457
 const RANGE = '20000-32767'
 const ownLoopbackPort: NonNullable<CreateBrokerOptions['ownLoopbackPort']> = (port) => port === OWN_PORT
+
+/** What a dial to a port nothing listens on rejects with: the system's own error, which the broker maps as it maps every failed dial. */
+const refusedByTheSystem = (): Promise<never> => Promise.reject(Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:23457'), { code: 'ECONNREFUSED' }))
 
 async function brokerWith (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
   const broker = createBroker(baseDeps(deps))
@@ -25,15 +30,59 @@ async function brokerWith (deps: Partial<CreateBrokerOptions>): Promise<Broker> 
 }
 
 describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopback ports', () => {
-  it.each(['127.0.0.1', '::1', 'localhost'])('refuses %s on a held port even though the loopback grant covers it, and dials nothing', async (host) => {
+  it.each(['127.0.0.1', '::1', 'localhost'])('refuses %s on a held port even though the loopback grant covers it, as a port nothing listens on, and dials nothing', async (host) => {
     const dial = vi.fn(async () => okSocket())
     const broker = await brokerWith({ dial, ownLoopbackPort })
 
     const error = await rejection(broker.net.connect(APP, { host, port: OWN_PORT }))
 
-    expect(error.code).toBe('denied')
-    expect(error.platformCode).toBeUndefined()
+    expect(error.code).toBe('unreachable')
+    expect(error.message).toBe('the network operation failed')
+    expect(error.platformCode).toBe('ECONNREFUSED')
     expect(dial).not.toHaveBeenCalled()
+  })
+
+  it.each(['127.0.0.1', '::1', 'localhost'])('answers a held port and a free closed port alike for %s, in code, words and the system\'s word', async (host) => {
+    const dial = vi.fn(refusedByTheSystem)
+    const broker = await brokerWith({ dial, ownLoopbackPort })
+
+    const closed = await rejection(broker.net.connect(APP, { host, port: OTHER_PORT }))
+    const held = await rejection(broker.net.connect(APP, { host, port: OWN_PORT }))
+
+    expect(dial).toHaveBeenCalledTimes(1)
+    expect({ code: held.code, message: held.message, platformCode: held.platformCode }).toEqual({ code: closed.code, message: closed.message, platformCode: closed.platformCode })
+    expect(held.code).toBe('unreachable')
+  })
+
+  it('tells a caller whose grant does not cover the address nothing about a held port: it is denied as any uncovered port is', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = createBroker(baseDeps({ dial, ownLoopbackPort }))
+    const narrow = ['127.0.0.1:20000-23000']
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: narrow } } }))
+    await broker.grant(APP, 'tcp.connect', narrow)
+
+    const held = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))
+    const uncovered = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OTHER_PORT }))
+
+    expect(held.code).toBe('denied')
+    expect({ code: held.code, message: held.message, platformCode: held.platformCode }).toEqual({ code: uncovered.code, message: uncovered.message, platformCode: uncovered.platformCode })
+    expect(dial).not.toHaveBeenCalled()
+  })
+
+  it('refuses a held port at the place a dial to a closed one would happen: an origin at its socket allowance is told limit, held or not', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const patterns = [`127.0.0.1:${RANGE}`]
+    const broker = createBroker(baseDeps({ dial, ownLoopbackPort }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: patterns }, concurrentSockets: 1 } }))
+    await broker.grant(APP, 'tcp.connect', patterns)
+    const first = await broker.net.connect(APP, { host: '127.0.0.1', port: OTHER_PORT })
+
+    expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OTHER_PORT }))).code).toBe('limit')
+    expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))).code).toBe('limit')
+
+    await first.close()
+    expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))).code).toBe('unreachable')
+    expect(dial).toHaveBeenCalledTimes(1)
   })
 
   it.each(['127.0.0.1', '::1', 'localhost'])('still reaches %s on another loopback port', async (host) => {
@@ -76,7 +125,7 @@ describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopb
     await broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT })
     held.add(OWN_PORT)
 
-    expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))).code).toBe('denied')
+    expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))).code).toBe('unreachable')
   })
 })
 
@@ -105,7 +154,8 @@ describe('a port an integration declares is reached by that integration alone', 
     const broker = await holders({ dial, dialSecure })
 
     for (const host of ['127.0.0.1', 'localhost']) {
-      expect((await rejection(broker.net.connect(holder, { host, port: DECLARED }))).code).toBe('denied')
+      const refused = await rejection(broker.net.connect(holder, { host, port: DECLARED }))
+      expect({ code: refused.code, platformCode: refused.platformCode }).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
       expect((await rejection(broker.net.connectSecure(holder, { host, port: DECLARED, rejectUnauthorized: false }))).code).toBe('denied')
     }
     expect(dial).not.toHaveBeenCalled()
@@ -154,7 +204,7 @@ describe('a port an integration declares is reached by the integrations of its o
     const dial = vi.fn(async () => okSocket())
     const broker = await holders({ dial }, [NODE, READER, STRANGER])
 
-    expect((await rejection(broker.net.connect(STRANGER, { host: 'localhost', port: DECLARED }))).code).toBe('denied')
+    expect((await rejection(broker.net.connect(STRANGER, { host: 'localhost', port: DECLARED }))).code).toBe('unreachable')
     expect(dial).not.toHaveBeenCalled()
   })
 

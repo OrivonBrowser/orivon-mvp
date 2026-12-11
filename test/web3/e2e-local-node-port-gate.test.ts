@@ -125,11 +125,14 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const viaControl = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', controlPort)
       const viaNode = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', nodePort)
       const viaNodeByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', nodePort)
-      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)})`,
-        viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok)
+      // The refusal is a closed port's: the same grant, asked a port nothing holds, answers in the same code and the same system word, so the refusal tells the page nothing of which ports are held.
+      const viaIdle = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', await freeLoopbackPort())
+      const alike = !viaIdle.ok && viaNode.code === viaIdle.code && viaNode.platformCode === viaIdle.platformCode && viaNodeByName.code === viaIdle.code && viaNodeByName.platformCode === viaIdle.platformCode
+      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)}), as a port nothing holds (${JSON.stringify(viaIdle)})`,
+        viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike)
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
-      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
+      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       listing?.dispose()

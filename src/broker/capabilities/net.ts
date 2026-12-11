@@ -25,7 +25,7 @@ import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import type { Broker, CreateBrokerOptions, DialedSocket } from '../broker-contracts.js'
-import type { CapabilityKind, ConnectOptions, LookupAddress, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, ConnectOptions, LookupAddress, OrivonError, Pattern } from '../../contracts/index.js'
 import { mapRouteError } from '../route/provider.js'
 
 /**
@@ -52,6 +52,13 @@ import { mapRouteError } from '../route/provider.js'
  * `net.lookup` under either one hands back a mapping, never a new ability.
  */
 const OUTBOUND_CAPABILITIES: readonly CapabilityKind[] = ['tcp.connect', 'udp.send']
+
+/**
+ * What a dial to a port nothing listens on answers, through the one mapping every failed dial goes through (`mapIoError` of the system's `ECONNREFUSED`): `unreachable`, the network
+ * operation's words and the system's own word. A connection to a port held for another principal (a listener Orivon runs, a port an integration's declaration holds, a port another
+ * route holds) answers it, so a caller that holds a loopback grant cannot map those listeners by telling the answer of a held port from a closed one.
+ */
+const closedPortRefusal = (): OrivonError => mapIoError(Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }), 'net')
 
 export interface NetCapabilityOptions {
   readonly deps: CreateBrokerOptions
@@ -150,7 +157,6 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
     // A connection through a route leaves from the route's own port: there is no local port of this computer to dial from.
     if (viaRoute && sourcePort !== undefined) throw fail('unavailable', 'a connection through a route has no local port to dial from')
-    if (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) throw fail('denied', 'the connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       // `checkConnect` calls `deps.resolve` internally and does not catch
@@ -184,11 +190,16 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; tcp.connect refuses to bypass it')
           }
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
-          if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key)) throw fail('denied', 'the connection was not authorised')
+          if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           // Test builds only (`CreateBrokerOptions.testServer`), and only after the pattern check above: a loopback port answers for the granted
           // server, and the grant is still judged by the address the check allowed. It never widens a pattern.
           const standIn = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
-          if (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)) throw fail('denied', 'the connection was not authorised')
+          // A port held for another principal (the loopback listeners Orivon runs, the ports an integration's declaration holds, a port another route's host holds) is no destination of
+          // a connection a loopback grant covers. It is judged only for an address the grant covers, so a caller whose grant does not reach it is told what it is told of any
+          // address, and it answers as a closed port does, at the place a dial would have happened: after the checks a dial to a closed port passes, with nothing dialled.
+          const held = (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) ||
+            reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key) ||
+            (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key))
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
           // reach `deps.dial`, and correctness would depend entirely on the
@@ -196,6 +207,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
+          if (held) throw closedPortRefusal()
           dialed = standIn !== undefined ? await deps.dial(['127.0.0.1'], standIn, signal) : sourcePort === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(decision.addresses, opts.port, signal, sourcePort)
           const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port)
