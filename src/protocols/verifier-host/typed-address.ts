@@ -1,5 +1,5 @@
 // What an address typed after a claimed scheme is, read from the record type the claim says its addresses are of: a DNS name the claim reads through its DNSLink, content named outright by
-// its hash, or a key. Pure and a leaf: the host's walk, its record fetch and its sites read these three tests, and so does main (the publisher of a site an integration is offered from), so that
+// its hash, or a key. Pure and a leaf: the host's walk, its record fetch and its sites read these tests, and so does main (the publisher of a site an integration is offered from), so that
 // they cannot disagree. Decided from the claim's record type and the address, never from a scheme or an integration.
 
 import { CID } from 'multiformats/cid'
@@ -8,6 +8,7 @@ import type { ProtocolAddresses } from '../address.js'
 import { parseContentPath } from '../ipfs/names.js'
 import { dnsName } from '../resolution/dns-name.js'
 import { parseArweaveId, parseMagnet } from '../resolution/pointer-text.js'
+import { dnsNameOf } from '../resolution/record-address.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
@@ -96,4 +97,16 @@ export function dnsRecordOf (addresses: Pick<ProtocolAddresses, 'servedName'>, c
   if (domain === undefined || claim.identity === undefined || addresses.servedName(domain) !== undefined) return undefined
   const record: NameRecord = { type: 'contenthash', pointer: { kind: 'dnslink', domain }, provenance: { via: 'dns', domain } }
   return recordTypeOf(record) === claim.identity ? record : undefined
+}
+
+/**
+ * A typed DNS name's record as the records its values are: one per usable DNSLink value and the name's DDOC record, so the walk tries each value in the order they sort and a value that serves
+ * nothing hands it on to the next. The record itself when the table reads no DNS name (`read` absent) or the record holds a value already.
+ */
+export async function valuesOfDnsName (
+  named: NameRecord, scheme: string, signal: AbortSignal,
+  read: ((domain: string, signal: AbortSignal, scheme: string) => Promise<readonly NameRecord[]>) | undefined
+): Promise<readonly NameRecord[]> {
+  const domain = dnsNameOf(named)
+  return read === undefined || domain === undefined ? [named] : await read(domain, signal, scheme)
 }
