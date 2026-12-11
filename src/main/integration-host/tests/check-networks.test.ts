@@ -105,7 +105,7 @@ describe('the host an install tests, with no grant and nothing answering', () =>
   })
 
   it('brings nothing of the test to a host of the same principal that is not the test: not its network, not its declared list, not the right to run with no row on', async () => {
-    for (const kind of ['installed', 'on-the-fly', undefined] as const) {
+    for (const kind of ['installed', 'on-the-fly'] as const) {
       // The installed declaration uses only OTHER; the test expects READ answered by its own chain.
       const mine = { provides: [], uses: [OTHER] }
       const kept = rig(true, { declared: mine })

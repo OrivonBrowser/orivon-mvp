@@ -80,7 +80,7 @@ export interface IntegrationHost extends HostPool {
   /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
   startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
   /** Calls `observer` with the principal, the adapter, the route (none for the own host) and the kind of every host the pool forks, before the document is opened. The channel of the host is made there. */
-  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown) => void
+  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown) => void
   /** How long each host lives and whether the integration behind it is well. */
   readonly lifetime: IntegrationLifetime
   /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
@@ -122,7 +122,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
-      const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => unknown> = []
+      const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown> = []
       let functionsOf: FunctionsOf = () => []
       let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
       const views = new Set<unknown>()

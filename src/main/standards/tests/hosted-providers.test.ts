@@ -314,8 +314,8 @@ describe('the channel of a node an install is testing', () => {
     expect(installedOne.levels.at(-1)).toBe('warn')
   })
 
-  it('gives the expectation to the install-check host alone: a host of another kind, or of no kind, of the same principal is made no channel from it', () => {
-    for (const kind of ['installed', 'on-the-fly', undefined] as const) {
+  it('gives the expectation to the install-check host alone: a host of another kind of the same principal is made no channel from it', () => {
+    for (const kind of ['installed', 'on-the-fly'] as const) {
       const { hosted, doc, observers, log } = setup()
       hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
       observers[0]?.(TESTED, doc.adapter, undefined, kind)
