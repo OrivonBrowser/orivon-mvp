@@ -15,11 +15,12 @@ import { PROFILES } from '../../../main/route/site-partition.js'
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { devGrant, grantRequest, manifestOf } from '../../../../test/support/web3sites-kept-support.js'
 import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
-import { registerBareSite } from '../../../../test/integrations/use-support.js'
+import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import { BATCH, closeKeeping, GRANTS_NEW as GRANTS, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
 import { FEED_CARRY_STATE, FEED_RECORDS_FILE } from '../integration/declaration.js'
@@ -129,18 +130,12 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the feeds an earlier vers
 }, QA_TEST_TIMEOUT_MS * 3)
 
 it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a site that holds nothing but a code grant to publish to Swarm: it is named by that grant alone, answers the same feed, and its next update goes to the next index', async () => {
-  // A first run only leaves the site holding its code grants (remembered, on disk): it is no kept app, and nothing registers it when the browser starts again.
+  // A first run only makes the profile an earlier version left, with the feeds of a site that is no kept app and has no permission of its own.
   const first = await launchShell({ env: world.env })
-  let profile = ''
-  let held: AppServer | undefined
-  try {
-    expect(await verifierListening(first.app)).toBe(true)
-    held = (await openSite(first.app, first.chrome, 'swarm-carry-grants', GRANTS)).site
-    servers.push(held)
-  } finally {
-    profile = await closeKeeping(first)
-  }
-  const origin = (held as AppServer).origin
+  const profile = await closeKeeping(first)
+  const held = await startAppServer()
+  servers.push(held)
+  const origin = held.origin
   const earlier = await earlierFile(profile, [origin])
   expect(existsSync(join(profile, FEED_CARRY_STATE))).toBe(false)
   expect(recordsOf(profile, origin)).toHaveLength(3)
@@ -150,17 +145,23 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a sit
   try {
     expect(await verifierListening(second.app)).toBe(true)
     await stubNativeDialogs(second.app)
-    // The carry has run by now, with the grant the first run left as the only thing that names the site: nothing registered it when the browser started. Only a tab that carries `window.orivon` needs it
-    // registered, and its page's own use is given the grant again, as the first test does.
+    // The site holds its code grants and nothing else: it is not registered and holds no permission, so no kept app and no registered origin names it. (A plain-http origin's grants are held for the run and never
+    // written, which the list of the sites its grants name does not care about: it reads what is held and what is stored.)
+    for (const { code, groups } of GRANTS) expect(await grantCode(second.app, origin, code, groups)).toHaveLength(groups.length)
+    // Another site that publishes starts the node's page, which is lent the feeds as it starts: the carry is done before anything registers the site.
+    const starter = await openSite(second.app, second.chrome, 'swarm-carry-starter', GRANTS)
+    servers.push(starter.site)
+    expect(await useAnswers(starter.site, starter.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await waitFor(() => existsSync(join(profile, FEED_CARRY_STATE)), 60_000), 'the carry ran with no registration of the site').toBe(true)
+    // Only a tab that carries `window.orivon` needs the site registered.
     await registerBareSite(second.app, origin, 'swarm-carry-grants')
-    for (const { code, groups } of GRANTS) await grantCode(second.app, origin, code, groups)
     const view = await visit(second.app, second.chrome, `${origin}/`)
-    expect(await useAnswers(held as AppServer, view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswers(held, view, UPLOADS, ['publish'], 60_000)).toBe(true)
 
     const seenBefore = world.node.seen.length
-    const asked = (await runCode(held as AppServer, view, FEEDS, [{ fn: 'feedCreate', args: ['main'] }])).steps[0] as StepOutcome
+    const asked = (await runCode(held, view, FEEDS, [{ fn: 'feedCreate', args: ['main'] }])).steps[0] as StepOutcome
     expect(asked).toEqual({ ok: true, value: { ...main, manifest: MANIFEST, sealed: true } })
-    const written = await callGated(second.app, held as AppServer, view, FEEDS, 'feedUpdate', ['main', REFERENCE], 'Allow')
+    const written = await callGated(second.app, held, view, FEEDS, 'feedUpdate', ['main', REFERENCE], 'Allow')
     expect(written).toMatchObject({ asked: true, outcome: { ok: true, value: { owner: main.owner, index: Number(LAST_WRITTEN) + 1 } } })
     expect(await updateAtOn(world.node, main.owner, main.topic, LAST_WRITTEN + 1n)).toEqual({ reference: REFERENCE })
     expect(world.node.seen.slice(seenBefore).filter((each) => each.method === 'GET' && (each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')))).toEqual([])
