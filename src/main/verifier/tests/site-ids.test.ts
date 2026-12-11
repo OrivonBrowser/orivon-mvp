@@ -29,6 +29,15 @@ const GOLDEN: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, str
 /** What each profile's id of the integration `MIDDLE`'s own call is, computed once: the text of its partition at generation 0, hashed with the profile's salt as `keyScopeOf` does. */
 const GOLDEN_OWN: Record<string, string> = { shared: 'GqwceO8FAxZg2HH7wwBa3N0h6pFQ6OfxmDrl5qqnwHQ', nym: 'M_uKIeiEYtJMNnXM0BEKW1Jamf2mXTRlY97owvlh-7Y', socks5: '18-ztIzynNNrwjnzZJJaheu7kC-pd29fQIUp0sJQe-0', integration: 'rnxqmlcvaVOpro-MNddzMSfBzCf--L_nOmv4GO8IW4Q', direct: 'wqwRHGcea--4vAjKVyxxA2g5uSf3oT47Ericzm6H-0U' }
 
+/** What each profile's id of the pair of `SITE` and `MIDDLE` is while neither has been ended, computed before the pair was made over the integration's generation: the value an integration that was never removed is still handed. */
+const GOLDEN_PAIR: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, string]> = [
+  [undefined, 'dqjcudtiRoUFC6XWO7tW0N8zDPleh2G-KqM1tlGXwRs'],
+  ['nym', 'c1mNJC9G-jj5bnsBq9CShpwguOgJn_2Q0liZy0wO8h0'],
+  ['socks5', 'bPYG2ruPu3-jxHCwXJBD3-FcmfT0Yk0OlDAauc3bO5g'],
+  ['integration', 'HfIYxnGBbfdItVro_Ph3f_C_uuwrDyJgvj9IgH6NL88'],
+  ['direct', '1YPY2NSH2UUHLwej9mOMbWx-j482Phz1HgZflYyXNRU']
+]
+
 let dir = ''
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'orivon-site-ids-')) })
 afterEach(() => {
@@ -66,6 +75,11 @@ describe('the id of a site', () => {
     expect(new Set([own, pair, other, elsewhere]).size).toBe(4)
     expect(ids.hand(OTHER_HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
     expect(ids.hand(HOST, { owner: SITE, through: MIDDLE, profile: 'nym' })).not.toBe(pair)
+  })
+
+  it('is, for an integration that was never removed, in each profile, the value it always was, so nothing kept under it is cut off', () => {
+    const ids = idsOf()
+    for (const [profile, golden] of GOLDEN_PAIR) expect(ids.hand(HOST, { owner: SITE, through: MIDDLE, profile }), profile ?? 'shared').toBe(golden)
   })
 
   it('is the same after the browser restarts', () => {
@@ -171,15 +185,82 @@ describe('the removal of an integration', () => {
     expect(restarted.owedTo(HOST)).toEqual([own])
   })
 
-  it('is no end of a site: a site\'s id and its pairs\' stay, and `endOwn` of a site names nothing anew', () => {
+  it('is no end of a site: a site\'s id and the pairs of the integrations that stay are the same, and `endOwn` of a site names nothing anew', () => {
     const ids = idsOf()
     const site = ids.hand(HOST, { owner: SITE })
-    const pair = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    const pair = ids.hand(HOST, { owner: SITE, through: OTHER_MIDDLE })
     ids.endOwn(MIDDLE)
     ids.endOwn(SITE)
     expect(ids.hand(HOST, { owner: SITE })).toBe(site)
-    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).toBe(pair)
+    expect(ids.hand(HOST, { owner: SITE, through: OTHER_MIDDLE })).toBe(pair)
     expect(ids.owedTo(HOST)).toEqual([])
+  })
+
+  it('ends the id of every pair the integration is in, for every site it served, in every profile, and owes the host that was handed each', async () => {
+    const ids = idsOf()
+    const ended: string[][] = []
+    ids.onEnded = (hosts) => { ended.push([...hosts]) }
+    const pairs = [
+      ids.hand(HOST, { owner: SITE, through: MIDDLE }),
+      ids.hand(HOST, { owner: SITE, through: MIDDLE, profile: 'nym' }),
+      ids.hand(OTHER_HOST, { owner: OTHER_SITE, through: MIDDLE })
+    ]
+    const kept = [
+      ids.hand(HOST, { owner: SITE }),
+      ids.hand(HOST, { owner: SITE, through: OTHER_MIDDLE }),
+      ids.hand(OTHER_HOST, { owner: OTHER_SITE, through: OTHER_MIDDLE }),
+      ids.hand(HOST, { owner: MIDDLE })
+    ]
+    ids.endOwn(MIDDLE)
+    expect(ids.owedTo(HOST).slice().sort()).toEqual([pairs[0], pairs[1], kept[3]].sort())
+    expect(ids.owedTo(OTHER_HOST)).toEqual([pairs[2]])
+    await Promise.resolve()
+    expect(ended.map((hosts) => hosts.slice().sort())).toEqual([[HOST, OTHER_HOST].sort()])
+    expect(ids.hand(HOST, { owner: SITE })).toBe(kept[0])
+    expect(ids.hand(HOST, { owner: SITE, through: OTHER_MIDDLE })).toBe(kept[1])
+    expect(ids.hand(OTHER_HOST, { owner: OTHER_SITE, through: OTHER_MIDDLE })).toBe(kept[2])
+    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).not.toBe(pairs[0])
+    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE, profile: 'nym' })).not.toBe(pairs[1])
+    expect(ids.hand(OTHER_HOST, { owner: OTHER_SITE, through: MIDDLE })).not.toBe(pairs[2])
+  })
+
+  it('hands a reinstall new pair ids, the same on every call and across a restart, and never an id any earlier one had', () => {
+    const ids = idsOf()
+    const first = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    ids.endOwn(MIDDLE)
+    const second = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    expect(second).not.toBe(first)
+    expect(ids.hand(OTHER_HOST, { owner: SITE, through: MIDDLE })).toBe(second)
+    expect(idsOf().hand(HOST, { owner: SITE, through: MIDDLE })).toBe(second)
+    ids.endOwn(MIDDLE)
+    const third = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    expect(new Set([first, second, third]).size).toBe(3)
+    expect(ids.generationOf(MIDDLE)).toBe(2)
+  })
+
+  it('leaves the pair\'s own end to the site\'s Delete after a removal: the new pair id ends with the site, as the first did', () => {
+    const ids = idsOf()
+    ids.endOwn(MIDDLE)
+    const pair = ids.hand(HOST, { owner: SITE, through: MIDDLE })
+    ids.end(SITE, undefined)
+    expect(ids.owedTo(HOST)).toEqual([pair])
+    expect(ids.hand(HOST, { owner: SITE, through: MIDDLE })).not.toBe(pair)
+  })
+
+  it('still ends with the site\'s Delete a pair id a file written before pairs were recorded for the integration holds under the site\'s tag alone', () => {
+    const before = idsOf()
+    const pair = before.hand(HOST, { owner: SITE, through: MIDDLE })
+    before.flush()
+    const written = JSON.parse(readFileSync(join(dir, SITE_IDS_FILE), 'utf8')) as { handed: Record<string, Record<string, string>> }
+    const held = written.handed[HOST]
+    if (held === undefined) throw new Error('the pair was not recorded')
+    expect(held[pair]?.split(',')).toHaveLength(2)
+    held[pair] = (held[pair] ?? '').split(',')[0] ?? ''
+    writeFileSync(join(dir, SITE_IDS_FILE), JSON.stringify(written))
+    const restarted = idsOf()
+    expect(restarted.handedFor(SITE)).toBe(true)
+    restarted.end(SITE, undefined)
+    expect(restarted.owedTo(HOST)).toEqual([pair])
   })
 
   it('names no id anew from a file that cannot be read, and leaves it as it is', () => {
