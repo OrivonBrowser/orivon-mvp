@@ -42,7 +42,7 @@ async function rowExists (broker: Broker, origin: string, capability: Capability
   if (broker.app.isRegisteredSync(origin)) {
     try {
       const [manifest, grants] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin)])
-      return decideGrantRequest(manifest, capability, undefined).allowed || grants.some((grant) => grant.capability === capability) ? 'ok' : 'not-declared'
+      return decideGrantRequest(manifest, capability, undefined, origin).allowed || grants.some((grant) => grant.capability === capability) ? 'ok' : 'not-declared'
     } catch {
       // A manifest that cannot be read this moment: the record on disk still says what is held.
     }
@@ -108,7 +108,7 @@ async function turnOn (broker: Broker, origin: string, capability: CapabilityKin
     return 'not-registered'
   }
 
-  const decision = decideGrantRequest(manifest, capability, undefined)
+  const decision = decideGrantRequest(manifest, capability, undefined, origin)
   if (!decision.allowed) return 'not-declared'
   if (!sameOwnPatterns(decision.patterns, shownPatterns)) return 'stale'
 

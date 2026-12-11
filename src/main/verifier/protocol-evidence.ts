@@ -2,13 +2,15 @@
 // The bytes are the integration's word, so the level comes from the Web3 Score of the integration (`protocol-trust.ts`) and of the address. A typed address
 // the walk says a row checked against the address (`ServedFrom.checkedBy`) is shown as verified by that row's word, which the page's trust is limited by, and when the address names a content id
 // outright, that page is known by the id (`checkedAddressContent`), as the page of a name leading to the same record is. A typed DNS name loads as one of the DNSLink values it publishes, and then
-// the evidence names the value that loaded and the ones tried first, as it does for a name.
+// the evidence names the value that loaded and the ones tried first, as it does for a name. An address whose mount followed the content to a version of its own (a feed: `SiteProvenance.version`) says so in the
+// words a kept copy of a typed address uses, since what it names is never the content's own hash, and what the reader checked is the version it found, never bytes the address fixes.
 import { CHECK_WORDS } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
+import { followedVersion } from '../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import type { ServingIntegration } from './document-loads.js'
 import { checkedAddressContent } from './content-evidence.js'
-import { failureLine, loadedFromRows, recordWords } from './name-evidence.js'
+import { FOLLOWED_WORDS, failureLine, loadedFromRows, recordWords } from './name-evidence.js'
 import type { LoadedFrom, NameEvidence } from './name-evidence.js'
 import { ago } from './status-view.js'
 
@@ -52,6 +54,7 @@ function loadedAsDnsValue (provenance: SiteProvenance): boolean {
 export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPage, now: number, kept: boolean, wordCounts = true, installed: InstalledRows = {}): NameEvidence {
   const address = `${page.scheme}://${page.name}`
   const identity = identityOf(provenance)
+  const followed = followedVersion(provenance.root, provenance.version) !== undefined
   const served = provenance.servedFrom
   // A word of `verified` that names no row is not taken: nothing would then limit what the page shows to what that row is rated at.
   const named = served?.checks === 'verified' ? served.checkedBy : undefined
@@ -66,7 +69,7 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
     name: page.integration,
     text: `${page.integration} · ${words.words}`,
     tone: failed === undefined ? words.tone : 'danger',
-    record: dnsValue ? recordWords(provenance, served?.record) : identity === undefined ? `the address ${address}` : `the address ${address}, which it says reads ${identity}`,
+    record: dnsValue ? recordWords(provenance, served?.record) : identity === undefined ? `the address ${address}` : `the address ${address}, which it says reads ${identity}${followed ? `; the address ${FOLLOWED_WORDS}` : ''}`,
     failed: passedOver.map((failure) => failureLine(failure, installed)),
     faulty: passedOver.filter((failure) => failure.sourceFault).map((failure) => failureLine(failure, installed)),
     protocol: { scheme: page.scheme, address },
@@ -75,6 +78,8 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
   const when = ago(now - provenance.mountedAt)
   // A page a named reader checked against the content id its address spells is known by that id, as the page of a name leading to the same record is; any other is known by its address.
   const filed = checkedBy === undefined ? undefined : checkedAddressContent(provenance)
+  // A followed address fixes no bytes: the reader checked every byte against the version it found, which the feed's owner may move, so the words say that and never "against the address".
+  const against = followed ? 'the latest version of the address it found' : 'the address'
   return {
     content: filed?.content ?? { source: 'live', address, integration: page.integration, ...(identity === undefined ? {} : { identity }), ...(failed === undefined ? {} : { failedResource: failed }) },
     loadedFrom: loaded,
@@ -83,13 +88,13 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
       ? `${page.integration} served ${address}, and a file of it failed its check and was not shown (${failed}), ${when}`
       : checkedBy === undefined
         ? `${page.integration} served ${address} and nothing checks what it sent, ${when}`
-        : `${page.integration} served ${address}, and ${checkedBy.name} says it checked every byte against the address, ${when}`,
+        : `${page.integration} served ${address}, and ${checkedBy.name} says it checked every byte against ${against}, ${when}`,
     rows: [
       { term: 'Served by', value: page.integration },
       { term: 'Address', value: address },
-      ...(identity === undefined ? [] : [{ term: 'Mount reads', value: identity }]),
+      ...(identity === undefined ? [] : [{ term: 'Mount reads', value: followed ? `${identity}; the address ${FOLLOWED_WORDS}` : identity }]),
       ...(dnsValue ? loadedFromRows(loaded) : []),
-      { term: 'Checked', value: checkedBy === undefined ? `${when}: the shape and bounds of each answer, never the bytes` : `${when}: the shape and bounds of each answer, and every byte against the address by the word of ${checkedBy.name}` },
+      { term: 'Checked', value: checkedBy === undefined ? `${when}: the shape and bounds of each answer, never the bytes` : `${when}: the shape and bounds of each answer, and every byte against ${against} by the word of ${checkedBy.name}` },
       ...(failed === undefined ? [] : [{ term: 'Refused', value: `${String(provenance.ddoc.refusals.length)} response(s) from ${page.mountedBy ?? page.integration} failed their check and were not used` }]),
       ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
     ]

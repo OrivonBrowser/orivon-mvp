@@ -13,7 +13,7 @@ import type {
   CreateBrokerOptions, DialedSecureSocket, DialedSocket, FailableSecureTcpSocket, SecureDialOptions, SecureDialTarget
 } from '../broker-contracts.js'
 import { fail } from '../errors.js'
-import { mapTlsError } from '../io-errors.js'
+import { closedPortRefusal, mapTlsError } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
@@ -21,7 +21,7 @@ import { checkConnectSecure } from '../policy/connect-secure.js'
 import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { classifyAddress } from '../policy/address.js'
-import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
+import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
 
@@ -94,7 +94,13 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     // Only a peer other than this machine goes through it.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
-    if (isLoopbackTarget(hostArg) && deps.loopbackGate?.(port) === false) throw fail('denied', 'the secure connection was not authorised')
+
+    /**
+     * Whether `port` on any of `hosts` (the name asked and the addresses it resolved to, or the one a test's stand-in answers for) is held for another principal: a loopback listener Orivon runs, a port
+     * an integration's declaration holds, a port another route holds. The addresses are judged as well as the name, so a name that resolves to this computer is the destination its address is.
+     */
+    const holds = (hosts: readonly string[], at: number): boolean =>
+      (reachesThisComputer(hosts) && deps.loopbackGate?.(at) === false) || reachesOwnLoopbackPort(hosts, at, deps.ownLoopbackPort, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let dialed: DialedSecureSocket
@@ -105,13 +111,16 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       /** Whether the handshake binds the name, a host instance holds the name's answers to the grant and tells which addresses are this computer's own: the answers of a fake-IP proxy are the name's own, and the address check accepts them unless this computer holds the address (`ConnectCheckOptions`). */
       let answersChecked: boolean
       let standIn: number | undefined
+      /** Whether the port is held for another principal: answered, once the checks a dial to a closed port passes have been, as a closed port is (`closedPortRefusal`), with nothing dialled. */
+      let held = false
       try {
         // The grant is checked against the NAME the app asked for, always --
         // never `servername`. An unbound handshake adds the address check on
         // top, so an option can only ever narrow what this reaches.
         const decision = checkConnectSecure(current.patterns, hostArg, port)
-        if (!decision.allowed || reachesOwnLoopbackPort([decision.host], port, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
+        if (!decision.allowed) throw fail('denied', 'the secure connection was not authorised')
         host = decision.host
+        held = holds([host], port)
         bound = bindsGrantedName(host, options)
         nameBound = bound && route === undefined && (deps.checkResolvedAnswers !== true || isLiteral(host))
         answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && deps.ownAddress !== undefined && !isLiteral(host)
@@ -120,9 +129,10 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         // A caller on a route has none: its connection goes by the route, as a plain connection's does, so a test sees what the route carried.
         standIn = viaRoute ? undefined : deps.testServer?.(`${host}:${String(port)}`)
         if (standIn !== undefined) {
-          if (reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
+          held = held || reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
+          if (held) throw closedPortRefusal()
           dialed = await deps.dialSecure({ host, port: standIn, addresses: ['127.0.0.1'] }, options, signal)
         } else if (viaRoute) {
           // A routed app: no T20 (the route is its proxy), and a name is never
@@ -133,6 +143,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           if (!bound && isLiteral(host)) await addressCheckedTarget(current.patterns, host, port)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
+          if (held) throw closedPortRefusal()
           dialed = await dialSecureThroughRoute(route, { host, port }, options, signal)
         } else {
           // Before ANY resolution or handshake attempt: both targets below
@@ -145,11 +156,14 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
           const target = nameBound ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER, answersChecked)
+          // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
+          held = held || holds(target.addresses ?? [], port)
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
+          if (held) throw closedPortRefusal()
           dialed = await deps.dialSecure(target, options, signal)
         }
       } catch (error) {

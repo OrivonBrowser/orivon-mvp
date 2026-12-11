@@ -82,8 +82,12 @@ export function createHostRouter (deps: HostRouterDeps): HostRouter {
         new Promise<RouterMapping>((resolve) => { timer = setTimeout(() => { resolve(mapper.state()) }, answerMs); timer.unref() })
       ])
       clearTimeout(timer)
-      // The host ended, or the port was closed, while the router was asked: nothing stays open for it.
-      if (ended || mappers.get(port) !== mapper) await mapper.close().catch(() => {})
+      // The host ended, the port was closed, or the grant stopped covering it while the router was asked: nothing stays open for it, and the answer is `off`, never the
+      // search's own, which may be `mapped` for a port this host no longer holds.
+      if (ended || mappers.get(port) !== mapper) {
+        await mapper.close().catch(() => {})
+        return { state: 'off' }
+      }
       // A router that did not map holds nothing, so the next ask asks it again: a router that was off, or found later, is not asked once for good.
       else if (said.state !== 'mapped' && said.state !== 'searching') await release(port)
       return said

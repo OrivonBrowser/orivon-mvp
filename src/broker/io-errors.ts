@@ -51,6 +51,9 @@ const ERRNO_TO_CODE: Readonly<Record<string, OrivonErrorCode>> = {
   EPERM: 'denied'
 }
 
+/** The words of every network operation that failed before a peer answered, whatever the system said: the one set a page reads of a refused or failed dial. */
+export const NETWORK_FAILED = 'the network operation failed'
+
 /**
  * Maps a raw rejection from an injected dependency -- `deps.resolve`,
  * `deps.dial`, `deps.fs.readFile`, `deps.fs.writeFile` -- onto the closed
@@ -77,8 +80,26 @@ export function mapIoError (error: unknown, kind: 'net' | 'fs'): OrivonError {
   if (isOrivonError(error)) return error
   const errno = errnoOf(error)
   const code = errno === undefined ? 'internal' : (ERRNO_TO_CODE[errno] ?? 'internal')
-  const message = kind === 'net' ? 'the network operation failed' : 'the filesystem operation failed'
+  const message = kind === 'net' ? NETWORK_FAILED : 'the filesystem operation failed'
   return fail(code, message, undefined, errno)
+}
+
+/**
+ * What a dial to a port nothing listens on answers a page: `unreachable`, `NETWORK_FAILED` and the system's own word. A connection to a port held for another principal (a listener Orivon
+ * runs, a port an integration's declaration holds, a port another route holds) answers it too, with nothing dialled, so a caller that holds a loopback grant cannot map those listeners by
+ * telling a held port's answer from a closed one's: the code, the words and the system's word are the same. The time is not hidden: a held port answers with no dial, a closed one after one.
+ */
+export function closedPortRefusal (): OrivonError {
+  return fail('unreachable', NETWORK_FAILED, undefined, 'ECONNREFUSED')
+}
+
+/**
+ * A rejection of a dial, as a page reads it. An adapter's own `unreachable` carries the address and the port it tried (`dialTcp`'s "could not connect to <address>:<port>"), which the
+ * answer for a held port could not carry and which only a dial to a port that is not held would show; it is put in `NETWORK_FAILED`'s words, keeping the code and the system's word.
+ * Every other rejection is left to `mapIoError`, which words a raw one the same way and passes another OrivonError through.
+ */
+export function dialRefusal (error: unknown): unknown {
+  return isOrivonError(error) && error.code === 'unreachable' ? fail('unreachable', NETWORK_FAILED, undefined, error.platformCode) : error
 }
 
 /**
@@ -115,6 +136,6 @@ export function mapTlsError (error: unknown): OrivonError {
   if (isOrivonError(error)) return error
   const errno = errnoOf(error)
   const beforeHandshake = errno !== undefined && Object.hasOwn(ERRNO_TO_CODE, errno)
-  return fail('unreachable', beforeHandshake ? 'the network operation failed' : 'the secure connection failed', undefined, errno)
+  return fail('unreachable', beforeHandshake ? NETWORK_FAILED : 'the secure connection failed', undefined, errno)
 }
 

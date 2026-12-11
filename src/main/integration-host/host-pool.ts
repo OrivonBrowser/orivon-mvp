@@ -3,7 +3,7 @@
 // that needs it. There is no limit on how many run: a start is never refused for room, and a machine short of memory puts one on-demand host to
 // sleep at a time. No Electron: what makes a host and what reads the machine's memory are injected, so the pressure rule, the private-window rule
 // and the end of a host run under plain vitest.
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, parsePrincipal, parseTestPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
@@ -422,8 +422,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }
 
   const end = async (principal: Principal, kind?: HostSpec['kind']): Promise<void> => {
+    // An integration's host, or the host that tests an update of one (`testPrincipal`): the id a test host's session is named by is the declaration's and the mark that no declaration holds.
     const parsed = parsePrincipal(principal)
-    if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
+    const tested = parsed === null ? parseTestPrincipal(principal) : null
+    const named = parsed?.kind === 'integration' ? { origin: parsed.origin, hostId: parsed.declarationId } : tested === null ? null : { origin: tested.origin, hostId: `${tested.declarationId}${TEST_HOST_MARK}` }
+    if (named === null) throw new Error('only an integration has a host')
     const present = entriesOf(principal)
     if (kind !== undefined && present.some((entry) => entry.spec.kind !== kind)) return
     const running = endings.get(principal)
@@ -436,7 +439,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       }
       await Promise.all(held.map(async (entry) => { await exited(entry) }))
       // The declaration's own host and every instance share a kind, so one clear covers the sessions of all of them.
-      await deps.clearStorage(parsed.origin, parsed.declarationId, held[0]?.spec.kind ?? kind)
+      await deps.clearStorage(named.origin, named.hostId, held[0]?.spec.kind ?? kind ?? (tested === null ? undefined : 'install-check'))
       for (const entry of held) entries.delete(hostIdOf(entry.spec.principal, entry.spec.route))
     })().finally(() => { endings.delete(principal) })
     endings.set(principal, work)

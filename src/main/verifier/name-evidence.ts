@@ -152,7 +152,7 @@ function contentWords (type: string): string {
 }
 
 /** What an address of content that stays the same while its content moves (a feed) says it names: the content its reader followed to the latest version it found, never the content's own hash and never the newest version there is (no source can prove a feed's freshness). */
-const FOLLOWED_WORDS = 'names content its reader followed to the latest version it found'
+export const FOLLOWED_WORDS = 'names content its reader followed to the latest version it found'
 
 /** How an address of content says what it names: as followed content when its source followed it to a version of its own (`followedVersion`), else by what its type is read by (`contentWords`). */
 const namedWords = (type: string, followed: boolean): string => followed ? FOLLOWED_WORDS : contentWords(type)

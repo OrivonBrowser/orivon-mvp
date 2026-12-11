@@ -17,6 +17,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { nameFrontPort } from '../web3/system-proxy-support.js'
+import { freeLoopbackPort } from '../integrations/node-port-listing.js'
 
 let server: AppServer
 let echo: TcpServer
@@ -54,19 +55,21 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
   try {
     // A loopback port Orivon listens on itself: the name front, which every name on the integration path is asked through.
     const ownPort = await nameFrontPort(app)
+    // A loopback port nothing listens on, which the same grant covers: what a refusal of the port above is compared with.
+    const closedPort = await freeLoopbackPort()
     const manifest = appManifest('broker-rules', {
-      net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'], listen: { local: [String(busyPort), String(ownPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
+      net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, `127.0.0.1:${String(closedPort)}`, '*:*'], listen: { local: [String(busyPort), String(ownPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
       fs: { quotaBytes: 1024 }
     })
     await runPhase('broker rules', async (check) => {
       await grantApp(app, server.origin, manifest, [
-        { capability: 'tcp.connect', patterns: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'] },
+        { capability: 'tcp.connect', patterns: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, `127.0.0.1:${String(closedPort)}`, '*:*'] },
         { capability: 'tcp.listen.local', patterns: [String(busyPort), String(ownPort), '0'] },
         { capability: 'https.connect', patterns: [`localhost:${String(tlsPort)}`] },
         { capability: 'fs', patterns: [] }
       ])
       const view = await visit(app, chrome, `${server.origin}/`)
-      const outcomes = await pageCall(server, view, async (ports: { echo: number, busy: number, tls: number, own: number }) => {
+      const outcomes = await pageCall(server, view, async (ports: { echo: number, busy: number, tls: number, own: number, closed: number }) => {
         interface Failure { ok: false, code?: string | undefined, platformCode?: string | undefined, message?: string | undefined }
         type Result<T> = { ok: true, value: T } | Failure
         const orivon = (window as unknown as { orivon: {
@@ -120,6 +123,7 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
         out['wildcardLoopback'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.busy })).close() }))
         // A loopback grant that names Orivon's own verifier port still does not reach it.
         out['ownPort'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.own })).close() }))
+        out['closedPort'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.closed })).close() }))
         // A name under a domain the integrations take, and one under a domain nobody holds: the call ends the same way for both, so it tells an app nothing of the person's integrations.
         out['takenName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.eth', port: 443 })).close() }))
         out['nobodysName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.nosuchtld', port: 443 })).close() }))
@@ -203,13 +207,13 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
         })
         out['tlsOptOut'] = summary(optedOut, optedOut.ok ? optedOut.value : undefined)
         return out
-      }, { echo: echoPort, busy: busyPort, tls: tlsPort, own: ownPort }) as unknown as Record<string, Outcome>
+      }, { echo: echoPort, busy: busyPort, tls: tlsPort, own: ownPort, closed: closedPort }) as unknown as Record<string, Outcome>
 
       const codeOf = (o: Outcome | undefined): string => (o === undefined ? 'missing' : o.ok ? 'ok' : `${o.code ?? '?'}${o.platformCode === undefined ? '' : `/${o.platformCode}`}`)
       const show = (key: string): string => JSON.stringify(outcomes[key])
       check('[app:tcp-connect-to-granted-loopback-port] a connection to the exact loopback port the manifest names reaches it and the bytes come back', outcomes['exact']?.ok === true && outcomes['exact']?.value === 'round trip', show('exact'))
       check('[app:wildcard-host-never-reaches-loopback] a `*:*` grant does not reach a loopback port something is listening on: denied', codeOf(outcomes['wildcardLoopback']) === 'denied', show('wildcardLoopback'))
-      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the name front listens on does not reach it: denied', codeOf(outcomes['ownPort']) === 'denied', show('ownPort'))
+      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the name front listens on does not reach it, and is refused as a port nothing listens on is, in the code, the words and the system\'s word', codeOf(outcomes['ownPort']) === 'unreachable/ECONNREFUSED' && show('ownPort') === show('closedPort'), `${show('ownPort')} ${show('closedPort')}`)
       const sameBut = (o: Outcome | undefined, host: string): string => JSON.stringify({ ...o, message: o?.message?.replaceAll(host, 'HOST') })
       check('[app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] a `*:*` grant that dials a `.eth` name is refused as a name that does not resolve, with the code, platform code and words a name under a domain nobody holds gets, and not for the system\'s proxy', codeOf(outcomes['takenName']) === 'unreachable/net::ERR_NAME_NOT_RESOLVED' && sameBut(outcomes['takenName'], 'nobody-home.eth') === sameBut(outcomes['nobodysName'], 'nobody-home.nosuchtld'), `${show('takenName')} ${show('nobodysName')}`)
       check('[app:reserved-port-needs-exact-pattern] a `*:*` grant does not reach a public address on a reserved port (6667): denied', codeOf(outcomes['reserved']) === 'denied', show('reserved'))

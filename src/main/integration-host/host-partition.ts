@@ -4,7 +4,7 @@
 // session can be taken for a host by its prefix.
 import { createHash } from 'node:crypto'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
-import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, hostPrincipal, integrationPrincipal } from '../../broker/policy/principal.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 
@@ -23,10 +23,35 @@ const ON_THE_FLY_HOST = new RegExp(`^integration-otf-[0-9a-f]{${String(NAME_DIGI
 /** Which integrations a host runs: one the person installed, one a site brings for itself alone, or a candidate an install is testing, which runs in the partition an installed one would (`./host-pool.ts`'s `HostSpec.kind`). */
 export type HostKind = 'installed' | 'on-the-fly' | 'install-check'
 
-/** The key of one declaration: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid. */
-export function hostKey (origin: string, declarationId: string): string | null {
-  return integrationPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
+/** The SHA-256 of `<origin>#<hostId>` as 64 hex digits, for a `hostId` that `hostPrincipal` accepts: a declaration's id, or the id of the host that tests an update of it; null when either is not valid. */
+function digestOf (origin: string, hostId: string): string | null {
+  return hostPrincipal(origin, hostId) === null ? null : createHash('sha256').update(`${origin}#${hostId}`).digest('hex')
 }
+
+/** The first digits of `digestOf`, or, for an instance on a tunnel's route, of the digest of the id and the route, so the key of a host with no route is the one it always was. */
+function keyOf (origin: string, hostId: string, route?: TunnelKind): string | null {
+  if (route === undefined) return digestOf(origin, hostId)?.slice(0, NAME_DIGITS) ?? null
+  if (digestOf(origin, hostId) === null) return null
+  return createHash('sha256').update(`${origin}#${hostId}#route:${route}`).digest('hex').slice(0, NAME_DIGITS)
+}
+
+/** The partition named by a key `keyOf` made: persistent for an origin that may be remembered, in memory for one that may not (a loopback or plain-http origin lives until the browser quits). */
+function sessionOf (origin: string, key: string | null): string | null {
+  if (key === null) return null
+  return isPersistableOrigin(origin) ? `persist:integration-${key}` : `integration-${key}`
+}
+
+/**
+ * The key of one declaration: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid.
+ * It is never the key of the host that tests an update: that id ends in `TEST_HOST_MARK`, which no declaration's id holds, and only `partitionOfKind` names its session, for an install check, so
+ * no caller that takes a declaration's id from a row or a manifest can name it.
+ */
+export function hostKey (origin: string, declarationId: string): string | null {
+  return integrationPrincipal(origin, declarationId) === null ? null : digestOf(origin, declarationId)
+}
+
+/** Whether `declarationId` names the host of an update's test, not a declaration. */
+const isTestHostId = (declarationId: string): boolean => declarationId.endsWith(TEST_HOST_MARK)
 
 /**
  * The first digits of the key, which the name of a session carries; null when the origin or the id is not valid. A host instance on a tunnel's route
@@ -34,9 +59,7 @@ export function hostKey (origin: string, declarationId: string): string | null {
  * (the sync of a light client, a node's data) is not read by the other, and the key of a host with no route is the one it always was.
  */
 export function partitionKey (origin: string, declarationId: string, route?: TunnelKind): string | null {
-  if (route === undefined) return hostKey(origin, declarationId)?.slice(0, NAME_DIGITS) ?? null
-  if (hostKey(origin, declarationId) === null) return null
-  return createHash('sha256').update(`${origin}#${declarationId}#route:${route}`).digest('hex').slice(0, NAME_DIGITS)
+  return integrationPrincipal(origin, declarationId) === null ? null : keyOf(origin, declarationId, route)
 }
 
 /**
@@ -44,9 +67,7 @@ export function partitionKey (origin: string, declarationId: string, route?: Tun
  * (a loopback or plain-http origin lives until the browser quits). Null when the origin or the id is not valid.
  */
 export function hostPartition (origin: string, declarationId: string, route?: TunnelKind): string | null {
-  const key = partitionKey(origin, declarationId, route)
-  if (key === null) return null
-  return isPersistableOrigin(origin) ? `persist:integration-${key}` : `integration-${key}`
+  return sessionOf(origin, partitionKey(origin, declarationId, route))
 }
 
 /**
@@ -58,8 +79,12 @@ export function onTheFlyPartition (origin: string, declarationId: string): strin
   return key === null ? null : `integration-otf-${key}`
 }
 
-/** The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. */
+/**
+ * The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. Only an install check may be the test of an update
+ * (`declarationId` ending in `TEST_HOST_MARK`), and this is the one door to its session: for any other kind there is none, and no other function here names it.
+ */
 export function partitionOfKind (kind: HostKind, origin: string, declarationId: string, route?: TunnelKind): string | null {
+  if (isTestHostId(declarationId)) return kind === 'install-check' ? sessionOf(origin, keyOf(origin, declarationId, route)) : null
   return kind === 'on-the-fly' ? onTheFlyPartition(origin, declarationId) : hostPartition(origin, declarationId, route)
 }
 

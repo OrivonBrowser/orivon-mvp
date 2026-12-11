@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
-import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { TEST_HOST_MARK, integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
@@ -201,7 +201,7 @@ it('loads a folder through the install, reloads it through the update path, and 
       const logged = await reportedLog(app, chrome, (lines) => lines.some((line) => line.includes('this address is refused')))
       const ofCall = logged.find((line) => line.includes('this address is refused')) ?? ''
       check(`(o) the report's log says which integration, which call and the page's own words (${ofCall})`, ofCall.endsWith(`[integration-host] integration:https://${host}#node ETH_NET_0_1_READONLY.getBalance failed (invalid): this address is refused`))
-      check(`(o) the install's own check of the folder wrote no failure and no stopped host (${JSON.stringify(logged.filter((line) => line.includes('under-test')))})`, !logged.some((line) => line.includes('under-test') && (line.includes(' failed (') || line.includes('exited with code 0'))))
+      check(`(o) the install's own check of the folder wrote no failure and no stopped host (${JSON.stringify(logged.filter((line) => line.includes(TEST_HOST_MARK)))})`, !logged.some((line) => line.includes(TEST_HOST_MARK) && (line.includes(' failed (') || line.includes('exited with code 0'))))
       check('(o) the folder\'s host is shown whole beside the card\'s host, and no host of the .invalid names is cut', logged.some((line) => line.includes(`https://${host}`)) && !logged.some((line) => line.includes('https://••••.invalid')))
 
       // (n) No native message box was opened.

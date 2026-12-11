@@ -60,7 +60,7 @@ export function hydrateGrants (
     // the seven real CapabilityKind literals -- a hand-edited or tampered
     // file could name anything.
     if (!isCapabilityKind(key)) continue
-    const decision = decideGrantRequest(manifest, key, entry.patterns)
+    const decision = decideGrantRequest(manifest, key, entry.patterns, origin)
     // An integration that declares `askConnect` holds, beside what it declared, the addresses its person added at use: the one place a
     // restored grant may exceed the declaration, bounded by `restoredConnectPatterns` to exact host:port patterns. A site never does.
     const askedAtUse = !decision.allowed && key === 'tcp.connect' && parsePrincipal(origin)?.kind === 'integration' ? restoredConnectPatterns(manifest, entry.patterns) : []

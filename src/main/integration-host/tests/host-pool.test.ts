@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { TEST_HOST_MARK, testPrincipal } from '../../../broker/policy/principal.js'
 import { createHostPool } from '../host-pool.js'
 import type { HostPool, HostSpec } from '../host-pool.js'
 import { createHostProcess } from '../host-process.js'
@@ -401,6 +402,33 @@ describe('ending a host', () => {
     const { pool, cleared } = setup()
     await expect(pool.end(ORIGIN)).rejects.toThrow('only an integration')
     await expect(pool.end('internal:browser')).rejects.toThrow('only an integration')
+    expect(cleared).toEqual([])
+  })
+
+  it('ends the host that tests an update by its own principal, clearing the sessions of an install check and never the installed integration\'s', async () => {
+    const { pool, cleared, clearedKinds, forks } = setup()
+    const tested = testPrincipal(ORIGIN, 'a') ?? ''
+    await acquire(pool, 'a')
+    await pool.acquire(tested, () => specOf('a', { principal: tested, declarationId: `a${TEST_HOST_MARK}`, kind: 'install-check' }))
+    expect([...pool.live()].sort()).toEqual([principalOf('a'), tested].sort())
+    await pool.end(tested)
+    expect(cleared).toEqual([`${ORIGIN}#a${TEST_HOST_MARK}`])
+    expect(clearedKinds).toEqual(['install-check'])
+    expect(pool.live()).toEqual([principalOf('a')])
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    expect(forks.hosts[1]?.closes.count).toBe(1)
+  })
+
+  it('clears the sessions of an install check when the host that tests an update is gone already, and no other kind\'s', async () => {
+    const { pool, cleared, clearedKinds } = setup()
+    await pool.end(testPrincipal(ORIGIN, 'never-started') ?? '')
+    expect(cleared).toEqual([`${ORIGIN}#never-started${TEST_HOST_MARK}`])
+    expect(clearedKinds).toEqual(['install-check'])
+  })
+
+  it('does not end a host for a text that only looks like a test principal', async () => {
+    const { pool, cleared } = setup()
+    for (const text of [`${principalOf('a')}${TEST_HOST_MARK}${TEST_HOST_MARK}`, `integration:${ORIGIN}#${TEST_HOST_MARK}`, `${ORIGIN}${TEST_HOST_MARK}`]) await expect(pool.end(text)).rejects.toThrow('only an integration')
     expect(cleared).toEqual([])
   })
 

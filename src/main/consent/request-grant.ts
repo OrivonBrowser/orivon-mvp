@@ -199,7 +199,7 @@ async function requestGrantOnce (
     return false
   }
 
-  const decision = decideGrantRequest(manifest, request.capability, request.patterns)
+  const decision = decideGrantRequest(manifest, request.capability, request.patterns, origin)
   if (!decision.allowed) return false
 
   // A capability the person refused (a pressed Deny here, or the site-info switch) resolves with no prompt at all,
@@ -263,7 +263,7 @@ async function requestGrantOnce (
   } catch {
     return false
   }
-  const revalidated = decideGrantRequest(currentManifest, request.capability, decision.patterns)
+  const revalidated = decideGrantRequest(currentManifest, request.capability, decision.patterns, origin)
   if (!revalidated.allowed) return false
 
   await broker.grant(origin, request.capability, revalidated.patterns)
