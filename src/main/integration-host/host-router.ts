@@ -3,6 +3,7 @@
 // a port (`onGrantsChanged`) and when the host ends. A test build asks no router: the answer is the one the suite says (`ethTestSeam`), and the port it
 // is for is the port asked. No Electron.
 import type { Broker } from '../../broker/broker-contracts.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { createPortMapper } from '../network/port-mapper.js'
@@ -39,8 +40,11 @@ export function createRouterOfHost (options: HostRouterOptions): Pick<HostRouter
     log
   })
   let unsubscribe: (() => void) | undefined
+  // The emitter tells a change of an integration's grants as the origin that offers it (`grant-events.ts`), never as the principal: the host listens for what it is told for its own principal.
+  const parsed = parsePrincipal(principal)
+  const told = parsed?.kind === 'integration' ? parsed.origin : principal
   try {
-    unsubscribe = broker().onGrantsChanged((origin) => { if (origin === principal) router.recheck().catch(() => {}) })
+    unsubscribe = broker().onGrantsChanged((origin) => { if (origin === told) router.recheck().catch(() => {}) })
   } catch (error) {
     // No broker to listen to: a port the ledger stops covering is then let go of at the host's end alone.
     log(`[integration-host] a host's router ports cannot follow the grants: ${String(error)}`)
