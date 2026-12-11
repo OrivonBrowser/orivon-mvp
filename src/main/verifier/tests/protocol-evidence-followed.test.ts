@@ -8,7 +8,7 @@ import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence
 import { createSiteEvidence } from '../site-evidence.js'
 
 // A typed address of a scheme an integration claims, with no pin, is worded by `protocolNameEvidence`. When the mount followed the content to a version of its own (a feed: `SiteProvenance.version`) the
-// address names content its reader followed to the latest version it found, never the content's own hash, in the words a name's page and a pin use. Only the words change: never what the page is judged by.
+// address names content its reader followed to the latest version it found, never the content's own hash, in the words a kept copy of a typed address uses, and the check is worded as one of the version it found, never of the address. Only the words change: never what the page is judged by.
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
 const NOW = 1_790_000_000_000
@@ -55,9 +55,12 @@ describe('the evidence of a typed address whose mount followed the content to a 
     const plain = protocolNameEvidence(feed(), page, NOW, false)
     expect(followed.content).toEqual(plain.content)
     expect(followed.nameProven).toBe(plain.nameProven)
-    expect(followed.line).toBe(plain.line)
+    expect(followed.line).toBe('Swarm reader served bzz://' + CID + ', and Swarm reader says it checked every byte against the latest version of the address it found, 1 minute ago')
+    expect(plain.line).toBe('Swarm reader served bzz://' + CID + ', and Swarm reader says it checked every byte against the address, 1 minute ago')
+    expect(followed.rows.find((row) => row.term === 'Checked')?.value).toBe('1 minute ago: the shape and bounds of each answer, and every byte against the latest version of the address it found by the word of Swarm reader')
+    expect(plain.rows.find((row) => row.term === 'Checked')?.value).toBe('1 minute ago: the shape and bounds of each answer, and every byte against the address by the word of Swarm reader')
     expect(followed.loadedFrom).toMatchObject({ row: CLAIM, tone: 'ok', text: 'Swarm reader · verified', checkedBy: { row: READER.id, name: READER.name }, protocol: { scheme: 'bzz', address: ADDRESS } })
-    expect(followed.rows.filter((row) => row.term !== 'Mount reads')).toEqual(plain.rows.filter((row) => row.term !== 'Mount reads'))
+    expect(followed.rows.filter((row) => !['Mount reads', 'Checked'].includes(row.term))).toEqual(plain.rows.filter((row) => !['Mount reads', 'Checked'].includes(row.term)))
   })
 
   it('says nothing of it for a document another row served, which takes nothing of the mount, its version included', () => {

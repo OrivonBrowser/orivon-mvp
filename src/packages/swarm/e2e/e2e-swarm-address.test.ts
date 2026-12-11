@@ -23,7 +23,7 @@ const BLOCK_DELAY_MS = 800
 const SCRIPT_PAD = 300_000
 const LOAD_TIMEOUT_MS = 60_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000 + 3 * LOAD_TIMEOUT_MS
-/** How the site info says the address of a feed names its content: what a name's page and a pin say too. */
+/** How the site info says the address of a feed names its content: what a kept copy of a typed address says too. */
 const FOLLOWED_WORDS = 'names content its reader followed to the latest version it found'
 
 /** A key made for this suite; it signs fixture feed updates and nothing else. */
@@ -194,8 +194,10 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       const typedFeed = await waitForTab(chrome, { address: `bzz://${feedCid}/`, title: 'swarm update two' })
       check(`a typed bzz:// address of the feed opens its newest update (${JSON.stringify(typedFeed.info)})`, typedFeed.ok)
       const feedWords = await readNameWords(running, chrome)
+      const checkedRow = feedWords.rows.find(([term]) => term === 'Checked')?.[1] ?? ''
       const followedWords = feedWords.record.includes(FOLLOWED_WORDS) && feedWords.mountReads?.includes(FOLLOWED_WORDS) === true && !JSON.stringify(feedWords).includes('own hash')
       check(`its site info says the address ${FOLLOWED_WORDS}, on the Served by record and on the Mount reads row (${JSON.stringify(feedWords)})`, followedWords)
+      check(`and its Checked row says the bytes were checked against the latest version of the address found, never against the address (${checkedRow})`, checkedRow.includes('every byte against the latest version of the address it found') && !checkedRow.includes('every byte against the address'))
 
       await clickAddressBarRetrying(chrome, 'onipfs.eth')
       const onIpfs = await waitForTab(chrome, { address: 'ipfs://onipfs.eth/', title: 'ipfs name fixture' })
@@ -236,6 +238,8 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
 
       expect(typed.ok && followed.ok && fed.ok && typedFeed.ok && onIpfs.ok && again.ok && refused.ok).toBe(true)
       expect(followedWords, JSON.stringify(feedWords)).toBe(true)
+      expect(checkedRow, JSON.stringify(feedWords)).toContain('every byte against the latest version of the address it found')
+      expect(checkedRow, JSON.stringify(feedWords)).not.toContain('every byte against the address')
       expect(slowSwarm.loaded && swarmNeverIpfs && answeredWhenNamed === 0, JSON.stringify({ answeredWhenNamed, ...slowSwarm })).toBe(true)
       expect(slowIpfs.loaded && ipfsNeverSwarm && slowIpfs.screens.includes('ipfs://slowipfs.eth/'), JSON.stringify(slowIpfs)).toBe(true)
       expect(loaded).toEqual({ origin: `https://${cid}.bzz.orivon`, secure: true, ran: 'ran' })
