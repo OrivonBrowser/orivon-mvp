@@ -41,3 +41,7 @@ would settle the number.
 The decoder host's and the account signer's own code print nothing, so each asks for 4 a minute (`QUIET_HOST_LINES_PER_MINUTE`): the
 four hosts that talk at 60 and these two together stay under a quarter of the ring, which `host-fork.test.ts` checks against the forks
 it finds. A crash still reaches the log: past the allowance the minute's last entries are written when it ends.
+
+## Two hooks state counts the report promises
+
+`confirm-each-call-hook.ts` states how the calls of a "confirm each call" group ended, by the standard's code and group and by four fixed words (`allowed`, `remembered`, `by-mode`, `declined`), as `browser.confirmCalls`. A standard may be installed, so its code and group are text someone else wrote: one that does not have the shape the standards of the build have, and every pair past sixty-four in a run, is counted under `other`, and a report states the sixteen pairs asked about most. `forget-owed-hook.ts` states what the browser still owes the integration hosts when it retires what it kept for a site, as two whole counts (`integrationHosts.owes`). Both are counts only: a site, an address, a folder, a stamp or a host has no place in them, and each hook restates the reading field by field, so a reader that knows more cannot put it in a report.
