@@ -10,6 +10,7 @@ import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { YesBook, YesNetwork } from './yes-book.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { ConfirmedCall } from '../../../standards/registry.js'
+import type { ConfirmEnding } from '../../diagnostics/confirm-each-call-hook.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'
 import { ALLOW, NOT_NOW, confirmSheet, type Asker } from './confirm-sheet.js'
 import { refusalAnswer } from './refusal-answer.js'
@@ -29,10 +30,12 @@ export interface ConfirmGateDeps {
   readonly answeredByMode?: AnsweredByMode
   /** Where a fixed line about how a call ended goes (Rule 19): the standard's code and group and the word, never a site or an address. */
   readonly say?: (line: string) => void
+  /** Where how a question or a kept yes ended is counted for the report (Rule 19): the standard's code and group and the same closed word, never a site or an address. A call that waited on a question already asked is not counted again. */
+  readonly note?: (moduleCode: string, group: string, ending: ConfirmEnding) => void
 }
 
-/** How a call that was put to the person ended, in the closed words the log says. */
-type Ending = 'remembered' | 'allowed' | 'by-mode' | 'declined'
+/** How a call that was put to the person ended, in the closed words the log says and the report counts. */
+type Ending = ConfirmEnding
 
 export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   /** The calls being asked about now, by who made them: the answer of each, and the signal of the call that was asked. */
@@ -68,7 +71,11 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const network: YesNetwork = `standard:${confirmed.moduleCode}:${confirmed.group}`
     // An address that holds a line break would run two parts of the book's key together, so it is kept as it is written in a web address.
     const keyed = confirmed.address === undefined ? undefined : { address: encodeURIComponent(confirmed.address), network }
-    const say = (ending: Ending): void => { deps.say?.(`[confirm-each-call] ${confirmed.moduleCode} ${confirmed.group}: ${ending}`) }
+    const say = (ending: Ending): void => {
+      deps.say?.(`[confirm-each-call] ${confirmed.moduleCode} ${confirmed.group}: ${ending}`)
+      // A count never changes the answer a call ends with: the call the person allowed goes on, and the calls waiting on it with it, whatever the counting does.
+      try { deps.note?.(confirmed.moduleCode, confirmed.group, ending) } catch { /* the report is the lesser thing */ }
+    }
     // What a call waits on is the call of the same caller, for the same party, at the same site and address: the mode's answer is for the one who asked.
     const key = keyed === undefined ? undefined : JSON.stringify([site, request.caller, request.onBehalfOf ?? null, network, keyed.address])
     for (;;) {

@@ -1,6 +1,6 @@
 // Lets an end-to-end spec read pages from fixture websites on this computer, and read back what the page reader recorded, from Node code already in the
 // process (Playwright's `evaluate()`). The websites a spec names, and what the address check is told of them, are kept by
-// `../route/public-read/public-read-test-seam.ts`, which every read of a public page asks; this file is the one hook that sets them. A hosted model or pinning service is judged the same way (`../route/hosted-road.ts`). Never wired to a
+// `../route/public-read/public-read-test-seam.ts`, which every read of a public page asks; this file is the one hook that sets them. A hosted model service is judged the same way (`../route/hosted-road.ts`). Never wired to a
 // page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/guards/dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
 import { hostedRoadsReading } from '../diagnostics/hosted-road-hook.js'

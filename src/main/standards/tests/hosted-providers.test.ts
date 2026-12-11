@@ -6,6 +6,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { clearMarkOf, fileLedger } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { forgetOwedReading, setForgetOwedReader } from '../../diagnostics/forget-owed-hook.js'
 import { forgetEvents } from '../../verifier/forget-events.js'
 import { forgetNodeData } from '../../verifier/forget-node-data.js'
 import { VerifierStore } from '../../verifier/verifier-store.js'
@@ -73,6 +74,23 @@ describe('a space handed and retired before the sender listens', () => {
     retiredSpaces.tell([stamp])
     const { standards } = setup()
     expect(hostedForgetsOf(standards)?.owes(stamp)).toBe(true)
+  })
+})
+
+describe('what the sender owes its hosts, as the bug report reads it', () => {
+  it('is read from the sender the providers were made with: a space retired while its host does not run is one host and one space owed', () => {
+    const stamp = 'o'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    setForgetOwedReader(() => ({ hosts: 0, spaces: 0 }))
+    setup()
+    expect(forgetOwedReading()).toEqual({ hosts: 0, spaces: 0 })
+    retiredSpaces.hand(PRINCIPAL, stamp)
+    expect(forgetOwedReading(), 'a space only handed is owed to no one').toEqual({ hosts: 0, spaces: 0 })
+    retiredSpaces.tell([stamp])
+    expect(forgetOwedReading()).toEqual({ hosts: 1, spaces: 1 })
+    expect(Object.keys(forgetOwedReading())).toEqual(['hosts', 'spaces'])
+    setForgetOwedReader(() => ({ hosts: 0, spaces: 0 }))
   })
 })
 
