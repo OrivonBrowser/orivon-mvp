@@ -11,7 +11,7 @@ const SHA256 = /^sha256:[0-9a-f]{64}$/
 /** What an address names: the origin it is served at, and the content identifier it is the address of. */
 export interface ContentName {
   readonly origin: string
-  /** The identifier of the root the address names itself, in the one spelling its integration gives (a Swarm reference reads as the content identifier it stands for), never one a name, a key or a feed leads to. */
+  /** The identifier of the root the address names itself, in the one spelling its integration gives (a reference an integration names content by reads as the content identifier it stands for), never one a name, a key or a feed leads to. */
   readonly cid: string
 }
 

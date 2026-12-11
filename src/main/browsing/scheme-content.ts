@@ -33,7 +33,7 @@ function readable (): readonly (SchemeClaim & { readonly identity: string })[] {
 
 /**
  * Whether `claim` reads `name` as its own content id: the form its record type fixes for a content id, which is spelled one way. Every other kind of identity is the integration's to spell
- * (an Ethereum file's `0x` is its own, and the integration refuses a pointer without it).
+ * (a pointer's `0x` is its own, and an integration may refuse a pointer without it).
  */
 const isOwnContentId = (claim: SchemeClaim & { readonly identity: string }, name: string): boolean => identifierOfName(claim.identity, name)?.startsWith('cid:') === true
 
