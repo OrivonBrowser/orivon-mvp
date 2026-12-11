@@ -3,6 +3,9 @@
 // feeds once, each under the id the site's calls carry now: the same label answers the same feed (owner, topic and manifest unchanged, nothing posted to the node), the next update goes to the index after the
 // last one written, and the page holds them only sealed. The browser removes the earlier records of that site and keeps the other site's, and says the move is done.
 //
+// A second leg is a site that holds nothing but a code grant to publish to Swarm (it is no kept app and nothing has registered it when the node's page starts): the browser names it by that grant, and its earlier
+// feed is carried as well.
+//
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-feed-carried.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -115,6 +118,49 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the feeds an earlier vers
     expect(recordsOf(profile, origin)).toEqual([])
     expect(recordsOf(profile, STRANGER)).toHaveLength(3)
     expect(existsSync(join(profile, FEED_RECORDS_FILE))).toBe(true)
+    expect(JSON.parse(readFileSync(join(profile, FEED_CARRY_STATE), 'utf8'))).toEqual({ state: 'done' })
+    expect(await noNativeDialogs(second.app)).toEqual([])
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a site that holds nothing but a code grant to publish to Swarm: it is named by that grant alone, answers the same feed, and its next update goes to the next index', async () => {
+  // A first run only leaves the site holding its code grants (remembered, on disk): it is no kept app, and nothing registers it when the browser starts again.
+  const first = await launchShell({ env: world.env })
+  let profile = ''
+  let held: AppServer | undefined
+  try {
+    expect(await verifierListening(first.app)).toBe(true)
+    held = (await openSite(first.app, first.chrome, 'swarm-carry-grants', GRANTS)).site
+    servers.push(held)
+  } finally {
+    profile = await closeKeeping(first)
+  }
+  const origin = (held as AppServer).origin
+  const earlier = await earlierFile(profile, [origin])
+  expect(existsSync(join(profile, FEED_CARRY_STATE))).toBe(false)
+  expect(recordsOf(profile, origin)).toHaveLength(3)
+  const main = earlier.get(`${origin} main`) as { owner: string, topic: string }
+
+  const second = await launchShell({ reuseProfile: profile, env: world.env })
+  try {
+    expect(await verifierListening(second.app)).toBe(true)
+    await stubNativeDialogs(second.app)
+    // Only a tab that carries `window.orivon` needs the site registered, which a first document does; the code grant is the one the first run left, never given again here.
+    await registerBareSite(second.app, origin, 'swarm-carry-grants')
+    const view = await visit(second.app, second.chrome, `${origin}/`)
+    expect(await useAnswers(held as AppServer, view, UPLOADS, ['publish'], 60_000)).toBe(true)
+
+    const seenBefore = world.node.seen.length
+    const asked = (await runCode(held as AppServer, view, FEEDS, [{ fn: 'feedCreate', args: ['main'] }])).steps[0] as StepOutcome
+    expect(asked).toEqual({ ok: true, value: { ...main, manifest: MANIFEST, sealed: true } })
+    const written = await callGated(second.app, held as AppServer, view, FEEDS, 'feedUpdate', ['main', REFERENCE], 'Allow')
+    expect(written).toMatchObject({ asked: true, outcome: { ok: true, value: { owner: main.owner, index: Number(LAST_WRITTEN) + 1 } } })
+    expect(await updateAtOn(world.node, main.owner, main.topic, LAST_WRITTEN + 1n)).toEqual({ reference: REFERENCE })
+    expect(world.node.seen.slice(seenBefore).filter((each) => each.method === 'GET' && (each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')))).toEqual([])
+    expect(await feedStorageOf(second.app, world.node)).toMatchObject({ feeds: 2, counts: 1, unsealed: 0, sentToNode: 0 })
+    expect(recordsOf(profile, origin)).toEqual([])
     expect(JSON.parse(readFileSync(join(profile, FEED_CARRY_STATE), 'utf8'))).toEqual({ state: 'done' })
     expect(await noNativeDialogs(second.app)).toEqual([])
   } finally {

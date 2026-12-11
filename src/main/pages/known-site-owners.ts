@@ -14,6 +14,7 @@ export interface SiteOwners {
 }
 
 export interface KnownSites {
+  /** Every site the browser's grants name (`Broker['app'].grantedSitesSync`): the sites it keeps, the ones registered this run and the ones that hold only a code grant. */
   readonly origins: () => readonly string[]
   readonly integrations: { readonly entries: () => ReadonlyArray<{ readonly principal?: string | undefined }> }
 }

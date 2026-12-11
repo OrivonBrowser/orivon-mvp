@@ -187,6 +187,7 @@ export function stubBroker (
       socketUsageSync: (origin) => ({ open: 0, inFlight: 0, allowance: overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets }),
       reachBypassesProxy: async () => false,
       registeredOriginsSync: () => [],
+      grantedSitesSync: () => [],
       persistedAppsSync: () => [],
       // Present so this stub still satisfies `Broker`; no test here drives
       // it -- A158's early-hydration seam is a loader-side caller
