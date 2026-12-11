@@ -10,6 +10,7 @@
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
+import { parsePrincipal } from './principal.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
@@ -43,6 +44,12 @@ export function isCapabilityKind (value: string): value is CapabilityKind {
   return (CAPABILITY_KINDS as readonly string[]).includes(value)
 }
 
+/**
+ * The kinds only an integration's own principal may hold. `tcp.router` names the ports its holder may ask the person's router to open and dial from: an integration's host has the
+ * `router` door that opens them, and a site has none, so a site granted it would gain only a source port for its connections under a question that promises a port on the router.
+ */
+const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router'])
+
 export interface GrantRequestDecision {
   readonly allowed: boolean
   /**
@@ -61,6 +68,10 @@ export interface GrantRequestDecision {
  * declares for this capability" -- the natural default for a capability like
  * `fs`/`id` that carries none, and for a caller that just wants everything
  * its own manifest already promised.
+ *
+ * `holder` is the principal the grant would be made to, for the kinds only an
+ * integration may hold (`INTEGRATION_ONLY`). A caller that makes a grant
+ * passes it; a caller that only shows what a manifest offers has none to name.
  *
  * THE SUBSET CHECK IS `widensAuthority` (./update.ts), REUSED, NOT
  * REIMPLEMENTED -- one capability's declared patterns stand in for
@@ -85,7 +96,8 @@ export interface GrantRequestDecision {
 export function decideGrantRequest (
   manifest: Manifest,
   capability: CapabilityKind,
-  requestedPatterns: readonly Pattern[] | undefined
+  requestedPatterns: readonly Pattern[] | undefined,
+  holder?: string
 ): GrantRequestDecision {
   // NOT where ADR-0019's "web.context is declared-in-the-manifest-only"
   // rule lives, despite this being the obvious-looking place for it: this
@@ -99,6 +111,9 @@ export function decideGrantRequest (
   // belongs in main/request-grant.ts's own requestGrant, the one caller
   // that actually is app.requestGrant, checked before this function is
   // ever reached from there.
+  // A kind only an integration may hold is refused to any other holder the caller names, whatever the manifest declares (a caller that names none gets the manifest's word alone,
+  // as before): the loader already refuses such a declaration in a site's manifest, and this is the second place that says so, where a grant is made.
+  if (holder !== undefined && INTEGRATION_ONLY.has(capability) && parsePrincipal(holder)?.kind !== 'integration') return { allowed: false, patterns: [] }
   const declared = patternSetFromCapabilities(manifest.capabilities)
   const declaredForKind = declared[capability]
   // Absent means "not declared" -- capability-api.ts's own wording, and the

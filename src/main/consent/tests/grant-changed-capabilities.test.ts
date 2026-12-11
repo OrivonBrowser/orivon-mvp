@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { grantChangedCapabilities } from '../grant-changed-capabilities.js'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 
 const APP = 'https://app.example'
 
@@ -61,5 +62,29 @@ describe('grantChangedCapabilities -- a listener of a grants change that throws'
     expect((await broker.app.grants(APP)).some((held) => held.capability === 'web.context')).toBe(true)
     expect(heard).toEqual([APP])
     expect(log.mock.calls.flat().map(String).join(' ')).not.toContain('could not be granted')
+  })
+})
+
+// `tcp.router` belongs to an integration: the install's grant call gives it to an integration's principal and never to a site, whatever manifest was registered for the site.
+describe('grantChangedCapabilities -- tcp.router', () => {
+  const manifest = manifestWith({ net: { tcp: { router: ['49152-65151'] } } })
+
+  it('grants an integration the ports its declaration lists', async () => {
+    const broker = createBroker(baseDeps())
+    const node = integrationPrincipal('https://nodes.example', 'node') ?? ''
+    await broker.registerApp(node, manifest)
+
+    await grantChangedCapabilities(broker, node, manifest, ['tcp.router'])
+
+    expect((await broker.app.grants(node)).map((held) => [held.capability, held.patterns])).toEqual([['tcp.router', ['49152-65151']]])
+  })
+
+  it('grants a site nothing, though the manifest registered for it declares the ports', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.registerApp(APP, manifest)
+
+    await grantChangedCapabilities(broker, APP, manifest, ['tcp.router'])
+
+    expect(await broker.app.grants(APP)).toEqual([])
   })
 })
