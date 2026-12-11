@@ -128,7 +128,8 @@ written down, since a silent divergence in a web platform API is a trap.
   `EventSource`, also writes one `console.error` line (`GET https://host failed: <reason>`: the
   method and the origin, never the path or the query, since a person's server may carry a key
   there), as Chromium prints a line for a native one: an app that shows only the error would
-  otherwise never show the reason.
+  otherwise never show the reason. A failed WebSocket writes its own line
+  (`WebSocket connection to 'wss://host' failed: <reason>`) under the same rule.
 - **XMLHttpRequest.** A synchronous `open(..., false)` goes native. `xhr.upload instanceof
   XMLHttpRequestUpload` is false. A `'document'` response is parsed with `DOMParser`.
 - **WebSocket.** No extension, so `extensions` is `''`. The upgrade carries the page's origin as
