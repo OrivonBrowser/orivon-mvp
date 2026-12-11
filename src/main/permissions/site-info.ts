@@ -100,9 +100,9 @@ export function thirdPartyTunnelView (active: { readonly principal: string, read
 /**
  * What the popover shows for the tunnel of a website or an installed app, which is chosen the same way for both. `via` is the
  * tunnel it goes through now; `following` says it has no choice of its own and goes where the browser's default sends it.
- * `swarm` marks an address read from the Swarm node Orivon runs, which cannot be sent through a tunnel, so the address does not
- * open while a tunnel is on for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the
- * choice is fixed.
+ * `nodeOnly` marks an address of a scheme whose integration reads it only from a program on this computer (`nodeOnlyBy` names that
+ * integration, as every screen writes it), which cannot be sent through a tunnel, so the address does not open while a tunnel is on
+ * for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the choice is fixed.
  */
 /** A profile a website lives in: Nym's, the person's proxy's, the third-party tunnel's, or the direct one. */
 export type SiteTunnelProfile = SiteTunnelKind | 'direct'
@@ -116,7 +116,9 @@ export interface SiteTunnel {
   readonly blocked: Readonly<Partial<Record<SiteTunnelKind, 'no-proxy' | 'nym-off' | 'not-kept'>>>
   /** The profile each choice would move a website into for the first time, so the person is told first. `off` is the choice of no tunnel. Never set for an app. */
   readonly notices: Readonly<Partial<Record<SiteTunnelKind | 'off', SiteTunnelProfile>>>
-  readonly swarm: boolean
+  readonly nodeOnly: boolean
+  /** The integration that serves the scheme `nodeOnly` marks, as a person reads it (`integrationLabel`); present exactly while `nodeOnly` is true. */
+  readonly nodeOnlyBy?: string
   readonly unreadable: boolean
   /** The profile the website lives in now, when its entry puts it in one. */
   readonly profile?: SiteTunnelProfile
