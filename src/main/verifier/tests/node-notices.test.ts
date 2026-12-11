@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { LocalNodeSubsystem } from '../local-node-subsystem.js'
+import type { PageNode } from '../page-node.js'
 import { followNode, noticeOf } from '../node-notices.js'
 
 // What the verifier host is told of a local node, and when.
 
-type State = ReturnType<LocalNodeSubsystem['state']>
+type State = ReturnType<PageNode['state']>
 
-function fakeNode (initial: State): { node: LocalNodeSubsystem, set: (state: State) => void, changed: () => void, moved: () => void } {
+function fakeNode (initial: State): { node: PageNode, set: (state: State) => void, changed: () => void, moved: () => void } {
   let state = initial
   const onChange = new Set<() => void>()
   const onEndpoint = new Set<() => void>()
@@ -14,7 +14,7 @@ function fakeNode (initial: State): { node: LocalNodeSubsystem, set: (state: Sta
     state: () => state,
     onChange: (listener: () => void) => { onChange.add(listener); return () => { onChange.delete(listener) } },
     onEndpointChange: (listener: () => void) => { onEndpoint.add(listener); return () => { onEndpoint.delete(listener) } }
-  } as unknown as LocalNodeSubsystem
+  } as unknown as PageNode
   return { node, set: (next) => { state = next }, changed: () => { for (const listener of onChange) listener() }, moved: () => { for (const listener of onEndpoint) listener() } }
 }
 

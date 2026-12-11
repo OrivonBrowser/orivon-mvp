@@ -275,11 +275,10 @@ describe('the key scope salt', () => {
     expect(kept.keyScopeSalt()).toBe(salt)
   })
 
-  it('is left by forgetting what the nodes kept, which deletes the node\'s store and replaces the partition salt', async () => {
+  it('is left by forgetting what the host kept, which replaces the partition salt', async () => {
     const { store: kept, dir } = store()
     const salt = kept.keyScopeSalt()
     await forgetNodeData({
-      forgetIpfsNode: async () => {},
       replaceSalt: () => { kept.rotatePartitionSalt() },
       sleepHost: () => {},
       hostGone: async () => {}
