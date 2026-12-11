@@ -1,0 +1,83 @@
+// What a start does about the grants the broker holds for an integration's principal that no row of the registry lists. An install writes the grants before it lists the row and takes them back
+// when it is refused or cut short; a take-back that failed (a ledger that could not be written) leaves grants with no row, and a later install of the same declaration, or a site that
+// offers it to run for itself, would meet grants nobody asked for. The browser takes them back at the start, once the rows are read and between installs, and says how many integrations it did it for.
+// It judges each principal alone and spares what it cannot tell:
+// - a principal a row lists, a built-in row included, or that a grant record or a record this build cannot read names;
+// - one whose site's rows were not all read, and the whole pass while a file of the registry cannot be used or in a private session, whose rows are a view of the profile's;
+// - one the person chose to run on the fly: it is run by its site alone and has no row.
+// A site's own grants and an extension's are never listed here: the broker names only the principals of integrations.
+import type { Broker } from '../../broker/broker-contracts.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { BrokerUseMethods } from '../../broker/use-contracts.js'
+import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
+import { holdsPrincipal } from './held-principal.js'
+import type { IntegrationsService } from './integrations-service.js'
+
+/** What a pass reads and may change. */
+export interface GrantsWithoutRows {
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'loadedWholeFor' | 'unreadPrincipalsOf' | 'blockedFiles' | 'privateSession'>
+  /** Which integrations hold grants (`integrationPrincipals`) and takes back everything stored for one (`forgetPrincipal`). */
+  readonly use: Pick<BrokerUseMethods, 'integrationPrincipals' | 'forgetPrincipal'>
+  /** Takes back the capability kinds the broker holds for an integration's principal. */
+  readonly broker: Pick<Broker, 'forgetOrigin'>
+  /** Whether a site's own integration is chosen to run on the fly: it holds its grants with no row, and keeps them. */
+  readonly onTheFly: (principal: Principal) => boolean
+  readonly log: (message: string) => void
+}
+
+/** What a pass did, in whole numbers: the integrations it took the grants of, the ones it left alone because it could not tell, and the ones it could not take them from. */
+export interface GrantsWithoutRowsResult {
+  readonly forgotten: number
+  readonly spared: number
+  readonly failed: number
+}
+
+const NOTHING: GrantsWithoutRowsResult = { forgotten: 0, spared: 0, failed: 0 }
+
+/** Whether a row, built in or not, or a record names `principal`. */
+function listed (integrations: GrantsWithoutRows['integrations'], principal: Principal): boolean {
+  return integrations.entries().some((entry) => entry.principal === principal) || integrations.grants.get(principal) !== undefined || holdsPrincipal(integrations, principal)
+}
+
+/**
+ * Takes back the grants of every integration principal the broker holds some for and no row lists. A start runs it between installs, after the rows are read: nothing here waits
+ * for the person, and one principal that cannot be taken from does not keep the others from it. Never throws.
+ */
+export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise<GrantsWithoutRowsResult> {
+  const { integrations, use, broker, log } = deps
+  if (integrations.privateSession || integrations.blockedFiles().length > 0) return NOTHING
+  let held: readonly Principal[]
+  try {
+    // A list that leaves some out would hide a grant, so the broker throws rather than give one: nothing is taken back then.
+    held = use.integrationPrincipals()
+  } catch (error) {
+    log(`[integrations] the integrations that hold grants could not be listed, so none that no row lists was looked at: ${failureDetail(error) ?? 'unknown failure'}`)
+    return NOTHING
+  }
+  let forgotten = 0
+  let spared = 0
+  let failed = 0
+  for (const principal of held) {
+    const parsed = parsePrincipal(principal)
+    if (parsed?.kind !== 'integration') continue
+    if (!integrations.loadedWholeFor(parsed.origin)) {
+      spared++
+      continue
+    }
+    // Read at the moment it is taken, with nothing awaited between, so a row that came in meanwhile is never judged by an earlier read.
+    if (listed(integrations, principal) || deps.onTheFly(principal)) continue
+    try {
+      use.forgetPrincipal(principal)
+      await broker.forgetOrigin(principal)
+      forgotten++
+    } catch (error) {
+      failed++
+      log(`[integrations] the grants of an integration that no row lists could not all be taken back: ${failureDetail(error) ?? 'unknown failure'}`)
+    }
+  }
+  if (forgotten > 0) log(`[integrations] the grants of ${String(forgotten)} integrations that no row lists were taken back at the start`)
+  if (spared > 0) log(`[integrations] the grants of ${String(spared)} integrations that no row lists were left, since the rows of their site were not all read`)
+  if (failed > 0) noteProblem({ area: 'integration', summary: 'Permissions an integration held that no installed integration lists could not all be taken back at the start. The next start tries again.', code: 'grants-without-row-kept' })
+  return { forgotten, spared, failed }
+}

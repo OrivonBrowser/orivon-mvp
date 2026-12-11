@@ -1,0 +1,134 @@
+// What a start does about the grants the broker holds for an integration that no row lists: it takes them back, and never those of an integration a row, a record or an on-the-fly choice holds,
+// of a site, or of one whose rows were not all read.
+import { afterEach, describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { forgetGrantsWithoutRows } from '../grants-without-rows.js'
+import type { GrantsWithoutRows } from '../grants-without-rows.js'
+import { createRig } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { ORIGIN, OTHER_ORIGIN, grantFor, installed, nodeDeclaration } from './support.js'
+
+const rigs: Rig[] = []
+afterEach(() => {
+  setProblemNoter(() => undefined)
+  for (const made of rigs.splice(0)) made.dispose()
+})
+
+const GONE = integrationPrincipal(ORIGIN, 'gone') ?? ''
+const LISTED = integrationPrincipal(ORIGIN, 'listed') ?? ''
+const RECORDED = integrationPrincipal(ORIGIN, 'recorded') ?? ''
+const FLY = integrationPrincipal(ORIGIN, 'fly') ?? ''
+const ELSEWHERE = integrationPrincipal(OTHER_ORIGIN, 'gone') ?? ''
+const GROUPS = ['read']
+const CODE = 'ETH_NET_0_1_READONLY'
+
+/** A rig whose ledger holds grants for each principal named, with the row of `LISTED` and the record of `RECORDED` as an install leaves them. */
+function started (): { made: Rig, logged: string[], run: (over?: Partial<GrantsWithoutRows>) => ReturnType<typeof forgetGrantsWithoutRows>, held: (principal: string) => boolean } {
+  const made = createRig()
+  rigs.push(made)
+  const declaration = nodeDeclaration('listed', [CODE])
+  expect(made.integrations.install(installed(declaration, CODE)).ok).toBe(true)
+  for (const principal of [GONE, LISTED, RECORDED, FLY, ELSEWHERE]) made.ledger.grant(principal, CODE, GROUPS, { duration: 'remembered', askedAtInstall: true })
+  made.integrations.grants.put(grantFor(nodeDeclaration('recorded', [CODE]), ORIGIN))
+  const logged: string[] = []
+  return {
+    made,
+    logged,
+    held: (principal) => made.ledger.has(principal, CODE, 'read'),
+    run: async (over = {}) => await forgetGrantsWithoutRows({ integrations: made.integrations, use: made.use, broker: made.broker, onTheFly: (principal) => principal === FLY, log: (line) => logged.push(line), ...over })
+  }
+}
+
+describe('the grants no row lists, at a start', () => {
+  it('are taken back for an integration that no row, record or choice holds, and for the ones of another site as well', async () => {
+    const { run, held, logged } = started()
+    expect(await run()).toEqual({ forgotten: 2, spared: 0, failed: 0 })
+    expect(held(GONE)).toBe(false)
+    expect(held(ELSEWHERE)).toBe(false)
+    expect(logged).toEqual(['[integrations] the grants of 2 integrations that no row lists were taken back at the start'])
+  })
+
+  it('are kept for an integration a row lists, one a grant record names, and one a site was chosen to run on the fly', async () => {
+    const { run, held } = started()
+    await run()
+    expect(held(LISTED)).toBe(true)
+    expect(held(RECORDED)).toBe(true)
+    expect(held(FLY)).toBe(true)
+  })
+
+  it('are kept for a built-in row that names the principal, which no install listed', async () => {
+    const { made, run, held } = started()
+    const entries = made.integrations.entries()
+    const builtIn = { ...entries[0], builtIn: true, principal: GONE } as (typeof entries)[number]
+    expect(await run({ integrations: { ...made.integrations, entries: () => [...entries, builtIn] } as never })).toMatchObject({ forgotten: 1 })
+    expect(held(GONE)).toBe(true)
+    expect(held(ELSEWHERE)).toBe(false)
+  })
+
+  it('are taken back at the next start only: a row that is gone loses them, and a row that is listed again at once keeps them', async () => {
+    const { made, run, held } = started()
+    expect(made.integrations.entries().some((entry) => entry.principal === LISTED)).toBe(true)
+    await run()
+    expect(held(LISTED)).toBe(true)
+    const row = made.integrations.entries().find((entry) => entry.principal === LISTED)
+    expect(made.integrations.uninstall(row?.id ?? '').ok).toBe(true)
+    await run()
+    expect(held(LISTED)).toBe(false)
+  })
+
+  it('never touch a site\'s own grants, whoever holds none of its rows', async () => {
+    const { made, run } = started()
+    made.ledger.grant(ORIGIN, CODE, GROUPS, { duration: 'remembered' })
+    await run()
+    expect(made.ledger.has(ORIGIN, CODE, 'read')).toBe(true)
+  })
+
+  it('are left when the rows of the integration\'s site were not all read, and counted as left', async () => {
+    const { made, run, held, logged } = started()
+    const result = await run({ integrations: { ...made.integrations, loadedWholeFor: (origin: string) => origin !== ORIGIN } as never })
+    expect(result).toEqual({ forgotten: 1, spared: 4, failed: 0 })
+    expect(held(GONE)).toBe(true)
+    expect(held(ELSEWHERE)).toBe(false)
+    expect(logged).toHaveLength(2)
+    expect(logged.join('\n')).toContain('the rows of their site were not all read')
+  })
+
+  it('are left, and nothing is asked of the broker, in a private session and while a file of the registry cannot be used', async () => {
+    const { made, run, held } = started()
+    const asked: string[] = []
+    const use = { integrationPrincipals: () => { asked.push('listed'); return [] }, forgetPrincipal: () => { asked.push('forgotten') } }
+    expect(await run({ use, integrations: { ...made.integrations, privateSession: true } as never })).toEqual({ forgotten: 0, spared: 0, failed: 0 })
+    expect(await run({ use, integrations: { ...made.integrations, blockedFiles: () => [{ name: 'installed.json', reason: 'unreadable' }] } as never })).toEqual({ forgotten: 0, spared: 0, failed: 0 })
+    expect(asked).toEqual([])
+    expect(held(GONE)).toBe(true)
+  })
+
+  it('are left, with one line, when the broker cannot say which integrations hold any', async () => {
+    const { run, held, logged } = started()
+    expect(await run({ use: { integrationPrincipals: () => { throw new Error('the stored grants could not be listed') }, forgetPrincipal: () => { throw new Error('not asked') } } })).toEqual({ forgotten: 0, spared: 0, failed: 0 })
+    expect(held(GONE)).toBe(true)
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('could not be listed')
+  })
+
+  it('go on with the next integration when one cannot be taken from, noting it once, with no principal in the note', async () => {
+    const { made, run, held, logged } = started()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const result = await run({ use: { integrationPrincipals: () => made.use.integrationPrincipals(), forgetPrincipal: (principal) => { if (principal === GONE) throw new Error('the disk refused'); made.use.forgetPrincipal(principal) } } })
+    expect(result).toEqual({ forgotten: 1, spared: 0, failed: 1 })
+    expect(held(ELSEWHERE)).toBe(false)
+    expect(logged.join('\n')).toContain('the disk refused')
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.code).toBe('grants-without-row-kept')
+    expect(JSON.stringify(noted)).not.toContain('example')
+  })
+
+  it('name no principal and no site in the count it logs', async () => {
+    const { run, logged } = started()
+    await run()
+    expect(logged.join('\n')).not.toMatch(/integration:|example/)
+  })
+})

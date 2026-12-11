@@ -5,6 +5,8 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createDecoderRunner } from '../../standards/decoder-runner.js'
 import { runDecode } from '../../standards/decoder-host/run-decode.js'
 import { goodDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
@@ -19,7 +21,7 @@ import { MODULES } from './plan-support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
-afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+afterEach(() => { setProblemNoter(() => undefined); vi.restoreAllMocks(); for (const made of rigs.splice(0)) made.dispose() })
 
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 const refusalCodes = (result: InstallRunResult): readonly string[] => result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []
@@ -506,5 +508,40 @@ describe('the rules as they stand when the answers are written', () => {
     expect(made.integrations.grants.get(principalOf('trade'))).toBeUndefined()
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     expect(made.registry.view.lookup(TRADE)).toBeNull()
+  })
+})
+
+describe('a step of an install that cannot be taken back', () => {
+  /** An install the registry refuses to write, whose take-back of the principal's grants fails with `failure`. */
+  async function refusedWithStuckGrants (failure: Error): Promise<{ noted: NewProblem[], warned: string[], made: Rig, result: InstallRunResult }> {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
+    const warned: string[] = []
+    vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const stuck = { ...made.use, forgetPrincipal: () => { throw failure } }
+    const result = await createInstallRunner({ ...made.deps, use: stuck }).install({ hintedUrl: ORIGIN })
+    return { noted, warned, made, result }
+  }
+
+  it('is said in the log and noted once where the person reads problems, in words that name no site, and the install is still refused', async () => {
+    const { noted, warned, result, made } = await refusedWithStuckGrants(new Error('the stored grants could not be removed'))
+    expect(result.outcome).toBe('refused')
+    expect(noted.map((note) => note.code)).toEqual(['install-take-back-failed'])
+    expect(noted[0]?.area).toBe('integration')
+    expect(JSON.stringify(noted)).not.toMatch(/example|integration:/)
+    expect(warned.some((line) => line.includes('a step of an install could not be taken back: Error: the stored grants could not be removed'))).toBe(true)
+    // The steps taken back before it still were: the record of the install is gone.
+    expect(made.integrations.grants.list()).toEqual([])
+  })
+
+  it('is noted for each step that fails, never for a take-back that goes through', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(noted).toEqual([])
   })
 })
