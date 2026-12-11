@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SiteTrust, Web3Score } from '../../browsing/site-trust.js'
 import { NO_MIX } from '../../../trust/score-mix.js'
 import type { Mix } from '../../../trust/score-mix.js'
-import { badgeOf, createShellSoftening, shownScoreOf, strictestTab, strictestTabOn } from '../shell-softening.js'
+import { badgeOf, createShellSoftening, questionTabOn, shownScoreOf, strictestTab, strictestTabOn } from '../shell-softening.js'
+import type { QuestionTab } from '../shell-softening.js'
 
 const SITE = 'https://site.eth'
 const TAB = 31
@@ -104,22 +105,45 @@ describe('badgeOf', () => {
 
 describe('createShellSoftening', () => {
   function softening (answer: SiteTrust | null | undefined, enabled = true): ReturnType<typeof createShellSoftening> {
-    return createShellSoftening({ tabOn: () => TAB, siteTrustFor: () => answer === undefined ? undefined : Promise.resolve(answer), enabled: () => enabled, waitMs: 20 })
+    return createShellSoftening({ tabOn: () => ({ id: TAB }), siteTrustFor: () => answer === undefined ? undefined : Promise.resolve(answer), enabled: () => enabled, waitMs: 20 })
   }
 
   it('reads the shield for the tab that shows the site, whose document decides, and for no tab when none shows it', async () => {
     const read = vi.fn((_origin: string, _tab: number) => Promise.resolve(trust({ level: 4, judged: true })))
-    const shown = createShellSoftening({ tabOn: (origin) => origin === SITE ? TAB : undefined, siteTrustFor: read, enabled: () => true, waitMs: 20 })
+    const shown = createShellSoftening({ tabOn: (origin) => origin === SITE ? { id: TAB } : undefined, siteTrustFor: read, enabled: () => true, waitMs: 20 })
     expect((await shown(SITE)).level).toBe(4)
     expect(read).toHaveBeenCalledWith(SITE, TAB)
     expect((await shown('https://closed.eth')).level, 'a site no tab shows').toBeUndefined()
     expect(read).toHaveBeenCalledTimes(1)
   })
 
+  it('reads the shield for the tab that asked, though no tab shows the site yet, and draws its badge; with no tab known it draws none, as before', async () => {
+    const read = vi.fn((_origin: string, _tab: number) => Promise.resolve(trust({ level: 2, judged: false })))
+    const asked = (origin: string, asking?: number): QuestionTab | undefined => asking === undefined ? undefined : { id: asking, badgeOnly: true }
+    const shown = createShellSoftening({ tabOn: asked, siteTrustFor: read, enabled: () => true, waitMs: 20 })
+    expect((await shown(SITE, true, TAB)).badge, 'the asking tab is read').toEqual({ level: null })
+    expect(read).toHaveBeenCalledWith(SITE, TAB)
+    expect((await shown(SITE, true)).badge, 'no tab shows the site and none asked').toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the badge of the asking tab that does not show the site yet, and softens and unlocks nothing for it, though the mount reads Level 4 judged with softening on', async () => {
+    const read = vi.fn((_origin: string, _tab: number) => Promise.resolve(trust({ level: 4, judged: true })))
+    const asked = (origin: string, asking?: number): QuestionTab | undefined => asking === undefined ? undefined : { id: asking, badgeOnly: true }
+    const answer = await createShellSoftening({ tabOn: asked, siteTrustFor: read, enabled: () => true, connectAtLevel4: () => true, waitMs: 20 })(SITE, true, TAB)
+    expect(answer.badge, 'the badge is the bar\'s').toEqual({ level: 4, by: 'Attila' })
+    expect(answer.level, 'no row is softened for a document that is not shown yet').toBeUndefined()
+    expect(answer.unlock, 'no connection rests on it').toBe(false)
+    // A tab that shows the site decides the same read in full.
+    const showing = await createShellSoftening({ tabOn: () => ({ id: TAB }), siteTrustFor: read, enabled: () => true, waitMs: 20 })(SITE, true, TAB)
+    expect(showing.level).toBe(4)
+    expect(showing.unlock).toBe(true)
+  })
+
   it('does not soften a page whose tab shows a document an unprotected mount served, though the mount the site holds now is checked and judged Level 4', async () => {
     const checked = trust({ level: 4, judged: true })
     const unprotected = trust({ level: 1, judged: false })
-    const shield = createShellSoftening({ tabOn: () => TAB, siteTrustFor: (_origin, tab) => Promise.resolve(tab === TAB ? unprotected : checked), enabled: () => true, waitMs: 20 })
+    const shield = createShellSoftening({ tabOn: () => ({ id: TAB }), siteTrustFor: (_origin, tab) => Promise.resolve(tab === TAB ? unprotected : checked), enabled: () => true, waitMs: 20 })
     expect((await shield(SITE)).level).toBeUndefined()
   })
 
@@ -184,5 +208,37 @@ describe('strictestTabOn', () => {
   it('picks a plain HTTP tab the same way, and the first tab when none is unchecked', () => {
     expect(strictestTabOn([{ id: 1 }, { id: 2 }], SITE, loads([], [2]))?.id).toBe(2)
     expect(strictestTabOn([{ id: 1 }, { id: 2 }], SITE, loads([]))?.id).toBe(1)
+  })
+})
+
+describe('questionTabOn', () => {
+  const loads = (https: number[], http: number[] = []) => ({
+    uncheckedHttpIn: (tab: { id: number }) => http.includes(tab.id),
+    uncheckedHttpsIn: (tab: { id: number }) => https.includes(tab.id)
+  })
+
+  it('is the tab that asked, read for its badge alone, when no tab shows the site yet, so a question drawn before the page commits draws its badge and softens nothing', () => {
+    expect(questionTabOn([], SITE, loads([]), 9)).toEqual({ id: 9, badgeOnly: true })
+  })
+
+  it('is the tab that asked, deciding in full, when it is among the tabs that show the site and none of them is unchecked, whichever is listed first', () => {
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([]), 2)).toEqual({ id: 2 })
+  })
+
+  it('is the first tab that shows the site, not the tab that asked, when the asker is not one of them: the asker\'s document has not committed and the tabs\' marks stand', () => {
+    expect(questionTabOn([{ id: 1 }], SITE, loads([]), 9)).toEqual({ id: 1 })
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([2]), 9)).toEqual({ id: 2 })
+  })
+
+  it('is still the tab that shows the site from a server nothing checked, so a question is softened only if no tab shows it from one', () => {
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([2]), 1)).toEqual({ id: 2 })
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([], [1]), 2)).toEqual({ id: 1 })
+    expect(questionTabOn([{ id: 1 }], SITE, loads([1]), 9)).toEqual({ id: 1 })
+  })
+
+  it('is what the tabs alone give when the asker is not known: the strictest tab, the first, and none', () => {
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([2]))).toEqual({ id: 2 })
+    expect(questionTabOn([{ id: 1 }, { id: 2 }], SITE, loads([]))).toEqual({ id: 1 })
+    expect(questionTabOn([], SITE, loads([]))).toBeUndefined()
   })
 })

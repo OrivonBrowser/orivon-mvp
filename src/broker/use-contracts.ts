@@ -151,6 +151,11 @@ export interface RoutedStream {
 /** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
 export interface UseRouter {
   hasProvider (code: string, caller: Principal): boolean
+  /**
+   * Resolves once the providers of `code` that are being decided now have been decided (a provider is added once the rows it answers from have been read), and never rejects; undefined
+   * when nothing is being decided for `code`. A request for a code the page holds that no provider answers yet waits for it once, as far as its own end. A router with nothing to decide leaves it out.
+   */
+  settling? (code: string): Promise<void> | undefined
   /** A function the module declares as one that streams is refused `'invalid'` here: it is called through `stream`. */
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
   /**

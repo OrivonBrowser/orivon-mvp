@@ -40,8 +40,11 @@ export interface SofteningAnswer {
   /** The person lets a Level 4 site connect a wallet without a question (`wallet.connectAtLevel4`). */
   readonly autoConnect?: boolean
 }
-/** `badge` says the caller draws the score badge, so the shield is read even with softening off. */
-export type SofteningLookup = (origin: string, badge?: boolean) => Promise<SofteningAnswer>
+/**
+ * `badge` says the caller draws the score badge, so the shield is read even with softening off. `asking` is the web contents id of the tab that asked, when the surface
+ * knows it: the shield is then read for that tab, whether or not the tab shows the origin yet.
+ */
+export type SofteningLookup = (origin: string, badge?: boolean, asking?: number) => Promise<SofteningAnswer>
 
 const NOTHING: SofteningAnswer = { level: undefined, badge: undefined }
 
@@ -50,8 +53,8 @@ export interface SofteningSources {
   readonly developerOverride: (origin: string) => ScoreLevel | undefined
   /** `consent.softenForLevel4`, read at each ask. */
   readonly enabled: () => boolean
-  /** The score the shield shows for the origin; `undefined` when there is none. */
-  readonly shownScore: (origin: string) => Promise<ShownScore | undefined>
+  /** The score the shield shows for the origin, for the tab that asked (`SofteningLookup`'s `asking`) when one is known; `undefined` when there is none. */
+  readonly shownScore: (origin: string, asking?: number) => Promise<ShownScore | undefined>
   /** `wallet.connectAtLevel4`, read at each ask. */
   readonly connectAtLevel4?: () => boolean
   /** How long a prompt waits on `shownScore` before it is drawn without softening. */
@@ -72,18 +75,18 @@ async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> 
 
 export function createScoreSoftening (sources: SofteningSources): SofteningLookup {
   const waitMs = sources.waitMs ?? DEFAULT_WAIT_MS
-  return async (origin, badge = false) => {
+  return async (origin, badge = false, asking) => {
     const forced = sources.developerOverride(origin)
     if (forced !== undefined) {
       // A developer override changes the level and not the warnings: a provider's warning still leads the question, and nothing softens under it.
-      const shown = badge ? await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined) : undefined
+      const shown = badge ? await within((async () => await sources.shownScore(origin, asking))(), waitMs).catch(() => undefined) : undefined
       const warnings = shown?.warnings ?? []
       return { level: warnings.length > 0 ? undefined : forced, badge: { level: forced }, ...(warnings.length > 0 ? { warnings } : {}) }
     }
     const enabled = sources.enabled()
     // A surface that only draws rows at a level has no use for the shield while softening is off.
     if (!enabled && !badge) return NOTHING
-    const shown = await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined)
+    const shown = await within((async () => await sources.shownScore(origin, asking))(), waitMs).catch(() => undefined)
     if (shown === undefined) return NOTHING
     const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'
     return {
@@ -106,8 +109,8 @@ export function softeningLevelOf (lookup: SofteningLookup): SofteningFor {
  * override alone before. Read at each ask, so a surface built early sees the shell's softening as soon as it exists.
  */
 export function softeningLookupFromContext (ctx: { readonly scoreSofteningFor: SofteningLookup | undefined }, developerOverride: (origin: string) => ScoreLevel | undefined): SofteningLookup {
-  return async (origin, badge) => {
-    if (ctx.scoreSofteningFor !== undefined) return await ctx.scoreSofteningFor(origin, badge)
+  return async (origin, badge, asking) => {
+    if (ctx.scoreSofteningFor !== undefined) return await ctx.scoreSofteningFor(origin, badge, asking)
     const level = developerOverride(origin)
     return level === undefined ? NOTHING : { level, badge: { level } }
   }
