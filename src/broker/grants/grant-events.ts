@@ -33,7 +33,16 @@ export function createGrantsChangeEmitter (): GrantsChangeEmitter {
       // A listener keyed on origins never meets a principal string: a change to an integration's grants reads as a change of the site that offers it.
       const parsed = parsePrincipal(origin)
       const told = parsed?.kind === 'integration' ? parsed.origin : origin
-      for (const listener of listeners) listener(told, scope)
+      // Each listener in a try of its own: the change has already taken effect in the ledger, so a listener that throws (a tab whose renderer the shell ended on purpose, say) is
+      // neither told to the caller of `broker.grant` as that grant failing, nor a reason for the listeners after it to miss the change. The line is fixed and names no origin,
+      // principal or error text: a private session's log must not carry the one that changed.
+      for (const listener of listeners) {
+        try {
+          listener(told, scope)
+        } catch {
+          console.error('[broker] a listener of a grants change threw; the change was still told to the others')
+        }
+      }
     }
   }
 }

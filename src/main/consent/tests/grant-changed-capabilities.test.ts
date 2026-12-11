@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { grantChangedCapabilities } from '../grant-changed-capabilities.js'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
@@ -39,5 +39,27 @@ describe('grantChangedCapabilities -- web.context (ADR-0019)', () => {
 
     const second = (await broker.app.grants(APP)).find((g) => g.capability === 'web.context')
     expect(second?.id).toBe(first?.id)
+  })
+})
+
+// A listener of a grants change that throws (a marks watch reading a tab the shell ended on purpose) used to reject `broker.grant` after the grant held, so this function logged
+// "could not be granted" for a grant that was in the ledger. The broker now tells every listener and resolves, so nothing is logged for it.
+describe('grantChangedCapabilities -- a listener of a grants change that throws', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('logs no failed grant for a grant that holds, and leaves the later listeners told', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broker = createBroker(baseDeps())
+    const manifest = manifestWith({ web: { contexts: ['https://example.com'] } })
+    await broker.registerApp(APP, manifest)
+    const heard: string[] = []
+    broker.onGrantsChanged(() => { throw new Error('Render frame was disposed before WebFrameMain could be accessed') })
+    broker.onGrantsChanged((origin) => { heard.push(origin) })
+
+    await grantChangedCapabilities(broker, APP, manifest, ['web.context'])
+
+    expect((await broker.app.grants(APP)).some((held) => held.capability === 'web.context')).toBe(true)
+    expect(heard).toEqual([APP])
+    expect(log.mock.calls.flat().map(String).join(' ')).not.toContain('could not be granted')
   })
 })
