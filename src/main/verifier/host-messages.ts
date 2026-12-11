@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -208,6 +208,13 @@ function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
   return Array.isArray(values) && values.length <= MAX_DNSLINK_VALUES && values.every((value) => typeof value === 'string' && DNSLINK_VALUE_TEXT.test(value))
 }
 
+/** A spelling an integration gave, in the form a host label of its origin is made from, or the words it refused with: a host that lies is believed no more than the shapes allow. */
+function isCanonicalAnswer (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value['ok'] === true) return typeof value['name'] === 'string' && PROTOCOL_CANONICAL_NAME.test(value['name'])
+  return value['ok'] === false && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE && (value['refusal'] === undefined || (typeof value['refusal'] === 'string' && value['refusal'].length <= MAX_SOURCE_MESSAGE))
+}
+
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
 /** A file of an IPFS read: its bytes, the path they were found at and the type the source gave, which a page of the browser's own serves it with. */
@@ -354,6 +361,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-outcome': return isNameOutcome(value)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
+    case 'canonical': return isCanonicalAnswer(value)
     default: return false
   }
 }

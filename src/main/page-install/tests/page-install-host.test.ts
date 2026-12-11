@@ -5,6 +5,8 @@ import type { PageSheetAsk } from '../../integrations/page-install.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+import { spellingOfThePackages } from '../../browsing/tests/scheme-spelling.test-helpers.js'
+import type { Spelling } from '../../browsing/tests/scheme-spelling.test-helpers.js'
 import { scoreDeclaration } from '../../integrations/tests/install-rig.js'
 import { createPageInstallHost } from '../page-install-host.js'
 import type { PageInstallDeps } from '../page-install-host.js'
@@ -12,6 +14,8 @@ import type { SheetAnswer } from '../install-sheet-overlay.js'
 import { capturedAsk } from './ask-fixture.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const CID_V0_AS_V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
 const ADDRESS = `ipfs://${CID}`
 const SHA = `sha256:${'ab'.repeat(32)}`
 const PAGE = 'https://store.example'
@@ -36,6 +40,8 @@ interface Setup {
   readonly tell: ReturnType<typeof vi.fn<PageInstallDeps['tell']>>
   readonly leave: Array<() => void>
   readonly log: ReturnType<typeof vi.fn>
+  /** What the integrations were asked to spell. */
+  readonly spelled: Spelling['asked']
 }
 
 function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (request: InstallRunRequest) => Promise<InstallRunResult>, deps?: Partial<PageInstallDeps> } = {}): Setup {
@@ -44,6 +50,7 @@ function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (
   const installs: InstallRunRequest[] = []
   const leave: Array<() => void> = []
   const log = vi.fn()
+  const spelling = spellingOfThePackages()
   const ask = vi.fn<PageInstallDeps['ask']>(async () => over.answer ?? 'add')
   const tell = vi.fn<PageInstallDeps['tell']>()
   const window = {} as ShellWindow
@@ -64,10 +71,11 @@ function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (
     watch: (_sender, onLeave) => { leave.push(onLeave); return () => {} },
     ask,
     tell,
+    spell: spelling.spell,
     log,
     ...over.deps
   }
-  return { deps, host: createPageInstallHost(deps), spent, gaveBack, installs, ask, tell, leave, log }
+  return { deps, host: createPageInstallHost(deps), spent, gaveBack, installs, ask, tell, leave, log, spelled: spelling.asked }
 }
 
 function call (over: Partial<InstallBegin> & { address?: string, sha256?: string, package?: string } = {}): InstallBegin {
@@ -155,6 +163,24 @@ describe('what is refused with nothing shown', () => {
     }
   })
 
+  it('is a private window or a hash that is no hash, which ask the integration of the address nothing', async () => {
+    const priv = setup({ deps: { privateSession: true } })
+    await refused(priv, { address: `ipfs://${CID_V0}` })
+    expect(priv.spelled).toEqual([])
+    const hash = setup()
+    expect(await hash.host.begin(call({ address: `ipfs://${CID_V0}`, sha256: 'sha256:abc' }))).toBe('refused')
+    expect(hash.spelled).toEqual([])
+    expect(hash.gaveBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('is an address its integration does not spell, the press given back', async () => {
+    const s = setup({ deps: { spell: async () => undefined } })
+    expect(await s.host.begin(call({ address: `ipfs://${CID_V0}` }))).toBe('refused')
+    expect(s.ask).not.toHaveBeenCalled()
+    expect(s.gaveBack).toHaveBeenCalledTimes(1)
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('not well formed'))
+  })
+
   it('is a package or hash the files do not match, whatever the runner finds: no sheet, nothing added, the press given back', async () => {
     const s = setup({ result: async () => ({ outcome: 'refused', refusals: [{ code: 'page-hash-differs', words: 'no' }] as never }) })
     expect(await s.host.begin(call())).toBe('refused')
@@ -227,6 +253,30 @@ describe('an origin the person keeps turning away', () => {
   it('does not count a sheet the page or the tab ended', async () => {
     const s = setup({ answer: 'gone' })
     for (let i = 0; i < 5; i++) expect(await s.host.begin(call())).toBe('cancelled')
+  })
+})
+
+describe('an address read as its integration spells it', () => {
+  it('asks the integration for the spelling, as the page that asked, and installs from the origin of what it answered', async () => {
+    const s = setup()
+    expect(await s.host.begin(call({ address: `ipfs://${CID_V0}` }))).toBe('installed')
+    expect(s.spelled).toEqual([{ scheme: 'ipfs', name: CID_V0, partition: PAGE }])
+    expect(s.installs[0]).toMatchObject({ hintedUrl: `https://${CID_V0_AS_V1}.ipfs.orivon/`, page: { cid: CID_V0_AS_V1 } })
+  })
+
+  it('asks the integration nothing for a content identifier in its own spelling', async () => {
+    const s = setup()
+    expect(await s.host.begin(call())).toBe('installed')
+    expect(s.spelled).toEqual([])
+  })
+
+  it('shows nothing, and gives the press back, for a call that ended while its address was read', async () => {
+    const stop = new AbortController()
+    const s = setup({ deps: { spell: async () => { stop.abort(); return CID_V0_AS_V1 } } })
+    expect(await s.host.begin(call({ address: `ipfs://${CID_V0}`, abandoned: stop.signal }))).toBe('cancelled')
+    expect(s.installs).toEqual([])
+    expect(s.ask).not.toHaveBeenCalled()
+    expect(s.gaveBack).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -14,7 +14,7 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage } from './code-call-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, NamesCode, RequestsCarriedMessage } from './name-resolver-protocol.js'
-import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { CanonicalAnswer, CanonicalRequest, ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
@@ -319,6 +319,7 @@ export type HostRequest =
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
   | NameOutcomeRequest
   | PublisherRequest
+  | CanonicalRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -338,6 +339,8 @@ export interface HostReplies {
   'name-records': CodeReply<NameRecordsAnswer>
   'name-outcome': NameOutcome
   'dnslink-values': CodeReply<DnslinkValuesAnswer>
+  /** How the integration serving a scheme spells an address: a refusal or a failure of the call is `ok: false`, and a host that is down or silent rejects. */
+  canonical: CanonicalAnswer
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string

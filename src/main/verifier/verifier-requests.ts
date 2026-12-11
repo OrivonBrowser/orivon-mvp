@@ -5,7 +5,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import { fetchPartyOf } from '../../protocols/verifier-host/protocol.js'
+import { CANONICAL_DEADLINE_MS, fetchPartyOf } from '../../protocols/verifier-host/protocol.js'
 import type { FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { LoadsInFlight } from './loads-in-flight.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
@@ -25,6 +25,8 @@ export { codePartition }
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
+/** What a spelling is waited on beyond the deadline the host gives the integration, so that the host's answer is the one that comes. */
+const CANONICAL_GRACE_MS = 2_000
 
 /** How many times a read is asked again when the host was put to sleep under it. Provisional: the launch pass of the installed packages sleeps the host once for each that changes its sources, so a read can meet a few in a row. */
 export const IDLE_RETRIES = 4
@@ -117,6 +119,11 @@ export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string, latest?: boolean) => Promise<ContentAddress | undefined>
   verifierNameContentCid: (host: string, partition: string) => Promise<string | undefined>
+  /**
+   * How the integration that serves `scheme` spells `name`, asked of the host as its own loads ask it (the integration on, the name in the shape a row is asked about, the tunnel of `partition`'s profile),
+   * for the page at `partition`: within the deadline the host gives the integration. Never throws: a refusal, a failure and a host that is down or silent read `undefined`, with a line in the log.
+   */
+  verifierCanonical: (scheme: string, name: string, partition: string) => Promise<string | undefined>
   /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-get']>
   /** What `path` of the content `cid` holds (a file, or a folder's entries each typed), for the code of `principal`, every block checked. */
@@ -204,6 +211,22 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     try {
       return (await verifierContentAddress(`https://${host}`, partition))?.cid
     } catch {
+      return undefined
+    }
+  }
+
+  async function verifierCanonical (scheme: string, name: string, partition: string): Promise<string | undefined> {
+    try {
+      // A spelling is a read, so one the host's sleep ended is asked again, on the route that holds then.
+      const reply = await readAgainOnIdle(undefined, true, async (left) => {
+        const supervisor = await readySupervisor()
+        return await supervisor.request({ kind: 'canonical', scheme, name, partition, ...routeForProfile(inputs.profileOf(partition)) }, left(CANONICAL_DEADLINE_MS + CANONICAL_GRACE_MS))
+      })
+      if (reply.ok) return reply.name
+      console.warn(`[verifier] ${scheme}:// was not spelled: ${reply.refusal ?? reply.reason}`)
+      return undefined
+    } catch (error) {
+      console.warn(`[verifier] ${scheme}:// could not be spelled: ${error instanceof Error ? error.message : String(error)}`)
       return undefined
     }
   }
@@ -333,5 +356,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierCanonical, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome }
 }

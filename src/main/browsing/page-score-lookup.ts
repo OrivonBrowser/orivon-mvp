@@ -7,9 +7,8 @@
 // shell's own provider lookups or with another caller, see README.md's Design notes.
 import { fail } from '../../broker/errors.js'
 import { createTokenBucketLimiter } from '../../broker/transport/token-bucket.js'
-import { canonicalCid } from '../../protocols/ipfs/names.js'
-import { parseReference, referenceCid } from '../../protocols/swarm/reference.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { lookOf } from '../../trust/provider-marks.js'
@@ -24,6 +23,8 @@ import { createMixedScoreClient } from './mixed-score-client.js'
 import type { MixedScoreClient, MixedScoreDeps } from './mixed-score-client.js'
 import { identifierOf, neutralMark } from './page-mark.js'
 import type { PageMark } from './page-mark.js'
+import { contentOfAddress, originOfContentId } from './scheme-content.js'
+import type { SchemeContent, SpellAddress } from './scheme-content.js'
 import { readHomeAtRoot } from './site-home.js'
 
 /** Explore asks about some sixty sites on one load. */
@@ -33,13 +34,15 @@ const MAX_CALLERS = 16
 const MAX_ADDRESS_CHARS = 2048
 /** Longer than the shield waits: a page asks about many sites at once, and a read that is still under way is shared by the next ask. */
 const HOME_WAIT_MS = 5_000
-const IPFS_ADDRESS = /^ipfs:\/\/([^/?#\s]+)/i
-const SWARM_ADDRESS = /^bzz:\/\/([^/?#\s]+)/i
+/** An address of a scheme: its scheme in any case, and its name, which ends at a path, a query or a fragment. */
+const SCHEME_ADDRESS = /^([a-z][a-z0-9]{0,30}):\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
   /** The content CID the name `host` names, resolved through the name resolvers the person has on as a tab's load resolves a name, in `partition`, without the record an installed site pinned; undefined or a throw when it does not resolve. */
   readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
+  /** How the integration serving a scheme spells a name, asked for the page at `partition` (`verifierCanonical`); undefined when it refuses, fails or does not answer in time. Asked only for a spelling that is no content id's own. */
+  readonly canonicalName: SpellAddress
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`), only for an evaluation that lists no names; the shield reads it the same way. */
   readonly manifestAt: (origin: string, cid: string) => Promise<ManifestAtRoot>
   /** Whether `caller` is an app the person routed: its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
@@ -61,9 +64,13 @@ export interface PageMarkLookup {
   readonly markFor: (callerOrigin: string, subject: string) => Promise<PageMark>
 }
 
+/** The root of content a manifest can be read from, and the origin the shield would show it at. */
 type Content = { readonly cid: string, readonly origin: string }
 
-type Named = { readonly kind: 'cid', readonly scheme: 'ipfs' | 'bzz', readonly cid: string } | { readonly kind: 'name', readonly host: string }
+type Named = { readonly kind: 'content', readonly at: SchemeContent } | { readonly kind: 'name', readonly host: string }
+
+/** What a score is asked about: the identifier a provider files it under, what the address named, and the content a manifest can be read from (only for a content id). */
+interface Target { readonly id: string, readonly named: Named | undefined, readonly content: Content | undefined }
 
 /** The host of `address` when it names a name under a top-level domain a name resolver holds (the address table says which), typed bare or over https. */
 function nameHostOf (address: string): string | undefined {
@@ -80,18 +87,16 @@ function nameHostOf (address: string): string | undefined {
   return BUILTIN_ADDRESSES.nameOrigin(host) === undefined ? undefined : host
 }
 
-function contentNamedBy (address: string): Named | undefined {
+/** What `address` names for the page at `caller`: a name under a top-level domain a name resolver holds, or content an address of a scheme an integration serves names outright (never a path of it, and never a name its integration does not accept). */
+async function namedBy (address: string, caller: string, spell: SpellAddress): Promise<Named | undefined> {
   const text = address.trim()
   if (text.length > MAX_ADDRESS_CHARS) return undefined
-  const ipfs = IPFS_ADDRESS.exec(text)
-  if (ipfs !== null) {
-    const cid = canonicalCid(ipfs[1]!)
-    return cid === undefined ? undefined : { kind: 'cid', scheme: 'ipfs', cid }
-  }
-  const swarm = SWARM_ADDRESS.exec(text)
-  if (swarm !== null) {
-    const reference = parseReference(swarm[1]!)
-    return reference === undefined ? undefined : { kind: 'cid', scheme: 'bzz', cid: referenceCid(reference) }
+  const written = SCHEME_ADDRESS.exec(text)
+  const scheme = written?.[1]?.toLowerCase()
+  // An address of a scheme an integration serves is never read as a name, whatever it holds.
+  if (written !== null && scheme !== undefined && BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme)) {
+    const at = await contentOfAddress(scheme, written[2]!, caller, spell)
+    return at === undefined ? undefined : { kind: 'content', at }
   }
   const host = nameHostOf(text)
   return host === undefined ? undefined : { kind: 'name', host }
@@ -115,11 +120,25 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     return client
   }
 
-  /** The content's root CID, and the origin the shield would show that content at. */
-  async function contentOf (named: Named, caller: string): Promise<Content | undefined> {
-    const cid = named.kind === 'cid' ? named.cid : canonicalCid(await deps.resolveNameContent(named.host, caller) ?? '')
-    const origin = named.kind === 'cid' ? BUILTIN_ADDRESSES.originFor(named.scheme, named.cid) : `https://${named.host}`
-    return cid === undefined || origin === undefined ? undefined : { cid, origin }
+  /**
+   * What a score is asked about for `named`: the content a name resolves to is filed under its content id, and the origin the shield would show it at is the name's own; content an address names
+   * is filed under the identifier of its record type, and has a root to read a manifest from only when that identifier is a content id.
+   */
+  async function targetOf (named: Named, caller: string): Promise<Target | undefined> {
+    if (named.kind === 'content') {
+      const { at } = named
+      return { id: at.identity, named, content: at.kind === 'cid' ? { cid: at.name, origin: at.origin } : undefined }
+    }
+    const cid = canonicalContentId(await deps.resolveNameContent(named.host, caller) ?? '')
+    const id = cid === undefined ? undefined : scoreIdOf({ kind: 'cid', value: cid })
+    return cid === undefined || id === undefined ? undefined : { id, named, content: { cid, origin: `https://${named.host}` } }
+  }
+
+  /** What `address` names and is scored under, or undefined when it names nothing. A name that does not resolve names nothing. */
+  async function addressTarget (address: string, caller: string, routed: boolean): Promise<Target | undefined> {
+    const named = await namedBy(address, caller, deps.canonicalName)
+    // A routed app's lookup resolves no name in the verifier: the name's own route is not the app's.
+    return named === undefined || (routed && named.kind === 'name') ? undefined : await targetOf(named, caller)
   }
 
   /**
@@ -144,20 +163,19 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     const first = deps.sources()[0]
     if (first === undefined) return { provider: null, level: null }
     const client = clientFor(caller)
-    const named = contentNamedBy(address)
     const routed = deps.routedCaller?.(caller) === true
-    let content: Content | undefined
+    let target: Target | undefined
     try {
-      content = named === undefined || (routed && named.kind === 'name') ? undefined : await contentOf(named, caller)
+      target = await addressTarget(address, caller, routed)
     } catch {
-      content = undefined
+      target = undefined
     }
-    if (content === undefined) return { provider: await client.providerName(caller) ?? first.address, level: null }
-    const { verdict } = await client.verdictFor(scoreIdOf({ kind: 'cid', value: content.cid }), undefined, caller)
+    if (target === undefined) return { provider: await client.providerName(caller) ?? first.address, level: null }
+    const { verdict } = await client.verdictFor(target.id, undefined, caller)
     switch (verdict.status) {
       case 'judged': {
         const level = verdict.evaluation.trustlessity.level
-        const counted = await counts(verdict, named, content, routed)
+        const counted = await counts(verdict, target.named, target.content, routed)
         return { provider: verdict.provider.name, level: counted && (level === 1 || level === 2 || level === 3 || level === 4) ? level : null }
       }
       case 'no-score':
@@ -170,22 +188,18 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   }
 
   /** The identifier a subject is filed under, and the content and name it stands for where it has them. Undefined when it names nothing. */
-  async function markTarget (subject: string, caller: string, routed: boolean): Promise<{ id: string, named: Named | undefined, content: Content | undefined } | undefined> {
+  async function markTarget (subject: string, caller: string, routed: boolean): Promise<Target | undefined> {
     const identifier = identifierOf(subject.trim())
     if (identifier !== undefined) {
       const id = scoreIdOf(identifier)
       if (id === undefined) return undefined
-      // A `cid:` stands for the content an `ipfs://` address would; the other identifiers name no place a manifest could be read from.
-      const cid = identifier.kind === 'cid' ? canonicalCid(identifier.value) : undefined
-      const origin = cid === undefined ? undefined : BUILTIN_ADDRESSES.originFor('ipfs', cid)
+      // A `cid:` stands for the content the address that spells it names; the other identifiers name no place a manifest could be read from.
+      const cid = identifier.kind === 'cid' ? canonicalContentId(identifier.value) : undefined
+      const origin = cid === undefined ? undefined : originOfContentId(cid)
       return { id, named: undefined, content: cid === undefined || origin === undefined ? undefined : { cid, origin } }
     }
-    const named = contentNamedBy(subject)
-    if (named === undefined || (routed && named.kind === 'name')) return undefined
     // A name that does not resolve names nothing.
-    const content = await contentOf(named, caller).catch(() => undefined)
-    const id = content === undefined ? undefined : scoreIdOf({ kind: 'cid', value: content.cid })
-    return id === undefined ? undefined : { id, named, content }
+    return await addressTarget(subject, caller, routed).catch(() => undefined)
   }
 
   async function markAnswer (caller: string, subject: string): Promise<PageMark> {

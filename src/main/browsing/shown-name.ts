@@ -24,11 +24,19 @@ function ownIdentifierOf (recordType: string, name: string): string | undefined 
 }
 
 /**
+ * The identifier a provider files the content an address names under, for an integration that declares `identity`: that record type's identifier for the name without its `0x` (`<identity>:<name>`), which is
+ * what its mounts report, or the content id the name is in a form the record type fixes. Undefined for a name that is neither, so no name is taken for content it does not spell.
+ */
+export function identifierOfName (identity: string, name: string): string | undefined {
+  return scoreIdOfReported(`${identity}:${name.replace(/^0x/, '')}`) ?? ownIdentifierOf(identity, name)
+}
+
+/**
  * A page an integration serves for the scheme it claims is its own address when the identifier judged is the one that address is filed under: `address:<scheme>://<name>`,
- * or, when the integration declares an identity, that record type's identifier for the name without its `0x` (`<identity>:<name>`), which is what its mounts report.
+ * or, when the integration declares an identity, the identifier its record type gives the name (`identifierOfName`).
  */
 function isOwnAddress (scheme: string, name: string, identity: string | undefined, judgedId: string | undefined): boolean {
-  const id = identity === undefined ? scoreIdOf({ kind: 'address', value: `${scheme}://${name}` }) : scoreIdOfReported(`${identity}:${name.replace(/^0x/, '')}`) ?? ownIdentifierOf(identity, name)
+  const id = identity === undefined ? scoreIdOf({ kind: 'address', value: `${scheme}://${name}` }) : identifierOfName(identity, name)
   return id !== undefined && id === judgedId
 }
 

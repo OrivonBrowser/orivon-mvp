@@ -370,6 +370,7 @@ describe('a read the browser put the host to sleep under', () => {
       ['mount', async (r) => await r.verifierContentAddress('https://vitalik.eth'), new Error('stop here')],
       ['name-records', async (r) => await r.verifierNameRecords('https://x.example', 'a.eth', 5_000), { ok: true }],
       ['dnslink-values', async (r) => await r.verifierDnslinkValues('https://x.example', 'a.example', 5_000), { ok: true }],
+      ['canonical', async (r) => await r.verifierCanonical('ipfs', 'Qm', 'https://x.example'), { ok: true, name: 'bafy' }],
       ['name-outcome', async (r) => await r.askOutcome('a.eth', undefined), outcome],
       ['ipfs-get', async (r) => await r.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000), { ok: true }],
       ['ipfs-folder', async (r) => await r.verifierIpfsFolder('app.example', READ_CID, undefined, 5_000), { ok: true }],
@@ -380,6 +381,7 @@ describe('a read the browser put the host to sleep under', () => {
       const { request, requests } = scripted((call) => call === 1 ? asleep() : answer)
       const result = ask(requests)
       if (answer instanceof Error) await expect(result).rejects.toThrow('stop here')
+      else if (kind === 'canonical') await expect(result).resolves.toBe('bafy')
       else await expect(result).resolves.toEqual(answer)
       expect(request, kind).toHaveBeenCalledTimes(2)
       expect(messageOf(request, 2), kind).toEqual(messageOf(request, 1))
@@ -450,5 +452,48 @@ describe('a read the browser put the host to sleep under', () => {
     // 5 000 ms for the first try; 3 000 ms passed, so 2 000 ms for the second; 6 000 ms passed, and the deadline is over.
     expect(request).toHaveBeenCalledTimes(2)
     expect(request.mock.calls.map((call) => call[1])).toEqual([5_000, 2_000])
+  })
+})
+
+describe('verifierCanonical', () => {
+  function asked (answer: unknown, profile?: Profile) {
+    const request = vi.fn(async (_message: unknown, _timeoutMs: number): Promise<unknown> => {
+      if (answer instanceof Error) throw answer
+      return answer
+    })
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => profile, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    return { request, requests }
+  }
+
+  it('asks the host for the spelling for the page, within the deadline the integration has and a little more, and answers it', async () => {
+    const { request, requests } = asked({ ok: true, name: 'bafy' })
+    expect(await requests.verifierCanonical('ipfs', 'Qm', 'https://x.example')).toBe('bafy')
+    expect(request).toHaveBeenCalledWith({ kind: 'canonical', scheme: 'ipfs', name: 'Qm', partition: 'https://x.example' }, 7_000)
+  })
+
+  it('asks on the route of the profile the page is in', async () => {
+    const { request, requests } = asked({ ok: true, name: 'bafy' }, 'nym')
+    await requests.verifierCanonical('ipfs', 'Qm', 'https://x.example')
+    expect(request.mock.calls[0]?.[0]).toMatchObject({ kind: 'canonical', route: 'nym' })
+  })
+
+  it('reads undefined, and says why in the log, for a refusal, a failure and a host that is down, and never throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(await asked({ ok: false, reason: 'ipfs://x is not an address that integration can be asked about', refusal: 'the integration\'s own words' }).requests.verifierCanonical('ipfs', 'x', 'https://x.example')).toBeUndefined()
+      expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('the integration\'s own words'))
+      expect(await asked(new Error('the verifier host is down')).requests.verifierCanonical('ipfs', 'x', 'https://x.example')).toBeUndefined()
+      expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('the verifier host is down'))
+      const gate = new ListeningGate(10_000)
+      gate.starting()
+      gate.listening()
+      expect(await createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => undefined, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} }).verifierCanonical('ipfs', 'x', 'https://x.example')).toBeUndefined()
+      expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('has not started'))
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

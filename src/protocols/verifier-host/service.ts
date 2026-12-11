@@ -5,6 +5,7 @@
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { ResolutionError } from '../resolution/records.js'
 import { ProtocolRegistry } from '../registry.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
@@ -21,7 +22,7 @@ import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ANSWERED_ROUTES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, clipMessage } from './protocol.js'
 import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -317,6 +318,17 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
 
+  /** How the row of `request.scheme` spells `request.name`, asked as a load of an address asks it, so its refusals are the load's: no integration on, a name it is not asked about, a claim held for one site, a tunnel it may not be asked on. */
+  const spelled = async (request: Extract<HostRequest, { kind: 'canonical' }>, cancelled?: AbortSignal): Promise<HostReplies['canonical']> => {
+    if (typeof request.scheme !== 'string' || typeof request.name !== 'string' || typeof request.partition !== 'string' || request.partition === '' || request.partition.length > MAX_CANONICAL_PARTITION) throw new Error('not an address to spell')
+    try {
+      return { ok: true, name: await schemesIn(request.route).canonical(request.scheme, request.name, cancelled, undefined, request.partition) }
+    } catch (error) {
+      if (!(error instanceof ResolutionError)) throw error
+      return { ok: false, reason: clipMessage(error.message), ...(error.said === undefined ? {} : { refusal: clipMessage(error.said) }) }
+    }
+  }
+
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
@@ -331,6 +343,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
+      case 'canonical': return await spelled(request, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)

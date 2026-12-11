@@ -4,6 +4,7 @@
 // Tied to Electron through what it is given.
 import type { WebContents } from 'electron'
 import { dialogCallerFor } from '../install/dialog-caller.js'
+import { verifierCanonical } from '../verifier/verifier-subsystem.js'
 import { publishInstallHost } from '../registry-browser-reads.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { sitePopups } from '../site-settings/site-popups.js'
@@ -35,7 +36,8 @@ export const installPageInstall: ShellInstaller = {
         }
       },
       ask: askInstallSheet,
-      tell: showInstalledBubble
+      tell: showInstalledBubble,
+      spell: verifierCanonical
     }))
   }
 }
