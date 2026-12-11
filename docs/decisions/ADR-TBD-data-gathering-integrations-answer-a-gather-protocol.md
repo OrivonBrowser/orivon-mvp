@@ -14,10 +14,10 @@ type it loads. The group is browser-only: only the verifier host asks it, and no
 name's record through the source by calling it over main, and trusts nothing the source answers beyond what it checks.
 
 - **A page gathers only what the host cannot hash.** The record types a source that runs as a page may declare are Arweave
-  (`arw`) and torrent (`magnet`). The host hashes IPFS and Swarm content itself, block by block and chunk by chunk, so a page's
-  word that it checked those bytes would be taken in place of the check: a source of either is an endpoint source, whose
-  blocks and chunks the host's own gatherer checks. Whatever a page reports for an IPFS or Swarm record, the registry never
-  counts it as verified.
+  (`arw`) and torrent (`magnet`). The host checks no IPFS or Swarm block itself: only a reader whose protocol declares the
+  record type its identity is believed on such content, block by block and chunk by chunk, and up to its own level. A page's
+  word that it checked those bytes would be taken in place of the check, so a source of either is an endpoint source, and
+  whatever a page reports for an IPFS or Swarm record, the registry never counts it as verified.
 - **The host builds, the source reports.** The first step of the pointer chain is built by the host from the record, never
   taken from the source. A hop the source says it followed is dropped, because the record of each type it gathers names its
   content by hash, which already fixes the identity, and a hop would only let the source choose. The identity the source says it loaded is a claim on which the core's

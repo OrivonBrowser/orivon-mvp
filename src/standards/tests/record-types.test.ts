@@ -275,6 +275,16 @@ describe('validateRecordTypes', () => {
     })).toEqual([expect.stringContaining('contenthash text')])
   })
 
+  it('refuses a contenthash code whose bytes begin with the text prefix of a contenthash form, or are begun by it, since a contenthash is read as that text before any code', () => {
+    // eth:// starts with the byte 0x65, which is the whole varint of the code 101; a longer code never starts with a letter, since its first byte has the high bit set.
+    expect(refused((list) => { named('bzz', list).contenthash[0].code = 101 })).toEqual([expect.stringContaining('contenthash code 101 of bzz and contenthash text "eth://" of ethfs read the same values')])
+    expect(refused((list) => { named('bzz', list).contenthash[0].code = 0x65 + 0x80 * 5 })).toEqual([])
+    expect(refused((list) => {
+      named('bzz', list).contenthash[0].code = 101
+      named('ethfs', list).text[0].prefixes = ['e']
+    })).toEqual([expect.stringContaining('contenthash code 101 of bzz and contenthash text "e" of ethfs read the same values')])
+  })
+
   it('refuses a text prefix, a protocol word, a record type, a text key or a name two types share', () => {
     expect(refused((list) => { named('arw', list).text[0].prefixes = ['bzz://'] })).toEqual([expect.stringContaining('text prefix "bzz://" is named by bzz and by arw')])
     expect(refused((list) => { named('arw', list).text[0].protocol = 'bzz' })).toEqual([expect.stringContaining('protocol word "bzz"')])

@@ -9,7 +9,8 @@ import { RECORD_TYPES, UNREAD_CODE_NAMES } from './record-types/index.js'
 import { contentReaderOf, keyReaderOf, type ContentRead, type ContentReader, type KeyRead, type KeyReader } from './record-spellings.js'
 
 /**
- * What a record names. Content is named by its identifier (`<prefix>:<value>`, in a form its record type's data says its record fixes), a key by the
+ * What a record names. Content is named by an identifier of the prefix its record type gives it (`<prefix>:<value>`): the codec checks the value is spelled as the type spells content,
+ * and that the identifier is one of the forms the type's data says its record fixes is checked where a source's report is (`checkReport`), never here. A key is named by the
  * key's canonical spelling; `dnslink` is a DNS name whose published value is the record, of the type that named it; `target` is the one value
  * a reader of the name already read. `url`, `web3`, `ddoc-root` and `link` name no content by id.
  */
@@ -168,7 +169,7 @@ export function readDefault (protocol: string, value: string): RecordPointer | u
 
 /**
  * What a contenthash names: a varint code and its value, or the UTF-8 text of an address of a form the types say a contenthash may be (checked
- * first: no code starts with a prefix, and a value that does is that text, whatever a code table would make of its first byte). `undefined` for
+ * first: `validateRecordTypes` refuses a code whose bytes begin with such a prefix, so a value that does is that text, never a code's). `undefined` for
  * an empty contenthash, which is no record. A code no type reads is unsupported, named when `unread-codes.json` names it.
  */
 export function readContenthash (bytes: Uint8Array): RecordPointer | undefined {

@@ -282,8 +282,8 @@ export interface InstalledRow {
   /** Set when the integration reads this row through a program on this computer, a node (`SchemeRowSource.reachesNode`, decided per row). Absent: it reads servers over the network. */
   readonly reachesNode?: true
   /**
-   * Set when the integration that reads this row says it checks every byte of a record of this type against the record's identity itself (`SchemeRowSource.checksIdentity`): a type the host hashes
-   * for itself has no row of the host's own left, so the identity such a reader reports is what a fetch by address takes as the check. Absent: the row's word on its bytes is not taken for a check.
+   * Set when the integration that reads this row says it checks every byte of a record of this type against the record's identity itself (`SchemeRowSource.checksIdentity`): the host checks no block
+   * of such a type itself, so the identity such a reader reports is what a fetch by address takes as the check. Absent: the row's word on its bytes is not taken for a check.
    */
   readonly checksIdentity?: true
 }

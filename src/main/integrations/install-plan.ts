@@ -164,7 +164,7 @@ function agentPanelRefusal (declaration: Integration, origin: string): Refusal |
   return entryCanonicalPath(origin, panel) === null ? agentPanelOutside(declaration.name, panel) : null
 }
 
-/** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
+/** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server may, and its report is no check of its own. */
 function pageContentRefusal (declaration: Integration): Refusal | null {
   if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
   return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null

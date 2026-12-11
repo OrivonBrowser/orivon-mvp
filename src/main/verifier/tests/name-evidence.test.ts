@@ -183,6 +183,10 @@ describe('liveNameEvidence', () => {
     expect(byAddress.rows[0]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
   })
 
+  // A feed-backed bzz:// address reaches main as `identity: cid:<manifest>` with the `version` of the update the Swarm reader followed: nothing in main's evidence carries the version yet, so the
+  // address is worded, and pinned (`contentAddressOf`), as the manifest's own fixed content, while each feed update changes the bytes under that CID. Held by nothing today.
+  it.todo('does not call a feed-backed bzz:// address the content\'s own hash: it words the content as followed to the newest version its reader found, and pins nothing as fixed by the record')
+
   it('carries a DNSLink as unverified, and a failed file, into the content evidence', () => {
     const viaDns = liveNameEvidence(byReader({
       pointers: [

@@ -139,7 +139,28 @@ function compiles (pattern: string): boolean {
   }
 }
 
-/** What two types of `list` share that would let one's record read as the other's: a code, a text prefix, a DNSLink namespace, a protocol word, a record type, a text key or a name. */
+/** A contenthash code as the varint bytes a contenthash starts with. */
+function varintBytes (code: number): number[] {
+  const bytes: number[] = []
+  let rest = code
+  while (rest >= 0x80) {
+    bytes.push((rest % 0x80) | 0x80)
+    rest = Math.floor(rest / 0x80)
+  }
+  bytes.push(rest)
+  return bytes
+}
+
+/** Whether the shorter of two byte runs starts the longer: a contenthash that begins with the one begins with the other as well, or is cut short of it. */
+function startsOneAnother (a: readonly number[], b: readonly number[]): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  return short.every((byte, index) => long[index] === byte)
+}
+
+/**
+ * What two types of `list` share that would let one's record read as the other's: a code, a text prefix, a DNSLink namespace, a protocol word, a record type, a text key or a name; and a
+ * contenthash code whose bytes begin with the text prefix of a contenthash form, or are begun by it, since a contenthash is read as that text before any code (`readContenthash`).
+ */
 export function validateRecordTypes (list: readonly RecordTypeDefinition[]): RecordTypesValidation {
   const errors: string[] = []
   const claimed = new Map<string, string>()
@@ -150,16 +171,23 @@ export function validateRecordTypes (list: readonly RecordTypeDefinition[]): Rec
     else claimed.set(key, owner)
   }
   const overlapping: Array<{ readonly kind: string, readonly value: string, readonly owner: string }> = []
+  const codes: Array<{ readonly code: number, readonly bytes: readonly number[], readonly owner: string }> = []
+  const texts: Array<{ readonly prefix: string, readonly bytes: readonly number[], readonly owner: string }> = []
   for (const type of list) {
     const owner = type.recordType
     claim('record type', owner, owner)
     if (type.textKey !== undefined) claim('text key', type.textKey, owner)
     if (type.name !== undefined) claim('name', type.name.toLowerCase(), owner)
     for (const entry of type.contenthash ?? []) {
-      if ('code' in entry) claim('contenthash code', entry.code, owner)
-      else {
+      if ('code' in entry) {
+        claim('contenthash code', entry.code, owner)
+        codes.push({ code: entry.code, bytes: varintBytes(entry.code), owner })
+      } else {
         const prefix = type.text?.find((form) => form.protocol === entry.textForm)?.prefixes[0]
-        if (prefix !== undefined) overlapping.push({ kind: 'contenthash text', value: prefix, owner })
+        if (prefix !== undefined) {
+          overlapping.push({ kind: 'contenthash text', value: prefix, owner })
+          texts.push({ prefix, bytes: [...new TextEncoder().encode(prefix)], owner })
+        }
       }
     }
     for (const form of type.text ?? []) {
@@ -175,6 +203,11 @@ export function validateRecordTypes (list: readonly RecordTypeDefinition[]): Rec
       }
     }
   })
+  for (const code of codes) {
+    for (const text of texts) {
+      if (startsOneAnother(code.bytes, text.bytes)) errors.push(`contenthash code ${code.code} of ${code.owner} and contenthash text ${JSON.stringify(text.prefix)} of ${text.owner} read the same values`)
+    }
+  }
   return errors.length === 0 ? { ok: true } : { ok: false, errors }
 }
 
