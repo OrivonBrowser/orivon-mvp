@@ -78,6 +78,12 @@ describe('what it allows', () => {
     expect(offenders({ 'src/protocols/ens/other.ts': `[0x01, '${LABEL}']\n` })).toEqual(['src/protocols/ens/other.ts:1'])
   })
 
+  it('allows the names of the codes no record type reads, in their one file and nowhere beside it', () => {
+    expect([...ALLOWED_FILES.keys()]).toEqual(['src/protocols/resolution/contenthash.ts', 'src/standards/record-types/unread-codes.json'])
+    expect(offenders({ 'src/standards/record-types/unread-codes.json': `{ "codes": [{ "code": 1, "name": "${LABEL}" }] }\n` })).toEqual([])
+    expect(offenders({ 'src/standards/record-types/other.json': `{ "name": "${LABEL}" }\n` })).toEqual(['src/standards/record-types/other.json:1'])
+  })
+
   it('skips a binary file, whose bytes may spell a label by chance', () => {
     expect(offenders({ 'src/a.wasm': Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(LABEL)]) })).toEqual([])
   })

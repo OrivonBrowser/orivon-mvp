@@ -645,28 +645,74 @@ One live vector follows a real offchain lookup.
 
 ## Record types
 
-A record type says which identifiers a source of that record type may report for the content it loaded. It is
-one JSON file of the format `orivon-record-type/1` in `src/standards/record-types/`:
+A record type says two things about the records of a name that name content of that type: which identifiers a source of it may
+report for the content it loaded, and how those records read (the contenthash codes, text forms and DNSLink namespaces that
+are the type's, the spelling of its content and keys, and the words a person reads it by). It is one JSON file of the format
+`orivon-record-type/2` in `src/standards/record-types/`, which only the browser defines: no app, site or integration writes one,
+and the developer kit leaves them out.
 
 ```jsonc
 {
-  "format": "orivon-record-type/1",
+  "format": "orivon-record-type/2",
   "recordType": "magnet",
+  "name": "Torrent",                       // what a person calls its records: the badge of a load order row, 1 to 24 characters
+  "textKey": "content.magnet",             // the text key of a name's records it is read from
   "identifierForms": [
     { "prefix": "btmh", "pattern": "^1220[0-9a-f]{64}$", "fixedByRecord": true },
     { "prefix": "btih", "pattern": "^[0-9a-f]{40}$", "fixedByRecord": true, "label": "older hash" }
-  ]
+  ],
+  "content": { "spelling": "info-hash", "hashes": [ { "prefix": "btih", "hex": 40, "base32": true, "bare": true }, { "prefix": "btmh", "hex": 64, "lead": "1220" } ] },
+  "text": [ { "protocol": "magnet", "prefixes": ["magnet:?"], "reads": "content" } ],
+  "dnslink": [ { "namespace": "/magnet/", "checked": true } ]
 }
 ```
 
-An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
+`format`, `recordType` and `identifierForms` are required; every other field is optional, and a file names no field this page does not.
+
+**Identifier forms.** An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
 characters and character classes with counted repeats only (no group, alternation or open-ended repeat), so
 the validator allows at most one ranged repeat (`{58,200}`), no count above 256, and an identifier of more than
 512 characters matches nothing, so no pattern takes long to match. `fixedByRecord` says the record's own value
 is this identity, so the core refuses a report naming anything else. It applies only where the record's value
-names content by hash (a CID, a transaction id, an infohash); under a pointer record (an IPNS key, a DNSLink, a
-Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
+names content by hash (a CID, a transaction id, an infohash); under a pointer record (a key, a DNSLink, a
+feed, a name service entry) the source chooses the identity, which the form's pattern checks and the name binds.
 It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
+
+**The fields that say how records read.** Each list holds at most 4 entries, a prefix is 1 to 16 visible ASCII characters, a code
+is a whole number below 2^32, and every word is bounded text:
+
+| Field | What it says |
+|---|---|
+| `name` | What a person calls the records of this type; a type with none is shown in capitals. |
+| `textKey` | The key of a name's text records the type is read from. The keys of the two records that are no type's (a DDOC bundle, a link a name offers) stay beside their readers. |
+| `readerChecks` | Only a reader that hashes every block itself checks a record of this type: a source's word that it checked the bytes is not the check, unless its protocol declares the type its identity. |
+| `content` | How an id of the type's content is spelled, one of the five spellings below. The identifier form its record fixes (or each hash's) is the form its identities are written in. |
+| `key` | `{ "spelling": "key", "codec", "base", "name" }`: a CID of the key's codec in `base32` or `base36`, or a bare base58 multihash, read as that key; `name` is what a person calls it. A CID of the key's codec is never content when it is written as text or typed. |
+| `contenthash` | The codes that are this type's, each `{ "code", "reads": "content" \| "key-or-dns", "word" }`, and a contenthash that is the UTF-8 text of an address, `{ "textForm": <the protocol of a text form>, "word" }`. `word` says the record when it does not read ("`x (malformed)`"). A key's contenthash may also hold a DNS name in identity-hash form. |
+| `text` | The forms of a name's text records and of a resolver's default: `{ "protocol", "prefixes", "reads", "bare"?, "asDefault"?, "chains"? }`. `protocol` is the word the names standard's `ownerDefault.type` and records use; `reads` is `content`, `key-or-dns`, `contract` (a contract and its chain, written by short name or number as `chains` lists them) or `web-address` (an absolute URL with no credentials, query or fragment, whose one prefix is `<protocol>://`); `bare` lets a value be written with no prefix (one form of a type); `asDefault` lets a resolver write a name's default in the form (its first prefix required). |
+| `dnslink` | The namespaces whose DNSLink values are this type's records; `checked` also needs the rest to read as the type's content, otherwise the namespace alone tells the type. |
+
+**Spellings of content.** `cid`: a multiformats CID in any base, written as a CIDv1 in base32. `digest`: a digest of one hash code
+and length, written in records as hex and in identities as the CID of one codec (`hash`, `bytes`, `codec`; a hex of a length in
+`withheld` is named by its word and never read). `base64url`: `bytes` bytes as unpadded base64url. `info-hash`: the hash of a
+file-sharing link, `xt=urn:<prefix>:<hash>` parameters, a bare hash or a hash after `urn:`, in the forms `hashes` lists (`hex` characters
+after an optional `lead` that identities carry, optionally also 32 base32 characters). `file-pointer`: `0x` and `bytes` bytes in hex,
+written in lower case in the identity. A spelling gives its type the readings it has: a contenthash value (`cid`, `digest`,
+`base64url`), a text value (all), a bare value a typed address holds (all but `file-pointer`) and a DNSLink value (`base64url`,
+`info-hash`).
+
+**One list.** `validateRecordTypes` refuses a contenthash code, a text prefix, a protocol word, a text key, a name or a record type that two
+types share, and a DNSLink namespace or contenthash text prefix that starts with another's, so no record can read as another type's; the
+index of the folder (`record-types/index.ts`) validates every file and the list when it loads and throws. The contenthash codes no
+type reads are named in `unread-codes.json` (format `orivon-unread-codes/1`), read only to word an unsupported record; a code a type reads is
+refused there.
+
+**The codec.** `src/standards/record-reading.ts` reads records only through this data: `readContenthash`, `readText` (a text record, with the
+two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
+value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
+pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A
+pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
+`ddoc-root`, `link` and `unsupported`.
 
 The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a
 form its record type lists, and where a form is `fixedByRecord` and the record names the content by hash, it must be that
@@ -674,16 +720,19 @@ identity. The registry applies it as soon as a source has mounted, so a refused 
 and the walk moves on, and the shell applies it again to the provenance the host returns. A DDOC bundle is accepted only from
 a web server row, whose files the name's DDOC record checks.
 
-| Record type | Identifier forms |
-|---|---|
-| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
-| `bzz` | `cid:` the CIDv1 of a Swarm manifest |
-| `arw` | `arw:` 43 base64url characters |
-| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" |
-| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity |
+| Record type | Identifier forms | Content | Read from |
+|---|---|---|---|
+| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) | `cid`; an IPNS key in base36 | contenthash codes of its content and its keys, `ipfs://` and `/ipfs/` (bare allowed), `ipns://` and `/ipns/`, the DNSLink namespaces `/ipfs/` and `/ipns/` |
+| `bzz` | `cid:` the CIDv1 of a Swarm manifest | `digest` | one contenthash code, `bzz://` (bare allowed), no DNSLink namespace |
+| `arw` | `arw:` 43 base64url characters | `base64url`, 32 bytes | one contenthash code, `ar://` (bare allowed), `/arw/` |
+| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" | `info-hash` | `magnet:?`, `/magnet/` |
+| `ethfs` | `ethfs:` 40 hexadecimal digits in lower case | `file-pointer`, 20 bytes | a contenthash that is the text of an `eth://` address, `eth://` |
+| `web3` | `eip155:` a contract on Ethereum and the block a page was read at | none (a contract) | `web3://` (bare allowed), with the chains it names |
+| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity | none (a web address) | `https://`, `http://` |
 
-The ENS text key a record is read from is not repeated in these files: it is one constant beside the
-resolver (`RECORD_KEYS` in `src/protocols/resolution/record-keys.ts`); a test pins that every record type has a key there, and runs once that file exists.
+The text key and the name of each type are in its file. A test pins the whole table (each code, prefix, namespace and protocol word to its
+type) and every record the codec reads against the readers it replaces, so a file with a mistyped word fails when it loads or when the
+tests run, never as a record that reads differently.
 
 ## Decoder ids
 
