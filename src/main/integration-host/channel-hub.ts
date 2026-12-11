@@ -4,6 +4,7 @@
 import { fail } from '../../broker/errors.js'
 import { USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
+import { parseTestPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
@@ -131,9 +132,15 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const agent: ChannelAgentDoor | undefined = door === undefined
       ? undefined
       : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) }, mode: () => { mustBeOn(); return door.mode() } }
+    // The host that tests an update holds no row and no grant, and the broker keys every grant by a principal it can read, which this one is not (`testPrincipal`): the broker is never asked about it, and it is answered as a principal with nothing granted is.
+    const holdsNothing = parseTestPrincipal(principal) !== null
     const brokerDoors: ChannelDoors = {
-      handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
-      authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
+      handleFor: (code, options) => { mustBeOn(); return holdsNothing ? null : broker.handleForPrincipal(principal, code, options) },
+      authorize: (code, fn, args, chainRoot) => {
+        mustBeOn()
+        if (holdsNothing) throw fail('denied', 'this code is not granted to this caller')
+        return broker.authorizePrincipal(principal, code, fn, args, chainRoot)
+      },
       checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
       standardOff: (code) => broker.standardOff(code),
       requireStandardOn: (code) => { broker.requireStandardOn(code) }

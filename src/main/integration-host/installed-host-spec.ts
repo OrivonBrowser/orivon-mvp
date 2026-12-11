@@ -1,6 +1,6 @@
 // What it takes to start the host of an installed integration, read from the registry and the record of what the person
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
-import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, integrationPrincipal, parsePrincipal, testPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
@@ -190,11 +190,6 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   return 'spec' in read ? read.spec : null
 }
 
-const TEST_ID_SUFFIX = '.under-test'
-
-/** The id a test host of an installed integration runs under, so that its principal and partition are its own and ending it clears nothing the installed one stored. */
-const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.length)}${TEST_ID_SUFFIX}`
-
 /**
  * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
@@ -205,8 +200,9 @@ const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.leng
  * can serve or provides a code the browser knows no function of.
  */
 export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES, underTest = false): HostSpec | null {
-  const declarationId = underTest ? testIdOf(declaration.id) : declaration.id
-  const principal = integrationPrincipal(origin, declarationId)
+  // The test of an update runs as a principal no declared id can equal (`testPrincipal`), in a session named by the declaration's id and the mark of it, so it shares nothing with the installed integration of that id or of any other.
+  const declarationId = underTest ? `${declaration.id}${TEST_HOST_MARK}` : declaration.id
+  const principal = underTest ? testPrincipal(origin, declaration.id) : integrationPrincipal(origin, declaration.id)
   if (principal === null) return null
   const common = {
     principal,

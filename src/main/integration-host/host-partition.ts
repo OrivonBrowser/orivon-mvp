@@ -4,7 +4,7 @@
 // session can be taken for a host by its prefix.
 import { createHash } from 'node:crypto'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
-import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, hostPrincipal, integrationPrincipal } from '../../broker/policy/principal.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 
@@ -23,10 +23,17 @@ const ON_THE_FLY_HOST = new RegExp(`^integration-otf-[0-9a-f]{${String(NAME_DIGI
 /** Which integrations a host runs: one the person installed, one a site brings for itself alone, or a candidate an install is testing, which runs in the partition an installed one would (`./host-pool.ts`'s `HostSpec.kind`). */
 export type HostKind = 'installed' | 'on-the-fly' | 'install-check'
 
-/** The key of one declaration: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid. */
+/**
+ * The key of one host: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid.
+ * `declarationId` is a declaration's id, or the id of the host that tests an update of it: that id and `TEST_HOST_MARK`, which no declaration's id holds, so the key of a test host is never the
+ * key of a declaration's own host or of any other's.
+ */
 export function hostKey (origin: string, declarationId: string): string | null {
-  return integrationPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
+  return hostPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
 }
+
+/** Whether `declarationId` names the host of an update's test, not a declaration. */
+const isTestHostId = (declarationId: string): boolean => declarationId.endsWith(TEST_HOST_MARK)
 
 /**
  * The first digits of the key, which the name of a session carries; null when the origin or the id is not valid. A host instance on a tunnel's route
@@ -54,12 +61,13 @@ export function hostPartition (origin: string, declarationId: string, route?: Tu
  * partition of an installed integration of the same declaration, so what one stored the other never reads. Null when the origin or the id is not valid.
  */
 export function onTheFlyPartition (origin: string, declarationId: string): string | null {
-  const key = partitionKey(origin, declarationId)
+  const key = integrationPrincipal(origin, declarationId) === null ? null : partitionKey(origin, declarationId)
   return key === null ? null : `integration-otf-${key}`
 }
 
-/** The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. */
+/** The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. Only an install check may be the test of an update (`declarationId` ending in `TEST_HOST_MARK`): for any other kind there is none. */
 export function partitionOfKind (kind: HostKind, origin: string, declarationId: string, route?: TunnelKind): string | null {
+  if (kind !== 'install-check' && isTestHostId(declarationId)) return null
   return kind === 'on-the-fly' ? onTheFlyPartition(origin, declarationId) : hostPartition(origin, declarationId, route)
 }
 

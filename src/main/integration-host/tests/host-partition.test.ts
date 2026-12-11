@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { TEST_HOST_MARK } from '../../../broker/policy/principal.js'
 import { profileOfPartition, profilePartition } from '../../route/site-partition.js'
 import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind, partitionsOfKind } from '../host-partition.js'
 
@@ -134,5 +135,57 @@ describe('the session of an instance on a tunnel\'s route', () => {
     expect(installed[0]).toBe(hostPartition(ORIGIN, 'node'))
     expect(partitionsOfKind('on-the-fly', ORIGIN, 'node')).toEqual([onTheFlyPartition(ORIGIN, 'node')])
     expect(partitionsOfKind('installed', ORIGIN, 'No Good')).toEqual([])
+  })
+})
+
+describe('the partition of the host that tests an update', () => {
+  const OWN = `node${TEST_HOST_MARK}`
+  const KINDS = ['installed', 'on-the-fly', 'install-check'] as const
+
+  it('is keyed by the origin and the declaration id with the mark, and no id a declaration may hold has that key or any partition of it', () => {
+    expect(hostKey(ORIGIN, OWN)).toBe(createHash('sha256').update(`${ORIGIN}#${OWN}`).digest('hex'))
+    for (const declared of ['node', 'node.under-test', 'node-test', 'node_test', 'node.test', 'nodetest']) {
+      expect(hostKey(ORIGIN, declared), declared).not.toBe(hostKey(ORIGIN, OWN))
+      for (const kind of KINDS) {
+        const own = partitionsOfKind('install-check', ORIGIN, OWN)
+        expect(own.length).toBeGreaterThan(0)
+        for (const partition of partitionsOfKind(kind, ORIGIN, declared)) expect(own, `${kind} ${declared}`).not.toContain(partition)
+      }
+    }
+  })
+
+  it('is not the partition of the installed host of the same id, on any route, nor the site\'s own copy of it', () => {
+    const installed = partitionsOfKind('installed', ORIGIN, 'node')
+    const onTheFly = partitionsOfKind('on-the-fly', ORIGIN, 'node')
+    const test = partitionsOfKind('install-check', ORIGIN, OWN)
+    expect(installed.length).toBeGreaterThan(1)
+    expect(test).toHaveLength(installed.length)
+    expect(new Set([...installed, ...onTheFly, ...test]).size).toBe(installed.length + onTheFly.length + test.length)
+    expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBe(partitionOfKind('install-check', ORIGIN, 'node'))
+    expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBe(partitionOfKind('installed', ORIGIN, 'node'))
+    expect(isHostPartition(partitionOfKind('install-check', ORIGIN, OWN) ?? '')).toBe(true)
+  })
+
+  it('exists for an install check only: a host of any other kind has no session named for it', () => {
+    expect(partitionOfKind('install-check', ORIGIN, OWN)).not.toBeNull()
+    for (const kind of ['installed', 'on-the-fly'] as const) {
+      expect(partitionOfKind(kind, ORIGIN, OWN), kind).toBeNull()
+      expect(partitionsOfKind(kind, ORIGIN, OWN), kind).toEqual([])
+    }
+    expect(onTheFlyPartition(ORIGIN, OWN)).toBeNull()
+  })
+
+  it('is distinct for two ids that share their first 53 characters, and exists for the longest id a declaration may have', () => {
+    const first = `${'a'.repeat(53)}${'b'.repeat(11)}`
+    const second = `${'a'.repeat(53)}${'c'.repeat(11)}`
+    expect(partitionOfKind('install-check', ORIGIN, `${first}${TEST_HOST_MARK}`)).not.toBeNull()
+    expect(partitionOfKind('install-check', ORIGIN, `${first}${TEST_HOST_MARK}`)).not.toBe(partitionOfKind('install-check', ORIGIN, `${second}${TEST_HOST_MARK}`))
+    expect(partitionOfKind('install-check', ORIGIN, `${'a'.repeat(64)}${TEST_HOST_MARK}`)).not.toBeNull()
+  })
+
+  it.each([TEST_HOST_MARK, `node${TEST_HOST_MARK}${TEST_HOST_MARK}`, `Node${TEST_HOST_MARK}`, `${'a'.repeat(65)}${TEST_HOST_MARK}`])('has none for the id %s, which names no declaration\'s test', (id) => {
+    expect(hostKey(ORIGIN, id)).toBeNull()
+    expect(partitionOfKind('install-check', ORIGIN, id)).toBeNull()
+    expect(partitionsOfKind('install-check', ORIGIN, id)).toEqual([])
   })
 })

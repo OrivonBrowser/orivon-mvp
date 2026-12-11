@@ -1,7 +1,7 @@
 // No line of a private session's log names the site that offered an integration: the lifetime manager's lines and the host process's reason for a host that did not open are written
 // with the kind and the hash of the run (`host-label.ts`), whoever built their words, and any other session's lines stay as they were.
 import { describe, expect, it } from 'vitest'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import { createStrikes } from '../../../integrations/strikes.js'
 import { codeHostsIn, hideSite, hostLabel, hostLabelsIn, labelledSink } from '../host-label.js'
 import { createHostProcess } from '../host-process.js'
@@ -137,5 +137,23 @@ describe('a host that could not be opened in a private session', () => {
     const { adapter, logs } = failing(false)
     expect(await adapter.opened).toEqual({ ok: false, reason: `ERR_CONNECTION_REFUSED (-102) loading '${ORIGIN}/host.html'` })
     expect(logs[0]).toContain(ORIGIN)
+  })
+})
+
+describe('the principal of the host that tests an update', () => {
+  const test = testPrincipal(ORIGIN, 'node') ?? ''
+
+  it('is labelled in a line of text as the pool labels it, as a host of its own that no installed integration\'s label is, and its site is named nowhere', () => {
+    expect(test).not.toBe('')
+    const said = hostLabelsIn(`the check of ${test}, then ${test}: stopped`, true)
+    expect(said).toBe(`the check of ${hostLabel(test, true)}, then ${hostLabel(test, true)}: stopped`)
+    expect(hostLabel(test, true)).not.toBe(label)
+    expect(said).not.toContain(ORIGIN)
+    expect(said).not.toContain('node')
+    expect(hostLabelsIn(`${test} and ${principal}`, true)).toBe(`${hostLabel(test, true)} and ${label}`)
+  })
+
+  it('is left as it is in any other session', () => {
+    expect(hostLabelsIn(`the check of ${test}`, false)).toBe(`the check of ${test}`)
   })
 })

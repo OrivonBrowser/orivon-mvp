@@ -3,6 +3,7 @@
 // entries) is listed and never loaded.
 
 import { describe, expect, it } from 'vitest'
+import { TEST_HOST_MARK } from '../../../broker/policy/principal.js'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -141,6 +142,9 @@ describe('manifest.integrations: what is refused', () => {
     ['an id with a capital', [{ type: 'dashboard', id: 'Home', name: 'X' }], 'integrations[0].id must be lower-case'],
     ['an id that starts with a digit', [{ type: 'dashboard', id: '1home', name: 'X' }], 'integrations[0].id must be lower-case'],
     ['an id with an underscore', [{ type: 'dashboard', id: 'my_home', name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['an id with a full stop, as the id of an update\'s test host once was', [{ type: 'dashboard', id: 'node.under-test', name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['an id that ends in the mark of the host that tests an update', [{ type: 'dashboard', id: `node${TEST_HOST_MARK}`, name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['an id that is the mark alone', [{ type: 'dashboard', id: TEST_HOST_MARK, name: 'X' }], 'integrations[0].id must be lower-case'],
     ['a name with a control character', [{ type: 'dashboard', id: 'x', name: 'A\u202eB' }], 'integrations[0].name contains an unsafe character'],
     ['background: false', [{ ...sample, background: false }], 'integrations[0].background must be true'],
     ['tunnelOnly: false', [{ ...sample, tunnelOnly: false }], 'integrations[0].tunnelOnly must be true'],

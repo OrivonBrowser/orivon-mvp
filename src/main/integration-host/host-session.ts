@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { session as electronSession } from 'electron'
 import type { Session } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { hostPrincipal } from '../../broker/policy/principal.js'
 import { markOwnProxy } from '../route/own-proxy.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { CONFINED_BYPASS, UNREACHABLE_PROXY } from '../route/route-controller.js'
@@ -195,7 +195,7 @@ export async function openHostSession (spec: HostSessionSpec): Promise<Session> 
 
 /** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
 export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
-  const principal = integrationPrincipal(spec.origin, spec.declarationId)
+  const principal = hostPrincipal(spec.origin, spec.declarationId)
   if (principal === null) throw new Error('not a declaration an integration host can be made for')
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
