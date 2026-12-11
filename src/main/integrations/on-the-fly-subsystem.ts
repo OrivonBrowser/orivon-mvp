@@ -72,9 +72,11 @@ export const onTheFlySubsystem: Subsystem = {
     const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE), undefined, { released })
     // The grants the broker holds for an integration no row lists (an install whose take-back failed left them) are taken back once the installs in hand are done, and never those of an integration a site was chosen to run on the fly.
     // Not waited for: an install that waits for the person gives its turn up, and the start does not wait for one that is slow.
+    // A site whose choices this build cannot read whole (the file is left as it is, or holds an entry or an item it cannot read) chooses what it cannot tell: its principals stay.
     const chosenToRun = (principal: Principal): boolean => {
       const parsed = parsePrincipal(principal)
-      return parsed?.kind === 'integration' && choices.ofSite(parsed.origin).some((choice) => integrationPrincipal(choice.origin, choice.declarationId) === principal)
+      if (parsed?.kind !== 'integration') return false
+      return !choices.readsWholeFor(parsed.origin) || choices.ofSite(parsed.origin).some((choice) => integrationPrincipal(choice.origin, choice.declarationId) === principal)
     }
     ctx.integrationInstall?.betweenInstalls(async () => await forgetGrantsWithoutRows({ integrations, use: broker.use, broker, onTheFly: chosenToRun, log: warn }))
       .catch((error: unknown) => { failed('[integrations] the grants of integrations that no row lists were not looked at:', error) })

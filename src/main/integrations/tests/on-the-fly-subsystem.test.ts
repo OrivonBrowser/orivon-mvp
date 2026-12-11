@@ -68,10 +68,10 @@ interface Started {
   readonly passes: Promise<unknown>[]
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean, readonly held?: readonly string[], readonly install?: true } = {}): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean, readonly held?: readonly string[], readonly install?: true, readonly file?: string } = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
-  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
+  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), seats.file ?? JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
   const before = createIntegrationsService({ userData, privateSession: false, log: quiet })
   for (const id of withInstalled) expect(before.install(installed(nodeDeclaration(id, ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1')).ok).toBe(true)
   const accepted = existsSync(join(userData, 'integrations', 'grants.json')) ? (JSON.parse(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')) as { grants: unknown[] }).grants.map((record) => JSON.stringify(record)) : []
@@ -425,5 +425,22 @@ describe('the grants the broker holds for an integration no row lists, at the st
     const { forgotten, passes } = await started([keptNaming('gone')], [], [], [], { held: [GONE, OTHER_SITE], install: true })
     await Promise.all(passes)
     expect(forgotten).toEqual([OTHER_SITE])
+  })
+
+  it('leave every principal when the file of the choices was written by a newer build and cannot be read at all', async () => {
+    const { forgotten, origins, passes } = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 99, sites: { [ORIGIN]: [choice('gone')] } }) })
+    await Promise.all(passes)
+    expect(forgotten).toEqual([])
+    expect(origins).toEqual([])
+  })
+
+  it('leave the principals of a site whose entry in the file of the choices, or an item of its list, this build cannot read, and take back those of any other site', async () => {
+    const entry = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 1, sites: { [ORIGIN]: { future: true } } }) })
+    await Promise.all(entry.passes)
+    expect(entry.forgotten).toEqual([OTHER_SITE])
+    const item = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 1, sites: { [ORIGIN]: [choice('price'), 5] } }) })
+    await Promise.all(item.passes)
+    expect(item.forgotten).toEqual([OTHER_SITE])
+    expect(item.origins).toEqual([OTHER_SITE])
   })
 })
