@@ -74,6 +74,17 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     expect(third.seen).toEqual([])
   })
 
+  it('moves the pin to a new root that holds the same bundle together with the mark that its content was followed, and keeps the time it was pinned', async () => {
+    const storage = memoryStorage()
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
+    const pinnedAt = (await loader(storage, recording('').fetch, async () => CONTENT).pinFor(ORIGIN))?.pinnedAt
+    const followed: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => followed).load(ORIGIN, NO_GRANTS)
+    const pin = await loader(storage, recording('').fetch, async () => followed).pinFor(ORIGIN)
+    expect(pin?.content).toEqual(followed)
+    expect(pin?.pinnedAt).toBe(pinnedAt)
+  })
+
   it('is rejected, before any request, when the name cannot be verified', async () => {
     const { fetch, seen } = recording('<!doctype html>v1')
     const result = await loader(memoryStorage(), fetch, async () => { throw new Error('the light client is still syncing') }).load(ORIGIN, NO_GRANTS)

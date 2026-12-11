@@ -185,10 +185,10 @@ describe('liveNameEvidence', () => {
   })
 
   // A feed-backed bzz:// address reaches main as `identity: cid:<manifest>` with the `version` of the update the Swarm reader followed: the manifest names no content of its own, so its address is worded, and
-  // pinned (`contentAddressOf`), as content its reader followed to the newest version, and never as the content's own hash.
+  // pinned (`contentAddressOf`), as content its reader followed to the latest version it found, and never as the content's own hash.
   describe('a feed-backed bzz:// address', () => {
     const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
-    const FOLLOWED = 'names content its reader followed to the newest version'
+    const FOLLOWED = 'names content its reader followed to the latest version it found'
     const feed = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
       root: { identity: `cid:${CID}` },
       pointers: [{ step: 'contenthash', name: CID, pointer: swarmContent(CID), provenance: { via: 'address' } }],
@@ -196,7 +196,7 @@ describe('liveNameEvidence', () => {
       ...overrides
     })
 
-    it('does not call the address the content\'s own hash: it words the content as followed to the newest version its reader found', () => {
+    it('does not call the address the content\'s own hash: it words the content as followed to the latest version its reader found', () => {
       const followed = liveNameEvidence(feed({ version: UPDATE }), NOW)
       expect(followed.line).toBe(`Address verified: it ${FOLLOWED}, 3 minutes ago`)
       expect(followed.rows[0]).toEqual({ term: 'Address', value: `The address ${FOLLOWED}` })
@@ -305,6 +305,19 @@ describe('liveNameEvidence', () => {
     expect(wordsOf(ethfsFile(`0x${'ab'.repeat(20)}`))).toEqual(own('EthFS'))
     expect(wordsOf(ipfsContent(CID))).toEqual(hash)
     expect(wordsOf(swarmContent(CID))).toEqual(hash)
+  })
+
+  it('words a typed address that is neither content nor a key, a web3 contract or a DDOC bundle, in the line as its row does, whatever version its source named', () => {
+    const wordsOf = (pointer: ContentPointer, version?: string): { readonly row: string | undefined, readonly line: string } => {
+      const evidence = liveNameEvidence(provenance({ ...(version === undefined ? {} : { version }), pointers: [{ step: 'contenthash', name: 'address', pointer, provenance: { via: 'address' } }] }), NOW)
+      return { row: evidence.rows[0]?.value, line: evidence.line }
+    }
+    const web3: ContentPointer = { kind: 'web3', address: '0x00000000000000000000000000000000000A1101', chain: 'eth' }
+    const bundle: ContentPointer = { kind: 'ddoc-root', bundleHash: `sha256:${'ab'.repeat(32)}` }
+    for (const version of [undefined, 'update-2']) {
+      expect(wordsOf(web3, version), String(version)).toEqual({ row: 'The address names a contract that serves a site through web3://', line: 'Address verified: it names a contract that serves a site through web3://, 3 minutes ago' })
+      expect(wordsOf(bundle, version), String(version)).toEqual({ row: 'The address names a DDOC bundle, by its hash', line: 'Address verified: it names a DDOC bundle, by its hash, 3 minutes ago' })
+    }
   })
 })
 

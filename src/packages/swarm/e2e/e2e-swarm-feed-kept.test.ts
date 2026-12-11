@@ -7,6 +7,7 @@ import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { buildFeedManifest, ownerOf } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { listSwarmNode, startSwarmNode } from '../../../../test/support/swarm-fixture.js'
+import { findSiteInfo, openLoadedFrom } from '../../../../test/support/site-info-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 3 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS * 3 + 180_000
 
@@ -63,6 +64,20 @@ it('[app:swarm-url-opens] opens a visited Swarm feed site with a node that answe
         check(`a first visit follows the feed to its only update (${JSON.stringify(visited.info)})`, visited.ok)
         profile = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
         expect(visited.ok).toBe(true)
+        await settle()
+
+        // The same feed typed as the address it is, with no name between: Site info says the address names content its reader followed to the latest version it found, and never that it is the content's own hash.
+        await clickAddressBarRetrying(chrome, `bzz://${feedManifest}/`)
+        const typed = await waitForTab(chrome, { address: `bzz://${feedManifest}/`, title: 'feed update one' }, 60_000)
+        check(`the feed typed as an address opens at its update (${JSON.stringify(typed.info)})`, typed.ok)
+        const info = await openLoadedFrom(running, chrome)
+        const nameLine = (await info.locator('#main-page .name-line').textContent()) ?? ''
+        check(`Site info says the typed address names content its reader followed to the latest version it found, never the content's own hash (${JSON.stringify(nameLine)})`, nameLine.includes('names content its reader followed to the latest version it found') && !nameLine.includes('own hash'))
+        expect(typed.ok).toBe(true)
+        expect(nameLine).toContain('names content its reader followed to the latest version it found')
+        expect(nameLine).not.toContain('own hash')
+        await chrome.click('#web3-score-btn')
+        await waitFor(() => findSiteInfo(running) === undefined, 5_000)
         await settle()
       } finally {
         if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })

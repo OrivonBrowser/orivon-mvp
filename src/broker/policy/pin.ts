@@ -111,7 +111,7 @@ export interface ContentAddress {
    */
   readonly reader?: { readonly row: string }
   /**
-   * Present when the identity is one that stays the same while the content moves (a feed's): the bundle was followed to the newest version its reader found, so the identity is never the content's own hash and the pin is
+   * Present when the identity is one that stays the same while the content moves (a feed's): the bundle was followed to the latest version its reader found (a feed's freshness is never provable), so the identity is never the content's own hash and the pin is
    * shown as followed content, never as fixed. Absent: the identity is the content's own hash, as a record names it. Never beside a key, whose content is the reader's word already, and only in the shape of schema 2.
    */
   readonly followed?: true

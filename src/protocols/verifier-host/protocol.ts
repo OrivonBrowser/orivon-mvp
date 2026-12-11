@@ -256,7 +256,7 @@ export interface SiteProvenance {
   readonly root?: ContentRoot | ContentIdentity
   /**
    * The state of the content the source read for this mount (a feed's update), present only when it is not the content `root` names (`followedVersion`): the address then names content its source followed to the
-   * newest version, and the identity of `root` is not the content's own hash. Left out when the source named no version or the identity's own content.
+   * latest version it found, and the identity of `root` is not the content's own hash. Left out when the source named no version or the identity's own content.
    */
   readonly version?: string
   readonly pointers: readonly PointerStep[]

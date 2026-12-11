@@ -14,7 +14,7 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
  * names its content outright, as a record of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified. A key's latest
  * value only a reader could read is that reader's word: the pin keeps the CID the reader reported for the key when the walk named the reader (`ServedFrom.keyedBy`), and records its row (`ContentAddress.reader`), so that what the reader
  * is rated at limits the page, and `keyedByReader` says the chain from the key to the CID was never checked here. Any other reader's word about a CID the record does not name is not a content address the pin may keep.
- * A CID the record names whose content its reader followed to a newer version (`SiteProvenance.version`: a feed's identity stays the same across its updates) is kept as `followed`, never as the content's own hash.
+ * A CID the record names whose content its reader followed to the latest version it found (`SiteProvenance.version`: a feed's identity stays the same across its updates) is kept as `followed`, never as the content's own hash.
  */
 function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): { readonly cid: string, readonly keyedByReader?: { readonly row: string }, readonly followed?: true } | undefined {
   if (!('identity' in root)) return undefined

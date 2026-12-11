@@ -437,7 +437,7 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
     }
   })
 
-  it('keeps a mark that the content was followed to the newest version its reader found, only in schema 2, never beside a key, and only as the one word true', () => {
+  it('keeps a mark that the content was followed to the latest version its reader found, only in schema 2, never beside a key, and only as the one word true', () => {
     const followed = { ...content, followed: true }
     if (schema === 1) {
       expect(read(followed)).toBeNull()
