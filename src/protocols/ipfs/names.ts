@@ -58,10 +58,3 @@ export function parseContentPath (value: string): PathTarget | undefined {
   const key = canonicalKey(name)
   return key === undefined ? undefined : { kind: 'ipns-key', key }
 }
-
-/** The key a name record names when it is an `ipns` record holding `ipns://<key>` with a key of at most `maxLength` characters; undefined for any other record, one that names a DNS name included. */
-export function ipnsRecordKey (record: { readonly type: string, readonly value: string }, maxLength: number): string | undefined {
-  if (record.type !== 'ipns' || !record.value.startsWith('ipns://')) return undefined
-  const target = parseContentPath(`/ipns/${record.value.slice('ipns://'.length)}`)
-  return target?.kind === 'ipns-key' && target.key.length <= maxLength ? target.key : undefined
-}

@@ -44,7 +44,7 @@ describe('the IPFS gatherer', () => {
 
   it('mounts a proven CID, serves its files, and meets DDOC', async () => {
     const site = await gatherer().mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
-    expect(site.root).toEqual(ipfsContent(dag.root.toString()))
+    expect(site.root).toEqual({ kind: 'ipfs', cid: dag.root.toString() })
     expect(site.pointers).toHaveLength(1)
     expect(await read(site, '/')).toBe('<h1>site</h1>')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })

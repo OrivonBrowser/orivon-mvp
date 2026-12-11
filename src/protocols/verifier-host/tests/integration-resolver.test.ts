@@ -8,7 +8,7 @@ import { encodeContenthash } from '../../ens/contenthash-encode.js'
 import { planWalk } from '../../resolution/walk.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { StepReport } from '../../resolution/progress.js'
-import type { NameRecord } from '../../resolution/records.js'
+import type { ContentPointer, NameRecord } from '../../resolution/records.js'
 import { DEFAULT_WITH_IPFS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { createRowAsker, recordsOfReply } from '../integration-resolver.js'
 import type { RowAskerOptions } from '../integration-resolver.js'
@@ -16,7 +16,7 @@ import type { AskRow } from '../name-chain.js'
 import { createNodeAsker, NodeCallFailed } from '../node-asker.js'
 import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
-import { dnslinkName, ethfsFile, ipfsContent, ipnsKey, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { dnslinkName, ethfsFile, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
@@ -110,7 +110,7 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
   const records = async (reply: unknown, allowLoopback = false): Promise<NameRecord[]> => await recordsOfReply(reply, ENTRY, allowLoopback)
 
   it('takes the default only as the pointer an ENS contenthash can be', async () => {
-    const kinds = async (type: string, value: string): Promise<string[]> => (await records({ ownerDefault: { type, value }, records: [] })).map((record) => record.pointer.kind)
+    const kinds = async (type: string, value: string): Promise<string[]> => (await records({ ownerDefault: { type, value }, records: [] })).map((record) => wordOf(record.pointer))
     expect(await kinds('ipfs', `ipfs://${CID}`)).toEqual(['ipfs'])
     expect(await kinds('ipns', 'ipns://docs.example')).toEqual(['dnslink'])
     expect(await kinds('arw', `ar://${'A'.repeat(43)}`)).toEqual(['arweave'])
@@ -223,7 +223,7 @@ describe('recordsOfReply, a contentHash record', () => {
     const dnslink = coded(0xe5, new Uint8Array([0x01, 0x55, 0x00, 'docs.example'.length, ...new TextEncoder().encode('docs.example')]))
     const arweave = coded(0xb29910, new Uint8Array(32).fill(7))
     const found = await pointers(hexOf(`ipns://${KEY}`), dnslink, hexOf(`bzz://${SWARM}`), arweave, hexOf(`ipfs://${CID}`).toUpperCase().replace('0X', '0x'))
-    expect(found.map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipns-key', 'dnslink', 'swarm', 'arweave', 'ipfs'])
+    expect(found.map((pointer) => wordOf(pointer as ContentPointer))).toEqual(['ipns-key', 'dnslink', 'swarm', 'arweave', 'ipfs'])
     expect(found[0]).toEqual(ipnsKey(KEY))
     expect(found[1]).toEqual(dnslinkName('docs.example'))
     expect(found[4]).toEqual(ipfsContent(CID))
@@ -255,7 +255,7 @@ describe('recordsOfReply, a contentHash record', () => {
     const sized = (size: number): string => coded(0xe3, new Uint8Array([0x01, 0x70, 0x00, ...varintOf(size), ...new Uint8Array(size).fill(9)]))
     expect(sized(1000).length).toBeLessThanOrEqual(2048)
     expect(sized(1020).length).toBeGreaterThan(2048)
-    expect((await pointers(sized(1000))).map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipfs'])
+    expect((await pointers(sized(1000))).map((pointer) => wordOf(pointer as ContentPointer))).toEqual(['ipfs'])
     expect(await pointers(sized(1020))).toEqual([])
   })
 
@@ -268,12 +268,12 @@ describe('recordsOfReply, a contentHash record', () => {
         { type: 'contentHash', value: hexOf(`ipfs://${CID}`) }
       ]
     })
-    expect(found.map((record) => [record.type, record.pointer.kind])).toEqual([['contenthash', 'ipfs'], ['contenthash', 'swarm'], ['ipfs', 'ipfs'], ['contenthash', 'ipfs']])
+    expect(found.map((record) => [record.type, wordOf(record.pointer)])).toEqual([['contenthash', 'ipfs'], ['contenthash', 'swarm'], ['ipfs', 'ipfs'], ['contenthash', 'ipfs']])
     // The IPFS node and the Swarm reader are rows of their packages, installed-style rows that a profile holds On, the Swarm one after the IPFS node.
     const swarmRow = 'https://swarm.orivon.eth#swarm@bzz'
     const order = DEFAULT_WITH_IPFS.flatMap((row) => row.id === IPFS_NODE ? [row, { id: swarmRow, mode: 'on' as const }] : [row])
     const plan = planWalk(found, order, { gathered: new Set([IPFS_NODE, swarmRow]), installed: { ...IPFS_INSTALLED_ROWS, [swarmRow]: { type: 'bzz', name: 'Swarm node' } } })
-    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([[IPFS_NODE, 'ipfs'], [swarmRow, 'swarm']])
+    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, wordOf(step.record.pointer)] : [step.row, 'ask'])).toEqual([[IPFS_NODE, 'ipfs'], [swarmRow, 'swarm']])
   })
 
   it('counts a contentHash record among the sixteen read, before any is decoded', async () => {

@@ -51,14 +51,14 @@ site pins or loads. The codec is synchronous and linear in the value; the file i
 
 - A new kind of content needs a browser release (a record type file). This is the price of one vocabulary.
 - The record types' JSON files and their index are the one place in the model that names a network; the integration-code guard counts
-  no JSON, so the model's files that read from them fall to zero as the readers move.
-- The codec duplicates, until the readers move onto it, the parsers in `src/protocols/resolution/`; a unit compares both on every value of a
-  large corpus, so the copies cannot drift apart while both exist.
+  no JSON, so no reader of a name's records names one.
+- Every reader of a name's records calls the codec (the host's resolvers and typed addresses, the ENS and `.og` packages, the IPFS and Swarm
+  readers, the contenthash writer), so a record reads the same everywhere; its units hold every value the old per-network parsers read, with the refusals.
 - The contenthash codes no type reads (three the browser names only to word an unsupported record) are one small file beside the record types.
 - No contracts member changes and apps never see a record type, so no app is affected.
 
 ## Reversibility
 
-- **Cost to reverse:** moderate. The data and the codec are additive; the readers that later call the codec could be pointed back at tables.
+- **Cost to reverse:** high. The readers call the codec and a pointer carries its record type; going back means a table per network again in every reader.
 - **What would make us revisit:** the owner answering that integrations, not the browser, say how a name's records read, which would make the
   list a claim an integration makes and needs a contracts change and an install question.

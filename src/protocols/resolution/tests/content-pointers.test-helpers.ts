@@ -33,3 +33,10 @@ export const NOT_CONTENT: ContentPointer = { kind: 'unsupported', protocol: 'non
 /** The content id a pointer to content of the `cid` form names (of the record type `type` when given), as the value after the form's prefix; undefined for any other pointer. */
 export const cidOf = (pointer: ContentPointer, type?: string): string | undefined =>
   pointer.kind === 'content' && (type === undefined || pointer.type === type) && pointer.identity.startsWith('cid:') ? pointer.identity.slice('cid:'.length) : undefined
+
+/** The word a test names what a pointer names by: the network its content is on, a key, or a DNS name. */
+export const wordOf = (pointer: ContentPointer): string => {
+  if (pointer.kind === 'key') return 'ipns-key'
+  if (pointer.kind !== 'content') return pointer.kind
+  return ({ ipfs: 'ipfs', bzz: 'swarm', arw: 'arweave' } as Readonly<Record<string, string>>)[pointer.type] ?? pointer.type
+}

@@ -14,7 +14,7 @@ import { IPNS_SETTLE_GRACE_MS, IpnsLookupFailed, memorySequenceStore, resolveIpn
 import { canonicalKey, parseContentPath } from '../names.js'
 import { followPointer } from '../pointers.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
-import { arweaveContent, dnslinkName, ipfsContent, ipnsKey as ipnsKeyPointer } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { arweaveContent, dnslinkName, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -50,7 +50,7 @@ describe('parseContentPath', () => {
   it('reads /ipfs/, /ipns/ keys and /ipns/ domains', async () => {
     const { name } = await ipnsKey()
     expect(parseContentPath(`/ipfs/${dag.root.toString()}`)).toMatchObject({ kind: 'ipfs' })
-    expect(parseContentPath(`/ipns/${name}`)).toEqual(ipnsKeyPointer(name))
+    expect(parseContentPath(`/ipns/${name}`)).toEqual({ kind: 'ipns-key', key: name })
     expect(parseContentPath('/ipns/App.Uniswap.org')).toEqual({ kind: 'dnslink', domain: 'app.uniswap.org' })
   })
 
@@ -567,6 +567,6 @@ describe('followPointer', () => {
   })
 
   it('refuses a record that is not IPFS content, saying its kind', async () => {
-    await expect(followPointer(arweaveContent('a'.repeat(43)), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arweave is not IPFS content' })
+    await expect(followPointer(arweaveContent('a'.repeat(43)), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arw is not IPFS content' })
   })
 })

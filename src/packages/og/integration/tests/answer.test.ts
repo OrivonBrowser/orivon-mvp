@@ -5,7 +5,7 @@ import { CID } from 'multiformats/cid'
 import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -122,7 +122,7 @@ describe('recordsOf', () => {
 
   it('puts an IPFS record before an Arweave one, so a name with both opens the IPFS content', () => {
     const records = recordsOf({ 'content.arw': `ar://${ARWEAVE}`, 'content.ipfs': `ipfs://${CID_V1}` }, 1)
-    expect(records.map((record) => record.pointer.kind)).toEqual(['ipfs', 'unsupported'])
+    expect(records.map((record) => wordOf(record.pointer))).toEqual(['ipfs', 'unsupported'])
   })
 
   it('answers a name with only an Arweave record as one record this build cannot load, and the contract of a web3:// site the same way', () => {
