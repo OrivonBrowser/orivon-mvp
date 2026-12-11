@@ -1,6 +1,6 @@
 // A routed request that fails leaves one console line naming the method, the
-// origin and path, and the reason, the way Chromium prints a net error for a
-// native one. The TypeError the page catches stays `Failed to fetch`: the
+// origin and the reason, the way Chromium prints a net error for a native one;
+// never the path or the query, which may hold a key. The TypeError the page catches stays `Failed to fetch`: the
 // reason rides on `cause`, where a toast that prints only the error never
 // shows it.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -23,7 +23,7 @@ function logged (): ReturnType<typeof vi.spyOn> {
 }
 
 describe('a routed fetch that fails', () => {
-  it('logs the method, origin, path and reason once when the dial dies with an errno, and still rejects with Failed to fetch', async () => {
+  it('logs the method, origin and reason once when the dial dies with an errno, and still rejects with Failed to fetch', async () => {
     const spy = logged()
     const target = fakeTarget({ connectSecure: async () => { throw reset() } })
     installRouted(target)
@@ -33,9 +33,41 @@ describe('a routed fetch that fails', () => {
     expect((error.cause as Error).message).toContain('ECONNRESET')
     expect(spy).toHaveBeenCalledTimes(1)
     const line = String(spy.mock.calls[0]![0])
-    expect(line).toContain('POST https://api.example/v1/items')
+    expect(line).toMatch(/^POST https:\/\/api\.example failed: /)
     expect(line).toContain('ECONNRESET')
+    expect(line).not.toContain('/v1/items')
     expect(line).not.toContain('secret')
+  })
+
+  it('never writes a key held in the path, the query or a redirect it followed', async () => {
+    const spy = logged()
+    const key = 'k3y-9f2c71d0a8'
+    const dying = fakeTarget({ connectSecure: async () => { throw reset() } })
+    installRouted(dying)
+    await dying.fetch!(`https://rpc.example/v3/${key}?apikey=${key}`).catch((e: unknown) => e)
+
+    let dials = 0
+    const hopping = fakeTarget({
+      connectSecure: async () => {
+        dials += 1
+        if (dials > 1) throw reset()
+        return fakeSocket([bytes(`HTTP/1.1 302 Found\r\nLocation: /v3/${key}\r\nContent-Length: 0\r\n\r\n`)])
+      }
+    })
+    installRouted(hopping)
+    await hopping.fetch!('https://rpc.example/start').catch((e: unknown) => e)
+
+    const cut = fakeTarget({ connectSecure: async () => fakeSocket([bytes('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort')]) })
+    installRouted(cut)
+    await (await cut.fetch!(`https://rpc.example/v3/${key}`)).text().catch((e: unknown) => e)
+
+    const lines = spy.mock.calls.map((call: unknown[]) => String(call[0]))
+    expect(lines).toHaveLength(3)
+    for (const line of lines) {
+      expect(line).toMatch(/^[A-Z]+ https:\/\/rpc\.example failed: /)
+      expect(line).not.toContain(key)
+      expect(line).not.toContain('/v3')
+    }
   })
 
   it('logs a failed redirect hop and a response cut short, one line each', async () => {
@@ -44,7 +76,7 @@ describe('a routed fetch that fails', () => {
     installRouted(redirecting)
     await expect(redirecting.fetch!('https://api.example/a', { redirect: 'error' })).rejects.toMatchObject({ message: 'Failed to fetch' })
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/api\.example\/a failed: .*redirect/)
+    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/api\.example failed: .*redirect/)
 
     const cut = fakeTarget({ connectSecure: async () => fakeSocket([bytes('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort')]) })
     installRouted(cut)
@@ -52,7 +84,7 @@ describe('a routed fetch that fails', () => {
     expect(spy).toHaveBeenCalledTimes(1)
     await expect(response.text()).rejects.toMatchObject({ message: 'Failed to fetch' })
     expect(spy).toHaveBeenCalledTimes(2)
-    expect(String(spy.mock.calls[1]![0])).toMatch(/^GET https:\/\/api\.example\/b failed: .*closed before the response body completed/)
+    expect(String(spy.mock.calls[1]![0])).toMatch(/^GET https:\/\/api\.example failed: .*closed before the response body completed/)
   })
 
   it('stays quiet for a success, an abort and a host handed to the native path', async () => {
@@ -103,7 +135,7 @@ describe('the other routed entry points', () => {
     xhr.send()
     await finished
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/api\.example\/data failed: .*ECONNRESET/)
+    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/api\.example failed: .*ECONNRESET/)
   })
 
   it('logs a routed EventSource whose dial dies, once for the attempt', async () => {
@@ -114,7 +146,7 @@ describe('the other routed entry points', () => {
     const source = new target.EventSource('https://stream.example/feed')
     await settle()
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/stream\.example\/feed failed: .*ECONNRESET/)
+    expect(String(spy.mock.calls[0]![0])).toMatch(/^GET https:\/\/stream\.example failed: .*ECONNRESET/)
     ;(source as unknown as { close: () => void }).close()
   })
 })

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
+import { neededUses } from '../../integrations/needed-uses.js'
 import { opensConnection } from '../integrations/reach-tables.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
@@ -66,7 +67,7 @@ export interface NameResolvers {
   readonly hasGroup: (namespace: string) => boolean
   /** Whether the outcome the host gave for `host` is one the list last handed out allows (`outcomeFits`). */
   readonly admits: (host: string, outcome: NameOutcome) => boolean
-  /** Whether a name resolver stands for `name`'s group as the groups hold it now: a row of the group the router decides the name by (the group of its domain, or of `*` when its domain has none) that is on, can be asked, and sits above the engine row. Read from the registry at each call, so it answers before the host has been handed a list. */
+  /** Whether a name resolver stands for `name`'s group as the groups hold it now: a row of the group the router decides the name by (the group of its domain, or of `*` when its domain has none) that is on, can be asked, has a provider for every code its declaration needs (`uses` that are not optional), and sits above the engine row. A row whose reads nothing can answer stands for no name, so an address that works is never replaced by one that cannot load. Read from the registry at each call, so it answers before the host has been handed a list. */
   readonly serves: (name: string) => boolean
 }
 
@@ -103,6 +104,15 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     const codes = new Set<string>()
     for (const entry of entries.values()) for (const use of entryUses(entry)) { const code = moduleCodeOf(use.code); if (code !== undefined) codes.add(code) }
     return codes.size === 0 ? '' : JSON.stringify([...codes].sort().map((code) => [code, deps.providersOf?.(code) ?? []]))
+  }
+
+  /** Whether a provider answers every code the row's declaration needs now: a row that uses no code, or only optional ones, always does. */
+  function answersItsUses (entry: IntegrationEntry | undefined): boolean {
+    if (entry === undefined) return false
+    return neededUses(entryUses(entry), (code) => {
+      const module = moduleCodeOf(code)
+      return module !== undefined && (deps.providersOf?.(module).length ?? 0) > 0
+    }).unmet === undefined
   }
 
   function read (): Read {
@@ -193,12 +203,12 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     serves (name) {
       const spelled = spellHost(name)
       if (spelled.kind !== 'name') return false
-      const { list } = read()
+      const { list, entries } = read()
       const namespace = list.some((entry) => entry.namespace === spelled.namespace) ? spelled.namespace : '*'
       for (const entry of list) {
         if (entry.namespace !== namespace) continue
         if ('kind' in entry) { if (entry.state !== 'off') return false; continue }
-        if (entry.unaskable !== true && (entry.state === undefined || entry.state === 'on')) return true
+        if (entry.unaskable !== true && (entry.state === undefined || entry.state === 'on') && answersItsUses(entries.get(entry.handle))) return true
       }
       return false
     }

@@ -94,8 +94,8 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     try {
       const drawnFrom = (from: ConnectOffer | undefined): QuestionSpec => codeGrantQuestion(display, content, softening, names, from, thisTimeOnly, !isWeb3site(origin))
       const spec = drawnFrom(offer)
-      // An Account that answers its first list after the question was drawn joins the open question (`./code-grant-follow.ts`); the answer is settled with the offer the question was last drawn from.
-      const following = followOffer({ wallet, drawn: { offer, spec }, again: walletOffer, specOf: drawnFrom })
+      // An Account that answers its first list after the question was drawn joins the open question, and the wallet's first offer does when it came after the question stopped waiting (`./code-grant-follow.ts`); the answer is settled with the offer the question was last drawn from. A question with no wallet code in it follows nothing.
+      const following = followOffer({ wallet: asked.some((row) => isWalletConnectCode(row.code)) ? wallet : undefined, drawn: { offer, spec }, again: walletOffer, specOf: drawnFrom })
       const result = await askCaller(caller, spec, signal, following?.follow)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
@@ -115,7 +115,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
   }
 }
 
-/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is no offer, and the plain question is asked. */
+/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is not waited for: the plain question is drawn, and the offer joins it when the question starts to listen or the wallet next says its Accounts changed. */
 const OFFER_WAIT_MS = 3_000
 
 /** The offer, or undefined when the wallet failed, was slow, or the asker gave up. */

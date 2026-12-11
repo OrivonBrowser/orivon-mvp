@@ -349,6 +349,54 @@ describe('whether a name resolver stands for a name', () => {
     expect(resolvers.serves('site.orv')).toBe(false)
   })
 
+  describe('a row whose declaration uses a code', () => {
+    const reading = (id: string, namespace: string, uses: ReadonlyArray<{ readonly code: string, readonly optional?: boolean }>, origin = 'https://one.example'): ReturnType<typeof installed> =>
+      resolver(id, namespace, origin, { uses: uses.map((use) => ({ ...use, why: 'it reads names' })) } as Partial<Integration>)
+
+    it('stands for no name while nothing answers the code, and for the name once a provider does', () => {
+      const entries = seeded(reading('a', '.orv', [{ code: 'READ_NET_0_1_READONLY' }]))
+      let providers: Record<string, readonly string[]> = {}
+      const { resolvers } = service({ entries }, { providersOf: (code) => providers[code] ?? [] })
+      expect(resolvers.serves('site.orv')).toBe(false)
+      providers = { READ_NET_0_1: ['node'] }
+      expect(resolvers.serves('site.orv')).toBe(true)
+      providers = { READ_NET_0_1: [] }
+      expect(resolvers.serves('site.orv')).toBe(false)
+    })
+
+    it('stands for no name when the providers are not asked about at all, and a row that uses nothing stands for its names whatever answers', () => {
+      expect(service({ entries: seeded(reading('a', '.orv', [{ code: 'READ_NET_0_1_READONLY' }])) }).resolvers.serves('site.orv')).toBe(false)
+      expect(service({ entries: seeded(resolver('a', '.orv')) }, { providersOf: () => [] }).resolvers.serves('site.orv')).toBe(true)
+    })
+
+    it('needs a provider for every code it uses, and none for a code it uses optionally', () => {
+      const providers: Record<string, readonly string[]> = { READ_NET_0_1: ['node'] }
+      const both = [{ code: 'READ_NET_0_1_READONLY' }, { code: 'SEND_NET_0_1' }]
+      expect(service({ entries: seeded(reading('a', '.orv', both)) }, { providersOf: (code) => providers[code] ?? [] }).resolvers.serves('site.orv')).toBe(false)
+      expect(service({ entries: seeded(reading('a', '.orv', both)) }, { providersOf: () => ['node'] }).resolvers.serves('site.orv')).toBe(true)
+      expect(service({ entries: seeded(reading('a', '.orv', [{ code: 'READ_NET_0_1_READONLY' }, { code: 'SEND_NET_0_1', optional: true }])) }, { providersOf: (code) => providers[code] ?? [] }).resolvers.serves('site.orv')).toBe(true)
+    })
+
+    it('lets the row below it stand for the name when the row above has no provider for its code', () => {
+      const entries = seeded(reading('a', '.orv', [{ code: 'READ_NET_0_1_READONLY' }]), resolver('b', '.orv', 'https://two.example'))
+      const { resolvers } = service({ entries }, { providersOf: () => [] })
+      expect(resolvers.serves('site.orv')).toBe(true)
+      const blind = seeded(reading('a', '.orv', [{ code: 'READ_NET_0_1_READONLY' }]))
+      expect(service({ entries: blind }, { providersOf: () => [] }).resolvers.serves('site.orv')).toBe(false)
+    })
+
+    it('reads the row of `*` the same way for a name whose domain has no group of its own', () => {
+      const entries = seeded(reading('w', '.x', [{ code: 'READ_NET_0_1_READONLY' }]))
+      const wild = rowOfGroup(entries, 'W', '*')
+      const groups: NameGroup[] = [{ key: '*', rows: [{ kind: 'integration', id: wild.id, state: 'on' }] }]
+      let providers: readonly string[] = []
+      const { resolvers } = service({ entries: [wild], groups }, { providersOf: () => providers })
+      expect(resolvers.serves('site.sol')).toBe(false)
+      providers = ['node']
+      expect(resolvers.serves('site.sol')).toBe(true)
+    })
+  })
+
   it('is false for a row that cannot be asked, which ends the chain in its place', () => {
     const entries = seeded(resolver('a', '.orv'))
     const { resolvers } = service({ entries: [], groups: [{ key: '.orv', rows: [{ kind: 'integration', id: rowNamed(entries, 'A').id, state: 'on' }] }] }, { log: () => {} })
