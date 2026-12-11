@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { referenceCid } from '../../protocols/swarm/reference.js'
@@ -31,6 +31,9 @@ describe('the record types Orivon defines', () => {
 
   it('hold each type\'s text key, as the constant beside the resolver does until that constant reads them', () => {
     for (const definition of RECORD_TYPES) expect(textKeyOf(definition.recordType), definition.recordType).toBe(OWN_KEYS[definition.recordType] ?? `content.${definition.recordType}`)
+    for (const name of readdirSync(DIRECTORY).filter((entry) => entry.endsWith('.json') && entry !== UNREAD_CODES_FILE)) {
+      expect(readFileSync(join(DIRECTORY, name), 'utf8')).not.toMatch(/"url"|ensKey/)
+    }
   })
 
   // The constant arrives with the ENS text records (src/protocols/resolution/record-keys.ts, exporting RECORD_KEYS);
