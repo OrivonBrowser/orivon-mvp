@@ -186,10 +186,10 @@ describe('who publishes a site, as far as this build can tell', () => {
     }
   })
 
-  it('reads the key of a default record with a slash after it, and none from a default that is not of the IPNS protocol', async () => {
+  it('reads the key of a default record with a slash after it, and none from a default that is not of the IPNS protocol or has a space before it', async () => {
     const result = (ownerDefault: Records['ownerDefault']) => reader(owned(), recorded(ownerDefault)).read('https://bisq.eth')
     expect(await result({ type: 'ipns', value: `ipns://${KEY}/` })).toMatchObject({ publisher: { key: KEY } })
-    for (const ownerDefault of [{ type: 'ipfs', value: `ipns://${KEY}` }, { type: 'ipns', value: `/ipns/${KEY}` }, { type: 'ipns', value: `ipns://${KEY}/a` }, { type: 'web3', value: `ipns://${KEY}` }]) {
+    for (const ownerDefault of [{ type: 'ipfs', value: `ipns://${KEY}` }, { type: 'ipns', value: `/ipns/${KEY}` }, { type: 'ipns', value: `ipns://${KEY}/a` }, { type: 'ipns', value: ` ipns://${KEY}` }, { type: 'ipns', value: `ipns://${KEY}//` }, { type: 'web3', value: `ipns://${KEY}` }]) {
       expect((await result(ownerDefault) as { publisher: object }).publisher, JSON.stringify(ownerDefault)).not.toHaveProperty('key')
     }
   })

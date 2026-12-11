@@ -52,8 +52,10 @@ site pins or loads. The codec is synchronous and linear in the value; the file i
 - A new kind of content needs a browser release (a record type file). This is the price of one vocabulary.
 - The record types' JSON files and their index are the one place in the model that names a network; the integration-code guard counts
   no JSON, so no reader of a name's records names one.
-- Every reader of a name's records calls the codec (the host's resolvers and typed addresses, the ENS and `.og` packages, the IPFS and Swarm
-  readers, the contenthash writer), so a record reads the same everywhere; its units hold every value the old per-network parsers read, with the refusals.
+- The host's resolvers and typed addresses, the ENS package, the IPFS and Swarm readers and the contenthash writer call the codec, so a record
+  they read reads the same in each. Its units hold the values the earlier per-network parsers' tests held, with the refusals, and a digest of
+  what the codec reads over a fixed corpus of more than ten thousand values moves only when a reading does. The `.og` package reads its counted
+  records by its own table (its README) and writes through the codec; a value it reads can differ at the edges (one slash after a root, an IPNS key given as a CID of another codec).
 - The contenthash codes no type reads (three the browser names only to word an unsupported record) are one small file beside the record types.
 - No contracts member changes and apps never see a record type, so no app is affected.
 

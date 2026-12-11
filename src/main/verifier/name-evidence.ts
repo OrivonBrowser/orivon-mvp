@@ -144,10 +144,17 @@ function provenLine (provenance: Provenance): string {
   }
 }
 
-/** What a typed address itself establishes: content of a type only a block-hashing reader checks is the content's own hash; any other content is named by its own identifier, which the source reports. */
+/** How an address of content says what it names: content of a type only a block-hashing reader checks is the content's own hash; any other content is named by its own identifier, which the source reports. */
+function contentWords (type: string): string {
+  if (readerChecks(type)) return "is the content's own hash"
+  const name = nameOf(type)
+  return name === undefined ? 'names content by its own identifier' : `names content by its own identifier (${name})`
+}
+
+/** What a typed address itself establishes. */
 function addressLine (pointer: ContentPointer): string {
   switch (pointer.kind) {
-    case 'content': return readerChecks(pointer.type) ? "The address is the content's own hash" : `The address names ${nameOf(pointer.type) ?? pointer.type} content by its own identifier`
+    case 'content': return `The address ${contentWords(pointer.type)}`
     case 'key': return 'The address is a key; the content is whatever its signed record names'
     case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
     case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
@@ -287,7 +294,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
   if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
-    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : "is the content's own hash"
+    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : named.pointer.kind === 'content' ? contentWords(named.pointer.type) : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step === 'contenthash' && named.provenance.via === 'integration') {

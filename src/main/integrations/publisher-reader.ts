@@ -85,7 +85,7 @@ function isItsOwnContent (claim: SchemeClaim, name: string): boolean {
   return (claim.identity !== undefined && typeof fixedPointerOf(claim.identity, name) !== 'string') || keyRecordOf(claim, name) !== undefined
 }
 
-/** A record's value as it is read for a key: the spaces around it and one slash after it are not part of the key. */
+/** A DNSLink value as it is read for a key: the spaces around it and one slash after it are not part of the key. */
 const untrimmed = (value: string): string => value.trim().replace(/\/$/, '')
 
 /** The first key of the claim's record type that a DNSLink names, in the order the values come (the sorted one every resolver agrees on); undefined when none names a key a record can hold. */
@@ -98,9 +98,9 @@ function keyOfValues (values: readonly string[], type: string): string | undefin
   return undefined
 }
 
-/** The key a name's default record names; undefined when the record names none, or names a DNS name. */
+/** The key a name's default record names, with one slash after it taken and no space around it (a default is a protocol word and a value, never repaired); undefined when the record names none, or names a DNS name. */
 function defaultKeyOf (ownerDefault: { readonly type: string, readonly value: string } | null): string | undefined {
-  const pointer = ownerDefault === null ? undefined : readDefault(ownerDefault.type, untrimmed(ownerDefault.value))
+  const pointer = ownerDefault === null ? undefined : readDefault(ownerDefault.type, ownerDefault.value.replace(/\/$/, ''))
   return pointer?.kind === 'key' && pointer.key.length <= MAX_IPNS_KEY ? pointer.key : undefined
 }
 

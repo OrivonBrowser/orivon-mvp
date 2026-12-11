@@ -61,8 +61,8 @@ const fault = (message: string): ResolutionError => new ResolutionError('unverif
 /** The value of `pointer` in the one spelling the record type's identifiers use, which a source is mounted with; undefined when the type does not load this pointer. */
 export function gatherValueOf (type: PageSourceRecordType, pointer: ContentPointer): string | undefined {
   if (pointer.kind !== 'content' || pointer.type !== type) return undefined
-  // The prefix of an identity is dropped when the type has the one form; a type with several says which form it is in the value.
-  return recordTypeDefinition(type)?.identifierForms.length === 1 ? pointer.identity.slice(pointer.identity.indexOf(':') + 1) : pointer.identity
+  // The prefix of an identity is dropped, except for a spelling whose identity carries what the value needs (an info-hash's version).
+  return recordTypeDefinition(type)?.content?.spelling === 'info-hash' ? pointer.identity : pointer.identity.slice(pointer.identity.indexOf(':') + 1)
 }
 
 /** The party a call is made on behalf of: a name cut down to what a metering key and a progress line may carry. */

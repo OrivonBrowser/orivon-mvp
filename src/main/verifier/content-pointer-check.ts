@@ -1,6 +1,6 @@
 // Whether a value is a `ContentPointer` as a resolver hands it over: each kind has the fields and the spelling its loader reads. Content is held to its record type's own data: the type is one that
-// names content, and the identity is one of the forms the type's record fixes, so a pointer is never content of another type than it says. A key is the canonical key of a type that has keys, and a DNS name's
-// type is one whose records may name a DNS name.
+// names content, and the identity is an identity in a fixed form of its type (what a form admits, a key's CID in the `ipfs` content form included, is the type's data, not this check's). A key is the
+// canonical key of a type that has keys, and a DNS name's type is one whose records may name a DNS name.
 
 import { MAX_POINTER_URL } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
@@ -46,4 +46,35 @@ export function isContentPointer (value: unknown): value is ContentPointer {
     case 'unsupported': return typeof value['protocol'] === 'string'
     default: return false
   }
+}
+
+const WORD = /^[a-z0-9-]{1,32}$/
+const wordOf = (value: unknown): string => typeof value === 'string' && WORD.test(value) ? value : 'unreadable'
+/** How deep in a reply, and how many values of it, `refusedPointerOf` looks: a reply's pointers sit a few levels down. */
+const MAX_DEPTH = 6
+const MAX_VISITED = 2000
+
+/** The kind and record type of the first pointer in `reply` that `isContentPointer` refuses, for the line a refused reply leaves in the log (never a value of it); undefined when none is. */
+export function refusedPointerOf (reply: unknown): string | undefined {
+  let visited = 0
+  const look = (value: unknown, depth: number): string | undefined => {
+    if (depth > MAX_DEPTH || visited >= MAX_VISITED || typeof value !== 'object' || value === null) return undefined
+    visited += 1
+    if (Array.isArray(value)) {
+      for (const item of value as unknown[]) {
+        const found = look(item, depth + 1)
+        if (found !== undefined) return found
+      }
+      return undefined
+    }
+    const fields = value as Record<string, unknown>
+    const pointer = fields['pointer']
+    if (isRecord(pointer) && !isContentPointer(pointer)) return `kind ${wordOf(pointer['kind'])}, record type ${wordOf(pointer['type'])}`
+    for (const field of Object.values(fields)) {
+      const found = look(field, depth + 1)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  return look(reply, 0)
 }

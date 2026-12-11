@@ -3,6 +3,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { createFixtureResolver, FIXTURE_OWNER } from '../fixture-resolver.js'
 import { sourceOf } from '../name-records.js'
+import { referenceCid } from '../../swarm/reference.js'
 import { dnslinkName, ethfsFile, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()
@@ -60,5 +61,13 @@ describe('the fixture resolver', () => {
     expect(() => createFixtureResolver({ 'bad.eth': { 'content.https': 'https://example.com/?q=1' } })).toThrow('content.https')
     expect(() => createFixtureResolver({ 'bad.eth': { 'content.nothing': 'x' } })).toThrow('content.nothing')
     expect(() => createFixtureResolver({ 'bad.eth': { url: 'javascript:alert(1)' } })).toThrow('url')
+  })
+
+  it('refuses a content id that is no real one, and a Swarm reference in any spelling but its 64 hexadecimal digits, rather than serving a name the test did not mean', () => {
+    const reference = 'ab'.repeat(32)
+    expect(() => createFixtureResolver({ 'ok.eth': `bzz://${reference}` })).not.toThrow()
+    expect(() => createFixtureResolver({ 'bad.eth': 'ipfs://bafy' })).toThrow('bad.eth')
+    expect(() => createFixtureResolver({ 'bad.eth': `bzz://${referenceCid(reference)}` })).toThrow('bad.eth')
+    expect(() => createFixtureResolver({ 'bad.eth': `bzz://${reference.slice(2)}` })).toThrow('bad.eth')
   })
 })

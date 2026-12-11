@@ -240,13 +240,21 @@ describe('liveNameEvidence', () => {
   })
 
   it('words an address of content only a source can check by the record type it is of, and the content a reader hashes block by block as its own hash', () => {
-    const wordOf = (pointer: ContentPointer): string | undefined => liveNameEvidence(provenance({ pointers: [{ step: 'contenthash', name: 'address', pointer, provenance: { via: 'address' } }] }), NOW).rows[0]?.value
-    expect(wordOf(arweaveContent('A'.repeat(43)))).toBe('The address names Arweave content by its own identifier')
-    expect(wordOf(magnetContent('0a'.repeat(20), 1))).toBe('The address names Torrent content by its own identifier')
-    expect(wordOf(magnetContent('0b'.repeat(32), 2))).toBe('The address names Torrent content by its own identifier')
-    expect(wordOf(ethfsFile(`0x${'ab'.repeat(20)}`))).toBe('The address names EthFS content by its own identifier')
-    expect(wordOf(ipfsContent(CID))).toBe("The address is the content's own hash")
-    expect(wordOf(swarmContent(CID))).toBe("The address is the content's own hash")
+    const wordsOf = (pointer: ContentPointer): { readonly row: string | undefined, readonly line: string } => {
+      const evidence = liveNameEvidence(provenance({ pointers: [{ step: 'contenthash', name: 'address', pointer, provenance: { via: 'address' } }] }), NOW)
+      return { row: evidence.rows[0]?.value, line: evidence.line }
+    }
+    const own = (name: string): { readonly row: string, readonly line: string } => ({
+      row: `The address names content by its own identifier (${name})`,
+      line: `Address verified: it names content by its own identifier (${name}), 3 minutes ago`
+    })
+    const hash = { row: "The address is the content's own hash", line: "Address verified: it is the content's own hash, 3 minutes ago" }
+    expect(wordsOf(arweaveContent('A'.repeat(43)))).toEqual(own('Arweave'))
+    expect(wordsOf(magnetContent('0a'.repeat(20), 1))).toEqual(own('Torrent'))
+    expect(wordsOf(magnetContent('0b'.repeat(32), 2))).toEqual(own('Torrent'))
+    expect(wordsOf(ethfsFile(`0x${'ab'.repeat(20)}`))).toEqual(own('EthFS'))
+    expect(wordsOf(ipfsContent(CID))).toEqual(hash)
+    expect(wordsOf(swarmContent(CID))).toEqual(hash)
   })
 })
 
