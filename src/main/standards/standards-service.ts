@@ -207,7 +207,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     registry,
     view: registry.view,
     router,
-    useRouter: router.forBroker,
+    // What a page's request is told is being decided: the settlement of the providers of the module code the registry defines, which none is for any other.
+    useRouter: { ...router.forBroker, settling: (code) => { const module = registry.view.lookup(code); return module === null ? undefined : providers.settling(module.code) } },
     tracker,
     connectionLevels: createConnectionLevels(),
     providers,

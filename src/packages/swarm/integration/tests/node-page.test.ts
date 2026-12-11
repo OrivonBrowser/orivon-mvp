@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Instantiate } from '@orivon/shim/wasi-p2/run.js'
 import { tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
 import type { LocalNodeState } from '../../../../protocols/local-node/protocol.js'
+import { SWARM_API_PORT } from '../declaration.js'
 import { keptInStorage, startSwarmNode } from '../node-page.js'
 import type { SwarmNodePageDeps } from '../node-page.js'
 import { createPageFiles } from '../page-fs.js'
@@ -55,7 +56,7 @@ describe('one run of the Swarm node in the page', () => {
     expect(args).toContain('--config=/data/swarm-node.yaml')
     expect(args).toContain('--no-disk-cache')
     const yaml = await parts.deps.files.fs.open('swarm-node.yaml', 'r')
-    expect(new TextDecoder().decode(await yaml.read({ position: 0, length: 4096 }))).toContain('api-addr: 127.0.0.1:1633')
+    expect(new TextDecoder().decode(await yaml.read({ position: 0, length: 4096 }))).toContain(`api-addr: 127.0.0.1:${String(SWARM_API_PORT)}`)
     const answer = await (imports['orivon:node/chain']?.['request'] as (body: string) => Promise<string>)(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }))
     expect(JSON.parse(answer).result).toBe('0x2aea540')
     expect(call).toHaveBeenCalledWith('GNOSIS_NET_0_1', 'blockNumber', [], expect.any(AbortSignal))

@@ -249,10 +249,10 @@ context ended with the old service; the IPFS and Swarm nodes stop with it and st
 per gateway, since a PAC script can answer differently per URL.
 
 **`verifierServesName` says whether a `.eth` name would load in this run.** [`verifier-access.ts`](verifier-access.ts) answers it
-from what `verifier-subsystem.ts` provides: true for a developer-mode name, a test-build fixture, or while an installed integration
-answers `eth-rpc` for Ethereum; false with none installed or on, and before anything has provided it. A
-feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
-first, so it never replaces an address that works with one that cannot load.
+from what `verifier-subsystem.ts` provides: true for a developer-mode name, a test-build fixture, or a name `NameResolvers.serves` (a
+row that is on, askable, above the engine row, with a provider for each code it uses); else false. A feature that sends a person
+to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it first, so it never replaces an address that
+works with one that cannot load.
 
 **A local node runs on demand, beside the verifier host.** Each node is an installed integration's
 page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and

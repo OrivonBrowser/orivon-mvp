@@ -151,6 +151,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     else problems.set(endpoint, problem)
     broadcast.heard(endpoint, problem)
     troubles.heard(endpoint, problem)
+    report({ type: 'server', problem })
   }
   /** A server that hangs shows nowhere else: the request it held is answered by another, and the name loads. One line when it is set aside, not one per request. */
   const noteCooling = (endpoint: string, why: string, forMs: number): void => {

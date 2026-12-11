@@ -191,7 +191,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
     async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via, carrier) {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
-      // A mount with no partition keeps nothing: a key that is new every time lets the row file nothing under one it has seen. Two reads have none: the shell's own read of a site no page has open, and a page's read of another site that no space was named for; main hands the row a throwaway space for either, and no sender is told of it.
+      // A mount with no partition keeps nothing: a key that is new every time lets the row file nothing under one it has seen. Two reads have none: the shell's own read of a site whose entry holds nothing it may serve, and a page's read of another site that no space was named for; main hands the row a throwaway space for either, and no sender is told of it.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       // A code read's partition already names its generation (`code:<principal>#<generation>`); a page's is its origin, which main stamps.
       const origin = pageOriginOf(partition)

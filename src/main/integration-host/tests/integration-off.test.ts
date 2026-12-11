@@ -50,7 +50,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   const attached: { hub?: ChannelHub } = {}
   const pool = createHostPool({
     privateSession: false,
-    fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)),
+    fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec), spec.route, spec.kind),
     clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
     exitWaitMs: 50
   })
@@ -421,7 +421,7 @@ describe('the door of an AI agent\'s host', () => {
       mayRun: () => true,
       agent: () => door
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [] })
     await later()
@@ -450,7 +450,7 @@ describe('the door of an AI agent\'s host', () => {
       mayRun: () => on,
       agent: () => door
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'mode', id: 1 })
     chosen = 'manual'
@@ -484,7 +484,7 @@ describe('the Account\'s door of a site\'s own integration, through the hub', ()
       mayRun: () => true,
       accountDoor: () => ({ offers: () => ['accountGetKey'], call: async (call) => { reached.push(call.fn); return { ok: true, publicKey: key } } })
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     const ask = async (id: number, message: Record<string, unknown>): Promise<unknown> => {
       forks.ports[0]?.arrive({ id, ...message })

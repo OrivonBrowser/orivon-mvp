@@ -14,6 +14,7 @@ import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { hostedSiteOf, keepsThrough, unowedPartitionOf } from './hosted-partition.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import { fileLedger } from '../integration-host/forget-ledger.js'
+import { setForgetOwedReader } from '../diagnostics/forget-owed-hook.js'
 import { createForgetSender } from '../integration-host/forget-sender.js'
 import type { ForgetSender } from '../integration-host/forget-sender.js'
 import { forgetEvents } from '../verifier/forget-events.js'
@@ -266,6 +267,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile, (line) => { log(line) }), (line) => { log(line) }, replaceSalt, siteIds)
   // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
   // it hands is one the reader may hold data under, for the site it names and on the host that answers.
+  // What is still owed to the hosts is stated in the bug report as counts (`orivon://report`).
+  setForgetOwedReader(forgets.owing)
   retiredSpaces.listenHanded((principal, space, to) => { forgets.handed(principal as Principal, space, { keeping: true, ...(to.site === undefined ? {} : { site: to.site }), ...(to.route === undefined ? {} : { route: to.route }) }) })
   retiredSpaces.listen((spaces) => forgets.retired(spaces), (spaces) => forgets.owesAsleep(spaces))
   // Clearing cached data replaces the salt every stamp is made with: every space handed before it did is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.

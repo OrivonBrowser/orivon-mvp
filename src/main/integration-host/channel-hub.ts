@@ -66,9 +66,9 @@ export interface ChannelHubDeps {
 export interface ChannelHub {
   /**
    * Gives the host the pool just forked for `principal` its channel, knowing the `route` it is an instance on (none for the own host) and the `kind` of host it is; returns the adapter. What an install
-   * expects of a node it tests (`expecting`) reaches only a host of kind `install-check`: a host of any other kind, or one whose kind is not given, of the same principal gets none of it.
+   * expects of a node it tests (`expecting`) reaches only a host of kind `install-check`: a host of any other kind of the same principal gets none of it.
    */
-  attach: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']) => HostProcessAdapter
+  attach: (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => HostProcessAdapter
   /** The channel of the host of `principal` (its instance on `route`, when one is given), starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /**
@@ -172,7 +172,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     }
   }
 
-  function attach (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind, kind?: HostSpec['kind']): HostProcessAdapter {
+  function attach (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']): HostProcessAdapter {
     // The principal alone does not say which host this is: an installed or on-the-fly host of the same principal may be forked while an install's test is expected, and gets nothing the test brought.
     const awaited = kind === 'install-check' ? expected.get(principal) : undefined
     const declared = awaited?.declared ?? deps.declared(principal)

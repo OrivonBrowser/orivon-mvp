@@ -59,7 +59,7 @@ The person's yes to pointing a feed at a reference is the browser's confirm-each
 
 ## The report
 
-The page counts feed makings and updates by how they ended (including those past a bound, `bounded`), the verdicts of its check, the sheet's answers and where the keys stand
+The page counts feed makings and updates by how they ended (including those past a bound, `bounded`, and those the browser's own limit on its calls stopped, `refused`), the verdicts of its check, the sheet's answers and where the keys stand
 (`stats.ts`): counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
 its uploads, feed makings, updates and read-backs by outcome, and the requests by its name that were cancelled for where the name connected (by kind
 alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in the counts, nor in the log
@@ -80,3 +80,4 @@ line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's se
 - **A write is counted before it is made, and a count that cannot be read refuses it.** Whether a post that did not answer reached the network is not
   known, so it counts as made; the count is written before the post so a crash cannot lose it. A record of a later version is left as it is and
   stops the caller's feed writes until its feeds are removed, because a count that starts again from zero is the bound not holding.
+- **A read the browser refuses is told as refused, wherever it falls.** A read of a key or of the count that the browser stopped for asking too much at once (`limit`, from the secret store) says nothing of the record: before a write the call answers `limit` and writes nothing, after a post it answers `unavailable` (the post may have landed), both in words that say to try again in a moment, and both counted `refused`. A key just made is not read back, so its own put cannot be told as a key that could not be kept.

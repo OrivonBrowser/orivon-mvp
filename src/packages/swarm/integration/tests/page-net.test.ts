@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WasiTerminated } from '@orivon/shim/wasi/termination.js'
 import type { Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../../../contracts/index.js'
+import { SWARM_API_PORT, SWARM_P2P_PORT } from '../declaration.js'
 import { swarmNodeNet } from '../page-net.js'
 import type { PageNet } from '../page-net.js'
 
@@ -18,7 +19,7 @@ function socket (): TcpSocket & { closes: () => number } {
 
 function server (): TcpServer {
   const base = ending()
-  return { id: 'server', closed: base.closed, close: base.close, localAddress: '127.0.0.1', localPort: 1633, connections: new ReadableStream<TcpSocket>() }
+  return { id: 'server', closed: base.closed, close: base.close, localAddress: '127.0.0.1', localPort: SWARM_API_PORT, connections: new ReadableStream<TcpSocket>() }
 }
 
 function datagrams (received: readonly Datagram[]): UdpSocket & { sent: Datagram[] } {
@@ -56,8 +57,8 @@ describe('the node\'s sockets over the page\'s net', () => {
     await net.connect({ host: '1.1.1.1', port: 1 })
     await net.connect({ host: '1.1.1.2', port: 1 })
     expect(await code(net.connect({ host: '1.1.1.3', port: 1 }))).toBe('limit')
-    for (let index = 0; index < 4; index += 1) await net.listen({ port: 1633 })
-    expect(await code(net.listen({ port: 1634 }))).toBe('limit')
+    for (let index = 0; index < 4; index += 1) await net.listen({ port: SWARM_API_PORT })
+    expect(await code(net.listen({ port: SWARM_P2P_PORT }))).toBe('limit')
   })
 
   it('drops a datagram to or from anything but a public resolver\'s port 53, and sends the others as the address that was checked', async () => {
@@ -86,6 +87,6 @@ describe('the node\'s sockets over the page\'s net', () => {
     expect(parts.sockets[0]?.closes()).toBe(1)
     await expect(stoppable.net.connect({ host: '1.1.1.1', port: 1 })).rejects.toBeInstanceOf(WasiTerminated)
     await expect(stoppable.net.lookup({ hostname: 'x.example' })).rejects.toBeInstanceOf(WasiTerminated)
-    await expect(stoppable.net.listen({ port: 1633 })).rejects.toBeInstanceOf(WasiTerminated)
+    await expect(stoppable.net.listen({ port: SWARM_API_PORT })).rejects.toBeInstanceOf(WasiTerminated)
   })
 })

@@ -251,12 +251,12 @@ describe('what a refusal tells', () => {
 describe('the count of refusals', () => {
   it('is by road and reason, above zero only, and starts empty', () => {
     const counts = new RefusalCounts()
-    expect(counts.reading()).toEqual({ models: {}, 'sign-in': {}, pinning: {} })
+    expect(counts.reading()).toEqual({ models: {}, 'sign-in': {} })
     counts.record('models', 'inside')
     counts.record('models', 'inside')
-    counts.record('pinning', 'connected-inside')
+    counts.record('sign-in', 'connected-inside')
     counts.record('sign-in', 'proxy')
-    expect(counts.reading()).toEqual({ models: { inside: 2 }, 'sign-in': { proxy: 1 }, pinning: { 'connected-inside': 1 } })
+    expect(counts.reading()).toEqual({ models: { inside: 2 }, 'sign-in': { 'connected-inside': 1, proxy: 1 } })
   })
 
   it('hands out a copy, so a report cannot change the count', () => {

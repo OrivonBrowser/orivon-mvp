@@ -1,10 +1,10 @@
-// What the node's page counts of the calls it answers in the publish and address groups, for the bug report (`../publish-report.ts`): each call by how it ended, the last reading of where the node stands
+// What the node's page counts of the calls it answers in the publish and address groups, for the bug report (`../publish-report.ts`): each call by how it ended, how many reads of a block, of the providers of a content id and of the signed record of a name it started, answered and failed by closed word, the last reading of where the node stands
 // in being reached, how many names sites keep put again, what the node last said it holds, and how many ended sites and retired spaces the page has yet to let go of. Counts and closed words only. `counting` wraps an implementation so that each of its calls in a group is counted once, as it ends, and the
 // reporter says the counts at its next look.
 import type { IntegrationImplementation } from '../../../contracts/index.js'
 import type { Reach } from '../../../protocols/ipfs-node/reach.js'
-import { PUBLISH_GROUPS, groupReportOf, pageLoad, stateReportOf } from '../publish-report.js'
-import type { KeyWord, PublishGroup, PublishOutcome, PublishReport, ReachWord, ReasonWord } from '../publish-report.js'
+import { PUBLISH_GROUPS, READ_GROUPS, groupReportOf, pageLoad, readEndingOf, readReportOf, stateReportOf } from '../publish-report.js'
+import type { KeyWord, PublishGroup, PublishOutcome, PublishReport, ReachWord, ReadEnding, ReadGroup, ReasonWord } from '../publish-report.js'
 
 /** The group each function of the publish and address groups is counted under. */
 const GROUP_OF: Readonly<Record<string, PublishGroup>> = {
@@ -20,6 +20,8 @@ const GROUP_OF: Readonly<Record<string, PublishGroup>> = {
 export interface PublishNotes {
   /** Counts a call of `group` that ended as `outcome`. */
   readonly note: (group: PublishGroup, outcome: PublishOutcome) => void
+  /** Counts a read of `group` that started, or ended as `ending`: any word that is not a closed one of how a read fails is counted as `other`. */
+  readonly noteRead: (group: ReadGroup, ending: string) => void
   /** Takes in where the node stands in being reached, as `published` last read it. */
   readonly reached: (reach: Reach) => void
   /** Takes in what the node last said it holds: how it keeps its keys, and the roots and names it keeps. */
@@ -41,18 +43,25 @@ export interface PublishNotesDeps {
 
 export function createPublishNotes (deps: PublishNotesDeps): PublishNotes {
   const counts: Record<PublishGroup, Partial<Record<PublishOutcome, number>>> = { announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} }
+  const reads: Record<ReadGroup, Partial<Record<ReadEnding, number>>> = { block: {}, providers: {}, nameRecord: {} }
   let reach: { reach: ReachWord, reason: ReasonWord } = { reach: 'unknown', reason: 'none' }
   let holds: { keys: KeyWord, roots: number, names: number } = { keys: 'unknown', roots: 0, names: 0 }
   let owed: { sites?: number, spaces?: number } = {}
   return {
     note: (group, outcome) => { counts[group][outcome] = Math.min((counts[group][outcome] ?? 0) + 1, Number.MAX_SAFE_INTEGER) },
+    noteRead: (group, ending) => {
+      if (!READ_GROUPS.includes(group)) return
+      const word: ReadEnding = ending === 'started' || ending === 'answered' ? ending : readEndingOf(ending)
+      reads[group][word] = Math.min((reads[group][word] ?? 0) + 1, Number.MAX_SAFE_INTEGER)
+    },
     reached: (now) => { reach = { reach: now.reach, reason: now.reach === 'unreachable' ? now.reason : 'none' } },
     holding: (now) => { holds = { keys: now.keys, roots: now.roots, names: now.names } },
     owing: (now) => { owed = { ...owed, ...now } },
     reports: () => {
       const load = (deps.load ?? pageLoad)()
       const groups = PUBLISH_GROUPS.map((group) => groupReportOf(group, counts[group], load)).filter((report): report is PublishReport => report !== undefined)
-      return [...groups, stateReportOf({ ...reach, kept: deps.kept(), held: deps.held(), ...holds, ...owed.sites === undefined ? {} : { pendingSites: owed.sites }, ...owed.spaces === undefined ? {} : { pendingSpaces: owed.spaces } })]
+      const readGroups = READ_GROUPS.map((group) => readReportOf(group, reads[group], load)).filter((report): report is PublishReport => report !== undefined)
+      return [...groups, ...readGroups, stateReportOf({ ...reach, kept: deps.kept(), held: deps.held(), ...holds, ...owed.sites === undefined ? {} : { pendingSites: owed.sites }, ...owed.spaces === undefined ? {} : { pendingSpaces: owed.spaces } })]
     }
   }
 }

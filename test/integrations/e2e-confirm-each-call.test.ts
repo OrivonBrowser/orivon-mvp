@@ -9,7 +9,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerAndRead, noNativeDialogs, questionGone } from '../support/question-support.js'
 import { delay } from '../support/smoke-helpers.mjs'
-import { callConfirm, launchConfirm } from './confirm-support.js'
+import { callConfirm, launchConfirm, reportedConfirmCalls } from './confirm-support.js'
 import type { ConfirmRun } from './confirm-support.js'
 
 let run: ConfirmRun
@@ -86,4 +86,27 @@ it('[app:confirm-each-call-yes-is-kept-per-site-address] a yes is kept for the s
     expect(await pinged).toEqual({ ok: true, value: true })
   }
   expect(await run.asked(), 'every call the person let through, the kept yes included, reached the integration').toEqual(['announce folder-three', 'announce folder-three', 'announce folder-four', 'announce folder-three', 'ping', 'ping'])
+}, QA_TEST_TIMEOUT_MS)
+
+it('orivon://report counts how the questions ended: an Allow, the yes it kept and a Not now, as whole counts that name neither the standard\'s own text, the site nor the address', async () => {
+  await run.reset()
+  const before = await reportedConfirmCalls(run)
+  const caller = await run.site('confirm-reports')
+
+  const allowed = callConfirm(caller.site, caller.view, 'announce', ['folder-report'])
+  await answerAndRead(run.app, 'Allow')
+  expect(await allowed).toEqual({ ok: true, value: true })
+  expect(await callConfirm(caller.site, caller.view, 'announce', ['folder-report']), 'the kept yes lets the same call through unasked').toEqual({ ok: true, value: true })
+  const refused = callConfirm(caller.site, caller.view, 'announce', ['folder-report-two'])
+  await answerAndRead(run.app, 'Not now')
+  expect(await refused).toEqual(DENIED)
+
+  const after = await reportedConfirmCalls(run)
+  // The standard of this site is one an integration installed (its code names a definer), so its code and its group reach the report as `other` and `other`, both, and nothing else of it.
+  const row = (counts: readonly { code: string, group: string }[]): Record<string, unknown> | undefined => counts.find((entry) => entry.code === 'other' && entry.group === 'other') as Record<string, unknown> | undefined
+  const gained = (field: string): number => Number(row(after)?.[field] ?? 0) - Number(row(before)?.[field] ?? 0)
+  expect([gained('allowed'), gained('remembered'), gained('by-mode'), gained('declined')]).toEqual([1, 1, 0, 1])
+  expect(after.filter((entry) => entry.code !== 'other'), 'no row names the installed standard').toEqual(before.filter((entry) => entry.code !== 'other'))
+  expect(Object.keys(row(after) ?? {})).toEqual(['code', 'group', 'allowed', 'remembered', 'by-mode', 'declined'])
+  expect(JSON.stringify(after)).not.toMatch(/confirm|publish|folder|announce|127\.0\.0\.1|\.eth/i)
 }, QA_TEST_TIMEOUT_MS)
