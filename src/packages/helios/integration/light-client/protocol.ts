@@ -46,10 +46,11 @@ export type LightClientState =
    */
   | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
 
-/** What a light client says of itself to whoever runs it: its state, and a newer finalized checkpoint it verified, for the runner to store. */
+/** What a light client says of itself to whoever runs it: its state, a newer finalized checkpoint it verified, for the runner to store, and how each attempt at an execution server ended (`problem` is the status or code in words, never an address; none when the server answered). */
 export type LightClientReport =
   | { readonly type: 'status', readonly status: LightClientState }
   | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
+  | { readonly type: 'server', readonly problem: string | undefined }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */

@@ -34,7 +34,7 @@ export interface MountCheckDeps {
 export interface MountCall {
   readonly origin?: string
   readonly route?: FetchRoute
-  /** The load has no profile space: nothing is stamped, the sender is told of nothing, and the row is asked under a key main makes for the load alone, never the host's `partition`. */
+  /** The mount has no partition (the shell's own read, or a page's read that no space was named for): nothing is stamped, the sender is told of nothing, and the row is asked under a key main makes for the load alone, never the host's `partition`. */
   readonly unspaced?: boolean
   readonly partition: string
 }

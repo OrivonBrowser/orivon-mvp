@@ -6,7 +6,8 @@ import type { ConnectOffer, WalletConnect } from '../../wallet/wallet-connect.js
 
 // A wallet code's question while an Account's list is still on its way: the question is drawn at once with the accounts that have answered, and
 // when the wallet says its Accounts changed the prompt asks it for its offer again and, if the question would now read differently, changes the
-// open question. The question and the wallet are fakes: what is looked at is what the prompt asks of each, and what it settles an answer with.
+// open question. A question drawn with no offer at all, because the wallet answered after the question stopped waiting for it, gains the wallet's
+// first offer the same way. The question and the wallet are fakes: what is looked at is what the prompt asks of each, and what it settles an answer with.
 const askQuestion = vi.fn()
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 const holdNavigation = vi.fn()
@@ -25,6 +26,8 @@ interface Follow { (apply: (change: QuestionChange) => boolean): () => void }
 interface Asked { readonly options: { readonly follow?: Follow } }
 
 const settledBy = (name: string, into: string[]) => async (how: string, answer: unknown): Promise<void> => { into.push(`${name}:${how}:${JSON.stringify(answer)}`) }
+/** What a `settledBy` line says the wallet was handed. */
+const settledWith = (line: string | undefined): Record<string, unknown> => JSON.parse((line ?? '').replace(/^[^:]*:[^:]*:/, '')) as Record<string, unknown>
 const alone = (settle: ConnectOffer['settle']): ConnectOffer => ({ silent: false, lines: ['Address: 0x9858EfFD…EcaEda94 (Main account)'], separateLabel: 'Use a separate address for this site', settle })
 const joined = (settle: ConnectOffer['settle']): ConnectOffer => ({
   silent: false,
@@ -35,8 +38,8 @@ const joined = (settle: ConnectOffer['settle']): ConnectOffer => ({
 })
 const pressed = (rest: Partial<QuestionResult> = {}): QuestionResult => ({ response: 2, checkboxChecked: false, clicked: true, chosen: ['r0'], ...rest })
 
-/** A wallet that gives its offers one after another (the last again and again), and says when its Accounts changed on the test's word. */
-function fakeWallet (...offers: Array<ConnectOffer | Error>) {
+/** A wallet that gives its offers one after another (the last again and again), and says when its Accounts changed on the test's word. An entry may be a promise, for an offer that comes late. */
+function fakeWallet (...offers: Array<ConnectOffer | Error | undefined | Promise<ConnectOffer | undefined>>) {
   const listeners = new Set<() => void>()
   let given = 0
   const asked: unknown[] = []
@@ -162,14 +165,127 @@ describe('an Account whose list comes in while the question is open', () => {
     expect(listeners.size).toBe(0)
   })
 
-  it('follows nothing for a wallet that cannot say its Accounts changed, or one that had no offer', async () => {
+  it('follows nothing for a wallet that cannot say its Accounts changed', async () => {
     askQuestion.mockResolvedValue(pressed({ response: 0 }))
     const plain: WalletConnect = { offer: async () => alone(async () => {}), marksUnknown: () => false }
     await prompt(plain)
     expect(followOf()).toBeUndefined()
     askQuestion.mockClear()
-    const { wallet } = fakeWallet(undefined as unknown as ConnectOffer)
+    const silent: WalletConnect = { offer: async () => undefined, marksUnknown: () => false }
+    await prompt(silent)
+    expect(followOf(), 'no offer and no way to hear the Accounts change').toBeUndefined()
+  })
+
+  it('follows nothing for a question with no wallet code in it', async () => {
+    const { wallet, listeners } = fakeWallet(alone(async () => {}))
+    askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+      expect(options.follow).toBeUndefined()
+      expect(listeners.size).toBe(0)
+      return pressed({ response: 0 })
+    })
+    await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, { ...plan, codes: [{ ...plan.codes[0]!, code: 'IPFS_0_1' }] }, caller, signal())
+    expect(askQuestion).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a question drawn with no offer, because the wallet answered after the question stopped waiting for it', () => {
+  it('gains the offer at the wallet\'s first read, and the answer is settled with it', async () => {
+    vi.useFakeTimers()
+    try {
+      const settled: string[] = []
+      // The look the question takes as it starts to listen finds the wallet still reading (no offer); its first read then ends and it says so.
+      const { wallet, change, asked } = fakeWallet(new Promise<never>(() => {}), undefined, alone(settledBy('first', settled)))
+      let drawnWith: unknown
+      const applied: QuestionChange[] = []
+      askQuestion.mockImplementation(async (_target: unknown, spec: unknown, options: Asked['options']) => {
+        drawnWith = spec
+        const took = new Promise<void>((resolve) => { options.follow?.((next) => { applied.push(next); resolve(); return true }) })
+        change()
+        await took
+        return pressed()
+      })
+      const drawn = prompt(wallet)
+      await vi.advanceTimersByTimeAsync(3_100)
+      await drawn
+
+      expect(drawnWith, 'drawn plain: no address line, no switch for an address of its own').toMatchObject({ kind: 'consent' })
+      expect(drawnWith).not.toHaveProperty('checkboxLabel')
+      expect(drawnWith).not.toHaveProperty('facts')
+      expect(asked).toHaveLength(3)
+      expect(applied).toHaveLength(1)
+      expect(applied[0]?.facts).toEqual(['Address: 0x9858EfFD…EcaEda94 (Main account)'])
+      expect(settled).toHaveLength(1)
+      expect(settled[0]).toMatch(/^first:asked:/)
+      expect(settledWith(settled[0]), 'no switch for an address of its own was drawn, so none is settled').toMatchObject({ separate: false })
+      expect(settledWith(settled[0])).not.toHaveProperty('account')
+      expect(settledWith(settled[0])).not.toHaveProperty('listId')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gains the offer a wallet finished after the question stopped waiting, though the wallet said nothing more once the question listened', async () => {
+    vi.useFakeTimers()
+    try {
+      const settled: string[] = []
+      // The wallet's first read ended, and its Accounts changed, while its offer was still being put together: nobody was listening, and no later change comes.
+      const { wallet, asked } = fakeWallet(new Promise<never>(() => {}), alone(settledBy('late', settled)))
+      const applied: QuestionChange[] = []
+      askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+        const took = new Promise<void>((resolve) => { options.follow?.((next) => { applied.push(next); resolve(); return true }) })
+        await took
+        return pressed()
+      })
+      const drawn = prompt(wallet)
+      await vi.advanceTimersByTimeAsync(3_100)
+      await drawn
+
+      expect(asked, 'the draw, and the one look as the question started to listen').toHaveLength(2)
+      expect(applied).toHaveLength(1)
+      expect(applied[0]?.facts).toEqual(['Address: 0x9858EfFD…EcaEda94 (Main account)'])
+      expect(settled).toHaveLength(1)
+      expect(settled[0]).toMatch(/^late:asked:/)
+      expect(settledWith(settled[0])).toMatchObject({ separate: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes no look as it starts to listen when it was drawn with its offer: only a change makes it ask the wallet again', async () => {
+    const { wallet, asked } = fakeWallet(alone(async () => {}))
+    askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+      options.follow?.(() => true)
+      return pressed({ response: 0 })
+    })
     await prompt(wallet)
-    expect(followOf()).toBeUndefined()
+    expect(asked, 'drawn with its offer: one read, none as it listens').toHaveLength(1)
+  })
+
+  it('settles an answer pressed before the offer came without it, whether or not the wallet answers meanwhile', async () => {
+    const settled: string[] = []
+    const { wallet, change, asked } = fakeWallet(undefined, alone(settledBy('late', settled)))
+    askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+      // The question is answered before the change is taken: the panel has no question left to change.
+      options.follow?.(() => false)
+      change()
+      // The draw, the look as the question started to listen, and the look at the change: none of them is taken, the question having been answered.
+      await vi.waitFor(() => { expect(asked).toHaveLength(3) })
+      return pressed()
+    })
+    await prompt(wallet)
+    expect(settled).toEqual([])
+  })
+
+  it('leaves the question as it was when the wallet still has no offer after its first read', async () => {
+    const { wallet, change, asked } = fakeWallet(undefined, undefined)
+    const applied: QuestionChange[] = []
+    askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+      options.follow?.((next) => { applied.push(next); return true })
+      change()
+      await vi.waitFor(() => { expect(asked).toHaveLength(3) })
+      return pressed()
+    })
+    await prompt(wallet)
+    expect(applied).toEqual([])
   })
 })

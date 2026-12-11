@@ -11,11 +11,20 @@ export const VAULT_PATH_PREFIX = 'vault/'
 /** Ids are hashes the records make, so no id names a site, a label or a node: the only text an id may hold. */
 const ID = /^[A-Za-z0-9._-]{1,128}$/
 
+/** What one read of the vault found: the secret; none kept; a read the browser refused, which is asked again once it has gone quiet; or a secret that is kept and cannot be opened. */
+export type VaultRead =
+  | { readonly state: 'ok', readonly secret: string }
+  | { readonly state: 'none' }
+  | { readonly state: 'refused' }
+  | { readonly state: 'unreadable' }
+
 export interface PageVault {
   /** Keeps `secret` for `id`, replacing what was there. False when it could not be kept as asked: the secret is then not held at all. */
   put: (id: string, secret: string) => Promise<boolean>
-  /** The secret of `id`, or undefined when there is none or it cannot be opened. */
+  /** The secret of `id`, or undefined when there is none or it cannot be opened (`read` tells the cases apart). */
   get: (id: string) => Promise<string | undefined>
+  /** What a read of `id` found. A decryption the browser answered `limit` (it was asked for too much at once) is `refused`, never `unreadable`: the record is not the trouble. */
+  read: (id: string) => Promise<VaultRead>
   /** Forgets the secret of `id`. Rejects when the store could not be updated, and the secret is then still kept. */
   remove: (id: string) => Promise<void>
   /** Whether a secret is kept for `id`, as far as the vault has read the store (`ready`). */
@@ -26,6 +35,16 @@ export interface PageVault {
   persistent: () => Promise<boolean>
   /** Reads which ids the store holds; the vault answers `has` and `ids` only once it resolved. */
   ready: () => Promise<void>
+}
+
+/** A vault as the feed records read it: through `read` where the vault tells a refused read from an unreadable record, else through `get` and `has`, where a secret that is kept and does not come back is unreadable. */
+export type ReadableVault = Pick<PageVault, 'get' | 'has'> & Partial<Pick<PageVault, 'read'>>
+
+export async function readOf (vault: ReadableVault, id: string): Promise<VaultRead> {
+  if (vault.read !== undefined) return await vault.read(id)
+  const had = vault.has(id)
+  const secret = await vault.get(id)
+  return secret !== undefined ? { state: 'ok', secret } : { state: had ? 'unreadable' : 'none' }
 }
 
 export interface PageVaultOptions {
@@ -58,8 +77,21 @@ export function createPageVault ({ store, secrets, session = false, prefix = VAU
     loaded ??= store.keys().then((paths) => { for (const path of paths) if (path.startsWith(prefix) && ID.test(path.slice(prefix.length))) sealed.add(path.slice(prefix.length)) })
     await loaded
   }
+  const read = async (id: string): Promise<VaultRead> => {
+    const held = inMemory.get(id)
+    if (held !== undefined) return { state: 'ok', secret: held }
+    if (!sealed.has(id)) return { state: 'none' }
+    if (secrets === undefined) return { state: 'unreadable' }
+    try {
+      const ciphertext = await store.get(pathOf(id))
+      return ciphertext === undefined ? { state: 'unreadable' } : { state: 'ok', secret: decoder.decode(await secrets.decrypt(ciphertext)) }
+    } catch (error) {
+      return { state: (error as { code?: unknown } | null)?.code === 'limit' ? 'refused' : 'unreadable' }
+    }
+  }
   return {
     ready,
+    read,
     has: (id) => inMemory.has(id) || sealed.has(id),
     ids: () => [...new Set([...inMemory.keys(), ...sealed])],
     persistent: async () => await canSeal(),
@@ -79,15 +111,8 @@ export function createPageVault ({ store, secrets, session = false, prefix = VAU
       return true
     },
     get: async (id) => {
-      const held = inMemory.get(id)
-      if (held !== undefined) return held
-      if (!sealed.has(id) || secrets === undefined) return undefined
-      try {
-        const ciphertext = await store.get(pathOf(id))
-        return ciphertext === undefined ? undefined : decoder.decode(await secrets.decrypt(ciphertext))
-      } catch {
-        return undefined
-      }
+      const found = await read(id)
+      return found.state === 'ok' ? found.secret : undefined
     },
     remove: async (id) => {
       inMemory.delete(id)
