@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { checkBind } from '../../../../broker/policy/bind.js'
+import { askedConnectPattern } from '../../../../broker/policy/ask-connect.js'
+import { checkConnect } from '../../../../broker/policy/connect.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
-import { SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
+import { BEE_DEFAULT_API_PORT, SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_GUI_PAGE } from '../../gui/page.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
@@ -63,6 +65,41 @@ describe('the Swarm package\'s sockets', () => {
     const local = net?.tcp?.listen?.local ?? []
     for (const port of [SWARM_API_PORT, SWARM_P2P_PORT]) expect(checkBind(local, port).allowed, String(port)).toBe(true)
     for (const port of [22, 80, 8080, SWARM_API_PORT - 1, SWARM_P2P_PORT + 1]) expect(checkBind(local, port).allowed, String(port)).toBe(false)
+  })
+
+  it('holds no port a Swarm node takes by default, so a Bee the person runs keeps its own', () => {
+    // Bee's defaults: the API, the peers and, before Bee 2.0, the debug API.
+    const beeDefaults = [1633, 1634, 1635]
+    expect(BEE_DEFAULT_API_PORT).toBe(1633)
+    for (const port of [SWARM_API_PORT, SWARM_P2P_PORT]) {
+      expect(beeDefaults, String(port)).not.toContain(port)
+      // Nor a port the first Bee of a cluster of local nodes takes (`1633 + 10000 * n`), nor one an operating system hands to an outgoing connection.
+      expect(port % 10_000, String(port)).not.toBe(1633)
+      expect(port % 10_000, String(port)).not.toBe(1634)
+      expect(port, String(port)).toBeLessThan(32_768)
+    }
+    expect(SWARM_API_PORT).toBeLessThan(SWARM_P2P_PORT)
+    const local = net?.tcp?.listen?.local ?? []
+    for (const port of beeDefaults) expect(checkBind(local, port).allowed, String(port)).toBe(false)
+  })
+
+  it('dials its own node and a Bee at its default port on this computer, and no other port of it without asking', async () => {
+    const connect = net?.tcp?.connect ?? []
+    expect(connect).toEqual(['*:*', `localhost:${String(SWARM_API_PORT)}`, `localhost:${String(BEE_DEFAULT_API_PORT)}`])
+    expect(net?.tcp?.askConnect).toBe(true)
+    const noNames = async (): Promise<readonly string[]> => ['127.0.0.1']
+    for (const port of [SWARM_API_PORT, BEE_DEFAULT_API_PORT]) {
+      expect((await checkConnect(connect, 'localhost', port, noNames)).allowed, String(port)).toBe(true)
+      expect(askedConnectPattern(connect, 'localhost', port), String(port)).toBeNull()
+    }
+    for (const port of [1634, 1635, SWARM_P2P_PORT, 1700, 8080]) {
+      expect((await checkConnect(connect, 'localhost', port, noNames)).allowed, String(port)).toBe(false)
+      expect(askedConnectPattern(connect, 'localhost', port), String(port)).toBe(`localhost:${String(port)}`)
+    }
+  })
+
+  it('has the reader dial the browser\'s own node alone, never the Bee of the person', async () => {
+    expect(SWARM_PROTOCOL_DECLARATION.capabilities?.net?.tcp?.connect).toEqual([`localhost:${String(SWARM_API_PORT)}`])
   })
 
   it('binds datagram sockets only in the range its resolver replies are given in, never a fixed well-known port', () => {
