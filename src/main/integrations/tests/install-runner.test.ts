@@ -536,7 +536,20 @@ describe('a step of an install that cannot be taken back', () => {
     expect(made.integrations.grants.list()).toEqual([])
   })
 
-  it('is noted for each step that fails, never for a take-back that goes through', async () => {
+  it('is noted once for each step that fails, and for none that goes through', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(made.integrations.grants, 'delete').mockImplementation(() => { throw new Error('the record could not be removed') })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const stuck = { ...made.use, forgetPrincipal: () => { throw new Error('the stored grants could not be removed') } }
+    expect((await createInstallRunner({ ...made.deps, use: stuck }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
+    expect(noted.map((note) => note.code)).toEqual(['install-take-back-failed', 'install-take-back-failed'])
+    expect(new Set(noted.map((note) => note.summary)).size).toBe(1)
+  })
+
+  it('is noted for no take-back that goes through', async () => {
     const made = rig({ site: { integrations: [scoreDeclaration()] } })
     made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
     const noted: NewProblem[] = []
