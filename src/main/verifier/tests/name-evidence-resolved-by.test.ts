@@ -31,7 +31,7 @@ describe('the name resolver row the evidence of a mount names', () => {
 
   it('is none for a mount no row chose, and for a pin that records no resolver (a node or the light client said its name)', () => {
     expect(liveNameEvidence(provenance(), NOW, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
-    expect(pinnedNameEvidence({ cid: CID, pointersVerified: true } as never, false)).not.toHaveProperty('resolvedBy')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true } as never, false)).not.toHaveProperty('resolvedBy')
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)).not.toHaveProperty('resolvedBy')
   })
 

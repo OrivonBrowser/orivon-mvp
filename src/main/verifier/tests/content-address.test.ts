@@ -240,7 +240,7 @@ describe('contentAddressOf, for a name a name resolver said', () => {
 
   it('records an installed resolver\'s answer the same way, under its own row and never under another', () => {
     for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }] as const) {
-      expect(contentAddressOf(said(proof, 'rinstalled'), rows), JSON.stringify(proof)).toMatchObject({ cid: CID, resolver: { row: 'https://installed.example#names', proven: proof.proven } })
+      expect(contentAddressOf(said(proof, 'rinstalled'), rows), JSON.stringify(proof)).toMatchObject({ identity: `cid:${CID}`, resolver: { row: 'https://installed.example#names', proven: proof.proven } })
     }
   })
 

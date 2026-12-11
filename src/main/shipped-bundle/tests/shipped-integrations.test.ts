@@ -42,7 +42,7 @@ describe('the bundle of each integration the browser ships', () => {
       [BUILD_WORKER_PATH]: 'WORKER',
       [MANIFEST_PATH]: agentManifest(['index.html', 'panel.html', 'panel.css', 'host.js', 'panel.js', 'build-worker.js'])
     })
-    expect(bundle.pin).toMatchObject({ schema: 1, origin: AGENT_ORIGIN, bundleHash: bundle.bundleHash, version: AGENT_VERSION })
+    expect(bundle.pin).toMatchObject({ schema: 2, origin: AGENT_ORIGIN, bundleHash: bundle.bundleHash, version: AGENT_VERSION })
     expect(bundle.pin.assets.map((asset) => asset.path).sort()).toEqual(Object.keys(bundle.files).sort())
     expect(bundle).toEqual(await assembleShipped({
       origin: AGENT_ORIGIN,
