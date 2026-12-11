@@ -1,5 +1,5 @@
 // Puts the watch of the address each response came from in place for the requests made in the default session, and builds from it the roads to hosted services:
-// the model providers, the sign-in service of a plan, the pinning service. The browser reports the address of each response (`onResponseStarted`, and
+// the model providers and the sign-in service of a plan. The browser reports the address of each response (`onResponseStarted`, and
 // `onBeforeRedirect` for a redirect), and only while such a request is in flight, since the listener sees every request of every page. Tied to Electron through `net`
 // and `session`; `hosted-road.ts` holds the judging.
 import type { FenceHost } from '../../protocols/verifier-host/url-fence.js'

@@ -6,6 +6,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-reload-entries.test.ts
 import { afterAll, expect, it } from 'vitest'
+import { COMPONENT_NODE_STANDARD } from '../apps/integrations/component-node/site.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
 import { openPlace, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -21,9 +22,13 @@ afterAll(async () => {
 const TEST_TIMEOUT_MS = 480_000
 const SOURCE_FACT = 'Source: a folder on this computer, loaded for testing. No site publishes it.'
 
+/** What a resolver that uses a code nothing answers reads as lacking: the wait words of the standard the folder defines for the code, which the row says after "no" with the leading "your" left out. */
+const lackOf = (host: string): string => `no ${(JSON.parse(new TextDecoder().decode(calcFolderFiles(host, 'standard')[COMPONENT_NODE_STANDARD] as Uint8Array)) as { waitWords: string }).waitWords.replace(/^your /, '')}`
+
 it('reloads a folder that gained a resolver and then a node, asks for each, and the resolver becomes Working; removes the node once the person says so', async () => {
   const folder = siteFolder('calc-site', { 'index.html': '<!doctype html><title>calc</title>' })
   const code = calcCodeAt(folder.host)
+  const lack = lackOf(folder.host)
   folder.put(calcFolderFiles(folder.host, 'standard'))
   const { app, chrome } = await launchShell()
   try {
@@ -58,7 +63,7 @@ it('reloads a folder that gained a resolver and then a node, asks for each, and 
       await answerQuestion(app, 'Add to browser')
       check('(b) the card counts the two integrations the folder holds', await waitFor(async () => await stateOf() === 'Loaded 2 integrations', 90_000))
       check(`(b) it says what was added (${await lastOf()})`, await waitFor(async () => await lastOf() === `Added ${CALC_RESOLVER}.`))
-      check(`(b) the resolver needs a provider of ${code}`, await waitFor(async () => (await resolverHealth()).includes(`Needs setup: no provider of ${code}`), 60_000))
+      check(`(b) the resolver needs setup and says "${lack}", the words of the standard that defines ${code}`, await waitFor(async () => (await resolverHealth()).includes(`Needs setup: ${lack}`), 60_000))
       await openPlace(page, 'Unpacked')
 
       // (c) The folder gains the node that answers the code: Reload asks for it alone, and the resolver reads Working.
@@ -88,7 +93,7 @@ it('reloads a folder that gained a resolver and then a node, asks for each, and 
       await answerQuestion(app, 'Remove')
       check('(e) the card counts the two integrations left', await waitFor(async () => await stateOf() === 'Loaded 2 integrations', 90_000))
       check(`(e) it says what was removed (${await lastOf()})`, await waitFor(async () => await lastOf() === 'Removed Calculator node.'))
-      check('(e) the resolver needs a provider again', await waitFor(async () => (await resolverHealth()).includes(`Needs setup: no provider of ${code}`), 90_000))
+      check(`(e) the resolver needs setup again and says "${lack}"`, await waitFor(async () => (await resolverHealth()).includes(`Needs setup: ${lack}`), 90_000))
 
       check('(f) no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })

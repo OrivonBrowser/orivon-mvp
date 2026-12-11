@@ -17,7 +17,7 @@ import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
 import { withCheckNetworks } from './check-networks.js'
 import type { ChannelDeps, ChannelDoors, HostLogSink, IntegrationChannel } from './channel.js'
-import type { AcquireResult, HostPool } from './host-pool.js'
+import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { HostProcessAdapter } from './host-process.js'
 import type { ToIntegration } from '../../integrations/host-protocol.js'
@@ -63,8 +63,11 @@ export interface ChannelHubDeps {
 }
 
 export interface ChannelHub {
-  /** Gives the host the pool just forked for `principal` its channel, knowing the `route` it is an instance on (none for the own host); returns the adapter. */
-  attach: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => HostProcessAdapter
+  /**
+   * Gives the host the pool just forked for `principal` its channel, knowing the `route` it is an instance on (none for the own host) and the `kind` of host it is; returns the adapter. What an install
+   * expects of a node it tests (`expecting`) reaches only a host of kind `install-check`: a host of any other kind of the same principal gets none of it.
+   */
+  attach: (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => HostProcessAdapter
   /** The channel of the host of `principal` (its instance on `route`, when one is given), starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /**
@@ -162,13 +165,14 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     }
   }
 
-  function attach (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind): HostProcessAdapter {
-    const awaited = expected.get(principal)
+  function attach (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']): HostProcessAdapter {
+    // The principal alone does not say which host this is: an installed or on-the-fly host of the same principal may be forked while an install's test is expected, and gets nothing the test brought.
+    const awaited = kind === 'install-check' ? expected.get(principal) : undefined
     const declared = awaited?.declared ?? deps.declared(principal)
     const functionsOf = awaited?.functionsOf ?? ((code: string) => deps.registry.functionsFor(code))
     // An install testing the node has no row yet; it is expected, and may use the browser until it withdraws.
     const mustBeOn = (): void => {
-      if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
+      if (!deps.mayRun(principal) && !(awaited !== undefined && expected.has(principal))) throw fail('denied', 'this integration is off')
     }
     const base = declared === undefined ? undefined : channelDepsFor(principal, { send: (message) => { adapter.postMessage(message) } }, { declared, functionsOf, mustBeOn, ...(awaited?.networks === undefined ? {} : { networks: awaited.networks }) })
     if (base === undefined) {

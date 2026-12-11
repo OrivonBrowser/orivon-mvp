@@ -7,6 +7,7 @@ import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
+import type { ReadGroup } from '../publish-report.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
 import type { Announced } from './announce.js'
 import { unsentOf } from './keep.js'
@@ -14,6 +15,7 @@ import type { Keeps } from './keep.js'
 import type { NamedReads } from './named-reads.js'
 import { canonicalCid } from './read.js'
 import type { Reads } from './read.js'
+import type { PublishNotes } from './publish-notes.js'
 
 export interface ProvidedDeps {
   readonly reads: Reads
@@ -23,6 +25,8 @@ export interface ProvidedDeps {
   readonly named: NamedReads
   /** The publish and address groups of `IPFS_0_2` and `IPFS_0_3` (`announce.ts`): the page answers them when it is given the way to. */
   readonly announced?: Announced
+  /** Counts the reads of a block, of the providers of a content id and of the signed record of a name, each when it starts and when it ends, for the bug report. */
+  readonly notes?: Pick<PublishNotes, 'noteRead'>
   /** `orivonIntegration.refusal`, `orivonIntegration.limit`, `orivonIntegration.unavailable` and `orivonIntegration.unsent`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
@@ -88,6 +92,20 @@ export function createProvided (deps: ProvidedDeps): Provided {
   }
 
   const read = createReadFunctions(deps)
+
+  /** `ask`, counted as one read of `group`: started when it is asked, answered or failed by the closed word of its reply when it ends, and `other` when it threw. */
+  const counted = async <T extends { readonly ok: boolean, readonly failure?: string }>(group: ReadGroup, ask: () => Promise<T>): Promise<T> => {
+    deps.notes?.noteRead(group, 'started')
+    let reply: T
+    try {
+      reply = await ask()
+    } catch (error) {
+      deps.notes?.noteRead(group, 'other')
+      throw error
+    }
+    deps.notes?.noteRead(group, reply.ok ? 'answered' : reply.failure ?? 'other')
+    return reply
+  }
 
   const store: IntegrationImplementation = {
     add: async (context: IntegrationCallContext, bytes: unknown) => {
@@ -156,16 +174,16 @@ export function createProvided (deps: ProvidedDeps): Provided {
     },
     block: async (context: IntegrationCallContext, cid: unknown, options?: unknown) => {
       const network = (options as { readonly network?: boolean } | undefined)?.network === true
-      const reply = await deps.named.block(space(context), text(cid), network, context.signal, msLeft(context))
+      const reply = await counted('block', async () => await deps.named.block(space(context), text(cid), network, context.signal, msLeft(context)))
       return reply.ok ? reply.bytes : failureOf(deps, reply, false)
     },
     providers: async (context: IntegrationCallContext, cid: unknown, options?: unknown) => {
       const asked = options as { readonly timeoutMs?: number, readonly max?: number } | undefined
-      const reply = await deps.named.providers(space(context), text(cid), asked?.timeoutMs ?? DEFAULT_PROVIDERS_MS, asked?.max ?? DEFAULT_PROVIDERS, context.signal, msLeft(context))
+      const reply = await counted('providers', async () => await deps.named.providers(space(context), text(cid), asked?.timeoutMs ?? DEFAULT_PROVIDERS_MS, asked?.max ?? DEFAULT_PROVIDERS, context.signal, msLeft(context)))
       return reply.ok ? { count: reply.providers.count, complete: reply.providers.complete, peers: [...reply.providers.peers] } : failureOf(deps, reply, false)
     },
     nameRecord: async (context: IntegrationCallContext, name: unknown) => {
-      const reply = await deps.named.nameRecord(space(context), text(name), context.signal, msLeft(context))
+      const reply = await counted('nameRecord', async () => await deps.named.nameRecord(space(context), text(name), context.signal, msLeft(context)))
       if (!reply.ok) return failureOf(deps, reply, false)
       const { answer } = reply
       if (answer.state === 'none') return { state: 'none' }

@@ -138,6 +138,12 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect((body['diagnostics'] as { packages: { swarm?: unknown } }).packages.swarm).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
+    // No call of a confirm-each-call group was asked about, and the browser owes no integration host a retirement: counts of nothing, in the words the report holds.
+    const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
+    expect(counted.browser.confirmCalls).toEqual([])
+    expect(counted.integrationHosts.owes).toEqual({ hosts: 0, spaces: 0 })
+    // The hosted roads are the two that carry a key or a token: the models and the plan's sign-in.
+    expect(Object.keys(counted.hostedRoads as object)).toEqual(['models', 'sign-in'])
     // The packages add their own sections under one key, by package name: every value is a count, a switch or a fixed word, and nothing a site asked is in them.
     const packages = (body['diagnostics'] as { packages: Record<string, unknown> }).packages
     expect(Object.keys(packages)).toEqual(Object.keys(packages).sort())

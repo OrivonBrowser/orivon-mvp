@@ -31,7 +31,7 @@ function base32 (bytes: Uint8Array): string {
 
 /**
  * The principal of the space `through` keeps for `owner` (the principal at the root of the chain: a site, or an integration acting on its own behalf) while the owner's partition is at
- * `ownerGeneration`, and `through` has been retired `throughRetirements` times (`CodePartitions.retirementsOf`). It is the principal of an integration offered by the owner's origin, under a declaration id no one chooses: `ID_PREFIX` and the hash of the owner's generation, the retirements of `through`, the owner and `through`,
+ * `ownerGeneration`, and `through` has been retired `throughRetirements` times (`CodePartitions.retirementsOf` for a space of files, `SiteIds.generationOf` for an id). It is the principal of an integration offered by the owner's origin, under a declaration id no one chooses: `ID_PREFIX` and the hash of the owner's generation, the retirements of `through`, the owner and `through`,
  * so it is never the owner's own principal, never another integration's pair, and never the same after the owner is deleted or `through` is removed: a reinstalled integration starts clean in every pair, as in its own space. That no one chooses it rests on the underscore alone: a manifest cannot spell it. Throws when no such principal can be named (an owner that
  * runs for no origin, or a name past what the host admits), so the call it serves is refused.
  */

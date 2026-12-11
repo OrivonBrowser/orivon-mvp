@@ -7,7 +7,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID } from '../../../packages/ipfs/node/declaration.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { installed, profile } from '../../integrations/tests/support.js'
-import type { AcquireResult } from '../../integration-host/host-pool.js'
+import type { AcquireResult, HostSpec } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createRouteHub } from '../../route/route-hub.js'
@@ -64,7 +64,7 @@ async function read (settings: Settings, caller: string, onBehalfOf?: string, as
   hubs.push(hub)
   const sent: unknown[] = []
   const started: Array<TunnelKind | undefined> = []
-  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
+  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown> = []
   const messages: Array<(message: unknown) => void> = []
   const adapter = {
     port: { name: 'main end' },
@@ -80,7 +80,7 @@ async function read (settings: Settings, caller: string, onBehalfOf?: string, as
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     routes: { hub },
     integrationHost: {
-      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => { observers.push(observer) },
+      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
       lifetime: { noteLack: () => {}, backgroundEnded: () => {}, strike: () => {} },
       start: async (_principal: Principal, route?: TunnelKind): Promise<AcquireResult> => { started.push(route); return { ok: true, adapter } },
@@ -93,7 +93,7 @@ async function read (settings: Settings, caller: string, onBehalfOf?: string, as
   const provider = entry === undefined ? undefined : hosted.providerFor(entry)
   if (provider === undefined) throw new Error('no provider for the node page')
   standards.providers.add(provider)
-  observers[0]?.(NODE, adapter)
+  observers[0]?.(NODE, adapter, undefined, 'installed')
   for (const listener of messages) listener({ type: 'ready', provides: ['IPFS_0_1', 'IPFS_0_2'] })
   const walk = onBehalfOf === undefined
     ? standards.router.forBroker.call({ caller, depth: 1, deadlineAt: Date.now() + 5_000, code: 'IPFS_0_2', fn: asked.fn, args: asked.args }, never)
