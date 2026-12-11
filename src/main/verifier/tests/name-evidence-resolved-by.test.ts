@@ -16,7 +16,7 @@ function provenance (overrides: Partial<SiteProvenance> = {}): SiteProvenance {
   return {
     host: 'site.fixturens',
     resolver: 'name-resolver',
-    root: { kind: 'ipfs', cid: CID },
+    root: { identity: `cid:${CID}` },
     pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'First names', proven: false } }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,

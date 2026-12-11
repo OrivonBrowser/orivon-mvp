@@ -12,11 +12,6 @@ const SOURCE_LOOK_ALIKES = ['\u0415NS', 'Hel\u0456os', '\u041erivon', '\u041eriv
 const HONEST_NAMES = ['\u0421\u043b\u0443\u0436\u0431\u0430 \u0438\u043c\u0451\u043d', '\u03a5\u03c0\u03b7\u03c1\u03b5\u03c3\u03af\u03b1 \u03bf\u03bd\u03bf\u03bc\u03ac\u03c4\u03c9\u03bd', 'ENS Mirror']
 
 describe('rootId', () => {
-  it('is the CID of an IPFS or Swarm root', () => {
-    expect(rootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
-    expect(rootId({ kind: 'swarm', cid: 'bagaswarm' })).toBe('bagaswarm')
-  })
-
   it("is the bundle hash of a DDOC root", () => {
     expect(rootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
   })
@@ -25,13 +20,14 @@ describe('rootId', () => {
 describe('rootId, a reported identity', () => {
   it('is the identity text the source reported', () => {
     expect(rootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+    expect(rootId({ identity: 'cid:bafyipfs' })).toBe('cid:bafyipfs')
   })
 })
 
 describe('pinnedRootId', () => {
-  it('is the bare CID of a root a gatherer reported and of the `cid:` identity a reader reported', () => {
-    expect(pinnedRootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
+  it('is the bare CID of the `cid:` identity a reader reported', () => {
     expect(pinnedRootId({ identity: 'cid:bafyipfs' })).toBe('bafyipfs')
+    expect(pinnedRootId({ identity: 'cid:bagaswarm' })).toBe('bagaswarm')
   })
 
   it('is the root as `rootId` writes it for every other root', () => {

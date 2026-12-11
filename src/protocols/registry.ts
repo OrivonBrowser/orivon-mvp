@@ -173,21 +173,21 @@ export interface WalkedSite {
 }
 
 /**
- * The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check of its own: the one exception is the word of a reader whose protocol
- * declares the type its identity (`checksIdentity`), which counts only up to that reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`).
+ * The record types whose content only a reader that hashes every block checks, so a source's word that it checked the bytes is never the check of its own: the one exception is the word of a reader whose
+ * protocol declares the type its identity (`checksIdentity`), which counts only up to that reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`).
  */
 const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
 
 /**
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
- * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check, unless `readerChecks`:
+ * against the name's. Not for IPFS or Swarm content, whose blocks only a block-hashing reader checks: a source's report of an identity says nothing of bytes nobody checked, unless `readerChecks`:
  * the row is read by a protocol that declares that record type its identity, which hashes every block itself. That is the reader's word and counts as a check only up to the reader's own level:
  * `readersWord` says an answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
  */
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
   if ('identity' in root) return report.ok && report.fixed && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
-  return root.kind === 'ddoc' ? 'ddoc' : 'verified'
+  return 'ddoc'
 }
 
 /**

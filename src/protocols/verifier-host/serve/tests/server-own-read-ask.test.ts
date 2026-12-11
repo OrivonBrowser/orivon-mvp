@@ -33,7 +33,7 @@ const bytes = Buffer.from('provider')
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path): Promise<GatheredFile> => ({ servedPath: path, size: bytes.length, body: (async function * () { yield bytes })() }),
   ddoc: () => ({ status: 'met', refusals: [] })

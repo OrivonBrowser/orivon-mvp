@@ -7,10 +7,11 @@ import type { NameRecord } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
+import { asReader } from './hashing-reader.test-helpers.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { memorySequenceStore } from '../ipfs/ipns.js'
 import { buildDag, fakeGateways } from '../ipfs/tests/dag.test-helpers.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const served = await buildDag({ 'index.html': '<h1>served</h1>' })
@@ -29,7 +30,7 @@ function valuesOf (...cids: string[]): NameRecord[] {
 
 function walkOf (gw = fakeGateways(served.blocks)): { registry: ProtocolRegistry, gw: ReturnType<typeof fakeGateways> } {
   const gatherer = createIpfsGatherer({ fetch: gw.fetch, gateways: [GATEWAY], resolveTxt: async () => [], ipnsSequences: memorySequenceStore() })
-  const protocol = defineProtocol({ id: 'ipfs', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: GATEWAYS_ROW_ID, gatherer, ...asIpfsRow(GATEWAYS_ROW_ID) }] })
+  const protocol = defineProtocol({ id: 'ipfs', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: GATEWAYS_ROW_ID, gatherer: asReader(gatherer), ...asHashingIpfsRow(GATEWAYS_ROW_ID) }] })
   return { registry: new ProtocolRegistry([protocol]), gw }
 }
 

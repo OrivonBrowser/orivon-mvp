@@ -13,7 +13,6 @@ import { DEFAULT_LIMITS } from '../../../protocols/ipfs/limits.js'
 import { canonicalKey } from '../../../protocols/ipfs/names.js'
 import { BlockRefused, checkCidAccepted, inlineBlock, verifyBlock } from '../../../protocols/ipfs/verify-block.js'
 import { pointerChainVerdict } from '../../../protocols/resolution/pointer-chain.js'
-import { rootId } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { MAX_BLOCK_BYTES, MAX_PEER_ID_CHARS, MAX_PROVIDERS_MS, MAX_PROVIDER_PEERS, MIN_PROVIDERS_MS, PROVIDER_LOOKUPS_IN_ALL, PROVIDER_LOOKUPS_PER_PARTITION } from '../../../protocols/verifier-host/ipfs-read-protocol.js'
 import type { IpnsRecordAnswer } from '../../../protocols/verifier-host/ipfs-read-protocol.js'
@@ -167,9 +166,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
       try {
         const found = await proven(space, name, signal)
         if ('ok' in found) return found
-        const { root } = found.site
-        if (root === undefined || 'identity' in root || root.kind !== 'ipfs') return fail('unverifiable', 'the name does not point at IPFS content')
-        return { ok: true, cid: rootId(root), ...(found.sequence <= BigInt(Number.MAX_SAFE_INTEGER) && { sequence: Number(found.sequence) }) }
+        return { ok: true, cid: found.site.root.cid, ...(found.sequence <= BigInt(Number.MAX_SAFE_INTEGER) && { sequence: Number(found.sequence) }) }
       } catch (error) {
         return readFailure(error, signal)
       }

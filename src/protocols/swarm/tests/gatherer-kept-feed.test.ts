@@ -104,7 +104,7 @@ function gathererFor (setup: Setup) {
   return { swarm, feeds, kept, lines, gatherer }
 }
 
-async function read (site: MountedSite, path: string): Promise<string> {
+async function read (site: Pick<MountedSite, 'open'>, path: string): Promise<string> {
   const file = await site.open(path)
   const parts: Uint8Array[] = []
   for await (const part of file.body) parts.push(part)

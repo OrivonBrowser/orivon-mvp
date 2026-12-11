@@ -3,6 +3,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { buildSiteTrust, providerIdFor } from '../../browsing/site-trust.js'
 import { liveNameEvidence, loadedUnder } from '../name-evidence.js'
 import { IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { checkedByReader } from './reader-checked.test-helpers.js'
 
 // What a source reports it loaded is read again here, as the host read it (`../../../standards/record-identity.ts`): the host is the process that
 // parses what sources send, so a page's evidence never rests on its word alone.
@@ -21,7 +22,7 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
   return {
     host: 'site.eth',
     resolver: 'ens',
-    root: { kind: 'ipfs', cid: CID },
+    root: { identity: `cid:${CID}` },
     pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain() }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,
@@ -77,7 +78,7 @@ describe('a source that reported what its record does not allow', () => {
   })
 
   it('gives no content for a CID another site is rated under', () => {
-    expect(refused(provenance({ root: { kind: 'ipfs', cid: OTHER_CID } })).content).toBeUndefined()
+    expect(refused(provenance({ root: { identity: `cid:${OTHER_CID}` } })).content).toBeUndefined()
     expect(refused(arweave(`cid:${OTHER_CID}`)).content).toBeUndefined()
   })
 
@@ -97,7 +98,7 @@ describe('a source that reported what its record does not allow', () => {
 
   it('accepts what the record names, and says nothing', () => {
     expect(refused(provenance({})).row).toBeUndefined()
-    expect(refused(provenance({})).content).toMatchObject({ cid: CID })
+    expect(refused(provenance({ servedFrom: checkedByReader('ipfs') })).content).toMatchObject({ cid: CID })
   })
 })
 

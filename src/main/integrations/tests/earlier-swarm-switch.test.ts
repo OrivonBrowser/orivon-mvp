@@ -122,7 +122,7 @@ describe('a bzz:// load for a person whose Swarm switch was off', () => {
     supports: () => true,
     async mount () {
       calls.push('asked')
-      return { gatherer: SWARM, root: { kind: 'swarm', cid: SWARM_CID }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) } satisfies MountedSite
+      return { gatherer: SWARM, root: { identity: `cid:${SWARM_CID}` }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) } satisfies MountedSite
     }
   }
   const walk = async (order: WalkRequest['order']): Promise<unknown> => await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: SWARM, gatherer: reader, installed: { type: 'bzz', name: 'Swarm' } }] })])

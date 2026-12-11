@@ -8,13 +8,13 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { BlockCache } from '../../../protocols/gateways/cache.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
-import type { GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
+import type { GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import type { PartitionedFeedIndexes } from './feed-indexes.js'
 import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
-import type { SwarmGatherer } from '../../../protocols/swarm/gatherer.js'
+import type { SwarmGatherer, SwarmSite } from '../../../protocols/swarm/gatherer.js'
 import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
 import type { StartNode } from '../../../protocols/swarm/node-wait.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
@@ -76,7 +76,7 @@ const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupport
 const lied = (error: ResolutionError): object => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(error.message) })
 
 interface Mounted {
-  readonly site: MountedSite
+  readonly site: SwarmSite
   readonly sizes: Map<string, number>
   readonly partition: string | undefined
 }
@@ -165,7 +165,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
         mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         // The identity stays the address's, which a feed keeps across its updates (the score of a site follows the feed); the version is the update this mount resolved, which is what its pages are fetched under.
-        return { mountId, identity: `cid:${cid}`, version: site.root !== undefined && 'cid' in site.root ? site.root.cid : null, problem: null, detail: null }
+        return { mountId, identity: `cid:${cid}`, version: site.root.cid, problem: null, detail: null }
       } catch (error) {
         const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
         if (problem === undefined) throw error

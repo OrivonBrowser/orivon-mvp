@@ -144,10 +144,16 @@ function rootOf (record: NameRecord): string {
   return reference
 }
 
-/** What this gatherer mounts: a site with, besides the chain the host reports (`pointers`), the signed update of each feed it followed on the way, which only the Swarm package reads. */
-export type SwarmSite = MountedSite & { readonly feeds: readonly SwarmFeedStep[] }
+/** What a Swarm mount is rooted at: the root chunk's address as a CIDv1 of codec swarm-manifest over keccak-256, the CID form of its reference. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface SwarmRoot {
+  readonly kind: 'swarm'
+  readonly cid: string
+}
 
-/** What `createSwarmGatherer` makes: a gatherer whose mounts report the feeds they followed. */
+/** What this gatherer mounts: a site rooted at the CID of the reference it was read from, with, besides the chain the host reports (`pointers`), the signed update of each feed it followed on the way, which only the Swarm package reads. */
+export type SwarmSite = Omit<MountedSite, 'root'> & { readonly root: SwarmRoot, readonly feeds: readonly SwarmFeedStep[] }
+
+/** What `createSwarmGatherer` makes: a gatherer whose mounts are rooted at the reference they read and report the feeds they followed. */
 export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<SwarmSite> }
 
 export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGatherer {

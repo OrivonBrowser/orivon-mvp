@@ -203,20 +203,15 @@ export type PointerStep =
   /** `viaSource`: an installed source that runs as a page said it followed this hop, and nothing was checked; the name is the source's. */
   | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
 
-/** The identifier a Web3 Score provider would assess for this content. */
-export type ContentRoot =
-  | {
-    readonly kind: 'ipfs' | 'swarm'
-    /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
-    readonly cid: string
-  }
-  /** A DDOC bundle's hash (ADR-0029). */
-  | { readonly kind: 'ddoc', readonly bundleHash: string }
+/** A DDOC bundle's hash (ADR-0029): the root a source reports when it checked the files against the tree a name's DDOC record anchors. */
+export interface ContentRoot {
+  readonly kind: 'ddoc'
+  readonly bundleHash: string
+}
 
 /**
- * What a source that is neither IPFS, Swarm nor DDOC says its bytes are: a score identifier, `<type>:<value>`
- * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: a
- * later check parses it and refuses what does not fit its type.
+ * What a source says its bytes are: a score identifier, `<type>:<value>` (`cid:<cid>`, `arw:<transaction id>`, `btmh:<multihash>`,
+ * `btih:<info-hash>`). Unchecked text here: a later check parses it and refuses what does not fit the record type's forms.
  */
 export interface ContentIdentity {
   readonly identity: string
@@ -225,15 +220,13 @@ export interface ContentIdentity {
 /** The form of `ContentIdentity.identity` a message from the verifier host may carry: printable ASCII with no whitespace, at most 128 characters (the longest form is 73). */
 export const IDENTITY_TEXT = /^[\x21-\x7e]{1,128}$/
 
-/** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
+/** The one string that stands for a root: its bundle hash, or the identity a source reported. */
 export function rootId (root: ContentRoot | ContentIdentity): string {
-  if ('identity' in root) return root.identity
-  return root.kind === 'ddoc' ? root.bundleHash : root.cid
+  return 'identity' in root ? root.identity : root.bundleHash
 }
 
 /**
- * `rootId`, as a pin and the loader's requests name a root: the bare CID. A reader that read a CID reports it as the identity `cid:<cid>`, and a root of that shape is the same content as the
- * `{ kind, cid }` root a gatherer of the host reports, which the pin of an install records.
+ * `rootId`, as a pin and the loader's requests name a root: the bare CID. A reader that read a CID reports it as the identity `cid:<cid>`.
  */
 export function pinnedRootId (root: ContentRoot | ContentIdentity): string {
   return 'identity' in root && root.identity.startsWith('cid:') ? root.identity.slice('cid:'.length) : rootId(root)

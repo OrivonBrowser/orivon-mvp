@@ -24,8 +24,7 @@ export type ReportCheck =
 
 /** The identifier a report stands for, `<prefix>:<value>`; none for a DDOC bundle, which no record type spells as one. */
 export function reportedIdentity (report: ContentRoot | ContentIdentity): string | undefined {
-  if ('identity' in report) return report.identity
-  return report.kind === 'ddoc' ? undefined : `cid:${report.cid}`
+  return 'identity' in report ? report.identity : undefined
 }
 
 /** The identity a record names outright, when it names content by its hash and nothing the source followed afterwards could change it. */
@@ -45,9 +44,6 @@ const canonical = (identity: string): string => identity.startsWith('arw:') ? id
 
 /** A reported identity as a refusal quotes it: a source chooses its text, so only the start of a long one is shown. */
 const quoted = (identity: string): string => identity.length > 80 ? `${identity.slice(0, 79)}…` : identity
-
-/** The kind of content root each record type's source reports as a CID: an IPFS source reports `ipfs`, a Swarm source `swarm`. */
-const ROOT_KIND_OF: Readonly<Partial<Record<RecordType, ContentRoot['kind']>>> = { ipfs: 'ipfs', bzz: 'swarm' }
 
 const formOf = (identity: string, forms: readonly IdentifierForm[]): IdentifierForm | undefined => forms.find((form) => identity.startsWith(`${form.prefix}:`))
 
@@ -79,7 +75,6 @@ export function checkReport (recordType: RecordType, record: Pick<NameRecord, 'p
   if (identity === undefined) {
     return DDOC_REPORTERS.has(recordType) ? { ok: true, fixed: false } : { ok: false, reason: `a ${recordType} source reported a DDOC bundle, which only a web server's files are checked against` }
   }
-  if (!('identity' in report) && ROOT_KIND_OF[recordType] !== report.kind) return { ok: false, reason: `a ${recordType} source reported ${report.kind} content` }
   if (matchIdentifier(definition, identity) === null) return { ok: false, reason: `${quoted(identity)} is not an identifier a ${recordType} source may report` }
   const named = recordIdentity(record.pointer, followed)
   if (named === undefined || formOf(named, definition.identifierForms)?.fixedByRecord !== true) return { ok: true, fixed: false }

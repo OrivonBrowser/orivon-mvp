@@ -65,8 +65,7 @@ function isProvenance (value: unknown): value is Provenance {
 function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity {
   if (!isRecord(value)) return false
   if ('identity' in value) return value.kind === undefined && typeof value['identity'] === 'string' && IDENTITY_TEXT.test(value['identity'])
-  if (value.kind === 'ddoc') return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
-  return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
+  return value.kind === 'ddoc' && typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
 }
 
 /** The name of the installed source that said it followed a hop: absent, or a short string the person can be shown. */

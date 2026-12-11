@@ -93,7 +93,7 @@ const opened: string[] = []
 const partitions: string[] = []
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (p, r, signal) => {
     opened.push(p)
@@ -153,7 +153,8 @@ let port: number
 
 beforeAll(async () => {
   routeDomains('eth')
-  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate)
+  // The reader of the default site hashes every block of its content, and its word counts: a service worker's script is a mount a check covered.
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async () => true)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -259,7 +260,7 @@ describe('the .eth loopback server', () => {
     const NEXT = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
     const clock = { now: 0 }
     let points = ROOT
-    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
+    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${points}` } }) }
     const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
     const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [rowOf(moving)] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
     const movingServer = createVerifierServer(movingRegistry, new RoutedSites(sitesOf(movingRegistry, () => clock.now), () => sitesOf(movingRegistry)), certificate)
@@ -288,7 +289,7 @@ describe('the .eth loopback server', () => {
     const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
     const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
     const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
-    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: records[0]?.pointer } as MountedSite) }
+    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: { identity: `cid:${records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : ROOT}` } }) }
     const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [rowOf(node)] })])
     const sites = sitesOf(own)
     const heldServer = createVerifierServer(own, new RoutedSites(sites, () => sitesOf(own)), certificate)

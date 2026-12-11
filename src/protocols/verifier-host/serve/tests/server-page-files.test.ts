@@ -34,7 +34,7 @@ const signals = new Map<string, AbortSignal>()
 const LARGE = Buffer.alloc(MAX_BUFFERED_BYTES, 0x62)
 const mount = (): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, _range, signal) => {

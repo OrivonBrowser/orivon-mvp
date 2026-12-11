@@ -97,7 +97,7 @@ function openFile (path: string, signal: AbortSignal | undefined): GatheredFile 
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, _range, signal) => openFile(path, signal),
   ddoc: () => ({ status: 'met', refusals: [] })

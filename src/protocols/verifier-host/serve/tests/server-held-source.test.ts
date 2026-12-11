@@ -17,7 +17,7 @@ const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const HOME = Buffer.from('<h1>home</h1>')
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async () => ({ servedPath: '/index.html', size: HOME.length, body: (async function * () { yield HOME })() }),
   ddoc: () => ({ status: 'met', refusals: [] })

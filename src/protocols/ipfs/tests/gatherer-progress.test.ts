@@ -33,7 +33,7 @@ function stage (options: { readonly gateways?: readonly string[], readonly local
 }
 
 /** Opens `path` with the report a page step would hand the document, and reads it to the end. */
-async function drained (site: MountedSite, path: string, onPage?: (line: string) => void, advance?: () => void): Promise<void> {
+async function drained (site: Pick<MountedSite, 'open'>, path: string, onPage?: (line: string) => void, advance?: () => void): Promise<void> {
   const file = await site.open(path, undefined, undefined, onPage)
   for await (const _ of file.body) advance?.()
 }

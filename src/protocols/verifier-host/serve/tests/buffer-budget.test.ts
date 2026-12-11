@@ -32,7 +32,7 @@ const SHARED = Buffer.alloc(MAX_BUFFERED_BYTES, 7)
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async () => ({
     servedPath: '/big.bin',

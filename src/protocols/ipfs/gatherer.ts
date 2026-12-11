@@ -110,8 +110,14 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => LOADABLE.has(r.pointer.kind))
 }
 
-/** What this gatherer mounts: a site with, besides the chain the host reports (`pointers`), the signed record of each IPNS key it followed on the way, which only the IPFS package reads. */
-export type IpfsSite = MountedSite & { readonly records: readonly IpnsRecordStep[] }
+/** What an IPFS mount is rooted at: the CIDv1 in base32 whose blocks every served byte was checked against. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface IpfsRoot {
+  readonly kind: 'ipfs'
+  readonly cid: string
+}
+
+/** What this gatherer mounts: a site rooted at the CID it was read from, with, besides the chain the host reports (`pointers`), the signed record of each IPNS key it followed on the way, which only the IPFS package reads. */
+export type IpfsSite = Omit<MountedSite, 'root'> & { readonly root: IpfsRoot, readonly records: readonly IpnsRecordStep[] }
 
 /** A mounted site that can also be read with more patience: `within` is the same site (its blocks, memory and verdicts) waiting `patienceMs` for a block's first byte when that is longer than the gatherer waits (`lengthened`). */
 export type PatientSite = IpfsSite & { readonly within: (patienceMs: number) => IpfsSite }

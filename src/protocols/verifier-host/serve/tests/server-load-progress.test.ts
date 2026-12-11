@@ -28,7 +28,7 @@ const PAGE = Buffer.alloc(3 * CHUNK, 0x61)
 
 const mount = (over: Partial<MountedSite> = {}): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { for (let at = range?.start ?? 0; at < (range === undefined ? PAGE.length : range.end + 1); at += CHUNK) yield PAGE.subarray(at, Math.min(at + CHUNK, range === undefined ? PAGE.length : range.end + 1)) })() }),
