@@ -153,7 +153,8 @@ let port: number
 
 beforeAll(async () => {
   routeDomains('eth')
-  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate)
+  // The reader of the default site hashes every block of its content, and its word counts: a service worker's script is a mount a check covered.
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async () => true)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })

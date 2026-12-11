@@ -224,7 +224,7 @@ describe('Sites: the steps of a load', () => {
     expect(proved.progress).toBeUndefined()
     expect(first.progress).toBeDefined()
     expect((await sites.get('b.eth', undefined, false, true)).progress).toBeUndefined()
-    const fixed = await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone' }, P)
+    const fixed = await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone', readerCounts: async () => true }, P)
     expect(fixed.progress).toBeUndefined()
     expect(made).toHaveLength(1)
   })

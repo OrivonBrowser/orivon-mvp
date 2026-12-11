@@ -31,7 +31,7 @@ function source (row: string, root: MountedSite['root'] | null = { identity: `ci
 
 const walk = async (sources: Record<string, DataGatherer>, over: Partial<WalkRequest> = {}) =>
   await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asHashingIpfsRow(row) })) })])
-    .walk('record:ipfs', [record], { order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, ...over })
+    .walk('record:ipfs', [record], { order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, readerCounts: async () => true, ...over })
 
 describe('a walk for a page', () => {
   it('tells every source whom it loads for, and says nothing of it for a load of a name', async () => {

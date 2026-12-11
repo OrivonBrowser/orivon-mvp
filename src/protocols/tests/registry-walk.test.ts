@@ -686,7 +686,7 @@ describe('ProtocolRegistry.walk', () => {
 
 describe('ProtocolRegistry.walk, through a source an installed integration brought', () => {
   const FAST = 'https://fast.example#gateway'
-  const installed = { type: 'ipfs', name: 'Fast gateway' } as const
+  const installed = { type: 'ipfs', name: 'Fast gateway', checksIdentity: true } as const
   const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: IPFS_NODE, mode: 'on' }, { id: IPFS_GATEWAYS, mode: 'off' }, { id: FAST, mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
   const registryWith = (node: Source, fast: Source): ProtocolRegistry => new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
     sources: [{ row: IPFS_NODE, gatherer: node, ...asHashingIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: fast, installed }]
