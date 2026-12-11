@@ -120,13 +120,26 @@ describe('the favicons table', () => {
   it('prepares the statement that forgets icons again only when the schemes an integration serves change', () => {
     const db = database()
     const prepare = vi.spyOn(db, 'prepare')
-    const first = prepareFaviconStatements(db).prune
+    pruneHostFavicons(db)
     const made = prepare.mock.calls.length
-    expect(prepareFaviconStatements(db).prune).toBe(first)
+    expect(made).toBe(1)
     pruneHostFavicons(db)
     expect(prepare).toHaveBeenCalledTimes(made)
     BUILTIN_ADDRESSES.claimSchemes([])
-    expect(prepareFaviconStatements(db).prune).not.toBe(first)
+    pruneHostFavicons(db)
+    expect(prepare).toHaveBeenCalledTimes(made + 1)
+  })
+
+  it('does not look at the schemes an integration serves when an icon is written, trimmed or read', () => {
+    const db = database()
+    prepareFaviconStatements(db)
+    const prepare = vi.spyOn(db, 'prepare')
+    const claimed = vi.spyOn(BUILTIN_ADDRESSES, 'claimedSchemes')
+    setHostFavicon(db, 'docs.eth', GIF)
+    faviconsForHosts(db, ['docs.eth'])
+    expect(prepare).not.toHaveBeenCalled()
+    expect(claimed).not.toHaveBeenCalled()
+    claimed.mockRestore()
   })
 
   it('searches the pages by their url index for every scheme, so its cost follows the icons and never the pages', () => {

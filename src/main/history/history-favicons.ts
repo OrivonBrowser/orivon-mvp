@@ -14,17 +14,14 @@ const MAX_LOOKUP_HOSTS = 500
  * a page, and a site's own tab still shows its full icon. */
 export const MAX_HISTORY_FAVICON_CHARS = 8192
 
+/** The statements that do not depend on which schemes an integration serves. */
 interface Statements {
   upsert: StatementSync
   trim: StatementSync
-  prune: StatementSync
   lookup: StatementSync
 }
 
-/** The statements that do not depend on which schemes an integration serves. */
-type FixedStatements = Omit<Statements, 'prune'>
-
-const prepared = new WeakMap<DatabaseSync, FixedStatements>()
+const prepared = new WeakMap<DatabaseSync, Statements>()
 /** The statement that forgets the icons of sites with no page left, with the schemes it was made for: it is made again when the set of schemes an integration serves changes. */
 const pruning = new WeakMap<DatabaseSync, { readonly schemes: string, readonly statement: StatementSync }>()
 
@@ -56,7 +53,7 @@ function pruneStatement (db: DatabaseSync): StatementSync {
   return statement
 }
 
-/** Prepares the statements of this module once, so a read never has to; the one that forgets icons is prepared again only when the schemes an integration serves change. */
+/** Prepares the statements of this module once, so a read never has to. The one that forgets icons (`pruneHostFavicons`) is kept apart: it follows the schemes an integration serves, which no write or read of an icon asks. */
 export function prepareFaviconStatements (db: DatabaseSync): Statements {
   let found = prepared.get(db)
   if (found === undefined) {
@@ -74,7 +71,7 @@ export function prepareFaviconStatements (db: DatabaseSync): Statements {
     }
     prepared.set(db, found)
   }
-  return { ...found, prune: pruneStatement(db) }
+  return found
 }
 
 /** Keeps `dataUrl` as the icon of `host` and notes that the site was seen now, without trimming: a writer of many icons
