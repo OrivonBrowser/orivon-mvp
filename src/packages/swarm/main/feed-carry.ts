@@ -125,6 +125,11 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
         return undefined
       }
       for (const [from, to] of moving) {
+        // A Delete dropped this record since it was listed: it is no longer the move's, and its absence is not a locked store.
+        if (!vault.has(from)) {
+          moving.delete(from)
+          continue
+        }
         const value = await vault.get(from)
         // A record that cannot be opened now (the secret store is locked) is no reason to move the others without it: nothing is moved, and the next start asks again.
         if (value === undefined) throw new Error('locked')
@@ -147,7 +152,8 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
     const bytes = encoder.encode(JSON.stringify({ v: 1, entries }))
     const offer: HostOffer = {
       offered: { files: [{ path: FEED_CARRY_PATH, size: bytes.length }], values: {} },
-      read: async (path) => path === FEED_CARRY_PATH ? new Blob([bytes]).stream() : undefined,
+      // The bytes were sealed when the offer was made. A Delete that dropped a record since leaves the page nothing: it keeps none, and the next start offers again without the deleted site's.
+      read: async (path) => path === FEED_CARRY_PATH && [...moving.keys()].every((from) => vault.has(from)) ? new Blob([bytes]).stream() : undefined,
       imported: async (said: Imported) => {
         // A page that kept none of it (it says so, or lists nothing) leaves everything where it is; the next start offers it again.
         if (!said.ok || said.files.length !== 1 || said.files[0]?.path !== FEED_CARRY_PATH || said.files[0].size !== bytes.length) {

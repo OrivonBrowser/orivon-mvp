@@ -9,7 +9,8 @@ import { integrationSteps } from '../integration-steps.js'
 const ORIGIN = 'https://site.example'
 const SCORE = `${ORIGIN}#score`
 const DASH = `${ORIGIN}#dash`
-const GONE = 'integration:https://old.example#kept'
+const GONE = `integration:${ORIGIN}#kept`
+const OTHER_SITE = 'integration:https://other.example#kept'
 const principalOf = (id: string): string => `integration:${id}`
 
 const row = (id: string, type: IntegrationEntry['type']): IntegrationEntry =>
@@ -22,6 +23,8 @@ interface Options {
   readonly keepId?: boolean
   readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
   readonly noTell?: boolean
+  readonly noRegistry?: boolean
+  readonly alsoKeeping?: readonly string[]
   readonly tell?: (ended: readonly string[]) => void
 }
 
@@ -39,13 +42,15 @@ function rig (options: Options = {}) {
   })
   const steps = integrationSteps({
     chosen: options.chosen ?? [],
-    integrations: () => ({
-      entries: () => entries,
-      privateSession: options.privateSession === true,
-      namedUnreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false },
-      holdsUnreadable: () => (options.unread?.principals.length ?? 0) > 0 || options.unread?.unnamed === true
-    }),
-    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), GONE, ...options.unread?.principals ?? []],
+    integrations: () => options.noRegistry === true
+      ? undefined
+      : {
+          entries: () => entries,
+          privateSession: options.privateSession === true,
+          namedUnreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false },
+          holdsUnreadable: () => (options.unread?.principals.length ?? 0) > 0 || options.unread?.unnamed === true
+        },
+    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), GONE, ...options.unread?.principals ?? [], ...options.alsoKeeping ?? []],
     forgetCodeFiles: async (principal) => { calls.push(`files ${principal}`) },
     ...(options.keepId === true ? { keepId: true } : {}),
     connections: () => undefined,
@@ -120,10 +125,31 @@ describe('what a Delete tells the packages', () => {
     expect(tell).not.toHaveBeenCalled()
   })
 
-  it('tells nothing when the person kept the site\'s id: what is held for the site stays', async () => {
+  it('tells only the integrations the Delete removed when the person kept the site\'s id: a removal ends their principals whatever the box says, and the site\'s own and the kept files\' stay untold', async () => {
     const { plan, tell } = rig({ chosen: [SCORE], keepId: true })
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(tell).toHaveBeenCalledTimes(1)
+    expect(tell.mock.calls[0]?.[0]).toEqual([principalOf(SCORE)])
+  })
+
+  it('tells nothing when the person kept the site\'s id and no integration went with the Delete', async () => {
+    const { plan, tell } = rig({ keepId: true })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(tell).not.toHaveBeenCalled()
+  })
+
+  it('never tells the principal of another site, whatever a step listed for this one', async () => {
+    const { plan, tell } = rig({ chosen: [SCORE], alsoKeeping: [OTHER_SITE, 'https://other.example'] })
+    await deleteSiteData(plan, ORIGIN)
+    expect(tell.mock.calls[0]?.[0]).toEqual([ORIGIN, GONE, principalOf(SCORE)])
+    expect(tell.mock.calls[0]?.[0]).not.toContain(OTHER_SITE)
+    expect(tell.mock.calls[0]?.[0]).not.toContain('https://other.example')
+  })
+
+  it('tells only the site\'s own principal while the registry cannot be read: which integrations stay cannot be told', async () => {
+    const { plan, tell } = rig({ noRegistry: true })
+    await deleteSiteData(plan, ORIGIN)
+    expect(tell.mock.calls[0]?.[0]).toEqual([ORIGIN])
   })
 
   it('runs as before where nothing is told to the packages', async () => {

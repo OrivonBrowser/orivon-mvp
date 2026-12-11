@@ -29,15 +29,13 @@ describe('the door a package hears a Delete through', () => {
     expect(heard).toHaveBeenCalledExactlyOnceWith(ENDED)
   })
 
-  it('tells nothing to a package that lent none, and nothing at all when the Delete ended no principal', () => {
+  it('tells nothing when the Delete ended no principal', () => {
     const lent = vi.fn()
-    const never = vi.fn()
     lend('integration:https://a.example#node', lent)
     tellSiteDeleted([])
     expect(lent).not.toHaveBeenCalled()
     tellSiteDeleted(ENDED)
     expect(lent).toHaveBeenCalledTimes(1)
-    expect(never).not.toHaveBeenCalled()
   })
 
   it('hands each hearing a list of its own, so one cannot change what the next hears', () => {

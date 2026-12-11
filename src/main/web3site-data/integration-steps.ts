@@ -3,7 +3,7 @@
 // until its own removal has run, in a private window too (whose listing is empty). No Electron: every dependency comes in, so the
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
-import { principalKind } from '../../broker/policy/principal.js'
+import { parsePrincipal, principalKind } from '../../broker/policy/principal.js'
 import { restoreListGrant } from '../newtab/dashboard-commands.js'
 import { holdsListGrant } from '../newtab/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
@@ -184,6 +184,13 @@ export function installedPrincipalsOf (integrations: Pick<IntegrationsService, '
   return installedFrom(integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
 }
 
+/** Whether `principal` is the site's own or one of the site's integrations: a Delete ends no other site's principal. */
+function isOfSite (origin: string, principal: string): boolean {
+  if (principal === origin) return true
+  const parsed = parsePrincipal(principal)
+  return parsed?.kind === 'integration' && parsed.origin === origin
+}
+
 export interface IntegrationSteps {
   /** Sets aside the records of the site this version cannot read, when the question left them ticked. Runs first: every step after it reads what the records hold. */
   readonly keptRecords: DeleteStep
@@ -315,11 +322,15 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
         const gone = removedEnded.get(origin) ?? []
         keptEnded.delete(origin)
         removedEnded.delete(origin)
-        // A private window keeps nothing under an earlier version's principals. A person who kept the site's id (`keepId`) kept what is held for the site, so nothing it holds under the principals is dropped either.
-        if (deps.tell === undefined || deps.keepId === true || deps.integrations()?.privateSession === true) return
-        // The site's own principal ends with its grants. An integration that is installed now, whether its removal was refused or a row this build cannot read names it, keeps what it holds.
+        const registry = deps.integrations()
+        // A private window keeps nothing under an earlier version's principals.
+        if (deps.tell === undefined || registry?.privateSession === true) return
+        // The id box covers the site's id and what is held for the site, so unticked it leaves the site's own principal and those of its kept files out. An integration the Delete removed ended its principal whatever the box says. With no registry to read, which integrations stay cannot be told: only the site's own principal is told then.
+        const siteOwn = deps.keepId === true ? [] : registry === undefined ? [origin] : [origin, ...own]
+        // The site's own principal ends with its grants. An integration that is installed now, whether its removal was refused or a row this build cannot read names it, keeps what it holds. No other site's principal is told, whatever a step listed.
         const stays = new Set(installedPrincipals(origin))
-        const ended = [...new Set([origin, ...own, ...gone])].filter((principal) => !stays.has(principal))
+        const ended = [...new Set([...siteOwn, ...gone])].filter((principal) => !stays.has(principal) && isOfSite(origin, principal))
+        if (ended.length === 0) return
         try {
           deps.tell(ended)
         } catch {
