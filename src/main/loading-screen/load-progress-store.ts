@@ -28,7 +28,7 @@ export type ShippedRows = () => readonly Pick<IntegrationEntry, 'id' | 'type' | 
 export type ListedRowIds = ReadonlySet<string>
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
-const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
+const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...RESOLVER_TITLES, ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
 const INSTALLED = 'installed'
 
 /** The names every surface gives the load-order rows a shipped declaration brings, which are what a step of a load through one says it was done by. */

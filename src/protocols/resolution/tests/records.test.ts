@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -44,15 +44,6 @@ describe('SourceOffered', () => {
     expect(offered.sourceFault).toBe(false)
     expect(offered.row).toBe('https')
   })
-
-  it('is what GatewaysOffered is, for the row ipfs-gateways', () => {
-    const offered = new GatewaysOffered('your node could not')
-    expect(offered).toBeInstanceOf(SourceOffered)
-    expect(offered).toBeInstanceOf(ResolutionError)
-    expect(offered.row).toBe('ipfs-gateways')
-    expect(offered.failure).toBe('unavailable')
-    expect(offered.offersGateways).toBe(true)
-  })
 })
 
 describe('installedResolverTitle', () => {
@@ -62,8 +53,13 @@ describe('installedResolverTitle', () => {
     expect(installedResolverTitle('\u202e ')).toBe('Name resolver')
   })
 
+  it('reserves the name of every record type and of every key of one, which the three titles an IPFS or Swarm resolver carries are among', () => {
+    expect(RESOLVER_TITLES).toEqual(['IPFS', 'IPNS', 'Swarm', 'Arweave', 'Torrent', 'EthFS', 'Web3', 'HTTPS', 'HTTP'])
+    for (const title of RESOLVER_TITLES) expect(installedResolverTitle(title.toLowerCase())).toBe(`${title.toLowerCase()} (installed resolver)`)
+  })
+
   it('is qualified when the name would read as a resolver of Orivon\'s own, so an installed one is never shown as the built-in', () => {
-    for (const own of [...Object.values(RESOLVER_TITLES), 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
+    for (const own of [...RESOLVER_TITLES, 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
       expect(installedResolverTitle(own)).toMatch(/\(installed resolver\)$/)
     }
     expect(installedResolverTitle('Swarm nodes')).toBe('Swarm nodes')

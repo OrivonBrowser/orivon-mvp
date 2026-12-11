@@ -5,6 +5,7 @@ import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { BUILTIN_ROW_IDS, loadSlotsOf, rowWordsOf } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
+import { recordTypeDefinition } from '../../../standards/record-types/index.js'
 
 /** How a row's health reads: the words and the tone of the dot before them. */
 export interface LoadHealth {
@@ -70,23 +71,18 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
 
 /**
  * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. The words the integration gave the
- * row (`note`) are quoted after that, so a row can never read as one of the browser's own. A row that asks a server for IPFS or Swarm content says so, since every
+ * row (`note`) are quoted after that, so a row can never read as one of the browser's own. A row that asks a server for content of a record type only a block-hashing reader checks says so, since every
  * block it gets is checked and the server learns which content is opened.
  */
 export function installedNote (row: LoadOrderRow): string {
   const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
   const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
   const says = row.note === undefined ? brought : `${brought}, which says: "${row.note}"`
-  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${says}; ${server} sees which content you open` : says
-}
-
-/** The setting a note depends on, which the page follows from main. */
-export interface NoteSettings {
-  readonly lookupOn: boolean
+  return server !== undefined && recordTypeDefinition(row.kind ?? '')?.readerChecks === true ? `Verified. ${says}; ${server} sees which content you open` : says
 }
 
 /** The note under a row: a built-in's own words, or what an installed row's site says. */
-export function noteOf (row: LoadOrderRow, settings: NoteSettings): string {
+export function noteOf (row: LoadOrderRow): string {
   return rowWordsOf(row.id) === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
 }
 

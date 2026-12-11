@@ -8,6 +8,7 @@ import { createLiveRegistry } from '../../standards/live-registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
+import { pageHostedContentRecords } from '../install-refusals.js'
 import { keywordDetail } from '../planned-grants.js'
 import type { InstallPlan } from '../install-plan.js'
 import { ROOT, SHA, manifestRead, planDeps, providerTable, standardsWith, withUses } from './plan-support.js'
@@ -351,6 +352,10 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], entry: 'source.html' }))).toEqual(['not-runnable'])
       expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
       expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
+    it('says in the same words which records a page may not gather: the ones only a block-hashing reader checks, by their names', () => {
+      expect(pageHostedContentRecords('Example').words).toBe('Example gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.')
     })
 
     it('refuses a server named for a record type whose reader reads it from this computer alone, in words that say why, and lets one a reader asks of servers through', () => {

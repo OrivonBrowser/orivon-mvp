@@ -2,6 +2,8 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import { recordTypeName } from '../../protocols/resolution/record-type-words.js'
 import { UNREAD_SERVER_WORDS } from './unread-server.js'
 import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
 import type { KeptBundleKind } from './kept-words.js'
@@ -165,8 +167,11 @@ export const noAgentPanel = (name: string): Refusal =>
 export const agentPanelOutside = (name: string, panel: string): Refusal =>
   refusal('no-page', `${name} names ${panel} as the page to ask it through, which is not a file of its own site, so it cannot be added.`)
 
+/** The names of the record types only a block-hashing reader checks, said as a person reads them ("IPFS or Swarm"). */
+const checkedByReaderOnly = (): string => new Intl.ListFormat('en', { style: 'long', type: 'disjunction' }).format(RECORD_TYPES.filter((definition) => definition.readerChecks === true).map((definition) => recordTypeName(definition.recordType)))
+
 export const pageHostedContentRecords = (name: string): Refusal =>
-  refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
+  refusal('not-runnable', `${name} gathers ${checkedByReaderOnly()} content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
 
 /** A source that names a server to read from, for a record type whose reader reads it from the node on this computer alone: no row of it would load anything. */
 export const serverNotRead = (name: string): Refusal =>

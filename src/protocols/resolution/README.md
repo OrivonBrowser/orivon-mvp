@@ -16,10 +16,10 @@ here (Chromium resolves them), except as an `ipns://` address, whose DNSLink val
 
 **Not tied to Electron.** Durable.
 
-**What it depends on.** Nothing outside this directory, and three packages for the parsers of the record formats a name's records are written in: `multiformats` and `viem` ([`contenthash.ts`](contenthash.ts), [`text-records.ts`](text-records.ts), [`eth-call.ts`](eth-call.ts)) and `@scure/btc-signer` ([`coin-types.ts`](coin-types.ts)).
+**What it depends on.** Nothing outside this directory but [`../../standards/`](../../standards/): the record types' data (`record-types/`, which holds the name, text key and reader check of each record type that `record-type-words.ts`, `record-keys.ts` and `records.ts` read), `record-identity.ts` and `dns-name.ts`. And three packages for the parsers of the record formats a name's records are written in: `multiformats` and `viem` ([`contenthash.ts`](contenthash.ts), [`text-records.ts`](text-records.ts), [`eth-call.ts`](eth-call.ts)) and `@scure/btc-signer` ([`coin-types.ts`](coin-types.ts)).
 
 **What it must never import.** `electron`, `node:*`, any other package, every other `src/`
-directory, and the rest of `src/protocols/`. Every protocol, the registry, the verifier host and
+directory but `src/standards/`, and the rest of `src/protocols/`. Every protocol, the registry, the verifier host and
 the shell import it, so an edge out of it would reach all of them.
 
 **Owner stream.** `ens-ipfs`.

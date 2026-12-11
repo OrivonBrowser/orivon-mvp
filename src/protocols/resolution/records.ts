@@ -2,6 +2,7 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-types/index.js'
 import { lookalikeKey } from './lookalike.js'
 import { MAX_STEP_BY } from './progress.js'
 
@@ -90,10 +91,10 @@ export function isBuiltinSourceName (name: string): boolean {
   return readsAs(name, BUILTIN_SOURCES)
 }
 
-/** The names the built-in resolvers' steps go by on the loading screen. */
-export const RESOLVER_TITLES = { ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
+/** The names the built-in resolvers' steps go by on the loading screen, and so the ones no installed resolver may be shown by: the name of every record type and of every key of one, as the record types' data gives them. */
+export const RESOLVER_TITLES: readonly string[] = [...new Set(RECORD_TYPE_DEFINITIONS.flatMap((definition) => [definition.name, definition.key?.name].filter((name): name is string => name !== undefined)))]
 
-const BUILTIN_RESOLVER_TITLES = readingsOfAll(Object.values(RESOLVER_TITLES))
+const BUILTIN_RESOLVER_TITLES = readingsOfAll(RESOLVER_TITLES)
 
 /** What follows the name of an installed resolver that would read as one of Orivon's own. */
 const RESOLVER_QUALIFIER = ' (installed resolver)'
@@ -309,14 +310,6 @@ export class SourceHeld extends ResolutionError {
 export interface HeldThrough {
   readonly row?: string
   readonly nodes: readonly string[]
-}
-
-/** `SourceOffered` for public gateways. Nothing builds one now: a row that is asked about is a row of an integration, offered as any row is. */
-export class GatewaysOffered extends SourceOffered {
-  readonly offersGateways = true
-  constructor (message: string) {
-    super('ipfs-gateways', message)
-  }
 }
 
 /** The offer for `row`. */

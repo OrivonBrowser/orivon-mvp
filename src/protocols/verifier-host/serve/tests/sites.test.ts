@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GatewaysOffered, ResolutionError, SourceOffered } from '../../../resolution/records.js'
+import { ResolutionError, SourceOffered } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { setMode } from '../../../resolution/load-order.js'
@@ -420,13 +420,6 @@ describe('Sites -- stale-while-revalidate', () => {
     resolve.current = async () => { throw new Error('down') }
     await expect(sites.get('a.eth', P)).rejects.toThrow()
     expect(await sites.current('a.eth', P)).toBeUndefined()
-  })
-
-  it('keeps an offer of gateways when the deadline ends a mount, since the walk says so the moment the abort reaches it', async () => {
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
-    const searching: DataGatherer = { id: 'ipfs', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('the node did not find it in time')) }) }) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(searching)] })])
-    await expect(sitesOf(r, Date.now, 50).get('a.eth', P)).rejects.toBeInstanceOf(GatewaysOffered)
   })
 
   it('answers for the offer of any row when the deadline ends a mount, not only the gateways', async () => {

@@ -5,7 +5,7 @@
 
 import { CID } from 'multiformats/cid'
 import type { MountedSite } from '../resolution/providers.js'
-import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
+import { ResolutionError } from '../resolution/records.js'
 import type { SiteSource } from './serve/sites.js'
 import { MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, clipMessage } from './protocol.js'
 import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
@@ -53,7 +53,6 @@ const FAILURES: Readonly<Record<string, 'not-found' | 'unverifiable' | 'refused'
 export function codeFailure (error: unknown): CodeReply<never> {
   // A not-found error echoes the path the page chose, which percent-encoding can make nine times as long.
   const reason = clipMessage(error instanceof Error ? error.message : String(error))
-  if (error instanceof GatewaysOffered) return { ok: false, failure: 'unavailable', reason: clipMessage(`${error.message}; a read for code never goes to public gateways`) }
   if (error instanceof ResolutionError) return { ok: false, failure: FAILURES[error.failure] ?? 'unavailable', reason }
   return { ok: false, failure: 'unavailable', reason }
 }

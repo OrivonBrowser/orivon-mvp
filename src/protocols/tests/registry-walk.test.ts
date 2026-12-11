@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_YES, ROW_WORDS, setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
+import { RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
@@ -279,15 +279,6 @@ describe('ProtocolRegistry.walk', () => {
     expect((offered as SourceOffered).row).toBe(IPFS_GATEWAYS)
     expect(gateways.calls).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('keeps the offer of gateways a source made when the load runs out of time', async () => {
-    const controller = new AbortController()
-    const node = source(IPFS_NODE, async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('node too slow')) }) }))
-    const walking = registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], request({ order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off'), signal: controller.signal })).catch((e: unknown) => e)
-    await vi.advanceTimersByTimeAsync(10)
-    controller.abort()
-    expect(await walking).toBeInstanceOf(GatewaysOffered)
   })
 
   it('tells loading() of each row just before it is tried', async () => {

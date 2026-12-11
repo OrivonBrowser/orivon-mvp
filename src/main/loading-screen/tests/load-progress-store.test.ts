@@ -338,7 +338,7 @@ describe('LoadProgressStore: the loads a report tells', () => {
     const { BUILTIN_ROW_IDS, rowNameOf } = await import('../../../protocols/resolution/load-order.js')
     const { RESOLVER_TITLES, installedResolverTitle } = await import('../../../protocols/resolution/records.js')
     const store = storeOf()
-    const names = [...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))]
+    const names = [...RESOLVER_TITLES, ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))]
     expect(installedResolverTitle('ENS')).not.toBe('ENS')
     names.forEach((by, index) => { store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', loadAt(index, { steps: [{ ...NAME, by }], ended: 'loaded' })) })
     expect(store.readings().map((reading) => reading.steps[0]?.by).reverse()).toEqual(names)

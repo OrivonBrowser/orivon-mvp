@@ -36,8 +36,7 @@ describe('the record types Orivon defines', () => {
     }
   })
 
-  // The constant arrives with the ENS text records (src/protocols/resolution/record-keys.ts, exporting RECORD_KEYS);
-  // from then on this test runs, and until then the report shows it skipped.
+  // The constant that gathers the keys (src/protocols/resolution/record-keys.ts, exporting RECORD_KEYS) reads them from the files.
   const keys = join(import.meta.dirname, '../../protocols/resolution/record-keys.ts')
   it.skipIf(!existsSync(keys))('every record type has its key in the one ENS constant', async () => {
     const { RECORD_KEYS } = await import(/* @vite-ignore */ keys) as { RECORD_KEYS: Record<string, string> }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useEngineSource } from '../../browsing/search-engines.js'
 import { SHIPPED_WEB2, SHIPPED_WEB3, rowOf } from '../../browsing/tests/shipped-engines.js'
-import { DEFAULT_LOAD_ORDER, ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
 
@@ -133,7 +133,8 @@ describe('the settings schema', () => {
   it('leaves the load order to the registry, and holds none of the settings the IPFS package keeps now', () => {
     expect('web3.loadOrder' in SETTINGS).toBe(false)
     expect('web3.ipfsSource' in SETTINGS).toBe(false)
-    expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBeUndefined()
+    expect(DEFAULT_LOAD_ORDER.map((row) => row.id)).not.toContain('ipfs-node')
+    expect(DEFAULT_LOAD_ORDER.map((row) => row.id)).not.toContain('ipfs-gateways')
     for (const key of ['web3.ipfsLookupService', 'web3.ipfsPublishRelay', 'web3.ipfsKeepAnnounced', 'web3.ipfsOpenPort']) expect(key in SETTINGS, `${key} is the package's, carried to its page once`).toBe(false)
   })
 
