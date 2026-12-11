@@ -1,7 +1,7 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseAuthorization, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseAuthorization, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseNextParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
@@ -176,10 +176,31 @@ export async function request (broker: Broker, origin: string, params: UseReques
   if (params.ask === false && !heldAsIs(broker, origin, params, ctx, caller)) return params.codes.map(() => null)
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
+  await providersDecided(router, params.codes, plan.origin, abandoned)
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
   }))
+}
+
+/**
+ * A code no provider answers yet, whose providers are being decided (the wallet's Accounts are read at start, so a restored page that asks at load finds the wallet only once the first
+ * read ends), is waited for once, so the page is given its handle and not `null`. The wait ends with the decision or with the request itself (`abandoned`: its own time, or its page
+ * leaving), and adds no time of its own; a code nothing is deciding for is not waited for at all.
+ */
+async function providersDecided (router: UseRouter | undefined, codes: readonly string[], caller: string, abandoned: AbortSignal): Promise<void> {
+  if (router?.settling === undefined) return
+  const lacking = codes.filter((code) => !router.hasProvider(code, caller))
+  const waits = lacking.flatMap((code) => router.settling?.(code) ?? [])
+  if (waits.length === 0 || abandoned.aborted) return
+  const began = Date.now()
+  await new Promise<void>((resolve) => {
+    const end = (): void => { abandoned.removeEventListener('abort', end); resolve() }
+    abandoned.addEventListener('abort', end, { once: true })
+    void Promise.allSettled(waits).then(end)
+  })
+  // For the report: the codes the request waited for and how the wait ended, never the asker.
+  console.warn(`[use] a request of ${lacking.map(named).join(',')} found no provider while its providers were being decided, and waited ${String(Date.now() - began)} ms: ${abandoned.aborted ? 'its time ran out or its page left' : 'they were decided'}`)
 }
 
 /**

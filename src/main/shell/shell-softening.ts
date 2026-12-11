@@ -14,8 +14,8 @@ import type { QuestionBadge } from './question/question-rows.js'
 export interface ShellSofteningDeps {
   /** The trust the shield would show for an origin as the tab `tab` shows it, from any window; `undefined` when there is no window to ask. The tab's document decides, not the mount the site holds now. */
   readonly siteTrustFor: (origin: string, tab: number) => Promise<SiteTrust | null> | undefined
-  /** The web contents id of the tab showing `origin` that decides a prompt for the origin (`strictestTab`); undefined when no tab shows it. */
-  readonly tabOn: (origin: string) => number | undefined
+  /** The web contents id of the tab that decides a prompt for `origin` (`questionTabOn`): `asking` is the tab that asked, when the question knows it; undefined when no tab is known. */
+  readonly tabOn: (origin: string, asking?: number) => number | undefined
   /** `consent.softenForLevel4`. */
   readonly enabled: () => boolean
   /** `wallet.connectAtLevel4`. */
@@ -58,13 +58,24 @@ export function strictestTabOn<T> (tabs: readonly T[], origin: string, loads: { 
   return strictestTab(tabs, (tab) => loads.uncheckedHttpIn(tab, origin) || loads.uncheckedHttpsIn(tab, origin))
 }
 
+/**
+ * The web contents id of the tab whose document decides a question about `origin`: a tab that shows the origin from a server nothing checked (`strictestTabOn`), so the question is
+ * softened only if no tab shows it from one; with none, the tab that asked (`asking`), which may not show the origin yet when the question is drawn; with no asker known, the first
+ * tab that shows it, and none when no tab does.
+ */
+export function questionTabOn<T extends { readonly id: number }> (tabs: readonly T[], origin: string, loads: { readonly uncheckedHttpIn: (tab: T, origin: string) => boolean, readonly uncheckedHttpsIn: (tab: T, origin: string) => boolean }, asking?: number): number | undefined {
+  const strictest = strictestTabOn(tabs, origin, loads)
+  const unchecked = strictest !== undefined && (loads.uncheckedHttpIn(strictest, origin) || loads.uncheckedHttpsIn(strictest, origin))
+  return unchecked || asking === undefined ? strictest?.id : asking
+}
+
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {
   return createScoreSoftening({
     developerOverride: scoreLevelOverrideFor,
     enabled: deps.enabled,
     ...(deps.connectAtLevel4 === undefined ? {} : { connectAtLevel4: deps.connectAtLevel4 }),
-    shownScore: async (origin) => {
-      const tab = deps.tabOn(origin)
+    shownScore: async (origin, asking) => {
+      const tab = deps.tabOn(origin, asking)
       const trust = tab === undefined ? null : await deps.siteTrustFor(origin, tab) ?? null
       return shownScoreOf(web3Score(trust), trust?.mix)
     },

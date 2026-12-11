@@ -429,6 +429,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const forBroker: StreamingUseRouter = {
     // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
     hasProvider: (code, caller) => hasProviderFor(code, false, caller),
+    // Only a code the registry defines has providers being decided: the table is asked for the module's own code.
+    settling: (code) => { const module = registry.lookup(code); return module === null ? undefined : providers.settling?.(module.code) },
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
     call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false, undefined, call.proof),
     stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false, undefined, call.proof)

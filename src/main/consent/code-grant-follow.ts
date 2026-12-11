@@ -1,5 +1,6 @@
 // What the question for a wallet code does while it is open: an installed Account that answers its first list after the question was drawn, or
-// whose first list failed and is read again meanwhile, is offered in it. Listening for the change is what makes the wallet read that list again.
+// whose first list failed and is read again meanwhile, is offered in it, and so is the wallet's first offer when it came after the question
+// stopped waiting for it. Listening for the change is what makes the wallet read that list again.
 // The wallet says when its Accounts changed, the prompt asks it for its offer again, and when the question would now read differently the open
 // question is changed to read so (`../shell/question/ask-question.ts`'s `follow`). Nothing is picked for the person: what they picked stays
 // while the entry stays, and an answer given before the change is the one that stands.
@@ -13,8 +14,8 @@ const changeOf = (spec: QuestionSpec): QuestionChange => ({ detail: spec.detail,
 const sameChange = (a: QuestionChange, b: QuestionChange): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 export interface FollowedOffer {
-  /** The offer the open question was last drawn from: the one an answer is settled with, since its entries are the ones the panel showed. */
-  readonly current: () => ConnectOffer
+  /** The offer the open question was last drawn from: the one an answer is settled with, since its entries are the ones the panel showed. Undefined while the question has been drawn with none: an answer then settles nothing with the wallet. */
+  readonly current: () => ConnectOffer | undefined
   /** What `askCaller` is given, to change the open question when the offer changes. */
   readonly follow: NonNullable<AskOptions['follow']>
 }
@@ -29,10 +30,13 @@ export interface FollowDeps {
   readonly specOf: (offer: ConnectOffer) => QuestionSpec
 }
 
-/** Follows the wallet's Accounts for a question drawn from `drawn.offer`; nothing to follow when there was no offer or the wallet cannot say its Accounts changed. */
+/**
+ * Follows the wallet's Accounts for a question drawn from `drawn.offer`, which is undefined for one drawn with none: the wallet's first read then ends, and the question
+ * gains its offer. Nothing to follow when the wallet cannot say its Accounts changed.
+ */
 export function followOffer ({ wallet, drawn, again, specOf }: FollowDeps): FollowedOffer | undefined {
   const listen = wallet?.onAccountsChange?.bind(wallet)
-  if (listen === undefined || drawn.offer === undefined) return undefined
+  if (listen === undefined) return undefined
   let offer = drawn.offer
   let spec = drawn.spec
   return {

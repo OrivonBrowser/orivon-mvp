@@ -124,6 +124,52 @@ describe('use.request', () => {
     expect(asked).toBe(0)
   })
 
+  it('waits once for the providers of a code that are being decided, then answers its handle, and answers null at once when nothing is being decided', async () => {
+    const w = world()
+    grantAll(w)
+    let decided = false
+    let settlings = 0
+    let end!: () => void
+    const deciding = new Promise<void>((resolve) => { end = () => { decided = true; resolve() } })
+    const router: UseRouter = { hasProvider: () => decided, settling: () => { settlings += 1; return decided ? undefined : deciding }, call: async () => 1 }
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const waiting = handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: router }))
+    let answered = false
+    void waiting.then(() => { answered = true })
+    await tick()
+    expect(answered, 'held while the providers are being decided').toBe(false)
+    end()
+    expect(await waiting).toMatchObject({ ok: true, result: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
+    expect(settlings).toBe(1)
+    expect(warn.mock.calls.map((line) => String(line[0])), 'one line for the report: the code and how the wait ended, no site').toEqual([expect.stringMatching(/^\[use\] a request of BTC_NET_0_1 found no provider while its providers were being decided, and waited \d+ ms: they were decided$/)])
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain(APP)
+    warn.mockRestore()
+
+    decided = false
+    settlings = 0
+    const nothing: UseRouter = { hasProvider: () => false, settling: () => { settlings += 1; return undefined }, call: async () => 1 }
+    const at = Date.now()
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: nothing }))).toMatchObject({ ok: true, result: [null] })
+    expect(Date.now() - at, 'no wait for a code nothing is deciding for').toBeLessThan(500)
+    expect(settlings).toBe(1)
+  })
+
+  it('does not ask what is being decided for a code that has a provider, and adds no time to the request\'s own', async () => {
+    const w = world()
+    grantAll(w)
+    let settlings = 0
+    const served: UseRouter = { hasProvider: () => true, settling: () => { settlings += 1; return undefined }, call: async () => 1 }
+    expect(await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctxWith({ standards: served }))).toMatchObject({ ok: true })
+    expect(settlings).toBe(0)
+
+    const never: UseRouter = { hasProvider: () => false, settling: () => new Promise<void>(() => {}), call: async () => 1 }
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET], groups: ['read'] }, 60), w.transport, undefined, ctxWith({ standards: never }))
+    expect(response, 'the request ends at its own time, as any request does').toMatchObject({ ok: false, code: 'timeout' })
+    quiet.mockRestore()
+  })
+
   it('asks the provider table about the principal the broker derived, never one from the payload', async () => {
     const w = world()
     grantAll(w)
