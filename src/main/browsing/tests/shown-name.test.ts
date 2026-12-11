@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { shownAt } from '../shown-name.js'
+import { identifierOfName, shownAt } from '../shown-name.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { claimIpfsAndSwarm, ipfsAndSwarmClaims } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
@@ -140,5 +140,28 @@ describe('shownAt, for a page an integration serves for a scheme it claims', () 
 
   it('is unnamed once the scheme is no longer claimed', () => {
     expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://hello', false)).toEqual({ kind: 'unnamed' })
+  })
+})
+
+describe('identifierOfName', () => {
+  const pointer = 'ab'.repeat(20)
+
+  it('is the cid: identifier of a name in the form its record type fixes for a content id', () => {
+    expect(identifierOfName('ipfs', CID)).toBe(`cid:${CID}`)
+    expect(identifierOfName('bzz', referenceCid(REFERENCE))).toBe(`cid:${referenceCid(REFERENCE)}`)
+  })
+
+  it('is the record type\'s own identifier for a name without its 0x, whichever way it is written', () => {
+    expect(identifierOfName('ethfs', `0x${pointer}`)).toBe(`ethfs:${pointer}`)
+    expect(identifierOfName('ethfs', pointer)).toBe(`ethfs:${pointer}`)
+  })
+
+  it('is undefined for a name that is no identifier of the record type, and for a record type that does not exist', () => {
+    expect(identifierOfName('ipfs', CID_V0)).toBeUndefined()
+    expect(identifierOfName('ipfs', CID.toUpperCase())).toBeUndefined()
+    expect(identifierOfName('ipfs', referenceCid(REFERENCE))).toBeUndefined()
+    expect(identifierOfName('bzz', CID)).toBeUndefined()
+    expect(identifierOfName('ethfs', `0x${pointer.slice(1)}`)).toBeUndefined()
+    expect(identifierOfName('nothing', CID)).toBeUndefined()
   })
 })
