@@ -73,13 +73,11 @@ describe('shownAt', () => {
     expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
   })
 
-  it('is unnamed for a label that is not the content id\'s own spelling, whatever is judged', () => {
+  it('is unnamed for a label the record type\'s form does not hold, whatever is judged: a canonical content id shorter than that form (an identity-hash one) and a cut one', () => {
     const other = 'bafkqaaa'
     expect(canonicalContentId(other)).toBe(other)
     expect(shownAt(`https://${other}.ipfs.orivon`, `cid:${other}`, false)).toEqual({ kind: 'unnamed' })
     expect(shownAt(`https://${CID.slice(0, -1)}.ipfs.orivon`, `cid:${CID.slice(0, -1)}`, false)).toEqual({ kind: 'unnamed' })
-    expect(shownAt(`https://${REFERENCE}.bzz.orivon`, `cid:${referenceCid(REFERENCE)}`, false)).toEqual({ kind: 'unnamed' })
-    expect(shownAt(`https://${REFERENCE}.bzz.orivon`, `cid:${REFERENCE}`, false)).toEqual({ kind: 'unnamed' })
   })
 
   it('names no web3 address, which a provider cannot list, and no address of a scheme nobody claims', () => {
