@@ -27,7 +27,7 @@ const OWN_NODE_GROUPS = ['checks', 'uploads', 'ownUploads', 'readBacks', 'verdic
 
 /** Every key and every word the section may hold. */
 export const SECTION_WORDS: readonly string[] = [...new Set([
-  'key', 'plainLeft', 'chainCalls', 'broadcasts', 'allowed', 'refused', 'storage', 'batch', 'feedCreates', 'feedUpdates', 'chosen', 'lastCheck', 'builtin', 'own', 'never', ...OWN_NODE_GROUPS,
+  'earlierFeeds', 'dropped', 'failed', 'key', 'plainLeft', 'chainCalls', 'broadcasts', 'allowed', 'refused', 'storage', 'batch', 'feedCreates', 'feedUpdates', 'chosen', 'lastCheck', 'builtin', 'own', 'never', ...OWN_NODE_GROUPS,
   ...KEY_STATES, ...CHECK_OUTCOMES, ...UPLOAD_OUTCOMES, ...READ_BACKS, ...VERDICT_KINDS, ...Object.keys(BATCH_STATES), ...CHAIN_NAMES, ...CHAIN_OUTCOMES, ...REFUSALS, ...FEED_OUTCOMES
 ])]
 
@@ -42,6 +42,8 @@ export interface SectionSources {
   readonly counts?: () => OwnNodeCountsReading | undefined
   /** Which node publishes: `builtin` or `own`. */
   readonly chosen?: () => string
+  /** What the Deletes of this run did to the records an earlier version kept for a site: how many they dropped, and how many could not drop them all. */
+  readonly earlierFeeds?: () => { readonly dropped: number, readonly failed: number }
 }
 
 /** The functions the node's page counts that fitting never drops: a transaction sent, and a call the node was refused, are the rarest and the ones a report is read for. */
@@ -152,6 +154,8 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
       ...Object.fromEntries(FEED_KINDS.filter((kind) => Object.keys(feeds[kind]).length > 0).map((kind) => [FEED_KEY[kind], feeds[kind]])),
       ...ownNodeGroups(reading)
     }
+    const earlier = sources.earlierFeeds?.()
+    const forgotten = earlier === undefined ? [] : Object.entries(earlier).filter(([, count]) => count > 0)
     const build = (calls: Calls, kept: Record<string, Counted>): ReportSection => ({
       key,
       plainLeft: sources.plainLeft(),
@@ -160,6 +164,7 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
       storage: { batch: sources.batch() },
       ...named,
       ...(reading === undefined ? {} : { lastCheck: reading.lastCheck }),
+      ...(forgotten.length === 0 ? {} : { earlierFeeds: Object.fromEntries(forgotten) }),
       ...kept
     })
     return fitted(counts.calls, groups, build)
