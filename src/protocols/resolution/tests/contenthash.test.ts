@@ -9,6 +9,7 @@ import { hexToBytes } from 'viem'
 import { decodeContenthash } from '../contenthash.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
+import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, swarmContent } from './content-pointers.test-helpers.js'
 
 const DAG_PB = 0x70
 const RAW = 0x55
@@ -36,23 +37,23 @@ describe('decodeContenthash', () => {
   })
 
   it('decodes ipfs to a CIDv1 string', () => {
-    expect(decodeContenthash(contenthash(0xe3, dagPb.bytes))).toEqual({ kind: 'ipfs', cid: dagPb.toString() })
+    expect(decodeContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(ipfsContent(dagPb.toString()))
     const raw = CID.createV1(RAW, content)
-    expect(decodeContenthash(contenthash(0xe3, raw.bytes))).toEqual({ kind: 'ipfs', cid: raw.toString() })
+    expect(decodeContenthash(contenthash(0xe3, raw.bytes))).toEqual(ipfsContent(raw.toString()))
   })
 
   it('upgrades a stored CIDv0 to v1', () => {
     const v0 = CID.createV0(content)
-    expect(decodeContenthash(contenthash(0xe3, v0.bytes))).toEqual({ kind: 'ipfs', cid: v0.toV1().toString() })
+    expect(decodeContenthash(contenthash(0xe3, v0.bytes))).toEqual(ipfsContent(v0.toV1().toString()))
   })
 
   it('decodes an ipns key to its canonical base36 libp2p-key form', () => {
-    expect(decodeContenthash(contenthash(0xe5, CID.createV1(LIBP2P_KEY, ed25519Key).bytes))).toEqual({ kind: 'ipns-key', key: keyName })
+    expect(decodeContenthash(contenthash(0xe5, CID.createV1(LIBP2P_KEY, ed25519Key).bytes))).toEqual(ipnsKey(keyName))
   })
 
   it('canonicalises a key stored under another codec, as older records do', () => {
     const peerId = CID.createV1(DAG_PB, content)
-    expect(decodeContenthash(contenthash(0xe5, peerId.bytes))).toEqual({ kind: 'ipns-key', key: CID.createV1(LIBP2P_KEY, content).toString(base36) })
+    expect(decodeContenthash(contenthash(0xe5, peerId.bytes))).toEqual(ipnsKey(CID.createV1(LIBP2P_KEY, content).toString(base36)))
   })
 
   it('decodes a DNS name in identity-hash form as DNSLink, lowercased', () => {
@@ -78,7 +79,7 @@ describe('decodeContenthash', () => {
       const bytes = Uint8Array.from({ length: 32 }, (_, i) => i * 8 + 1)
       const expected = Buffer.from(bytes).toString('base64url')
       expect(expected).toHaveLength(43)
-      expect(decodeContenthash(contenthash(0xb29910, bytes))).toEqual({ kind: 'arweave', id: expected })
+      expect(decodeContenthash(contenthash(0xb29910, bytes))).toEqual(arweaveContent(expected))
     })
 
     it('refuses a value that is not 32 bytes', () => {
@@ -92,11 +93,11 @@ describe('decodeContenthash', () => {
     const cidWith = (codec: number, hashCode = KECCAK_256) => CID.createV1(codec, Digest.create(hashCode, reference))
 
     it('reads the live swarm.eth value as a swarm CID of that keccak-256 reference', () => {
-      expect(decodeContenthash(hexToBytes(SWARM_ETH.contenthash as `0x${string}`))).toEqual({ kind: 'swarm', cid: referenceCid(SWARM_ETH.feedManifestRoot) })
+      expect(decodeContenthash(hexToBytes(SWARM_ETH.contenthash as `0x${string}`))).toEqual(swarmContent(referenceCid(SWARM_ETH.feedManifestRoot)))
     })
 
     it('canonicalises whatever codec a value carries, since the content is verified by its hash alone', () => {
-      const expected = { kind: 'swarm', cid: cidWith(SWARM_MANIFEST).toString() }
+      const expected = swarmContent(cidWith(SWARM_MANIFEST).toString())
       expect(decodeContenthash(contenthash(0xe4, cidWith(0x03fa).bytes))).toEqual(expected)
       expect(decodeContenthash(contenthash(0xe4, cidWith(RAW).bytes))).toEqual(expected)
     })
@@ -123,8 +124,8 @@ describe('decodeContenthash', () => {
     const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
     it('reads the UTF-8 text of an eth:// address as the File it names, in lower case', () => {
-      expect(decodeContenthash(text(`eth://${POINTER}`))).toEqual({ kind: 'ethfs', pointer: POINTER })
-      expect(decodeContenthash(text(`eth://0x${'AB'.repeat(20)}`))).toEqual({ kind: 'ethfs', pointer: POINTER })
+      expect(decodeContenthash(text(`eth://${POINTER}`))).toEqual(ethfsFile(POINTER))
+      expect(decodeContenthash(text(`eth://0x${'AB'.repeat(20)}`))).toEqual(ethfsFile(POINTER))
     })
 
     it('reads nothing as another codec when the pointer is wrong: the value is unsupported', () => {
@@ -142,7 +143,7 @@ describe('decodeContenthash', () => {
     })
 
     it('leaves an ENSIP-7 contenthash as it was', () => {
-      expect(decodeContenthash(contenthash(0xe3, dagPb.bytes))).toEqual({ kind: 'ipfs', cid: dagPb.toString() })
+      expect(decodeContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(ipfsContent(dagPb.toString()))
     })
   })
 })

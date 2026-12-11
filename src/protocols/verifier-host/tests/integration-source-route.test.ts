@@ -7,11 +7,12 @@ import { createGatherAsker } from '../gather-asker.js'
 import type { GatherAsk, GatherAsker } from '../gather-asker.js'
 import { createIntegrationSource } from '../integration-source.js'
 import type { FetchRoute, FromHost, GatherSource } from '../protocol.js'
+import { arweaveContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROW = 'https://arweave.example#arw-source'
 const ARW = 'a'.repeat(43)
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
-const arweave = (): NameRecord => ({ type: 'arw', pointer: { kind: 'arweave', id: ARW }, provenance: { via: 'fixture' } })
+const arweave = (): NameRecord => ({ type: 'arw', pointer: arweaveContent(ARW), provenance: { via: 'fixture' } })
 
 /** An asker that answers each call of a small site, recording what it was asked. */
 function recording (): { readonly asker: GatherAsker, readonly asked: GatherAsk[] } {

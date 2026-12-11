@@ -12,10 +12,11 @@ import type { TunnelOfTable } from '../sites.js'
 import { TunnelLatch } from '../../tunnel-latch.js'
 import type { TunnelWatch } from '../../tunnel-latch.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
 const site: MountedSite = { gatherer: 'stub', root: { identity: `cid:${CID_A}` }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 interface Made { readonly host: string, readonly partition: string, readonly progress: LoadProgress, readonly stepsAtClaim: readonly string[] }

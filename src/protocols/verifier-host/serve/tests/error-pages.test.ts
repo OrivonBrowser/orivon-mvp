@@ -4,6 +4,7 @@ import type { NameRecord } from '../../../resolution/records.js'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { errorPageHeaders, renderErrorPage } from '../error-pages.js'
 import type { SourceOffer, VerifierPage } from '../error-pages.js'
+import { arweaveContent, magnetContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const offerOf = (row: string, extra: Partial<SourceOffer> = {}): SourceOffer => ({ row, href: `/.orivon/load-through?source=${row}&token=t&to=%2F`, tunnelled: false, ...extra })
 const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
@@ -159,7 +160,7 @@ describe('the not-found page', () => {
 
 describe('the unsupported page', () => {
   it('names Arweave content and the record it came from', () => {
-    const { html } = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('arw', { kind: 'arweave', id: 'abc' }, 'content.arw')])
+    const { html } = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('arw', arweaveContent('abc'), 'content.arw')])
     expect(html).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
   })
 
@@ -174,7 +175,7 @@ describe('the unsupported page', () => {
   })
 
   it('names a torrent the same way, and keeps the general words for anything else', () => {
-    const magnet = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }, 'content.magnet')]).html
+    const magnet = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('magnet', magnetContent('a'.repeat(40), 1), 'content.magnet')]).html
     expect(magnet).toContain('This name points to a torrent (content.magnet), which this version of Orivon cannot load yet.')
     expect(renderErrorPage('unsupported', 'a.eth', 'd').html).toContain('points to content this version of Orivon cannot load and verify')
   })

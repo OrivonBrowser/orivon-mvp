@@ -3,6 +3,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence, recordedResolverName } from '../name-evidence.js'
 import type { HeldRowOf } from '../name-evidence.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The row of the person's name resolvers that chose a page's record is named in the evidence, so the page can be held to what that resolver is rated at.
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -17,7 +18,7 @@ function provenance (overrides: Partial<SiteProvenance> = {}): SiteProvenance {
     host: 'site.fixturens',
     resolver: 'name-resolver',
     root: { identity: `cid:${CID}` },
-    pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'First names', proven: false } }],
+    pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'First names', proven: false } }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,
     ...overrides
@@ -88,7 +89,7 @@ describe('a name resolver of a package the build carries', () => {
   const carriedRow = (handle: string): boolean => handle === 'r1'
   const said = (overrides: { readonly proven?: boolean, readonly provedBy?: readonly string[] } = {}): SiteProvenance => provenance({
     nameRow: 'r1',
-    pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Names (installed resolver)', proven: overrides.proven ?? false, ...(overrides.provedBy === undefined ? {} : { provedBy: overrides.provedBy }) } }]
+    pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Names (installed resolver)', proven: overrides.proven ?? false, ...(overrides.provedBy === undefined ? {} : { provedBy: overrides.provedBy }) } }]
   })
 
   it('is worded as the nodes its reads went through when it did not prove the name, as a node that said so is', () => {

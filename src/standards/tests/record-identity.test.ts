@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../../protocols/resolution/records.js'
 import { referenceCid } from '../../protocols/swarm/reference.js'
 import { checkAddressReport, checkReport, recordIdentity, reportedIdentity } from '../record-identity.js'
+import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const IPFS_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
@@ -19,39 +20,39 @@ const named = (type: RecordType, pointer: ContentPointer, report: Parameters<typ
 
 describe('a record that names content by its hash fixes the identity', () => {
   it('accepts exactly the identity each kind of record names', () => {
-    expect(named('ipfs', { kind: 'ipfs', cid: IPFS_CID }, cidReport(IPFS_CID))).toEqual({ ok: true, fixed: true })
-    expect(named('bzz', { kind: 'swarm', cid: SWARM_CID }, cidReport(SWARM_CID))).toEqual({ ok: true, fixed: true })
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { identity: `arw:${ARWEAVE_ID}` })).toEqual({ ok: true, fixed: true })
-    expect(named('magnet', { kind: 'magnet', infohash: HEX_64, version: 2 }, { identity: `btmh:1220${HEX_64}` })).toEqual({ ok: true, fixed: true })
-    expect(named('magnet', { kind: 'magnet', infohash: HEX_40, version: 1 }, { identity: `btih:${HEX_40}` })).toEqual({ ok: true, fixed: true })
-    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:${HEX_40}` })).toEqual({ ok: true, fixed: true })
+    expect(named('ipfs', ipfsContent(IPFS_CID), cidReport(IPFS_CID))).toEqual({ ok: true, fixed: true })
+    expect(named('bzz', swarmContent(SWARM_CID), cidReport(SWARM_CID))).toEqual({ ok: true, fixed: true })
+    expect(named('arw', arweaveContent(ARWEAVE_ID), { identity: `arw:${ARWEAVE_ID}` })).toEqual({ ok: true, fixed: true })
+    expect(named('magnet', magnetContent(HEX_64, 2), { identity: `btmh:1220${HEX_64}` })).toEqual({ ok: true, fixed: true })
+    expect(named('magnet', magnetContent(HEX_40, 1), { identity: `btih:${HEX_40}` })).toEqual({ ok: true, fixed: true })
+    expect(named('ethfs', ethfsFile(`0x${HEX_40}`), { identity: `ethfs:${HEX_40}` })).toEqual({ ok: true, fixed: true })
   })
 
   it('refuses another identity of the same kind, even one a provider rated', () => {
-    const refused = named('ipfs', { kind: 'ipfs', cid: IPFS_CID }, cidReport(OTHER_CID))
+    const refused = named('ipfs', ipfsContent(IPFS_CID), cidReport(OTHER_CID))
     expect(refused).toEqual({ ok: false, reason: `the record names cid:${IPFS_CID}, and the source reported cid:${OTHER_CID}` })
-    expect(named('bzz', { kind: 'swarm', cid: SWARM_CID }, cidReport(OTHER_SWARM)).ok).toBe(false)
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { identity: `arw:${OTHER_ARWEAVE}` }).ok).toBe(false)
-    expect(named('magnet', { kind: 'magnet', infohash: HEX_64, version: 2 }, { identity: `btmh:1220${'cd'.repeat(32)}` }).ok).toBe(false)
-    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:${'ef'.repeat(20)}` }).ok).toBe(false)
-    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:0x${HEX_40}` }).ok).toBe(false)
+    expect(named('bzz', swarmContent(SWARM_CID), cidReport(OTHER_SWARM)).ok).toBe(false)
+    expect(named('arw', arweaveContent(ARWEAVE_ID), { identity: `arw:${OTHER_ARWEAVE}` }).ok).toBe(false)
+    expect(named('magnet', magnetContent(HEX_64, 2), { identity: `btmh:1220${'cd'.repeat(32)}` }).ok).toBe(false)
+    expect(named('ethfs', ethfsFile(`0x${HEX_40}`), { identity: `ethfs:${'ef'.repeat(20)}` }).ok).toBe(false)
+    expect(named('ethfs', ethfsFile(`0x${HEX_40}`), { identity: `ethfs:0x${HEX_40}` }).ok).toBe(false)
   })
 
   it('refuses a report of another kind than the record names, whatever the form', () => {
-    expect(named('ipfs', { kind: 'ipfs', cid: IPFS_CID }, { identity: `arw:${ARWEAVE_ID}` }).ok).toBe(false)
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, cidReport(IPFS_CID)).ok).toBe(false)
-    expect(named('magnet', { kind: 'magnet', infohash: HEX_64, version: 2 }, { identity: `btih:${HEX_40}` }).ok).toBe(false)
+    expect(named('ipfs', ipfsContent(IPFS_CID), { identity: `arw:${ARWEAVE_ID}` }).ok).toBe(false)
+    expect(named('arw', arweaveContent(ARWEAVE_ID), cidReport(IPFS_CID)).ok).toBe(false)
+    expect(named('magnet', magnetContent(HEX_64, 2), { identity: `btih:${HEX_40}` }).ok).toBe(false)
   })
 
   it('compares in the canonical spelling: hashes in lower case, an Arweave id exactly', () => {
-    expect(named('ipfs', { kind: 'ipfs', cid: IPFS_CID.toUpperCase() }, cidReport(IPFS_CID)).ok).toBe(true)
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { identity: `arw:${ARWEAVE_ID.toLowerCase()}` }).ok).toBe(false)
+    expect(named('ipfs', ipfsContent(IPFS_CID.toUpperCase()), cidReport(IPFS_CID)).ok).toBe(true)
+    expect(named('arw', arweaveContent(ARWEAVE_ID), { identity: `arw:${ARWEAVE_ID.toLowerCase()}` }).ok).toBe(false)
   })
 })
 
 describe('a mutable pointer leaves the choice to the source, which reports its own kind of identity', () => {
   const pointers: Array<[string, ContentPointer, readonly PointerStep[]]> = [
-    ['an IPNS key', { kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' }, []],
+    ['an IPNS key', ipnsKey('k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'), []],
     ['a DNSLink', { kind: 'dnslink', domain: 'example.org' }, []]
   ]
 
@@ -67,15 +68,15 @@ describe('a mutable pointer leaves the choice to the source, which reports its o
   })
 
   it('does not treat a DNSLink the source followed as the record naming the content', () => {
-    expect(recordIdentity({ kind: 'ipfs', cid: IPFS_CID }, [{ step: 'dnslink', domain: 'example.org', target: `/ipfs/${OTHER_CID}` }])).toBeUndefined()
-    expect(recordIdentity({ kind: 'ipfs', cid: IPFS_CID })).toBe(`cid:${IPFS_CID}`)
+    expect(recordIdentity(ipfsContent(IPFS_CID), [{ step: 'dnslink', domain: 'example.org', target: `/ipfs/${OTHER_CID}` }])).toBeUndefined()
+    expect(recordIdentity(ipfsContent(IPFS_CID))).toBe(`cid:${IPFS_CID}`)
   })
 })
 
 describe('a source reports only the kind of identity of its own record type', () => {
   it('refuses an IPFS identifier from an Arweave or torrent source, and a Swarm one from an IPFS source', () => {
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, cidReport(IPFS_CID)).ok).toBe(false)
-    expect(named('magnet', { kind: 'ipns-key', key: 'k' }, cidReport(IPFS_CID)).ok).toBe(false)
+    expect(named('arw', arweaveContent(ARWEAVE_ID), cidReport(IPFS_CID)).ok).toBe(false)
+    expect(named('magnet', ipnsKey('k'), cidReport(IPFS_CID)).ok).toBe(false)
     expect(named('ipfs', { kind: 'dnslink', domain: 'example.org' }, cidReport(SWARM_CID)).ok).toBe(false)
   })
 
@@ -88,12 +89,12 @@ describe('a source reports only the kind of identity of its own record type', ()
   })
 
   it('refuses a DDOC bundle from a source that is not a web server', () => {
-    expect(named('ipfs', { kind: 'ipfs', cid: IPFS_CID }, { kind: 'ddoc', bundleHash: HEX_64 }).ok).toBe(false)
-    expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { kind: 'ddoc', bundleHash: HEX_64 }).ok).toBe(false)
+    expect(named('ipfs', ipfsContent(IPFS_CID), { kind: 'ddoc', bundleHash: HEX_64 }).ok).toBe(false)
+    expect(named('arw', arweaveContent(ARWEAVE_ID), { kind: 'ddoc', bundleHash: HEX_64 }).ok).toBe(false)
   })
 
   it('refuses an identifier longer than the formats allow, quoting only its start', () => {
-    const refused = named('arw', { kind: 'ipns-key', key: 'k' }, { identity: `arw:${'x'.repeat(500)}` })
+    const refused = named('arw', ipnsKey('k'), { identity: `arw:${'x'.repeat(500)}` })
     expect(refused.ok).toBe(false)
     expect(refused.ok ? '' : refused.reason.length).toBeLessThan(200)
   })
@@ -101,7 +102,7 @@ describe('a source reports only the kind of identity of its own record type', ()
 
 describe('what a source need not report', () => {
   it('accepts a source that vouches for no identity, whatever the record names', () => {
-    expect(named('ipfs', { kind: 'ipfs', cid: IPFS_CID }, undefined)).toEqual({ ok: true, fixed: false })
+    expect(named('ipfs', ipfsContent(IPFS_CID), undefined)).toEqual({ ok: true, fixed: false })
     expect(named('https', { kind: 'url', scheme: 'https', url: 'https://example.org/' }, undefined)).toEqual({ ok: true, fixed: false })
   })
 

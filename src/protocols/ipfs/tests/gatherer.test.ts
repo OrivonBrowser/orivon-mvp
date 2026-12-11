@@ -10,6 +10,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { LOCAL_NODE_PARTITION_CONCURRENCY, createIpfsGatherer } from '../gatherer.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { ipfsContent, ipnsKey } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -36,14 +37,14 @@ async function read (site: Pick<MountedSite, 'open'>, path: string): Promise<str
 describe('the IPFS gatherer', () => {
   it('supports IPFS, IPNS and DNSLink records, and nothing else', () => {
     const g = gatherer()
-    expect(g.supports([onChain({ kind: 'ipfs', cid: dag.root.toString() })])).toBe(true)
+    expect(g.supports([onChain(ipfsContent(dag.root.toString()))])).toBe(true)
     expect(g.supports([onChain({ kind: 'dnslink', domain: 'a.example' })])).toBe(true)
     expect(g.supports([onChain({ kind: 'unsupported', protocol: 'arweave' })])).toBe(false)
   })
 
   it('mounts a proven CID, serves its files, and meets DDOC', async () => {
-    const site = await gatherer().mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
-    expect(site.root).toEqual({ kind: 'ipfs', cid: dag.root.toString() })
+    const site = await gatherer().mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
+    expect(site.root).toEqual(ipfsContent(dag.root.toString()))
     expect(site.pointers).toHaveLength(1)
     expect(await read(site, '/')).toBe('<h1>site</h1>')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
@@ -52,7 +53,7 @@ describe('the IPFS gatherer', () => {
   it('serves a root that is one HTML file at /, typed as HTML', async () => {
     const single = await buildDag({ page: '<!doctype html><title>x</title>' }, { wrapWithDirectory: false })
     expect(single.root.code).toBe(0x55)
-    const site = await gatherer(fakeGateways(single.blocks)).mount('one.eth', [onChain({ kind: 'ipfs', cid: single.root.toString() })])
+    const site = await gatherer(fakeGateways(single.blocks)).mount('one.eth', [onChain(ipfsContent(single.root.toString()))])
     const file = await site.open('/')
     expect(file).toMatchObject({ servedPath: '/', contentType: 'text/html; charset=utf-8' })
     expect(await read(site, '/')).toBe('<!doctype html><title>x</title>')
@@ -80,7 +81,7 @@ describe('the IPFS gatherer', () => {
   it('still meets DDOC when a gateway lied and another served verified bytes, and names the refusal', async () => {
     const gw = fakeGateways(dag.blocks)
     for (const key of dag.blocks.keys()) gw.tamper(key, [A])
-    const site = await gatherer(gw).mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await gatherer(gw).mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
     expect(await read(site, '/')).toBe('<h1>site</h1>')
     const report = site.ddoc()
     expect(report.status).toBe('met')
@@ -90,7 +91,7 @@ describe('the IPFS gatherer', () => {
 
   it('fails DDOC, naming the resource, when no source served it verified', async () => {
     const gw = fakeGateways(dag.blocks)
-    const site = await gatherer(gw).mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await gatherer(gw).mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
     await read(site, '/')
     for (const key of dag.blocks.keys()) gw.tamper(key)
     await expect(read(site, '/app.js')).rejects.toMatchObject({ failure: 'unverifiable' })
@@ -99,7 +100,7 @@ describe('the IPFS gatherer', () => {
 
   it('does not fail DDOC for a missing path or a gateway that is down', async () => {
     const gw = fakeGateways(dag.blocks)
-    const site = await gatherer(gw).mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await gatherer(gw).mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
     await expect(read(site, '/missing')).rejects.toMatchObject({ failure: 'not-found' })
     gw.failing.add(A)
     gw.failing.add(B)
@@ -108,7 +109,7 @@ describe('the IPFS gatherer', () => {
   })
 
   it('lists the typed entries of a folder of the content, and says a path that is not in it is not found', async () => {
-    const site = await gatherer().mount('vitalik.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await gatherer().mount('vitalik.eth', [onChain(ipfsContent(dag.root.toString()))])
     const listing = await site.folder?.('/')
     expect(listing?.kind).toBe('folder')
     expect(listing?.entries.map((entry) => [entry.name, entry.kind, entry.size]).sort()).toEqual([['app.js', 'file', 5], ['index.html', 'file', 13]])
@@ -117,12 +118,12 @@ describe('the IPFS gatherer', () => {
 
   it('refuses a root CID this build cannot verify', async () => {
     const sha512Root = CID.createV1(0x70, await sha512.digest(new Uint8Array([1]))).toString()
-    await expect(gatherer().mount('x.eth', [onChain({ kind: 'ipfs', cid: sha512Root })])).rejects.toMatchObject({ failure: 'unsupported', message: expect.stringMatching(/sha2-256/) })
+    await expect(gatherer().mount('x.eth', [onChain(ipfsContent(sha512Root))])).rejects.toMatchObject({ failure: 'unsupported', message: expect.stringMatching(/sha2-256/) })
   })
 })
 
 describe('the IPFS gatherer told that another row follows', () => {
-  const CID_RECORD = onChain({ kind: 'ipfs', cid: dag.root.toString() })
+  const CID_RECORD = onChain(ipfsContent(dag.root.toString()))
 
   it('fails the mount of a CID nobody serves, so the walk can move on, where it otherwise mounts and fails on the first read', async () => {
     const empty = gatherer(fakeGateways(new Map()))
@@ -141,7 +142,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
 
   it('names no source of its own: the walk says which row served', async () => {
     const gw = fakeGateways(dag.blocks)
-    const records = [onChain({ kind: 'ipfs', cid: dag.root.toString() })]
+    const records = [onChain(ipfsContent(dag.root.toString()))]
     const viaNode = createIpfsGatherer({ fetch: gw.fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true })
     expect((await viaNode.mount('a.eth', records)).servedFrom).toBeUndefined()
     expect((await gatherer(gw).mount('a.eth', records)).servedFrom).toBeUndefined()
@@ -149,9 +150,9 @@ describe('the IPFS gatherer over a node on this computer', () => {
 
   it('names the record a pointer came from, unless it is the contenthash', async () => {
     const gw = fakeGateways(dag.blocks)
-    const typed: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+    const typed: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(dag.root.toString()), provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
     expect((await gatherer(gw).mount('a.eth', [typed])).pointers[0]).toMatchObject({ step: 'contenthash', record: 'ipfs' })
-    const owner = onChain({ kind: 'ipfs', cid: dag.root.toString() })
+    const owner = onChain(ipfsContent(dag.root.toString()))
     expect((await gatherer(gw).mount('a.eth', [owner])).pointers[0]).not.toHaveProperty('record')
   })
 
@@ -172,7 +173,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
       }
       return await gw.fetch(url, init)
     }
-    const site = await nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain({ kind: 'ipns-key', key: name })])
+    const site = await nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain(ipnsKey(name))])
     expect(site.root.cid).toBe(dag.root.toString())
     expect(asked).toBe(2)
   })
@@ -180,7 +181,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it('asks the node again after its own wait, and reports it unavailable only once the retries are spent, when the node keeps answering 504', async () => {
     const gw = fakeGateways(dag.blocks)
     gw.failNext(NODE, 504, 10)
-    const site = await nodeGatherer(gw).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await nodeGatherer(gw).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     await expect(read(site, '/')).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('answered 504') as string })
     expect(gw.requests).toHaveLength(1 + PATIENT.maxRetries)
   })
@@ -188,7 +189,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it.each([404, 504])('serves a file the node first answered %i for, once the wait has passed, in the same request', async (status) => {
     const gw = fakeGateways(dag.blocks)
     gw.failNext(NODE, status, 1)
-    const site = await nodeGatherer(gw).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await nodeGatherer(gw).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     const started = Date.now()
     expect(await read(site, '/app.js')).toBe('run()')
     expect(Date.now() - started).toBeGreaterThanOrEqual(PATIENT.waitMs - 5)
@@ -211,7 +212,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it('ends the node\'s try at once, with no wait and no second pass, when the connection is refused: the node is not running, so the next row is asked', async () => {
     const gw = fakeGateways(dag.blocks)
     const started = Date.now()
-    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })], undefined, undefined, { fallback: true }).catch((failure: unknown) => failure)
+    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))], undefined, undefined, { fallback: true }).catch((failure: unknown) => failure)
     // The probe of the root block words the failure again, as it does for any source that did not serve it.
     expect(error).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('refused the connection') as string })
     expect(Date.now() - started).toBeLessThan(SLOW_RETRY.waitMs / 2)
@@ -221,7 +222,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it('does not cool the node after a refusal: the next read asks it again at once and fails as quickly', async () => {
     const gw = fakeGateways(dag.blocks)
     const node = nodeGatherer(nodeRefused(gw), SLOW_RETRY)
-    const record = [onChain({ kind: 'ipfs', cid: dag.root.toString() })]
+    const record = [onChain(ipfsContent(dag.root.toString()))]
     const first = await node.mount('a.eth', record, undefined, undefined, { fallback: true }).catch((error: unknown) => error)
     const started = Date.now()
     const second = await node.mount('a.eth', record, undefined, undefined, { fallback: true }).catch((error: unknown) => error)
@@ -235,7 +236,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it('keeps its patience for a node that runs and lacks the block: it is asked again after its wait, however many times it answers 404', async () => {
     const gw = fakeGateways(dag.blocks)
     gw.failNext(NODE, 404, 10)
-    const site = await nodeGatherer(gw).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await nodeGatherer(gw).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     const error = await read(site, '/').catch((failure: unknown) => failure)
     expect(error).toMatchObject({ failure: 'unavailable' })
     expect(error).not.toBeInstanceOf(SourceNotRunning)
@@ -246,7 +247,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
     const key = await generateKeyPair('Ed25519')
     const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
     const gw = fakeGateways(dag.blocks)
-    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('k.eth', [onChain({ kind: 'ipns-key', key: name })]).catch((failure: unknown) => failure)
+    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('k.eth', [onChain(ipnsKey(name))]).catch((failure: unknown) => failure)
     expect(error).toBeInstanceOf(SourceNotRunning)
     expect(gw.requests).toHaveLength(1)
   })
@@ -254,7 +255,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   it('stops asking the node the moment the request is no longer wanted', async () => {
     const gw = fakeGateways(dag.blocks)
     gw.failNext(NODE, 404, 10)
-    const site = await nodeGatherer(gw, { ...PATIENT, waitMs: 5_000 }).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await nodeGatherer(gw, { ...PATIENT, waitMs: 5_000 }).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     const left = new AbortController()
     const opening = site.open('/app.js', undefined, left.signal)
     const settled = expect(opening).rejects.toBeDefined()
@@ -268,7 +269,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
     const gw = fakeGateways(dag.blocks)
     gw.missing.add(A)
     gw.missing.add(B)
-    const site = await gatherer(gw).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await gatherer(gw).mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     await expect(read(site, '/')).rejects.toMatchObject({ failure: 'unavailable' })
     expect(gw.requests).toHaveLength(2)
   })
@@ -278,7 +279,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
     const [key] = [...dag.blocks].find(([k]) => CID.parse(k).code === 0x55)!
     gw.tamper(key, [NODE])
     const viaNode = nodeGatherer(gw)
-    const site = await viaNode.mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const site = await viaNode.mount('a.eth', [onChain(ipfsContent(dag.root.toString()))])
     await expect(read(site, '/')).rejects.toMatchObject({ failure: 'unverifiable' })
     expect(site.ddoc()).toMatchObject({ status: 'failed' })
     expect(gw.requests.filter((url) => url.includes(key))).toHaveLength(1)
@@ -293,7 +294,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
     const bytes = new TextEncoder().encode(text)
     return { cid: CID.createV1(0x55, await sha256.digest(bytes)).toString(), bytes }
   }
-  const rootOf = (cid: string): NameRecord[] => [onChain({ kind: 'ipfs', cid })]
+  const rootOf = (cid: string): NameRecord[] => [onChain(ipfsContent(cid))]
   const viaNode = (fetch: ReturnType<typeof fakeGateways>['fetch']): ReturnType<typeof createIpfsGatherer> =>
     createIpfsGatherer({ fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true })
   const readAll = async (gatherer: ReturnType<typeof createIpfsGatherer>, cid: string, partition?: string): Promise<string> =>
@@ -388,7 +389,7 @@ describe('the IPFS gatherer over a node that keeps what it fetched, one store fo
 
   const make = (fetch: ReturnType<typeof fakeGateways>['fetch'], extra: Partial<Parameters<typeof createIpfsGatherer>[0]> = {}) =>
     createIpfsGatherer({ fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true, storeKey, ...extra })
-  const records = [onChain({ kind: 'ipfs', cid: dag.root.toString() })]
+  const records = [onChain(ipfsContent(dag.root.toString()))]
 
   it('sends the key of the mount\'s partition with every read from the node', async () => {
     const { asked, fetch } = recorded()
@@ -428,7 +429,7 @@ describe('the IPFS gatherer over a node that keeps what it fetched, one store fo
       return new Response('not found', { status: 404 })
     }
     const gatherer = make(fetch, { ipnsNameServices: [NAMES] })
-    await gatherer.mount('k.eth', [onChain({ kind: 'ipns-key', key: name })], undefined, 'https://k.eth')
+    await gatherer.mount('k.eth', [onChain(ipnsKey(name))], undefined, 'https://k.eth')
     const toNode = asked.filter((request) => request.url.startsWith(NODE))
     const toNames = asked.filter((request) => request.url.startsWith(NAMES))
     expect(toNode.length).toBeGreaterThan(0)
@@ -450,7 +451,7 @@ describe('the IPFS gatherer over a node that keeps what it fetched, one store fo
     }
     // No patient retry: the miss is final here, and the test is about which sources are asked, not how long the node is waited on.
     const gatherer = make(fetch as never, { ipnsNameServices: () => allowed ? [NAMES] : [], limits: { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 } } })
-    const keyRecord = [onChain({ kind: 'ipns-key', key: name })]
+    const keyRecord = [onChain(ipnsKey(name))]
     await expect(gatherer.mount('k.eth', keyRecord, undefined, 'https://k.eth')).rejects.toMatchObject({ failure: 'unavailable' })
     expect(asked.some((url) => url.startsWith(NAMES))).toBe(false)
     allowed = true

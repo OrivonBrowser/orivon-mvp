@@ -20,6 +20,7 @@ import { MAX_TEXT_RECORD_LENGTH, contentOf, dnslinkTypeOf, keyOf, nameOf, readCo
 import type { RecordPointer } from '../record-reading.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES, recordTypeDefinition } from '../record-types/index.js'
 import { matchIdentifier } from '../record-type.js'
+import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const DAG_PB = 0x70
 const RAW = 0x55
@@ -50,23 +51,23 @@ describe('a contenthash', () => {
   })
 
   it('decodes a content id to a CIDv1 string', () => {
-    expect(readContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(shaped({ kind: 'ipfs', cid: dagPb.toString() }))
+    expect(readContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(shaped(ipfsContent(dagPb.toString())))
     const raw = CID.createV1(RAW, content)
-    expect(readContenthash(contenthash(0xe3, raw.bytes))).toEqual(shaped({ kind: 'ipfs', cid: raw.toString() }))
+    expect(readContenthash(contenthash(0xe3, raw.bytes))).toEqual(shaped(ipfsContent(raw.toString())))
   })
 
   it('upgrades a stored CIDv0 to v1', () => {
     const v0 = CID.createV0(content)
-    expect(readContenthash(contenthash(0xe3, v0.bytes))).toEqual(shaped({ kind: 'ipfs', cid: v0.toV1().toString() }))
+    expect(readContenthash(contenthash(0xe3, v0.bytes))).toEqual(shaped(ipfsContent(v0.toV1().toString())))
   })
 
   it('decodes a key to its canonical base36 form', () => {
-    expect(readContenthash(contenthash(0xe5, CID.createV1(LIBP2P_KEY, ed25519Key).bytes))).toEqual(shaped({ kind: 'ipns-key', key: keyName }))
+    expect(readContenthash(contenthash(0xe5, CID.createV1(LIBP2P_KEY, ed25519Key).bytes))).toEqual(shaped(ipnsKey(keyName)))
   })
 
   it('canonicalises a key stored under another codec, as older records do', () => {
     const peerId = CID.createV1(DAG_PB, content)
-    expect(readContenthash(contenthash(0xe5, peerId.bytes))).toEqual(shaped({ kind: 'ipns-key', key: CID.createV1(LIBP2P_KEY, content).toString(base36) }))
+    expect(readContenthash(contenthash(0xe5, peerId.bytes))).toEqual(shaped(ipnsKey(CID.createV1(LIBP2P_KEY, content).toString(base36))))
   })
 
   it('decodes a DNS name in identity-hash form as DNSLink, lowercased', () => {
@@ -95,7 +96,7 @@ describe('a contenthash', () => {
       const bytes = Uint8Array.from({ length: 32 }, (_, i) => i * 8 + 1)
       const expected = Buffer.from(bytes).toString('base64url')
       expect(expected).toHaveLength(43)
-      expect(readContenthash(contenthash(0xb29910, bytes))).toEqual(shaped({ kind: 'arweave', id: expected }))
+      expect(readContenthash(contenthash(0xb29910, bytes))).toEqual(shaped(arweaveContent(expected)))
     })
 
     it('refuses a value that is not 32 bytes', () => {
@@ -109,11 +110,11 @@ describe('a contenthash', () => {
     const cidWith = (codec: number, hashCode = KECCAK_256): CID => CID.createV1(codec, Digest.create(hashCode, reference))
 
     it('reads the live value of a name that holds one as the CID of that reference', () => {
-      expect(readContenthash(hexToBytes(SWARM_ETH.contenthash as `0x${string}`))).toEqual(shaped({ kind: 'swarm', cid: referenceCid(SWARM_ETH.feedManifestRoot) }))
+      expect(readContenthash(hexToBytes(SWARM_ETH.contenthash as `0x${string}`))).toEqual(shaped(swarmContent(referenceCid(SWARM_ETH.feedManifestRoot))))
     })
 
     it('canonicalises whatever codec a value carries, since the content is verified by its hash alone', () => {
-      const expected = shaped({ kind: 'swarm', cid: cidWith(SWARM_MANIFEST).toString() })
+      const expected = shaped(swarmContent(cidWith(SWARM_MANIFEST).toString()))
       expect(readContenthash(contenthash(0xe4, cidWith(0x03fa).bytes))).toEqual(expected)
       expect(readContenthash(contenthash(0xe4, cidWith(RAW).bytes))).toEqual(expected)
     })
@@ -139,8 +140,8 @@ describe('a contenthash', () => {
     const POINTER = `0x${'ab'.repeat(20)}`
 
     it('reads the UTF-8 text of an address as the File it names, in lower case', () => {
-      expect(readContenthash(text(`eth://${POINTER}`))).toEqual(shaped({ kind: 'ethfs', pointer: POINTER }))
-      expect(readContenthash(text(`eth://0x${'AB'.repeat(20)}`))).toEqual(shaped({ kind: 'ethfs', pointer: POINTER }))
+      expect(readContenthash(text(`eth://${POINTER}`))).toEqual(shaped(ethfsFile(POINTER)))
+      expect(readContenthash(text(`eth://0x${'AB'.repeat(20)}`))).toEqual(shaped(ethfsFile(POINTER)))
     })
 
     it('reads nothing as another codec when the pointer is wrong: the value is unsupported', () => {
@@ -157,7 +158,7 @@ describe('a contenthash', () => {
     })
 
     it('leaves a coded contenthash as it was', () => {
-      expect(readContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(shaped({ kind: 'ipfs', cid: dagPb.toString() }))
+      expect(readContenthash(contenthash(0xe3, dagPb.bytes))).toEqual(shaped(ipfsContent(dagPb.toString())))
     })
   })
 })
@@ -185,14 +186,14 @@ describe('a text record of ipfs', () => {
   const v1 = CID.createV1(DAG_PB, digest)
   const v0 = CID.createV0(digest)
   const key = CID.createV1(LIBP2P_KEY, ed25519Key)
-  const ipfs = shaped({ kind: 'ipfs', cid: v1.toString() })
+  const ipfs = shaped(ipfsContent(v1.toString()))
 
   it('reads ipfs://, /ipfs/ and a bare CID, as a CIDv1', () => {
     expect(readText('ipfs', `ipfs://${v1.toString()}`)).toEqual(ipfs)
     expect(readText('ipfs', `/ipfs/${v1.toString()}`)).toEqual(ipfs)
     expect(readText('ipfs', v1.toString())).toEqual(ipfs)
     expect(readText('ipfs', v1.toString(base36))).toEqual(ipfs)
-    expect(readText('ipfs', v0.toString())).toEqual(shaped({ kind: 'ipfs', cid: v0.toV1().toString() }))
+    expect(readText('ipfs', v0.toString())).toEqual(shaped(ipfsContent(v0.toV1().toString())))
   })
 
   it('takes a root only: a path, a query, a fragment, whitespace or nothing is no record', () => {
@@ -206,12 +207,12 @@ describe('a text record of ipfs', () => {
   })
 
   it('reads ipns:// and /ipns/ of a key in base36, base32 and base58, as the contenthash canonicalises it', () => {
-    const expected = shaped({ kind: 'ipns-key', key: key.toString(base36) })
+    const expected = shaped(ipnsKey(key.toString(base36)))
     expect(readText('ipfs', `ipns://${key.toString(base36)}`)).toEqual(expected)
     expect(readText('ipfs', `/ipns/${key.toString(base36)}`)).toEqual(expected)
     expect(readText('ipfs', `ipns://${key.toString()}`)).toEqual(expected)
     const legacy = CID.createV1(LIBP2P_KEY, digest)
-    expect(readText('ipfs', `ipns://${base58btc.baseEncode(digest.bytes)}`)).toEqual(shaped({ kind: 'ipns-key', key: legacy.toString(base36) }))
+    expect(readText('ipfs', `ipns://${base58btc.baseEncode(digest.bytes)}`)).toEqual(shaped(ipnsKey(legacy.toString(base36))))
     expect(readText('ipfs', `ipns://${base58btc.baseEncode(ed25519Key.bytes)}`)).toEqual(expected)
   })
 
@@ -232,7 +233,7 @@ describe('a text record of bzz', () => {
   const REFERENCE = 'ab'.repeat(32)
 
   it('reads 64 hex characters, with or without bzz://, in any case', () => {
-    const expected = shaped({ kind: 'swarm', cid: referenceCid(REFERENCE) })
+    const expected = shaped(swarmContent(referenceCid(REFERENCE)))
     expect(readText('bzz', `bzz://${REFERENCE}`)).toEqual(expected)
     expect(readText('bzz', REFERENCE)).toEqual(expected)
     expect(readText('bzz', REFERENCE.toUpperCase())).toEqual(expected)
@@ -253,8 +254,8 @@ describe('a text record of arw', () => {
   const ARWEAVE = 'ZnV0dXJlLW9mLXRoZS13ZWItMDEyMzQ1Njc4OWFiY2Q'
 
   it('reads ar://<id> and a bare id', () => {
-    expect(readText('arw', `ar://${ARWEAVE}`)).toEqual(shaped({ kind: 'arweave', id: ARWEAVE }))
-    expect(readText('arw', ARWEAVE)).toEqual(shaped({ kind: 'arweave', id: ARWEAVE }))
+    expect(readText('arw', `ar://${ARWEAVE}`)).toEqual(shaped(arweaveContent(ARWEAVE)))
+    expect(readText('arw', ARWEAVE)).toEqual(shaped(arweaveContent(ARWEAVE)))
     expect(readText('arw', '_-'.repeat(21) + 'a')).toBeDefined()
   })
 
@@ -268,8 +269,8 @@ describe('a text record of arw', () => {
 describe('a text record of magnet', () => {
   const HEX_V1 = '0123456789abcdef0123456789abcdef01234567'
   const HEX_V2 = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
-  const v1 = (infohash: string): RecordPointer => shaped({ kind: 'magnet', infohash, version: 1 })
-  const v2 = (infohash: string): RecordPointer => shaped({ kind: 'magnet', infohash, version: 2 })
+  const v1 = (infohash: string): RecordPointer => shaped(magnetContent(infohash, 1))
+  const v2 = (infohash: string): RecordPointer => shaped(magnetContent(infohash, 2))
 
   it('reads a version 1 and a version 2 hash', () => {
     expect(readText('magnet', `magnet:?xt=urn:btih:${'0a'.repeat(20)}&dn=x`)).toEqual(v1('0a'.repeat(20)))
@@ -317,9 +318,9 @@ describe('a text record of ethfs', () => {
   const HEX_V1 = '0123456789abcdef0123456789abcdef01234567'
 
   it('reads an address as the File it names, in lower case', () => {
-    expect(readText('ethfs', `eth://${POINTER}`)).toEqual(shaped({ kind: 'ethfs', pointer: POINTER }))
-    expect(readText('ethfs', `eth://0x${'0A'.repeat(20)}`)).toEqual(shaped({ kind: 'ethfs', pointer: POINTER }))
-    expect(readText('ethfs', `eth://0x${HEX_V1.toUpperCase()}`)).toEqual(shaped({ kind: 'ethfs', pointer: `0x${HEX_V1}` }))
+    expect(readText('ethfs', `eth://${POINTER}`)).toEqual(shaped(ethfsFile(POINTER)))
+    expect(readText('ethfs', `eth://0x${'0A'.repeat(20)}`)).toEqual(shaped(ethfsFile(POINTER)))
+    expect(readText('ethfs', `eth://0x${HEX_V1.toUpperCase()}`)).toEqual(shaped(ethfsFile(`0x${HEX_V1}`)))
   })
 
   it('refuses everything but that one form: a bare pointer, a filename, a path, a query, another scheme', () => {
@@ -451,7 +452,7 @@ describe('a resolver\'s default', () => {
   const kind = (protocol: string, value: string): string | undefined => readDefault(protocol, value)?.kind
 
   it('takes the default only as the pointer a contenthash can be, or a contract', () => {
-    expect(readDefault('ipfs', `ipfs://${CID_TEXT}`)).toEqual(shaped({ kind: 'ipfs', cid: CID_TEXT }))
+    expect(readDefault('ipfs', `ipfs://${CID_TEXT}`)).toEqual(shaped(ipfsContent(CID_TEXT)))
     expect(kind('ipns', 'ipns://docs.example')).toBe('dnslink')
     expect(kind('arw', `ar://${'A'.repeat(43)}`)).toBe('content')
     // Kinds a text record may name but a contenthash cannot, and a value that is not the protocol's own form.
@@ -463,7 +464,7 @@ describe('a resolver\'s default', () => {
 
   it('takes a file as the default, written as `eth` with an address, and no other value as that protocol', () => {
     const file = `0x${'ab'.repeat(20)}`
-    expect(readDefault('eth', `eth://${file}`)).toEqual(shaped({ kind: 'ethfs', pointer: file }))
+    expect(readDefault('eth', `eth://${file}`)).toEqual(shaped(ethfsFile(file)))
     expect(readDefault('eth', `ipfs://${CID_TEXT}`)).toBeUndefined()
     expect(readDefault('eth', 'eth://not-an-address')).toBeUndefined()
   })
@@ -480,7 +481,7 @@ describe('a resolver\'s default', () => {
 
   it('reads a contenthash a resolver stored as the chain does', () => {
     const file = `0x${'ab'.repeat(20)}`
-    expect(readContenthash(text(`eth://${file}`))).toEqual(shaped({ kind: 'ethfs', pointer: file }))
+    expect(readContenthash(text(`eth://${file}`))).toEqual(shaped(ethfsFile(file)))
   })
 })
 
@@ -493,18 +494,18 @@ describe('a bare value, as an address typed after a scheme writes it', () => {
   const HEX_V2 = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
 
   it('is content in the spelling of its type, a CID in any base as CIDv1', () => {
-    expect(contentOf('ipfs', cid)).toEqual(shaped({ kind: 'ipfs', cid }))
-    expect(contentOf('ipfs', CID.createV0(content).toString())).toEqual(shaped({ kind: 'ipfs', cid: CID.createV0(content).toV1().toString() }))
-    expect(contentOf('ipfs', dagPb.toString(base36))).toEqual(shaped({ kind: 'ipfs', cid }))
-    expect(contentOf('bzz', reference)).toEqual(shaped({ kind: 'swarm', cid: referenceCid(reference) }))
-    expect(contentOf('bzz', reference.toUpperCase())).toEqual(shaped({ kind: 'swarm', cid: referenceCid(reference) }))
-    expect(contentOf('bzz', referenceCid(reference))).toEqual(shaped({ kind: 'swarm', cid: referenceCid(reference) }))
-    expect(contentOf('arw', ARWEAVE)).toEqual(shaped({ kind: 'arweave', id: ARWEAVE }))
+    expect(contentOf('ipfs', cid)).toEqual(shaped(ipfsContent(cid)))
+    expect(contentOf('ipfs', CID.createV0(content).toString())).toEqual(shaped(ipfsContent(CID.createV0(content).toV1().toString())))
+    expect(contentOf('ipfs', dagPb.toString(base36))).toEqual(shaped(ipfsContent(cid)))
+    expect(contentOf('bzz', reference)).toEqual(shaped(swarmContent(referenceCid(reference))))
+    expect(contentOf('bzz', reference.toUpperCase())).toEqual(shaped(swarmContent(referenceCid(reference))))
+    expect(contentOf('bzz', referenceCid(reference))).toEqual(shaped(swarmContent(referenceCid(reference))))
+    expect(contentOf('arw', ARWEAVE)).toEqual(shaped(arweaveContent(ARWEAVE)))
   })
 
   it('is a hash, bare or in a link, of a torrent', () => {
-    const v1 = shaped({ kind: 'magnet', infohash: HEX_V1, version: 1 })
-    const v2 = shaped({ kind: 'magnet', infohash: HEX_V2, version: 2 })
+    const v1 = shaped(magnetContent(HEX_V1, 1))
+    const v2 = shaped(magnetContent(HEX_V2, 2))
     expect(contentOf('magnet', HEX_V1)).toEqual(v1)
     expect(contentOf('magnet', `btih:${HEX_V1}`)).toEqual(v1)
     expect(contentOf('magnet', `btmh:1220${HEX_V2}`)).toEqual(v2)
@@ -521,9 +522,9 @@ describe('a bare value, as an address typed after a scheme writes it', () => {
   })
 
   it('is a key in the key spelling of the type that has one, never content, a DNS name or a path', () => {
-    expect(keyOf('ipfs', key)).toEqual(shaped({ kind: 'ipns-key', key }))
-    expect(keyOf('ipfs', CID.createV1(LIBP2P_KEY, ed25519Key).toString())).toEqual(shaped({ kind: 'ipns-key', key: keyName }))
-    expect(keyOf('ipfs', base58btc.baseEncode(ed25519Key.bytes))).toEqual(shaped({ kind: 'ipns-key', key: keyName }))
+    expect(keyOf('ipfs', key)).toEqual(shaped(ipnsKey(key)))
+    expect(keyOf('ipfs', CID.createV1(LIBP2P_KEY, ed25519Key).toString())).toEqual(shaped(ipnsKey(keyName)))
+    expect(keyOf('ipfs', base58btc.baseEncode(ed25519Key.bytes))).toEqual(shaped(ipnsKey(keyName)))
     for (const [type, value] of [['ipfs', cid], ['ipfs', 'docs.example'], ['ipfs', `${key}/x`], ['ipfs', 'nonsense!'], ['ipfs', ''], ['bzz', key], ['arw', key], ['gopher', key]] as const) {
       expect(keyOf(type, value), `${type} ${value}`).toBeUndefined()
     }
@@ -538,14 +539,14 @@ describe('writing a pointer as a resolver\'s answer does', () => {
   const written = (pointer: ContentPointer): { readonly protocol: string, readonly value: string } | undefined => writtenOf(shaped(pointer))
 
   it('gives the protocol and the address a person reads', () => {
-    expect(written({ kind: 'ipfs', cid: CID_TEXT })).toEqual({ protocol: 'ipfs', value: `ipfs://${CID_TEXT}` })
-    expect(written({ kind: 'ipns-key', key: KEY })).toEqual({ protocol: 'ipns', value: `ipns://${KEY}` })
+    expect(written(ipfsContent(CID_TEXT))).toEqual({ protocol: 'ipfs', value: `ipfs://${CID_TEXT}` })
+    expect(written(ipnsKey(KEY))).toEqual({ protocol: 'ipns', value: `ipns://${KEY}` })
     expect(written({ kind: 'dnslink', domain: 'docs.example' })).toEqual({ protocol: 'ipns', value: 'ipns://docs.example' })
-    expect(written({ kind: 'swarm', cid: referenceCid(reference) })).toEqual({ protocol: 'bzz', value: `bzz://${reference}` })
-    expect(written({ kind: 'arweave', id: 'A'.repeat(43) })).toEqual({ protocol: 'arw', value: `ar://${'A'.repeat(43)}` })
-    expect(written({ kind: 'magnet', infohash: '0a'.repeat(20), version: 1 })).toEqual({ protocol: 'magnet', value: `magnet:?xt=urn:btih:${'0a'.repeat(20)}` })
-    expect(written({ kind: 'magnet', infohash: '0b'.repeat(32), version: 2 })).toEqual({ protocol: 'magnet', value: `magnet:?xt=urn:btmh:1220${'0b'.repeat(32)}` })
-    expect(written({ kind: 'ethfs', pointer: address })).toEqual({ protocol: 'eth', value: `eth://${address}` })
+    expect(written(swarmContent(referenceCid(reference)))).toEqual({ protocol: 'bzz', value: `bzz://${reference}` })
+    expect(written(arweaveContent('A'.repeat(43)))).toEqual({ protocol: 'arw', value: `ar://${'A'.repeat(43)}` })
+    expect(written(magnetContent('0a'.repeat(20), 1))).toEqual({ protocol: 'magnet', value: `magnet:?xt=urn:btih:${'0a'.repeat(20)}` })
+    expect(written(magnetContent('0b'.repeat(32), 2))).toEqual({ protocol: 'magnet', value: `magnet:?xt=urn:btmh:1220${'0b'.repeat(32)}` })
+    expect(written(ethfsFile(address))).toEqual({ protocol: 'eth', value: `eth://${address}` })
     expect(written({ kind: 'web3', address, chain: 'eth' })).toEqual({ protocol: 'web3', value: `web3://${address}` })
     expect(written({ kind: 'web3', address, chain: 'es-m' })).toEqual({ protocol: 'web3', value: `web3://${address}:es-m` })
     expect(written({ kind: 'url', scheme: 'https', url: 'https://example.com/' })).toEqual({ protocol: 'https', value: 'https://example.com/' })
@@ -555,8 +556,8 @@ describe('writing a pointer as a resolver\'s answer does', () => {
   it('gives nothing for a link, an unsupported record, and a swarm id that is no keccak reference', () => {
     expect(written({ kind: 'link', url: 'https://example.com/' })).toBeUndefined()
     expect(written({ kind: 'unsupported', protocol: 'unknown' })).toBeUndefined()
-    expect(written({ kind: 'swarm', cid: dagPb.toString() })).toBeUndefined()
-    expect(written({ kind: 'swarm', cid: 'not a cid' })).toBeUndefined()
+    expect(written(swarmContent(dagPb.toString()))).toBeUndefined()
+    expect(written(swarmContent('not a cid'))).toBeUndefined()
   })
 
   it('reads again what it wrote, for every record it writes', () => {

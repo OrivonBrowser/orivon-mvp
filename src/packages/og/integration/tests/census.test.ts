@@ -13,6 +13,7 @@ import { createSession } from '../tail.js'
 import bundled from '../census.json'
 import { fakeChain } from './world.js'
 import type { NameState, World, WorldLog } from './world.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const address = (n: number): string => getAddress(`0x${n.toString(16).padStart(40, '0')}`)
 const ALICE = address(0xa11ce)
@@ -34,7 +35,7 @@ const entry = (overrides: Partial<NameEntry> = {}, value = V1, at = CHECKPOINT -
 })
 const census = (names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block: CHECKPOINT, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names })
 
-const cidOf = (value: string): { kind: 'ipfs', cid: string } => ({ kind: 'ipfs', cid: value.replace('ipfs://', '') })
+const cidOf = (value: string): { kind: 'ipfs', cid: string } => ipfsContent(value.replace('ipfs://', ''))
 
 /** The name `sitename` as the chain has it now, with the logs after the checkpoint that the node would return: the pointers that count. */
 async function answer (options: { now?: Partial<NameState>, tail?: WorldLog[], census: Census }): Promise<unknown[]> {

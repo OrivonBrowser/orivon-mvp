@@ -8,6 +8,7 @@ import { createEnsResolver, UNIVERSAL_RESOLVER } from '../resolver.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import { heliosEntry } from './node-entries.test-helpers.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The path of a node that follows offchain lookups itself (an installed node, reached through main): the resolver asks it not to for
 // all the records at once, and for each record on its own, told to follow, only when the one call needed a lookup.
@@ -90,7 +91,7 @@ describe('the ENS resolver, reading through a node that follows offchain lookups
   it('reads every record in one call that tells the node not to follow a lookup, and says the node answered, unproven', async () => {
     const dRPC = node(onchainAnswers)
     const records = await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('plain.eth')
-    expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: UNPROVEN } }])
+    expect(records).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: UNPROVEN } }])
     const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
     expect(calls).toHaveLength(1)
     expect(calls[0]?.ccipRead).toBe(false)
@@ -99,7 +100,7 @@ describe('the ENS resolver, reading through a node that follows offchain lookups
   it('reads each record in a call of its own, told to follow, when the one call needed a lookup, and marks the records offchain', async () => {
     const dRPC = node(offchainAnswers)
     const records = await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('offchain.eth')
-    expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: Number(BLOCK), offchain: true, answeredBy: UNPROVEN } }])
+    expect(records).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: { via: 'chain', block: Number(BLOCK), offchain: true, answeredBy: UNPROVEN } }])
     const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
     // One call for all, then one for the contenthash and each of the ten text keys: a node follows at most 4 lookups in one call.
     expect(calls.map((each) => each.ccipRead)).toEqual([false, ...Array.from({ length: 11 }, () => true)])

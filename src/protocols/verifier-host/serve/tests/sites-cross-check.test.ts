@@ -12,11 +12,12 @@ import { SITE_TTL_MS } from '../sites.js'
 import type { Sites } from '../sites.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW, WITH_SWARM, rowOf, sitesOf, swarmRowOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent, swarmContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 const ON: LoadChoice = { crossCheck: true }
-const ipfsRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
-const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: 'bafkqaab' }, provenance: { via: 'fixture' } }
+const ipfsRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent('bafkqaaa'), provenance: { via: 'fixture' } }
+const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent('bafkqaab'), provenance: { via: 'fixture' } }
 const httpsRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://site.example/' }, provenance: { via: 'fixture' } }
 const sitesWithSwarm = (registry: ProtocolRegistry, now?: () => number): Sites => sitesOf(registry, now, undefined, undefined, undefined, undefined, WITH_SWARM)
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')

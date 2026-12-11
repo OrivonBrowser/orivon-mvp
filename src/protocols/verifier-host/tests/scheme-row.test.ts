@@ -13,6 +13,7 @@ import { NO_SCHEME_READS, createSchemeGatherer, schemeRow } from '../scheme-row.
 import type { SchemeReads } from '../scheme-row.js'
 import { acceptedRowSources } from '../scheme-row-source.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
 const SOURCE: SchemeRowSource = { row: 'https://web3.example#fixture@web3', record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'web3:// on Ethereum' }
@@ -53,7 +54,7 @@ describe('a row a protocol brought', () => {
   it('supports a name with a record that names an address of its scheme, and no other', () => {
     const row = createSchemeGatherer(SOURCE, () => NO_SCHEME_READS)
     expect(row.supports([record()])).toBe(true)
-    expect(row.supports([{ type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: CHAIN }])).toBe(false)
+    expect(row.supports([{ type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent('bafy'), provenance: CHAIN }])).toBe(false)
   })
 
   it('asks the integration about the address the record names, as the record wrote it, and mounts the spelling it gives', async () => {
@@ -85,7 +86,7 @@ describe('a row a protocol brought', () => {
 
   it('takes the first record that names an address, whatever comes before it', async () => {
     const { reads: made, seen } = reads()
-    await mountOf(made, [{ type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: CHAIN }, record('eth', `0x${'cd'.repeat(20)}`)])
+    await mountOf(made, [{ type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent('bafy'), provenance: CHAIN }, record('eth', `0x${'cd'.repeat(20)}`)])
     expect(seen.canonical).toEqual([`0x${'cd'.repeat(20)}:eth`])
   })
 
@@ -219,7 +220,7 @@ describe('a row a protocol brought', () => {
 describe('a row that serves content by id', () => {
   const IPFS_SOURCE: SchemeRowSource = { row: 'https://content.example#fixture@content.node', record: 'ipfs', scheme: 'ipfs', handle: 'p0123456789cd', name: 'ipfs:// reader' }
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  const byId: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID }, provenance: CHAIN }
+  const byId: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID), provenance: CHAIN }
   const named: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'dnslink', domain: 'example.org' }, provenance: CHAIN }
   const identified = (identity: string) => reads({ mount: async (_scheme, name) => { seen.mounted.push(name); return site(identity) } })
   let seen: Seen = { canonical: [], mounted: [], via: [] }

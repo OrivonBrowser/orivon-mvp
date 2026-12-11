@@ -13,11 +13,12 @@ import { RoutedSites } from '../routed-sites.js'
 import type { FixedLoad } from '../sites.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PAGE = 'code:https://app.example'
 const OTHER = 'code:https://other.example'
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'address' } }
 const load: FixedLoad = { names: { name: CID, resolver: 'address', records: [record] }, party: 'fetch for app.example', readerCounts: async () => true }
 const LABEL = `record:ipfs:cid:${CID}`
 

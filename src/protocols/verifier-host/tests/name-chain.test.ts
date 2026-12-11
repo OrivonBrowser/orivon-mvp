@@ -6,8 +6,9 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { chainClosedWhy, chainTitle, isChainAvailable, outcomeOf, walkChain } from '../name-chain.js'
 import type { AskRow, ChainRow, RowAnswer } from '../name-chain.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
-const RECORD = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider: 'x', proven: false } } as unknown as NameRecord
+const RECORD = { type: 'contenthash', pointer: ipfsContent('bafy'), provenance: { via: 'integration', provider: 'x', proven: false } } as unknown as NameRecord
 const records = (answeredBy: string): RowAnswer => ({ kind: 'records', records: [RECORD], answeredBy })
 const NOTHING: RowAnswer = { kind: 'nothing' }
 

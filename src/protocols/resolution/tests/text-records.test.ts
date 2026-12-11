@@ -8,6 +8,7 @@ import { RECORD_KEYS } from '../record-keys.js'
 import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../text-records.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { BUNDLE_HASH_PATTERN } from '../../../broker/policy/pin.js'
+import { arweaveContent, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from './content-pointers.test-helpers.js'
 
 const DAG_PB = 0x70
 const LIBP2P_KEY = 0x72
@@ -27,14 +28,14 @@ describe('the text keys', () => {
 })
 
 describe('parseTextRecord -- content.ipfs', () => {
-  const ipfs = { kind: 'ipfs', cid: v1.toString() }
+  const ipfs = ipfsContent(v1.toString())
 
   it('reads ipfs://, /ipfs/ and a bare CID, as a CIDv1', () => {
     expect(parseTextRecord('ipfs', `ipfs://${v1.toString()}`)).toEqual(ipfs)
     expect(parseTextRecord('ipfs', `/ipfs/${v1.toString()}`)).toEqual(ipfs)
     expect(parseTextRecord('ipfs', v1.toString())).toEqual(ipfs)
     expect(parseTextRecord('ipfs', v1.toString(base36))).toEqual(ipfs)
-    expect(parseTextRecord('ipfs', v0.toString())).toEqual({ kind: 'ipfs', cid: v0.toV1().toString() })
+    expect(parseTextRecord('ipfs', v0.toString())).toEqual(ipfsContent(v0.toV1().toString()))
   })
 
   it('takes a root only: a path, a query, a fragment, whitespace or nothing is no record', () => {
@@ -48,12 +49,12 @@ describe('parseTextRecord -- content.ipfs', () => {
   })
 
   it('reads ipns:// and /ipns/ of a key in base36, base32 and base58, as the contenthash canonicalises it', () => {
-    const expected = { kind: 'ipns-key', key: key.toString(base36) }
+    const expected = ipnsKey(key.toString(base36))
     expect(parseTextRecord('ipfs', `ipns://${key.toString(base36)}`)).toEqual(expected)
     expect(parseTextRecord('ipfs', `/ipns/${key.toString(base36)}`)).toEqual(expected)
     expect(parseTextRecord('ipfs', `ipns://${key.toString()}`)).toEqual(expected)
     const legacy = CID.createV1(LIBP2P_KEY, digest)
-    expect(parseTextRecord('ipfs', `ipns://${base58btc.baseEncode(digest.bytes)}`)).toEqual({ kind: 'ipns-key', key: legacy.toString(base36) })
+    expect(parseTextRecord('ipfs', `ipns://${base58btc.baseEncode(digest.bytes)}`)).toEqual(ipnsKey(legacy.toString(base36)))
     expect(parseTextRecord('ipfs', `ipns://${base58btc.baseEncode(ed25519.bytes)}`)).toEqual(expected)
   })
 
@@ -72,7 +73,7 @@ describe('parseTextRecord -- content.ipfs', () => {
 
 describe('parseTextRecord -- content.bzz', () => {
   it('reads 64 hex characters, with or without bzz://, in any case', () => {
-    const expected = { kind: 'swarm', cid: referenceCid(REFERENCE) }
+    const expected = swarmContent(referenceCid(REFERENCE))
     expect(parseTextRecord('bzz', `bzz://${REFERENCE}`)).toEqual(expected)
     expect(parseTextRecord('bzz', REFERENCE)).toEqual(expected)
     expect(parseTextRecord('bzz', REFERENCE.toUpperCase())).toEqual(expected)
@@ -91,8 +92,8 @@ describe('parseTextRecord -- content.bzz', () => {
 
 describe('parseTextRecord -- content.arw', () => {
   it('reads ar://<id> and a bare id', () => {
-    expect(parseTextRecord('arw', `ar://${ARWEAVE}`)).toEqual({ kind: 'arweave', id: ARWEAVE })
-    expect(parseTextRecord('arw', ARWEAVE)).toEqual({ kind: 'arweave', id: ARWEAVE })
+    expect(parseTextRecord('arw', `ar://${ARWEAVE}`)).toEqual(arweaveContent(ARWEAVE))
+    expect(parseTextRecord('arw', ARWEAVE)).toEqual(arweaveContent(ARWEAVE))
   })
 
   it('refuses a wrong length, a path and another scheme', () => {
@@ -104,8 +105,8 @@ describe('parseTextRecord -- content.arw', () => {
 
 describe('parseTextRecord -- content.magnet', () => {
   it('reads a version 1 and a version 2 magnet', () => {
-    expect(parseTextRecord('magnet', `magnet:?xt=urn:btih:${'0a'.repeat(20)}&dn=x`)).toEqual({ kind: 'magnet', infohash: '0a'.repeat(20), version: 1 })
-    expect(parseTextRecord('magnet', `magnet:?xt=urn:btmh:1220${'0b'.repeat(32)}`)).toEqual({ kind: 'magnet', infohash: '0b'.repeat(32), version: 2 })
+    expect(parseTextRecord('magnet', `magnet:?xt=urn:btih:${'0a'.repeat(20)}&dn=x`)).toEqual(magnetContent('0a'.repeat(20), 1))
+    expect(parseTextRecord('magnet', `magnet:?xt=urn:btmh:1220${'0b'.repeat(32)}`)).toEqual(magnetContent('0b'.repeat(32), 2))
   })
 
   it('refuses a value that is not a magnet link', () => {
@@ -119,8 +120,8 @@ describe('parseTextRecord -- content.ethfs', () => {
   const POINTER = `0x${'0a'.repeat(20)}`
 
   it('reads an eth:// address as the File it names, in lower case', () => {
-    expect(parseTextRecord('ethfs', `eth://${POINTER}`)).toEqual({ kind: 'ethfs', pointer: POINTER })
-    expect(parseTextRecord('ethfs', `eth://0x${'0A'.repeat(20)}`)).toEqual({ kind: 'ethfs', pointer: POINTER })
+    expect(parseTextRecord('ethfs', `eth://${POINTER}`)).toEqual(ethfsFile(POINTER))
+    expect(parseTextRecord('ethfs', `eth://0x${'0A'.repeat(20)}`)).toEqual(ethfsFile(POINTER))
   })
 
   it('refuses everything but that one form: a bare pointer, a filename, a path, a query, another scheme', () => {

@@ -15,6 +15,7 @@ import { createKeptStore } from '../kept-chunks.js'
 import { rowsIn } from './feed-floors.test-helpers.js'
 import { pageStorage } from './page-storage.test-helpers.js'
 import { createReader } from '../row.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const SWARM = 'integration:orivon.swarm' as Principal
 const ADDRESS = 'a'.repeat(64)
@@ -23,7 +24,7 @@ const FEED = { owner: 'c'.repeat(40), topic: 'd'.repeat(64) }
 let made = 0
 const freshName = (): string => `swarm-forget-all-${String(++made)}`
 
-const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'address' } })
+const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'address' } })
 const bytes = (value: number): Uint8Array => new Uint8Array(32).fill(value)
 
 describe('the chunks and feed updates the reader kept', () => {

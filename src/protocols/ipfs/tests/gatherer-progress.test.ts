@@ -5,6 +5,7 @@ import type { MountedSite } from '../../resolution/providers.js'
 import { createIpfsGatherer } from '../gatherer.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -13,7 +14,7 @@ const dag = await buildDag({ 'index.html': '01234567' + '89abcdef' + 'ghijklmn',
 /** One document of twelve distinct chunks: fourteen blocks with the directory's. */
 const long = await buildDag({ 'index.html': Array.from({ length: 12 }, (_, at) => String(at).padStart(8, '0')).join('') }, { chunker: fixedSize({ chunkSize: 8 }) })
 
-const record = (of = dag): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: of.root.toString() }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
+const record = (of = dag): NameRecord => ({ type: 'contenthash', pointer: ipfsContent(of.root.toString()), provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
 /** A clock the test moves, and every line the gatherer reports. */
 function stage (options: { readonly gateways?: readonly string[], readonly localNode?: boolean, readonly of?: typeof dag } = {}) {

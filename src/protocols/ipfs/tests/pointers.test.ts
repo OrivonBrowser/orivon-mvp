@@ -14,6 +14,7 @@ import { IPNS_SETTLE_GRACE_MS, IpnsLookupFailed, memorySequenceStore, resolveIpn
 import { canonicalKey, parseContentPath } from '../names.js'
 import { followPointer } from '../pointers.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { arweaveContent, ipfsContent, ipnsKey as ipnsKeyPointer } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -49,7 +50,7 @@ describe('parseContentPath', () => {
   it('reads /ipfs/, /ipns/ keys and /ipns/ domains', async () => {
     const { name } = await ipnsKey()
     expect(parseContentPath(`/ipfs/${dag.root.toString()}`)).toMatchObject({ kind: 'ipfs' })
-    expect(parseContentPath(`/ipns/${name}`)).toEqual({ kind: 'ipns-key', key: name })
+    expect(parseContentPath(`/ipns/${name}`)).toEqual(ipnsKeyPointer(name))
     expect(parseContentPath('/ipns/App.Uniswap.org')).toEqual({ kind: 'dnslink', domain: 'app.uniswap.org' })
   })
 
@@ -485,7 +486,7 @@ describe('followPointer', () => {
   })
 
   it('takes an IPFS contenthash to its root in no hops', async () => {
-    const result = await followPointer({ kind: 'ipfs', cid: dag.root.toString() }, resolvers(fakeGateways(new Map())), signal, () => {})
+    const result = await followPointer(ipfsContent(dag.root.toString()), resolvers(fakeGateways(new Map())), signal, () => {})
     expect(result.root.equals(dag.root)).toBe(true)
     expect(result.steps).toEqual([])
   })
@@ -562,10 +563,10 @@ describe('followPointer', () => {
   })
 
   it('refuses a malformed contenthash in the old words', async () => {
-    await expect(followPointer({ kind: 'ipfs', cid: 'not-a-cid' }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'malformed contenthash' })
+    await expect(followPointer(ipfsContent('not-a-cid'), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'malformed contenthash' })
   })
 
   it('refuses a record that is not IPFS content, saying its kind', async () => {
-    await expect(followPointer({ kind: 'arweave', id: 'a'.repeat(43) }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arweave is not IPFS content' })
+    await expect(followPointer(arweaveContent('a'.repeat(43)), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arweave is not IPFS content' })
   })
 })

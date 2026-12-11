@@ -5,6 +5,7 @@ import { planWalk, recordTypeOf } from '../../../protocols/resolution/walk.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { buildSiteLoading } from '../site-loading.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 /** The rows of the Swarm and IPFS packages' readers: installed rows, in the places of the order a declaration's row starts in. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
@@ -51,7 +52,7 @@ describe('buildSiteLoading', () => {
 
   it('offers the Ask row of a record the walk loads, and an Off row of a type only that row loads', () => {
     const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
-    const records: NameRecord[] = [{ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: chain }]
+    const records: NameRecord[] = [{ type: 'contenthash', key: 'contenthash', pointer: ipfsContent('bafy'), provenance: chain }]
     const walked = planWalk(records, DEFAULT_WITH_IPFS, { gathered: new Set([IPFS_NODE, IPFS_GATEWAYS, 'https', 'http']), installed: IPFS_INSTALLED_ROWS }).candidates
     expect(walked.map((candidate) => candidate.row)).toEqual([IPFS_NODE])
     const { candidates } = buildSiteLoading({ crossCheck: false }, DEFAULT_WITH_IPFS, evidence(walked.map(({ row, record }) => ({ row, record: recordTypeOf(record) ?? record.type }))), IPFS_INSTALLED_ROWS)

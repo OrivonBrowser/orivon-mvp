@@ -5,6 +5,7 @@ import { OLD_WINDOW } from '../tail.js'
 import { censusAt, fakeProvider, FIRST_BLOCK, worldOf } from './world.js'
 import type { Faults, World } from './world.js'
 import { VECTORS } from './vectors.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // What the tests of old history share: a light client that proves only the newest blocks and servers that answer any, over one world.
 // A fake light client refuses any block older than the 8,191 it holds with the words Helios uses, so a read that should have gone to the
@@ -16,7 +17,7 @@ export const NAME = VECTORS.find((one) => one.id === 'unwrapped-passes') as (typ
 export const CHECKPOINT = FIRST_BLOCK - 1_000
 export const HEAD = FIRST_BLOCK + 60_000
 export const RING = 8_191
-export const PASSING = [{ kind: 'ipfs', cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }]
+export const PASSING = [ipfsContent('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')]
 export const pointers = (records: Records): unknown[] => records.map((record) => record.pointer)
 
 export const outsideRing = (world: World, block: number): ChainError | undefined => block < world.head - RING ? new ChainError('invalid', `block ${String(block)} is outside EIP-2935 ring buffer range`) : undefined

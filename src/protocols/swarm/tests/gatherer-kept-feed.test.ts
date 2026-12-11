@@ -12,6 +12,7 @@ import { referenceCid } from '../reference.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedId, FeedIndexStore, KeptFeedUpdates, KeptUpdate } from '../feed.js'
 import { A, B, TEST_KEY, TOPIC, fakeSwarm, text } from './swarm.test-helpers.js'
+import { swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const PARTITION = 'https://one.example'
 const OWNER = ownerOf(TEST_KEY)
@@ -20,7 +21,7 @@ const FEED: FeedId = { owner: OWNER, topic: TOPIC }
 const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function memoryFeeds (initial: Record<string, bigint> = {}): FeedIndexStore & { saved: Map<string, bigint> } {
@@ -137,7 +138,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const again = gathererFor({ store, kept, beforeMount: async (signal) => { asks.push(signal); await never() } })
     const site = await again.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(await read(site, '/')).toBe('update 2')
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
     expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash'])
     expect(site.feeds).toEqual([{ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) }])
     expect(asks).toHaveLength(1)
@@ -164,7 +165,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const mounted = gathererFor({ store, kept })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(kept.forgotten).toEqual([`${PARTITION}\n${OWNER}/${TOPIC}@1`])
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[1]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[1]!)))
     expect(asked(mounted.swarm.requests, feedUpdateAddress(OWNER, TOPIC, 1n))).toBe(1)
     expect(kept.rows.get(`${PARTITION}\n${OWNER}/${TOPIC}`)?.chunk).toEqual(socs[1]!.chunk)
   })
@@ -177,7 +178,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const mounted = gathererFor({ store, kept })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(kept.forgotten).toHaveLength(1)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[1]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[1]!)))
     expect(kept.rows.get(`${PARTITION}\n${OWNER}/${TOPIC}`)?.chunk).toEqual(socs[1]!.chunk)
   })
 
@@ -187,7 +188,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     kept.rows.set(`${PARTITION}\n${OWNER}/${TOPIC}`, { index: 2n, chunk: socs[1]!.chunk })
     const site = await gathererFor({ store, kept }).gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(kept.forgotten).toHaveLength(1)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
   })
 
   it('does not use a kept update below the highest index seen, and asks the network', async () => {
@@ -197,7 +198,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const feeds = memoryFeeds({ [`${OWNER}/${TOPIC}`]: 2n })
     const mounted = gathererFor({ store, kept, feeds })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
     expect(asked(mounted.swarm.requests, feedUpdateAddress(OWNER, TOPIC, 2n))).toBe(1)
     expect(kept.forgotten).toEqual([])
     expect(kept.rows.get(`${PARTITION}\n${OWNER}/${TOPIC}`)?.index).toBe(2n)
@@ -212,7 +213,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     reads.mockImplementationOnce(() => 1n).mockImplementation(() => 2n)
     const mounted = gathererFor({ store, kept, feeds })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
     expect(asked(mounted.swarm.requests, feedUpdateAddress(OWNER, TOPIC, 2n))).toBe(1)
     expect(kept.forgotten).toEqual([])
   })
@@ -224,7 +225,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const feeds = memoryFeeds({ [`${OWNER}/${TOPIC}`]: 1n })
     const mounted = gathererFor({ store, kept, feeds, beforeMount: never })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[2]!)))
     expect(mounted.swarm.requests).toEqual([])
     expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)
   })
@@ -236,13 +237,13 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const feeds = memoryFeeds({ [`${OWNER}/${TOPIC}`]: 0n })
     const mounted = gathererFor({ store, kept, feeds })
     const site = await mounted.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[0]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[0]!)))
     expect(site.hasNewer?.()).toBe(false)
 
     await vi.waitFor(() => { expect(site.hasNewer?.()).toBe(true) })
     expect(kept.rows.get(`${PARTITION}\n${OWNER}/${TOPIC}`)).toEqual({ index: 1n, chunk: socs[1]!.chunk })
     expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(1n)
-    expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[0]!) })
+    expect(site.root).toEqual(swarmContent(referenceCid(roots[0]!)))
     expect(await read(site, '/')).toBe('update 0')
     expect(mounted.lines.filter((line) => line.includes('used from the next load'))).toHaveLength(1)
     expect(mounted.lines.join('\n')).not.toMatch(/[0-9a-f]{40}/)
@@ -250,7 +251,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const later = gathererFor({ store, kept, feeds, beforeMount: never })
     const next = await later.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(await read(next, '/')).toBe('update 1')
-    expect(next.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[1]!) })
+    expect(next.root).toEqual(swarmContent(referenceCid(roots[1]!)))
     expect(later.swarm.requests).toEqual([])
   })
 
@@ -365,7 +366,7 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     expect(settled).toBe('waiting')
     expect(mounted.swarm.requests).toEqual([])
     release()
-    expect((await mounting).root).toEqual({ kind: 'swarm', cid: referenceCid(roots[1]!) })
+    expect((await mounting).root).toEqual(swarmContent(referenceCid(roots[1]!)))
     expect(asked(mounted.swarm.requests, feedUpdateAddress(OWNER, TOPIC, 1n))).toBeGreaterThan(0)
   })
 })

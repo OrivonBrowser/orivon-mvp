@@ -12,6 +12,7 @@ import { createSwarmGatherer } from '../swarm/gatherer.js'
 import { referenceCid } from '../swarm/reference.js'
 import { A, fakeSwarm } from '../swarm/tests/swarm.test-helpers.js'
 import { createRecordSource } from '../verifier-host/record-source.js'
+import { ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const provenance = { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
 
@@ -33,7 +34,7 @@ describe('a mounted site holds nothing of the load that mounted it', () => {
   it('for IPFS', async () => {
     const dag = await buildDag({ 'index.html': '<h1>site</h1>' })
     const gatherer = createIpfsGatherer({ fetch: fakeGateways(dag.blocks).fetch, gateways: ['https://a.gateway'], resolveTxt: async () => [], ipnsSequences: memorySequenceStore() })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance }
+    const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(dag.root.toString()), provenance }
     await expectReleased(await mountedWith(async (report) => await gatherer.mount('vitalik.eth', [record], undefined, 'site', { report, fallback: true })))
   })
 
@@ -41,7 +42,7 @@ describe('a mounted site holds nothing of the load that mounted it', () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite({ 'index.html': '<h1>home</h1>' }, store)
     const gatherer = createSwarmGatherer({ fetch: fakeSwarm(store).fetch, endpoints: [A], feedIndexes: { highest: () => undefined, record: () => {} } })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(root) }, provenance }
+    const record: NameRecord = { type: 'contenthash', pointer: swarmContent(referenceCid(root)), provenance }
     await expectReleased(await mountedWith(async (report) => await gatherer.mount('site.eth', [record], undefined, 'site', { report })))
   })
 

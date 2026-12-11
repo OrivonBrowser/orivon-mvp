@@ -11,6 +11,7 @@ import type { PinRecord } from '../../../broker/policy/pin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import { FORGOTTEN_RESOLVER } from '../name-evidence.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -145,7 +146,7 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
   afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]); useReaderWordRule(async () => false) })
   const READER = 'https://reader.example#reader@ipfs'
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  const checkedByReader = (host: string, source: string) => ({ host, resolver: 'address', root: { identity: `cid:${CID}` }, pointers: [{ step: 'contenthash', name: host, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: Date.now(), servedFrom: { source, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })
+  const checkedByReader = (host: string, source: string) => ({ host, resolver: 'address', root: { identity: `cid:${CID}` }, pointers: [{ step: 'contenthash', name: host, pointer: ipfsContent(CID), provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: Date.now(), servedFrom: { source, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })
   const evidenceOf = (provenance: unknown) => createSiteEvidence({ supervisor: () => ({ request: async () => provenance }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
   /** A pin of the origin that records no content, so the live mount is what the evidence reads. */
   const pin = { schema: 1, origin: 'https://hello.fixproto.orivon', bundleHash: 'a'.repeat(64) } as unknown as PinRecord

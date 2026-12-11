@@ -15,6 +15,7 @@ import { liveNameEvidence, withoutReadersCheck } from '../../verifier/name-evide
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A third-party protocol that declares an IPFS record type its identity is believed for the identity its rows report, as the word of that protocol: the page its answer loads shows no more trust than
 // the protocol is rated at, however its name was answered. The answer is made by the walk itself, so the reader is named where the walk names it.
@@ -31,7 +32,7 @@ const reader: DataGatherer = {
   supports: () => true,
   mount: async () => ({ gatherer: 'reader', root: { identity: `cid:${CID}` }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
 }
-const record: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }
+const record: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID), provenance: { via: 'address' } }
 const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: READER, mode: 'on' }, { id: 'ipfs-node', mode: 'off' }, { id: 'ipfs-gateways', mode: 'off' }, { id: 'https', mode: 'off' }, { id: 'http', mode: 'off' }]
 
 /** What the page's trust reads of a load the reader answered for the record: the walk's own answer, as the verifier reports it. `row` is how the table describes the reader, `changed` what happens to the provenance after the walk. */

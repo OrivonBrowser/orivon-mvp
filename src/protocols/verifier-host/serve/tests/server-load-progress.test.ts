@@ -18,6 +18,7 @@ import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { rowOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -51,7 +52,7 @@ const sites: ServedSites = {
   get: async (host) => records.get(host) as SiteRecord,
   latest: async (host) => records.get(host) as SiteRecord
 }
-const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 /** The stub sites answer every read, so the node row's gatherer is never asked: its row is in the registry for the words the page step names the row by. */
 const node: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { throw new Error('unused') } }

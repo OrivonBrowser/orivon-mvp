@@ -19,11 +19,12 @@ import { KeptChunkMemory, createKeptStore } from '../kept-chunks.js'
 import { pageStorage } from './page-storage.test-helpers.js'
 import { createReader } from '../row.js'
 import type { SwarmReader } from '../row.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 let made = 0
 const freshName = (): string => `swarm-kept-test-${String(++made)}`
 
-const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'address' } })
+const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'address' } })
 
 /** A node that has none of the chunks and answers nothing else, counting what it is asked. */
 function silentNode () {

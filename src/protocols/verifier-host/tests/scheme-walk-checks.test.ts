@@ -12,6 +12,7 @@ import { throughRows } from '../scheme-walk.js'
 import { schemeRecord } from '../serve/scheme-mount.js'
 import type { SchemeHost, SchemeMounter, SchemeWalk } from '../serve/scheme-mount.js'
 import { keyRecordOf } from '../typed-address.js'
+import { ipfsContent, ipnsKey } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
@@ -42,7 +43,7 @@ function rig (rows: ReadonlyArray<readonly [string, boolean]>, says: (row: strin
 
 describe('the key a typed address names', () => {
   it('is the key as the address spells it, in the record a name that leads to a key holds, when the claim\'s addresses are of the record type of keys', () => {
-    expect(keyRecordOf(CLAIM, KEY)).toEqual({ key: KEY, record: { type: 'contenthash', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } } })
+    expect(keyRecordOf(CLAIM, KEY)).toEqual({ key: KEY, record: { type: 'contenthash', pointer: ipnsKey(KEY), provenance: { via: 'address' } } })
   })
 
   it('is none for a content id, a DNS name or a word, for a claim with no record type, and for a claim whose addresses are of another record type', () => {
@@ -63,7 +64,7 @@ describe('a typed address read through a row that checks the identity of its con
   it('records the address itself as the first hop of a page it checked, the content id a pin of the install keeps', async () => {
     const { through } = rig([[ROW, true]], () => `cid:${CID}`)
     const site = await through(CID, walkOf(order(ROW)))
-    expect(site.pointers).toEqual([{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }])
+    expect(site.pointers).toEqual([{ step: 'contenthash', name: CID, pointer: ipfsContent(CID), provenance: { via: 'address' } }])
   })
 
   it('records no hop for a page it did not check, nor for an address that is not a content id', async () => {
@@ -119,7 +120,7 @@ describe('a typed key read through a row that checks the identity of its content
     const { through } = rig([[ROW, true]], () => `cid:${CID}`)
     const site = await through(KEY, walkOf(order(ROW)))
     expect(site.servedFrom).toEqual({ checks: 'unchecked', record: 'ipfs', keyedBy: { id: ROW, name: 'IPFS Mynet reader' } })
-    expect(site.pointers).toEqual([{ step: 'contenthash', name: KEY, pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } }])
+    expect(site.pointers).toEqual([{ step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } }])
   })
 
   it('names no reader and records no hop when the row does not say it checks, or reported no identity', async () => {
