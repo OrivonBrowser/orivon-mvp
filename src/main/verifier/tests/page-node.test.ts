@@ -134,9 +134,6 @@ describe('a node that runs as an integration\'s page', () => {
     const node = createPageNode({ node: () => ({ name: 'A node', port: 24_451, on: true }), missing: MISSING })
     expect(node.endpoint()).toBe('http://127.0.0.1:24451')
     expect(await node.ensure()).toEqual({ state: 'ready', peers: 0 })
-    expect(await node.restart()).toEqual({ state: 'ready', peers: 0 })
-    expect(node.processInfo()).toBeUndefined()
-    expect(node.held()).toBe(false)
   })
 
   it('says why it is off: none installed, turned off in Integrations, or the build\'s own reason', () => {
@@ -194,10 +191,9 @@ describe('a node that runs as an integration\'s page is ready only on a port its
     expect(asked[0]).toEqual([NODE.principal, 24_451])
   })
 
-  it('answers the same through ensure and restart, which start nothing', async () => {
+  it('answers what its state says through ensure, which starts nothing', async () => {
     const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => 'other' })
     expect((await node.ensure()).state).toBe('failed')
-    expect((await node.restart()).state).toBe('failed')
   })
 
   it('stays as ready as it is on when nothing says who listens: no holder, a holder that does not know, or a row with no principal', () => {

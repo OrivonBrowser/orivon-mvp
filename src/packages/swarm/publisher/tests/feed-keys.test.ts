@@ -272,11 +272,11 @@ describe('forgetting the feeds of a site', () => {
     expect(vault.has(stuck)).toBe(true)
   })
 
-  it('is not done by Clear cached data: the node\'s data goes, and every feed key stays and still signs', async () => {
+  it('is not done by Clear cached data: the partition salt is replaced, and every feed key stays and still signs', async () => {
     const keys = createFeedKeys(sealedVault())
     const made = await keys.create(SITE, 'site')
     await keys.advance(SITE, 'site', 2n)
-    await forgetNodeData({ forgetIpfsNode: async () => {}, replaceSalt: () => {}, sleepHost: () => {}, hostGone: async () => {} })
+    await forgetNodeData({ replaceSalt: () => {}, sleepHost: () => {}, hostGone: async () => {} })
     const after = createFeedKeys(sealedVault())
     const found = await after.find(SITE, 'site')
     expect(found.state === 'ok' && found.record.owner).toBe(made.state === 'ok' ? made.record.owner : undefined)
