@@ -36,6 +36,14 @@ describe('comparing the publisher read now with the one recorded', () => {
     expect(judgePublisher({ kind: 'owner', owner: A }, proven({ kind: 'fixed' }))).toBe('changed')
     expect(judgePublisher({ kind: 'fixed' }, proven({ kind: 'owner', owner: A }))).toBe('changed')
   })
+
+  it('compares an address that is its own content and one nothing can be read of as one kind, since neither names an account or a key', () => {
+    expect(judgePublisher({ kind: 'fixed' }, proven({ kind: 'unobservable' }))).toBe('same')
+    expect(judgePublisher({ kind: 'unobservable' }, proven({ kind: 'fixed' }))).toBe('same')
+    expect(judgePublisher({ kind: 'fixed' }, proven({ kind: 'dnslink', key: 'k1' }))).toBe('changed')
+    expect(judgePublisher({ kind: 'unobservable' }, proven({ kind: 'owner', owner: A }))).toBe('changed')
+    expect(judgePublisher({ kind: 'owner', owner: A }, proven({ kind: 'unobservable' }))).toBe('changed')
+  })
 })
 
 describe('comparing the key a DNSLink names', () => {
