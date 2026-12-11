@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TcpServer, TcpSocket } from '../../../../contracts/index.js'
 import { QUEUE_MAX, RESTART_BACKOFF_MS, createApiPort } from '../api-port.js'
+import { SWARM_API_PORT } from '../declaration.js'
 
 const socket = (name: string): TcpSocket => ({ id: name, closed: new Promise<void>(() => {}), close: vi.fn(async () => {}) } as unknown as TcpSocket)
 
 function rig (wake: () => Promise<unknown> = async () => {}) {
   let push: (connection: TcpSocket) => void = () => {}
   const incoming = new ReadableStream<TcpSocket>({ start (controller) { push = (connection) => { controller.enqueue(connection) } } })
-  const server = { id: 'held', closed: new Promise<void>(() => {}), close: vi.fn(async () => {}), localAddress: '127.0.0.1', localPort: 1633, connections: incoming } as unknown as TcpServer
+  const server = { id: 'held', closed: new Promise<void>(() => {}), close: vi.fn(async () => {}), localAddress: '127.0.0.1', localPort: SWARM_API_PORT, connections: incoming } as unknown as TcpServer
   const listen = vi.fn(async () => server)
   const condition = vi.fn()
   let clock = 1_000
   const woken = vi.fn(wake)
-  const port = createApiPort({ listen, port: 1633, wake: woken, condition, now: () => clock })
+  const port = createApiPort({ listen, port: SWARM_API_PORT, wake: woken, condition, now: () => clock })
   return { port, push, listen, condition, woken, server, advance: (ms: number) => { clock += ms } }
 }
 
@@ -29,7 +30,7 @@ describe('the Swarm node\'s API port, held by the page', () => {
   it('takes the port for this computer alone and reports nothing while it holds it', async () => {
     const parts = rig()
     expect(await parts.port.hold()).toBe(true)
-    expect(parts.listen).toHaveBeenCalledWith({ port: 1633, scope: 'local' })
+    expect(parts.listen).toHaveBeenCalledWith({ port: SWARM_API_PORT, scope: 'local' })
     expect(parts.condition).toHaveBeenCalledWith('port')
   })
 
@@ -50,7 +51,7 @@ describe('the Swarm node\'s API port, held by the page', () => {
     await tick()
     expect(parts.woken).toHaveBeenCalled()
     const listener = parts.port.listener()
-    expect(listener).toMatchObject({ localPort: 1633, localAddress: '127.0.0.1' })
+    expect(listener).toMatchObject({ localPort: SWARM_API_PORT, localAddress: '127.0.0.1' })
     const reader = listener.connections.getReader()
     expect((await reader.read()).value).toBe(first)
     expect((await reader.read()).value).toBe(second)

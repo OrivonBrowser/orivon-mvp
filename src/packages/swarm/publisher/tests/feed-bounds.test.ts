@@ -141,7 +141,9 @@ describe('how often a site may write to its feeds', () => {
       expect((error as Error).message).not.toContain('another Orivon version')
     }
     expect(k.node.updates).toHaveLength(0)
-    expect(k.stats.reading().feedUpdates).toMatchObject({ bounded: 1 })
+    // Counted as what it is, apart from the bounds a site may reach.
+    expect(k.stats.reading().feedUpdates).toMatchObject({ refused: 1, bounded: 0 })
+    expect(k.stats.reading().feedCreates).toMatchObject({ refused: 1, bounded: 0 })
     refused.now = false
     expect(await vault.get([...vault.ids()].find((id) => id.startsWith('fk-')) ?? '')).toBe(kept)
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
@@ -153,6 +155,60 @@ describe('how often a site may write to its feeds', () => {
     refused.now = true
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: READ_REFUSED })
     expect(k.node.updates).toHaveLength(0)
+    expect(k.stats.reading().feedUpdates).toMatchObject({ refused: 1, bounded: 0 })
+    refused.now = false
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
+  })
+
+  /** The words of a key that could not be kept or a count that could not be noted, which a refused read must never be told as when the record was kept. */
+  const NOT_TOLD = ['could not keep', 'could not note', 'another Orivon version']
+
+  it('tells a read refused right after the key was kept as refused, and the key stands: it is not called one that could not be kept', async () => {
+    const { vault: inner, refused } = refusingVault((id) => id.startsWith('fk-'))
+    // The browser stops answering reads of the keys the moment one was put, as it does when its budget for calls is spent by a burst.
+    const vault: FeedVault = { ...inner, put: async (id, secret) => { const kept = await inner.put(id, secret); if (id.startsWith('fk-')) refused.now = true; return kept } }
+    const k = kit({ vault })
+    const told = await k.publisher.feedCreate(call(), 'site').then(() => undefined, (error: unknown) => error)
+    expect(told).toMatchObject({ code: 'unavailable', message: READ_REFUSED })
+    for (const words of NOT_TOLD) expect((told as Error).message).not.toContain(words)
+    expect(k.stats.reading().feedCreates).toMatchObject({ refused: 1, failed: 0 })
+    const id = [...vault.ids()].find((one) => one.startsWith('fk-')) ?? ''
+    expect(vault.has(id)).toBe(true)
+    refused.now = false
+    const stands = await k.feeds.find(SITE, 'site')
+    expect(stands.state).toBe('ok')
+    // The same call finds the key it made and posts the manifest again: nothing was lost.
+    await expect(k.publisher.feedCreate(call(), 'site')).resolves.toMatchObject({ manifest: 'aa'.repeat(32), owner: stands.state === 'ok' ? stands.record.owner : '' })
+    expect(await k.feeds.count(SITE)).toBe(1)
+  })
+
+  it('tells a read refused after the update was posted as refused, not as progress that could not be noted, and the next update goes on from the network', async () => {
+    const { vault, refused } = refusingVault((id) => id.startsWith('fk-'))
+    const k = await withFeed({ vault })
+    // The browser's budget runs out as the node answers: the record cannot be read to move its index.
+    k.node.updateAnswer = async () => { refused.now = true; return { ok: true } }
+    const told = await k.publisher.feedUpdate(call(), 'site', TARGET).then(() => undefined, (error: unknown) => error)
+    expect(told).toMatchObject({ code: 'unavailable', message: READ_REFUSED })
+    for (const words of NOT_TOLD) expect((told as Error).message).not.toContain(words)
+    expect(k.node.updates).toHaveLength(1)
+    expect(k.stats.reading().feedUpdates).toMatchObject({ refused: 1, failed: 0 })
+    refused.now = false
+    k.node.updateAnswer = async () => ({ ok: true })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 1 })
+  })
+
+  it('tells a read refused when the update is about to be written as refused, and writes nothing', async () => {
+    const { vault: inner, refused } = refusingVault((id) => id.startsWith('fk-'))
+    // The third read of the key in an update is the one that marks the index pending, after the two that find the feed.
+    let reads = 0
+    const vault: FeedVault = { ...inner, read: async (id) => { if (id.startsWith('fk-') && refused.now) { reads += 1; if (reads === 3) return { state: 'refused' } } return await inner.read?.(id) ?? { state: 'none' } } }
+    const k = await withFeed({ vault })
+    refused.now = true
+    const told = await k.publisher.feedUpdate(call(), 'site', TARGET).then(() => undefined, (error: unknown) => error)
+    expect(told).toMatchObject({ code: 'limit', message: READ_REFUSED })
+    expect(reads).toBe(3)
+    expect(k.node.updates).toHaveLength(0)
+    expect(k.stats.reading().feedUpdates).toMatchObject({ refused: 1, failed: 0, bounded: 0 })
     refused.now = false
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
   })

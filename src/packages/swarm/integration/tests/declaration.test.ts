@@ -5,6 +5,7 @@ import { askedConnectPattern } from '../../../../broker/policy/ask-connect.js'
 import { checkConnect } from '../../../../broker/policy/connect.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
+import { QUIET_PORTS } from '../../../../main/verifier/loopback-port.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
 import { BEE_DEFAULT_API_PORT, SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
@@ -73,10 +74,11 @@ describe('the Swarm package\'s sockets', () => {
     expect(BEE_DEFAULT_API_PORT).toBe(1633)
     for (const port of [SWARM_API_PORT, SWARM_P2P_PORT]) {
       expect(beeDefaults, String(port)).not.toContain(port)
-      // Nor a port the first Bee of a cluster of local nodes takes (`1633 + 10000 * n`), nor one an operating system hands to an outgoing connection.
+      // Nor a port the first Bee of a cluster of local nodes takes (`1633 + 10000 * n`).
       expect(port % 10_000, String(port)).not.toBe(1633)
       expect(port % 10_000, String(port)).not.toBe(1634)
-      expect(port, String(port)).toBeLessThan(32_768)
+      // Nor one the browser draws at random for its own loopback servers at every start, nor one an operating system hands to an outgoing connection.
+      expect(port, String(port)).toBeLessThan(QUIET_PORTS.first)
     }
     expect(SWARM_API_PORT).toBeLessThan(SWARM_P2P_PORT)
     const local = net?.tcp?.listen?.local ?? []

@@ -16,6 +16,6 @@ an optional redundancy level and fake parity references), Mantaray 0.2 manifests
 updates. The unit tests under `src/protocols/swarm/tests/` use it to check the product's parsers
 against it.
 
-A test build of the shell reaches it through the Swarm package's own reader, at the port the package's declaration lists for the node (`localhost:1633`): a spec lists the fixture packet of
+A test build of the shell reaches it through the Swarm package's own reader, at the port the package's declaration lists for the node (`SWARM_API_PORT`, never Bee's default 1633): a spec lists the fixture packet of
 `test/support/swarm-fixture.ts` in place of the package (its node page answers the reads of `SWARM_0_1` with the package's own verifying reader and starts no node) and starts this fixture
 on that port, `startSwarmFixture({ port })`. `.eth` names reach `bzz://` references through the verifier's test seam (`ORIVON_TEST_ETH_FIXTURES`). `hold()` keeps every chunk answer back from then on, for a load that must stay open.

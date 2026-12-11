@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WAITING_CONDITION_WORDS } from '../../node/import-offered.js'
 import { chooseBatch } from '../../node-protocol/upload-plan.js'
+import type { FailedBecause } from '../../node-protocol/upload-clock.js'
 import type { Stamp } from '../../node-protocol/storage-plan.js'
 import { pickBatch } from '../../publisher/batch-pick.js'
 import { MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from '../../publisher/feed-limits.js'
+import type { PostFailure } from '../../publisher/node-api.js'
 import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from '../../publisher/own-node-page-words.js'
 import { NODE_WORDS } from '../../publisher/own-node/words.js'
 import * as pageWords from '../../publisher/page-words.js'
@@ -11,6 +13,7 @@ import { ARCHIVE_WORDS } from '../../publisher/staged.js'
 import { asOrivonError, feedFailedWords, feedsFullWords, writesOverWords } from '../../publisher/words.js'
 import * as feedWords from '../../publisher/words.js'
 import { createApiPort } from '../api-port.js'
+import { SWARM_API_PORT } from '../declaration.js'
 import { PIN_UNAVAILABLE } from '../pin.js'
 import { NO_SITE_WORDS } from '../publishing.js'
 
@@ -19,7 +22,10 @@ import { NO_SITE_WORDS } from '../publishing.js'
 // short enough to be read whole.
 
 const MOST = 80
-const FAILURES = ['refused', 'too-big', 'no-peer', 'unreachable', 'ceiling', 'unauthorized', 'unverified'] as const
+/** Every way a post can fail: the keys of a table the compiler holds complete, so a failure added to the type is read here. */
+const FAILURES = Object.keys(pageWords.FAILED_WORDS) as FailedBecause[]
+/** The failures of a post and those of an upload are one list: a failure the API names and the table of words does not is a type error here. */
+const ONE_LIST: [PostFailure] extends [FailedBecause] ? true : never = true
 
 const ID = '1'.repeat(64)
 const stamp = (over: Partial<Stamp> = {}): Stamp => ({ batchId: ID, usable: true, propagating: false, exists: true, depth: 20, bucketDepth: 16, utilization: 0, ttlSeconds: 30 * 86_400, ...over })
@@ -66,6 +72,7 @@ describe('the words this package tells a site or shows for its node', () => {
     add('the node of one\'s own', wordsIn(NODE_WORDS))
     add('no batch takes the files', chosenWords())
     add('the node\'s other calls', [NO_SITE_WORDS, PIN_UNAVAILABLE, WAITING_CONDITION_WORDS])
+    expect(ONE_LIST).toBe(true)
     expect(told.length).toBeGreaterThan(60)
     expect(told.filter(([, words]) => /[\r\n]/.test(words))).toEqual([])
     expect(told.filter(([, words]) => words.length > MOST).map(([from, words]) => `${from} (${String(words.length)}): ${words}`)).toEqual([])
@@ -89,7 +96,7 @@ describe('the words this package tells a site or shows for its node', () => {
     for (const code of ['denied', 'taken']) {
       const port = createApiPort({
         listen: async () => { throw Object.assign(new Error('refused'), { code }) },
-        port: 26_333,
+        port: SWARM_API_PORT,
         wake: async () => {},
         condition: vi.fn((_id: string, words?: string) => { if (words !== undefined) told.push(words) })
       })

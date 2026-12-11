@@ -36,9 +36,10 @@ export const SWARM_NODE_SCRIPT_PATH = '/node.js'
 /**
  * The ports the browser's own node holds, on this computer only: its API, which the package's readers use, and the one it would accept peers on. The declaration holds them fixed, so a grant can name them.
  * They are no port a Swarm node takes by default (Bee's are 1633 for its API, 1634 for its peers and, before Bee 2.0, 1635 for its debug API), so a Bee the person runs keeps its own and both run side by side.
+ * They are below 20000, where the browser draws no random port of its own at start (`QUIET_PORTS`), and no other package's declaration lists them.
  */
-export const SWARM_API_PORT = 26_333
-export const SWARM_P2P_PORT = 26_334
+export const SWARM_API_PORT = 14_633
+export const SWARM_P2P_PORT = 14_634
 /** The port Bee answers its API on by default: a node of the person's own at `localhost:1633` is the one address on this computer the declaration lets the package dial without asking, and the browser's own node never holds it. */
 export const BEE_DEFAULT_API_PORT = 1633
 /** The range the node's datagram sockets bind an ephemeral port in, for the replies of a public resolver. */
