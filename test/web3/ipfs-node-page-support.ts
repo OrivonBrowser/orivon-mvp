@@ -53,8 +53,8 @@ export async function askNodePage<T> (app: ElectronApplication, expression: stri
 }
 
 /**
- * Changes a setting of the node's package where the person does: on the node's page, which keeps it in its own storage and tells the browser's announcer at each change and at each start. The browser's
- * announcer is told within a couple of seconds, and a browser started again on the profile reads what the page kept; the page answers calls from its own settings, so a call made after this one sees the value at once. False when the page did not take the value.
+ * Changes a setting of the node's package where the person does: on the node's page, which keeps it in its own storage and tells the browser's main side at each change and at each start. The browser's
+ * main side is told within a couple of seconds, and a browser started again on the profile reads what the page kept; the page answers calls from its own settings, so a call made after this one sees the value at once. False when the page did not take the value.
  */
 export async function setNodeSetting (app: ElectronApplication, setting: NodeSetting, value: unknown): Promise<boolean> {
   const answer = await askNodePage<{ readonly ok: boolean }>(app, `new Promise((resolve) => {
