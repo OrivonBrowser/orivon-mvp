@@ -61,7 +61,7 @@ describe('a routed fetch that fails', () => {
     installRouted(cut)
     await (await cut.fetch!(`https://rpc.example/v3/${key}`)).text().catch((e: unknown) => e)
 
-    const lines = spy.mock.calls.map((call) => String(call[0]))
+    const lines = spy.mock.calls.map((call: unknown[]) => String(call[0]))
     expect(lines).toHaveLength(3)
     for (const line of lines) {
       expect(line).toMatch(/^[A-Z]+ https:\/\/rpc\.example failed: /)
