@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { callerHash, DAY_MS, MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
 import type { FeedVault } from '../feed-keys.js'
+import { READ_REFUSED } from '../words.js'
 import { BATCH, call, fakeNode, kit, SITE, stamp } from './kit.js'
 import type { Kit } from './kit.js'
 
@@ -110,6 +111,50 @@ describe('how often a site may write to its feeds', () => {
     expect(k.node.manifests).toHaveLength(0)
     expect(await vault.get(`fb-${callerHash(SITE)}`)).toBe('a count from a later version')
     expect(k.stats.reading().feedCreates).toMatchObject({ unreadable: 1 })
+  })
+
+  /** A vault the browser refuses the reads of the ids `refusing` names while `refused.now` is set, as it does a page that asks too much at once. */
+  const refusingVault = (refusing: (id: string) => boolean): { vault: FeedVault, refused: { now: boolean } } => {
+    const inner = memoryVault()
+    const refused = { now: false }
+    const vault: FeedVault = {
+      ...inner,
+      read: async (id) => {
+        if (refused.now && refusing(id)) return { state: 'refused' }
+        const secret = await inner.get(id)
+        return secret === undefined ? { state: inner.has(id) ? 'unreadable' : 'none' } : { state: 'ok', secret }
+      }
+    }
+    return { vault, refused }
+  }
+
+  it('tells a refused read of the feed\'s key as refused, and neither replaces the key nor calls it another version\'s', async () => {
+    const { vault, refused } = refusingVault((id) => id.startsWith('fk-'))
+    const k = kit({ vault })
+    await k.publisher.feedCreate(call(), 'site')
+    const kept = await vault.get([...vault.ids()].find((id) => id.startsWith('fk-')) ?? '')
+    refused.now = true
+    const told: unknown[] = []
+    for (const refusal of [k.publisher.feedCreate(call(), 'again'), k.publisher.feedUpdate(call(), 'site', TARGET)]) told.push(await refusal.then(() => undefined, (error: unknown) => error))
+    for (const error of told) {
+      expect(error).toMatchObject({ code: 'limit', message: READ_REFUSED })
+      expect((error as Error).message).not.toContain('another Orivon version')
+    }
+    expect(k.node.updates).toHaveLength(0)
+    expect(k.stats.reading().feedUpdates).toMatchObject({ bounded: 1 })
+    refused.now = false
+    expect(await vault.get([...vault.ids()].find((id) => id.startsWith('fk-')) ?? '')).toBe(kept)
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
+  })
+
+  it('tells a refused read of the site\'s count as refused and stamps nothing, as it does a count it cannot read only when that is what it is', async () => {
+    const { vault, refused } = refusingVault((id) => id.startsWith('fb-'))
+    const k = await withFeed({ vault })
+    refused.now = true
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'limit', message: READ_REFUSED })
+    expect(k.node.updates).toHaveLength(0)
+    refused.now = false
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).resolves.toMatchObject({ index: 0 })
   })
 
   it('stamps nothing while the count cannot be kept', async () => {

@@ -218,6 +218,15 @@ describe('a record this version cannot read', () => {
     expect((await keys.create(SITE, 'site')).state).toBe('unreadable')
   })
 
+  it('is refused, and neither unreadable nor none, when the vault says the browser refused the read, and replaces nothing', async () => {
+    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'refused' }), ids: () => [feedIdOf(SITE, 'site')] }
+    const keys = createFeedKeys(vault)
+    expect(await keys.find(SITE, 'site')).toEqual({ state: 'refused' })
+    expect(await keys.create(SITE, 'site')).toEqual({ state: 'refused' })
+    expect(await keys.advance(SITE, 'site', 0n)).toBe(false)
+    expect(await keys.manifests(SITE)).toEqual([])
+  })
+
   it('carries the members it does not know when it writes the ones it does', async () => {
     const keys = createFeedKeys(sealedVault())
     const made = await keys.create(SITE, 'site')

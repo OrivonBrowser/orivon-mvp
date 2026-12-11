@@ -3,7 +3,8 @@
 
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import type { PageVault } from './page-vault.js'
+import { readOf } from './page-vault.js'
+import type { PageVault, ReadableVault } from './page-vault.js'
 
 /** The most feeds one caller may have. Provisional: a site publishes under one or two (its own, a blog); eight leaves room and bounds the manifests a caller can stamp. */
 export const MAX_FEEDS_PER_CALLER = 8
@@ -13,9 +14,9 @@ export const MAX_FEED_WRITES_PER_DAY = 48
 const MAX_COUNTED_BATCHES = 8
 export const DAY_MS = 86_400_000
 
-export type LimitVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids'>
-/** `over` is the bound reached; `unreadable` a count this version cannot read; `failed` a count that could not be kept. */
-export type Stamped = 'ok' | 'over' | 'unreadable' | 'failed'
+export type LimitVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids'> & ReadableVault
+/** `over` is the bound reached; `unreadable` a count this version cannot read; `refused` a read of it the browser refused for asking too much at once; `failed` a count that could not be kept. */
+export type Stamped = 'ok' | 'over' | 'unreadable' | 'refused' | 'failed'
 
 export interface FeedLimits {
   /** Counts one write on `batchId` by `caller` against the day's bound and keeps the count, before the write is made. Nothing is counted past the bound. */
@@ -31,14 +32,13 @@ const sha = (text: string): string => bytesToHex(sha256(utf8ToBytes(text)))
 export const callerHash = (caller: string): string => sha(`caller\n${caller}`).slice(0, 24)
 const countsId = (caller: string): string => `fb-${callerHash(caller)}`
 
-type Loaded = { readonly state: 'none' } | { readonly state: 'unreadable' } | { readonly state: 'ok', readonly body: Record<string, unknown> }
+type Loaded = { readonly state: 'none' } | { readonly state: 'unreadable' } | { readonly state: 'refused' } | { readonly state: 'ok', readonly body: Record<string, unknown> }
 
 async function load (vault: LimitVault, id: string): Promise<Loaded> {
-  const had = vault.has(id)
-  const secret = await vault.get(id)
-  if (secret === undefined) return had ? { state: 'unreadable' } : { state: 'none' }
+  const got = await readOf(vault, id)
+  if (got.state !== 'ok') return { state: got.state }
   try {
-    const body: unknown = JSON.parse(secret)
+    const body: unknown = JSON.parse(got.secret)
     if (typeof body !== 'object' || body === null || Array.isArray(body) || (body as Record<string, unknown>)['v'] !== VERSION) return { state: 'unreadable' }
     return { state: 'ok', body: body as Record<string, unknown> }
   } catch {
@@ -71,7 +71,7 @@ export function createFeedLimits (vault: LimitVault): FeedLimits {
       const batch = sha(`batch\n${batchId}`).slice(0, 16)
       return await alone(id, async () => {
         const found = await load(vault, id)
-        if (found.state === 'unreadable') return 'unreadable'
+        if (found.state === 'unreadable' || found.state === 'refused') return found.state
         const body = found.state === 'ok' ? found.body : { v: VERSION }
         const batches = body['batches'] ?? {}
         if (typeof batches !== 'object' || batches === null || Array.isArray(batches)) return 'unreadable'

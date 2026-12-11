@@ -7,12 +7,13 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex as hexOf, utf8ToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex, hexToBytes } from 'viem'
 import { feedOwnerOf, newFeedKey } from '../../../protocols/swarm/feed-update.js'
-import type { PageVault } from './page-vault.js'
+import { readOf } from './page-vault.js'
+import type { PageVault, ReadableVault } from './page-vault.js'
 import { callerHash, createFeedLimits, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
 import type { FeedLimits } from './feed-limits.js'
 
 /** What the keys are kept in: the page's vault, or anything with its surface (the browser's credential vault is one). */
-export type FeedVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'>
+export type FeedVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'> & ReadableVault
 
 export interface FeedRecord {
   readonly key: Uint8Array
@@ -34,9 +35,12 @@ export type Found =
   | { readonly state: 'none' }
   /** Kept but this version cannot read it, or the store will not give it back. */
   | { readonly state: 'unreadable' }
+  /** The browser refused the read for asking too much at once: the record is not the trouble, and the same call answers once it has gone quiet. */
+  | { readonly state: 'refused' }
 export type Made =
   | { readonly state: 'ok', readonly record: FeedRecord, readonly made: boolean }
   | { readonly state: 'unreadable' }
+  | { readonly state: 'refused' }
   | { readonly state: 'failed' }
   /** The caller already has the most feeds it may have. */
   | { readonly state: 'full' }
@@ -106,10 +110,9 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
   }
 
   async function read (id: string): Promise<{ readonly found: Found, readonly body?: Record<string, unknown> }> {
-    const had = vault.has(id)
-    const secret = await vault.get(id)
-    if (secret === undefined) return { found: had ? { state: 'unreadable' } : { state: 'none' } }
-    const body = parsed(secret)
+    const got = await readOf(vault, id)
+    if (got.state !== 'ok') return { found: { state: got.state } }
+    const body = parsed(got.secret)
     const record = body === undefined ? undefined : recordOf(body, await vault.persistent())
     return record === undefined || body === undefined ? { found: { state: 'unreadable' } } : { found: { state: 'ok', record }, body }
   }
@@ -134,7 +137,7 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
         const id = feedIdOf(caller, label)
         const { found } = await read(id)
         if (found.state === 'ok') return { state: 'ok', record: found.record, made: false }
-        if (found.state === 'unreadable') return { state: 'unreadable' }
+        if (found.state === 'unreadable' || found.state === 'refused') return { state: found.state }
         const prefix = callerPrefix(caller)
         if (vault.ids().filter((one) => one.startsWith(prefix)).length >= MAX_FEEDS_PER_CALLER) return { state: 'full' }
         const key = newFeedKey()

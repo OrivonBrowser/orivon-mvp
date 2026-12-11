@@ -12,7 +12,7 @@ import type { NodeKind } from './ports.js'
 export const REFUSED = 'the request was refused'
 /** What `upload` of SWARM_0_2 and SWARM_0_3 answers (`unavailable`): they take no content id, and the folder is sent as files with SWARM_0_4. */
 export const OLD_UPLOAD_WORDS = 'Send the files themselves: use SWARM_0_4 uploadBegin, uploadChunk, upload.'
-export const TO_PACKAGE = 'Open the Swarm package in Integrations'
+export const TO_PACKAGE = 'Open the Swarm package'
 
 /**
  * What makes the errors a call ends with. The publisher runs in the browser's main process today and will run in an integration's page, and each makes its errors its own way
@@ -98,11 +98,11 @@ export function asOrivonError (error: unknown): OrivonError {
 export function feedFailedWords (because: PostFailure, node: NodeKind = 'builtin'): string {
   if (node === 'own') return ownFailedWords(because, 'update')
   switch (because) {
-    case 'refused': return `The node refused the update: the storage cannot take it. ${TO_PACKAGE} to see the batch.`
+    case 'refused': return `The node refused the update. ${TO_PACKAGE} to see its storage.`
     case 'too-big': return 'The node could not take the update.'
     case 'no-peer': return 'No peer took the update in time. Nothing was lost: try again in a while.'
-    case 'ceiling': return 'The update did not finish in the time a call is given. Try again in a while; it carries on from where the feed ends.'
-    case 'unreachable': return `Orivon's Swarm node did not answer. Check the Swarm package in Integrations, then try again.`
+    case 'ceiling': return 'The update did not finish in time: try again, it resumes where the feed ends.'
+    case 'unreachable': return "Orivon's Swarm node did not answer. Check the Swarm package, then try again."
     case 'unauthorized': return 'The node refused the update.'
     case 'unverified': return 'The node answered, but not as it was asked to, so Orivon did not accept it.'
   }
@@ -116,10 +116,10 @@ export function uploadFailedWords (because: FailedBecause, node: NodeKind = 'bui
 /** The failure of a request to the node the person named: every sentence names that node, never the browser's own, and says what to do about it. */
 function ownFailedWords (because: FailedBecause, what: 'upload' | 'update'): string {
   switch (because) {
-    case 'refused': return `Your Swarm node refused the ${what}: its storage cannot take it. Check the batch on your node.`
+    case 'refused': return `Your Swarm node refused the ${what}: check its batch on your node.`
     case 'too-big': return what === 'upload' ? 'Your Swarm node cannot list this many files side by side in its index, so nothing was uploaded. Put the files in folders and try again.' : 'Your Swarm node could not take the update.'
-    case 'no-peer': return `No peer took the ${what} from your Swarm node in time. Nothing of it is promised to stay. Try again in a while.`
-    case 'ceiling': return `The ${what} did not finish in the time Orivon waits for a node. Nothing of it is promised to stay. Try again in a while${what === 'upload' ? ', or with a smaller folder' : ''}.`
+    case 'no-peer': return `No peer took the ${what} in time and it may not stay: try again in a while.`
+    case 'ceiling': return what === 'upload' ? 'The upload did not finish in time and may not stay: try a smaller folder.' : 'The update did not finish in time and may not stay: try again in a while.'
     case 'unreachable': return NODE_WORDS.unreachable
     case 'unauthorized': return NODE_WORDS.token
     case 'unverified': return NODE_WORDS.notAgain
@@ -134,3 +134,11 @@ export const writesOverWords = (most: number): string => `Try again later: this 
 
 export const COUNT_UNREADABLE = 'Try again later: Orivon cannot read this site\'s count of feed writes.'
 export const COUNT_NOT_KEPT = 'Try again later: Orivon could not keep this site\'s count of feed writes.'
+
+// What a refusal of a feed call that sent nothing says: the action first, in one line of at most 80 characters, which is all the asker is told.
+export const NOT_READABLE = 'Leave this feed as it is: its key was written by another Orivon version.'
+export const NOT_KEPT = 'Try again later: Orivon could not keep a key for this feed here.'
+export const NOT_NOTED = 'Try again later: Orivon could not note this feed\'s progress here.'
+export const NO_END = 'Try again in a moment: the network did not say where this feed ends.'
+/** A read of the feed's key or of the site's count of writes that the browser refused for asking too much at once: nothing is wrong with the record, and the same call answers once it has gone quiet. */
+export const READ_REFUSED = 'Try again in a moment: Orivon is being asked for too much at once.'
