@@ -141,15 +141,16 @@ export class Sites {
    * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
    * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
-   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it joins a kept (or stale) mount of the site, and with none it is mounted as a load with no partition is, once and keeping nothing, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
+   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it is served a fresh mount of the site, joining one still running, or a stale good record, which it never re-proves, and with none to serve it is mounted as a load with no partition is, once and keeping nothing: it never starts a mount in the site's space, nor leaves a failure under the site's key, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (unspaced && (current === undefined || (current.expires <= this.now() && current.good === undefined))) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
-    if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
+    // An own read is served what the site's entry already holds (a fresh entry, or a good record not too old to serve) and nothing else starts under the site's space.
+    if (unspaced && !this.holdsForOwnRead(current, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
+    if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -169,11 +170,13 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(current, host, partition, choice, fixed)
+      if (!unspaced) this.revalidate(current, host, partition, choice, fixed)
       if (fresh) this.tellRow(host, current.good)
       return fresh ? await this.steps.forDocument(current.good.progress, Promise.resolve(current.good), host, partition) : current.good
     }
 
+    // An own read that a clock tick moved past what the entry could serve is still read in no space: nothing below starts a mount under the site's key.
+    if (unspaced) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
     // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
     // bytes, is refused and remembered as `moved`, never swapped in.
@@ -206,6 +209,13 @@ export class Sites {
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
     return await holdFor(this.entries, key, entry, fresh ? this.steps.forDocument(progress, entry.settled, host, partition) : entry.settled, signal)
+  }
+
+  /** Whether `entry` serves a read the shell makes for itself with no page behind it: a fresh entry it may join (a failed one only when no retry is asked), or a good record not too old to serve. */
+  private holdsForOwnRead (entry: Entry | undefined, retry: boolean): boolean {
+    if (entry === undefined) return false
+    const now = this.now()
+    return (entry.expires > now && !(retry && entry.failed)) || (entry.good !== undefined && now - entry.good.mountedAt <= STALE_SERVE_MS)
   }
 
   /**
