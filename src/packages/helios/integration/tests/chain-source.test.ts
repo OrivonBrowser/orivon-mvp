@@ -10,6 +10,7 @@ import { storedCheckpoints } from '../checkpoints.js'
 import { ServersWaiting, effectiveServers } from '../servers.js'
 import type { ServerSettings } from '../servers.js'
 import { ETHEREUM_ENDPOINTS } from '../endpoints.js'
+import type { ServerNotes } from '../server-report.js'
 
 const SHIPPED = mainnetShipped as { root: string, timestamp: number }
 const NOW = (SHIPPED.timestamp + 60 * 60) * 1000
@@ -380,5 +381,44 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
       expect(await started[0]?.renewal?.()).toBeUndefined()
     }
     expect(servers.asked).toEqual([])
+  })
+})
+
+describe('what a source tells of its servers, for the bug report', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  const own: ServerSettings = { choice: 'custom', rpcs: 'https://a.example.com/key\nhttps://b.example.com/key', beacon: '', pending: [] }
+  const recorder = (): { notes: ServerNotes, told: unknown[] } => {
+    const told: unknown[] = []
+    return { told, notes: { chosen: (chosen) => { told.push(chosen) }, outcome: (problem) => { told.push(problem ?? 'answered') } } }
+  }
+
+  it('says which servers a client was started on: Orivon\'s as the kind and no own, the person\'s as the kind with how many execution servers and whether a beacon server', async () => {
+    const orivons = recorder()
+    const first = standIn()
+    await createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start: first.start, servers: async () => effectiveServers({ ...own, choice: 'orivon' }, ETHEREUM_ENDPOINTS), notes: orivons.notes }).provider.request({ method: 'eth_blockNumber' })
+    expect(orivons.told).toEqual([{ kind: 'orivon', own: 0, beacon: false }])
+    const theirs = recorder()
+    const second = standIn()
+    await createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start: second.start, servers: async () => effectiveServers({ ...own, beacon: 'https://beacon.example.com' }, ETHEREUM_ENDPOINTS), notes: theirs.notes }).provider.request({ method: 'eth_blockNumber' })
+    expect(theirs.told).toEqual([{ kind: 'custom', own: 2, beacon: true }])
+    const empty = recorder()
+    const third = standIn()
+    await createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start: third.start, servers: async () => effectiveServers({ ...own, rpcs: '' }, ETHEREUM_ENDPOINTS), notes: empty.notes }).provider.request({ method: 'eth_blockNumber' })
+    expect(empty.told, 'a choice of the person\'s own with nothing filled is Orivon\'s servers').toEqual([{ kind: 'orivon', own: 0, beacon: false }])
+  })
+
+  it('passes on each call to an execution server the client reports, and says nothing for a start that did not happen', async () => {
+    const { notes, told } = recorder()
+    const { start, started } = standIn()
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, notes })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    started[0]?.report({ type: 'server', problem: undefined })
+    started[0]?.report({ type: 'server', problem: 'answered 429' })
+    expect(told).toEqual(['answered', 'answered 429'])
+    const waiting = recorder()
+    const refused = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => { throw new ServersWaiting('choose servers') }, notes: waiting.notes })
+    await expect(refused.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow()
+    expect(waiting.told).toEqual([])
   })
 })

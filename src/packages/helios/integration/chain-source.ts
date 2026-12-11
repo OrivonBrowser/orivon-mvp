@@ -17,6 +17,7 @@ import type { CheckpointReading, CheckpointStore, HeliosNetwork, NetworkServers 
 import { gnosisCheckpoints } from './gnosis-checkpoints.js'
 import { ServersWaiting } from './servers.js'
 import type { ServersInUse } from './servers.js'
+import type { ServerNotes } from './server-report.js'
 
 /** Without a request for this long a client is stopped and its memory given back. The next request starts it again from the newest checkpoint it kept. */
 export const IDLE_MS = 10 * 60_000
@@ -47,6 +48,8 @@ export interface ChainSourceDeps {
   readonly servers?: () => Promise<ServersInUse>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
+  /** Told which servers each client was started on and how each call to an execution server ended, for the bug report (`server-report.ts`). */
+  readonly notes?: ServerNotes
   /** A test build's stand-ins for the checkpoint's servers and the release's age (`test-seam.ts`); Ethereum's own network only. */
   readonly test?: { readonly beaconApis?: readonly string[], readonly shippedAgeDays?: number }
 }
@@ -86,6 +89,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
     } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
+    else deps.notes?.outcome(message.problem)
   }
 
   const ensure = async (): Promise<LightClient> => {
@@ -97,6 +101,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         throw error instanceof ServersWaiting ? new ResolutionError('unavailable', error.message) : error
       }
       const using = chosen ?? SERVERS[network]
+      if (chosen !== undefined) deps.notes?.chosen({ kind: chosen.own.execution || chosen.own.consensus ? 'custom' : 'orivon', own: chosen.own.execution ? chosen.executionRpcs.length : 0, beacon: chosen.own.consensus })
       // Gnosis Chain's client is given no checkpoint of the release's: it asks for one at each start and each retry (`renew`), and fails closed when none can be had.
       const checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
       const own = chosen?.own

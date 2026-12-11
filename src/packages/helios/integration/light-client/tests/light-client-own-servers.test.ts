@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LightClientConfig } from '../protocol.js'
+import type { LightClientConfig, LightClientReport } from '../protocol.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../protocol.js'
 import { resetHeliosClock } from '../clock.js'
@@ -78,6 +78,21 @@ describe('startHeliosLightClient -- servers the person named', () => {
     await globalThis.fetch(new Request(heliosNames().executionRpc, { method: 'POST', body: rpc }))
     expect(asked.filter((entry) => entry.endsWith('chain')).sort()).toEqual([`${A} chain`, `${B} chain`].sort())
     expect(asked.filter((entry) => entry.endsWith('other'))).toEqual([`${B} other`])
+  })
+
+  it('reports each call that ended at an execution server: the one that answered with no problem, one that did not with its words, and no address', async () => {
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(init?.body).includes('eth_chainId')) return answerWith('0x1')
+      return url === A ? new Response('no', { status: 403 }) : answerWith('0x1')
+    })
+    const told: LightClientReport[] = []
+    const client = startHeliosLightClient(OWN, fetch as never, (message) => { told.push(message) })
+    await synced(client)
+    await globalThis.fetch(new Request(heliosNames().executionRpc, { method: 'POST', body: rpc }))
+    const servers = told.filter((message) => message.type === 'server')
+    expect(servers).toEqual([{ type: 'server', problem: 'answered 403' }, { type: 'server', problem: undefined }])
+    expect(JSON.stringify(servers)).not.toContain(KEY)
   })
 
   it('fails with a sentence naming the server masked when none of them is mainnet, and never starts Helios', async () => {
