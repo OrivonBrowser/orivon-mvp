@@ -3,7 +3,7 @@
 // is short of memory). No host is refused for room. A host that stops is started again by its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { integrationOfHost } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrations/lifetime.js'
 import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
@@ -111,7 +111,8 @@ const realTimer = (run: () => void, ms: number): (() => void) => {
   return () => { clearTimeout(timer) }
 }
 
-const isIntegration = (id: string): boolean => parsePrincipal(id)?.kind === 'integration'
+/** Whether `id` is the host of an integration, or the host that tests an update of one: both are written about, so a developer reads why a check refused (`orivon://report`). Writing it decides nothing: no strike ends a host for a break of the protocol, and the crash strike, the call deadlines and the channel's allowance are as they are. */
+const isIntegration = (id: string): boolean => integrationOfHost(id) !== null
 
 export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const now = deps.now ?? Date.now

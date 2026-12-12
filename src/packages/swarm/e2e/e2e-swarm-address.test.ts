@@ -7,13 +7,14 @@
 // screen and the address bar never name a network the name is not on.
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
-import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { overlayShown, waitOverlay } from '../../../../test/support/auth-support.js'
 import { QA_ROOT } from '../../../../test/support/qa-evidence.mjs'
+import { findSiteInfo } from '../../../../test/support/site-info-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { keptChunks, listSwarmNode, startSwarmNode } from '../../../../test/support/swarm-fixture.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
@@ -21,7 +22,9 @@ import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs
 const BLOCK_DELAY_MS = 800
 const SCRIPT_PAD = 300_000
 const LOAD_TIMEOUT_MS = 60_000
-const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000 + 2 * LOAD_TIMEOUT_MS
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000 + 3 * LOAD_TIMEOUT_MS
+/** How the site info says the address of a feed names its content: what a kept copy of a typed address says too. */
+const FOLLOWED_WORDS = 'names content its reader followed to the latest version it found'
 
 /** A key made for this suite; it signs fixture feed updates and nothing else. */
 const FEED_KEY = `0x${'22'.repeat(32)}` as const
@@ -61,6 +64,32 @@ async function watchLoading (running: Awaited<ReturnType<typeof launchElectron>>
     return info.title === loadedTitle
   }, LOAD_TIMEOUT_MS)
   return { screens, bars, titles, loaded }
+}
+
+interface NameWords { readonly record: string, readonly mountReads: string | undefined, readonly rows: ReadonlyArray<readonly [string, string]> }
+
+/** What the Web3 Score page of the site info says of the page's name, after a real click on the shield: the record line of its Served by block and the rows of its Name list; a popover the shell closes as the page settles is opened again. */
+async function readNameWords (app: ElectronApplication, chrome: Page): Promise<NameWords> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await chrome.waitForTimeout(600)
+      await chrome.click('#web3-score-btn')
+      if (!await waitFor(async () => await popoverShown(app, '/site-info/'), 8_000)) throw new Error('the site info popover did not open')
+      const popup = findSiteInfo(app) as Page
+      await popup.locator('#web3-page .served-by').waitFor({ timeout: 15_000 })
+      const read = await popup.evaluate(() => ({
+        record: document.querySelector('#web3-page .served-by .loaded-record')?.textContent ?? '',
+        rows: Array.from(document.querySelectorAll('#web3-page dl.evidence-list dt')).map((term) => [term.textContent ?? '', term.nextElementSibling?.textContent ?? ''] as const)
+      }))
+      await chrome.click('#web3-score-btn')
+      await waitFor(() => findSiteInfo(app) === undefined, 5_000)
+      await chrome.waitForTimeout(400)
+      return { ...read, mountReads: read.rows.find(([term]) => term === 'Mount reads')?.[1] }
+    } catch (error) {
+      if (attempt >= 3) throw error
+      await waitFor(async () => !(await popoverShown(app, '/site-info/')), 3_000)
+    }
+  }
 }
 
 afterAll(async () => {
@@ -159,6 +188,17 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       check(`a .eth name on a Swarm feed shows its newest update, shown as bzz://feed.eth/ (${JSON.stringify(fed.info)})`, fed.ok)
       check('the page runs at the name\'s own origin', findViewShowing(app, chrome, 'https://feed.eth/') !== undefined)
 
+      // The same feed by its own address, never installed: the site info says the content was followed to the latest version its reader found, on the record of the Served by block and on the row of what the mount reads, and never that the address is the content's own hash.
+      const feedCid = referenceCid(feed.manifest)
+      await clickAddressBarRetrying(chrome, `bzz://${feedCid}`)
+      const typedFeed = await waitForTab(chrome, { address: `bzz://${feedCid}/`, title: 'swarm update two' })
+      check(`a typed bzz:// address of the feed opens its newest update (${JSON.stringify(typedFeed.info)})`, typedFeed.ok)
+      const feedWords = await readNameWords(running, chrome)
+      const checkedRow = feedWords.rows.find(([term]) => term === 'Checked')?.[1] ?? ''
+      const followedWords = feedWords.record.includes(FOLLOWED_WORDS) && feedWords.mountReads?.includes(FOLLOWED_WORDS) === true && !JSON.stringify(feedWords).includes('own hash')
+      check(`its site info says the address ${FOLLOWED_WORDS}, on the Served by record and on the Mount reads row (${JSON.stringify(feedWords)})`, followedWords)
+      check(`and its Checked row says the bytes were checked against the latest version of the address found, never against the address (${checkedRow})`, checkedRow.includes('every byte against the latest version of the address it found') && !checkedRow.includes('every byte against the address'))
+
       await clickAddressBarRetrying(chrome, 'onipfs.eth')
       const onIpfs = await waitForTab(chrome, { address: 'ipfs://onipfs.eth/', title: 'ipfs name fixture' })
       check(`a .eth name on IPFS stays shown as ipfs://onipfs.eth/ (${JSON.stringify(onIpfs.info)})`, onIpfs.ok)
@@ -196,7 +236,10 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       const refused = await waitForTab(chrome, { title: 'Cannot verify this site' })
       check(`a node that serves only tampered chunks gives the cannot-verify page (${JSON.stringify(refused.info)})`, refused.ok)
 
-      expect(typed.ok && followed.ok && fed.ok && onIpfs.ok && again.ok && refused.ok).toBe(true)
+      expect(typed.ok && followed.ok && fed.ok && typedFeed.ok && onIpfs.ok && again.ok && refused.ok).toBe(true)
+      expect(followedWords, JSON.stringify(feedWords)).toBe(true)
+      expect(checkedRow, JSON.stringify(feedWords)).toContain('every byte against the latest version of the address it found')
+      expect(checkedRow, JSON.stringify(feedWords)).not.toContain('every byte against the address')
       expect(slowSwarm.loaded && swarmNeverIpfs && answeredWhenNamed === 0, JSON.stringify({ answeredWhenNamed, ...slowSwarm })).toBe(true)
       expect(slowIpfs.loaded && ipfsNeverSwarm && slowIpfs.screens.includes('ipfs://slowipfs.eth/'), JSON.stringify(slowIpfs)).toBe(true)
       expect(loaded).toEqual({ origin: `https://${cid}.bzz.orivon`, secure: true, ran: 'ran' })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../../contracts/index.js'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { TEST_HOST_MARK, integrationPrincipal, parsePrincipal, parseTestPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -11,6 +11,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
+import { partitionOfKind, partitionsOfKind } from '../host-partition.js'
 import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec, libraryLinks } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
@@ -233,14 +234,53 @@ describe('checkedHostSpec', () => {
 })
 
 describe('checkedHostSpec for the test of an update', () => {
-  it('has a principal and a declaration id of its own, within the 64 characters an id may have', () => {
-    const own = checkedHostSpec(ORIGIN, node, BUNDLES, HASH, undefined, undefined, true)
+  const testOf = (id: string): ReturnType<typeof checkedHostSpec> => checkedHostSpec(ORIGIN, { ...node, id }, BUNDLES, HASH, undefined, undefined, true)
+
+  it('has a principal and a session id of its own, no declaration\'s: the declaration\'s id and the mark no declaration id holds', () => {
+    const own = testOf('node')
     const installed = checkedHostSpec(ORIGIN, node, BUNDLES, HASH)
+    expect(own?.kind).toBe('install-check')
+    expect(own?.principal).toBe(testPrincipal(ORIGIN, 'node'))
     expect(own?.principal).not.toBe(installed?.principal)
-    expect(own?.declarationId).toBe('node.under-test')
-    const long = checkedHostSpec(ORIGIN, { ...node, id: 'a'.repeat(64) }, BUNDLES, HASH, undefined, undefined, true)
-    expect(long?.declarationId).toHaveLength(64)
-    expect(long?.principal).not.toBeNull()
+    expect(own?.declarationId).toBe(`node${TEST_HOST_MARK}`)
+    expect(integrationPrincipal(ORIGIN, own?.declarationId ?? '')).toBeNull()
+    expect(parsePrincipal(own?.principal ?? '')).toBeNull()
+    expect(parseTestPrincipal(own?.principal ?? '')).toEqual({ origin: ORIGIN, declarationId: 'node' })
+  })
+
+  it('keeps the whole id of the longest an id may be, and gives two long ids two principals and two sessions', () => {
+    const first = `${'a'.repeat(53)}${'b'.repeat(11)}`
+    const second = `${'a'.repeat(53)}${'c'.repeat(11)}`
+    const long = testOf('a'.repeat(64))
+    expect(long?.principal).toBe(testPrincipal(ORIGIN, 'a'.repeat(64)))
+    expect(long?.declarationId).toBe(`${'a'.repeat(64)}${TEST_HOST_MARK}`)
+    const [one, other] = [testOf(first), testOf(second)]
+    expect(one?.principal).not.toBe(other?.principal)
+    expect(one?.declarationId).not.toBe(other?.declarationId)
+    expect(partitionOfKind('install-check', ORIGIN, one?.declarationId ?? '')).not.toBe(partitionOfKind('install-check', ORIGIN, other?.declarationId ?? ''))
+  })
+
+  it('shares no principal and no partition with an installed integration, whatever the installed one is named, the old suffix among them', () => {
+    const own = testOf('node')
+    const kinds = ['installed', 'on-the-fly', 'install-check'] as const
+    for (const declared of ['node', 'node.under-test', 'node-under-test', 'node-test', 'nodetest']) {
+      const rival = checkedHostSpec(ORIGIN, { ...node, id: declared }, BUNDLES, HASH)
+      expect(rival?.principal, declared).not.toBe(own?.principal)
+      for (const kind of kinds) expect(partitionsOfKind(kind, ORIGIN, declared), `${kind} ${declared}`).not.toContain(partitionOfKind('install-check', ORIGIN, own?.declarationId ?? ''))
+    }
+    expect(integrationPrincipal(ORIGIN, 'node.under-test')).not.toBe(own?.principal)
+  })
+
+  it('is never the principal of a registry row: a declaration whose id is spelled with the mark is refused, and a row that names the test principal anyway starts no host', () => {
+    expect(() => seeded(installed({ ...node, id: `node${TEST_HOST_MARK}` } as Integration, 'BTC_NET_0_1'))).toThrow('invalid-principal')
+    expect(seeded(installed({ ...node, id: 'node.under-test' } as Integration, 'BTC_NET_0_1'))[0]?.principal).toBe(integrationPrincipal(ORIGIN, 'node.under-test'))
+    const tested = testPrincipal(ORIGIN, 'node') ?? ''
+    expect(specOf(rows().map((row) => ({ ...row, principal: tested })), { ...grantOf(), principal: tested }, tested)).toBeNull()
+  })
+
+  it('has none for an id or an origin that cannot name a host', () => {
+    expect(testOf('not an id!')).toBeNull()
+    expect(checkedHostSpec('not an origin', node, BUNDLES, HASH, undefined, undefined, true)).toBeNull()
   })
 })
 

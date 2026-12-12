@@ -31,7 +31,7 @@ export function forgetDevicesWhenGrantEnds (broker: WatchedBroker, approvals: Pi
     for (const device of approved) {
       if (!filters.some((filter) => filter.vendorId === device.vendorId && (filter.productId === undefined || filter.productId === device.productId))) approvals.forget(origin, device.key)
     }
-  })
+  }, 'hid-approvals')
 }
 
 /**
@@ -48,6 +48,6 @@ export function forgetIntegrationDevicesWhenGrantEnds (
   }
   const stopRows = integrations.onChange(settle)
   const stopRecords = integrations.grants.onChange(settle)
-  const stopLedger = broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') settle() })
+  const stopLedger = broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') settle() }, 'hid-revocation')
   return () => { stopRows(); stopRecords(); stopLedger() }
 }

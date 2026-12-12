@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
+import { NETWORK_FAILED, closedPortRefusal, dialRefusal, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
 import { fail } from '../errors.js'
 
 describe('isOrivonError', () => {
@@ -146,5 +146,32 @@ describe('mapTlsError', () => {
 
   it('does not read an inherited property name as a network errno', () => {
     expect(mapTlsError({ code: 'constructor' }).message).toBe('the secure connection failed')
+  })
+})
+
+describe('the words of a refused or failed dial', () => {
+  const adapterRefusal = (): unknown => fail('unreachable', 'could not connect to 127.0.0.1:23457', undefined, 'ECONNREFUSED')
+
+  it('answers a port held for another principal in the words a raw ECONNREFUSED is mapped to, and as the adapter\'s own refusal of a closed port is worded', () => {
+    const seen = (error: { code: string, message: string, platformCode?: string }) => ({ code: error.code, message: error.message, platformCode: error.platformCode })
+
+    expect(seen(closedPortRefusal())).toEqual({ code: 'unreachable', message: NETWORK_FAILED, platformCode: 'ECONNREFUSED' })
+    expect(seen(closedPortRefusal())).toEqual(seen(mapIoError({ code: 'ECONNREFUSED' }, 'net')))
+    expect(seen(closedPortRefusal())).toEqual(seen(mapTlsError({ code: 'ECONNREFUSED' })))
+    expect(seen(closedPortRefusal())).toEqual(seen(mapIoError(dialRefusal(adapterRefusal()), 'net')))
+  })
+
+  it('takes the address and the port out of an unreachable the adapter worded, keeping its code and the system\'s word', () => {
+    const worded = dialRefusal(adapterRefusal()) as { code: string, message: string, platformCode?: string }
+
+    expect([worded.code, worded.message, worded.platformCode]).toEqual(['unreachable', NETWORK_FAILED, 'ECONNREFUSED'])
+  })
+
+  it('leaves every other rejection as it came: another code keeps its words, a raw error is left to mapIoError', () => {
+    const timeout = fail('timeout', 'connecting to port 23457 exceeded 30000ms')
+    const raw = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:23457'), { code: 'ECONNREFUSED' })
+
+    expect(dialRefusal(timeout)).toBe(timeout)
+    expect(dialRefusal(raw)).toBe(raw)
   })
 })

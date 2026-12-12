@@ -106,6 +106,6 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
         })
   }))
   wallet.connections.onChange(() => { events.touched() })
-  ctx.broker?.onGrantsChanged((origin, scope) => { if (scope === 'code') events.touched(origin) })
+  ctx.broker?.onGrantsChanged((origin, scope) => { if (scope === 'code') events.touched(origin) }, 'wallet')
   return { touched: events.touched }
 }

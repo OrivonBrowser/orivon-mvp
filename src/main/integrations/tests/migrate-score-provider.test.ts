@@ -128,6 +128,19 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(providers(service)).toEqual(['https://scores.example/score'])
   })
 
+  it.each([
+    ['a name under a top-level domain the DNS holds', 'scores.example.com'],
+    ['a name under a top-level domain only a name resolver serves', 'scores.sol']
+  ])('keeps a provider at %s across a restart, since a declaration carries it, and drops the key', (_what, address) => {
+    const dir = profile()
+    const settings = settingsHolding(address)
+    expect(migrate(start(dir), settings)).toBe('custom')
+    expect(settings.dropped()).toBe(true)
+    const again = start(dir)
+    expect(providers(again)).toEqual([address])
+    expect(migrate(again, settingsHolding())).toBe('none')
+  })
+
   it('rebuilds a provider on this computer at each start and keeps the key: the registry holds it until the browser quits', () => {
     const dir = profile()
     const address = 'http://127.0.0.1:8123/score'

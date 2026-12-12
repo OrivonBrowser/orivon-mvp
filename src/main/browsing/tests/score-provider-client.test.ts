@@ -56,6 +56,7 @@ describe('providerBase', () => {
     expect(providerBase('127.0.0.1:7860/score', noDev)).toBe(BASE)
     expect(providerBase('https://scores.example/score?x=1#top', noDev)).toBe('https://scores.example/score')
     expect(providerBase('scores.eth/score', noDev)).toBe('https://scores.eth/score')
+    expect(providerBase('scores.sol', noDev)).toBe('https://scores.sol')
     expect(providerBase('scores.eth', (host) => host === 'scores.eth')).toBe('http://scores.eth')
     const ipfs = 'ipfs://bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q/score'
     // A scheme is the address bar's only while a row claims it.

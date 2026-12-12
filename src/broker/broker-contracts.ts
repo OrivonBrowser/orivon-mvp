@@ -6,7 +6,7 @@
 
 import type { BrokerUseMethods } from './use-contracts.js'
 import type { CreateBrokerOptions } from './broker-options.js'
-import type { GrantsChangeScope } from './grants/grant-events.js'
+import type { GrantsChangeScope, GrantsListenerKind } from './grants/grant-events.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
@@ -459,9 +459,9 @@ export interface Broker extends BrokerPresenceGrants {
    * change what `origin` holds -- the one place a live view of grants (the
    * Settings Apps list) listens, rather than each caller of those four
    * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
-   * that holds the grant or offers the integration that does. Returns the unsubscribe.
+   * that holds the grant or offers the integration that does. Returns the unsubscribe. `kind` says what the listener is: the line logged when one throws names it.
    */
-  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void, kind?: GrantsListenerKind): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.

@@ -80,6 +80,9 @@ export interface TcpCapability {
    * ("Open port N on your router to the internet"): the router forwards the port to this computer for as long as the holder asks, to whoever dials it.
    * It opens nothing by itself: a holder that listens on the port with `scope: 'network'` still needs `listen.network`, and one that
    * asks for no port opens none.
+   *
+   * An INTEGRATION's kind only, as its host has the door that opens the port: a site's manifest that declares it is refused when the manifest is read, and
+   * `orivon.app.requestGrant` of `tcp.router` is refused to a site, so a site never holds it.
    */
   readonly router?: readonly Pattern[]
 }

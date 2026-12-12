@@ -238,9 +238,12 @@ describe('a port Orivon listens on itself is neither listened on nor dialled', (
     expect(listenSecure).not.toHaveBeenCalled()
   })
 
-  it('refuses a connection to one as denied before it dials, and lets the ports around it listen', async () => {
+  it('refuses a connection to one as a connection to a closed port is refused, before it dials, and lets the ports around it listen', async () => {
     const { broker, listen, dial } = await world()
-    for (const port of OWN) expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port }))).code, String(port)).toBe('denied')
+    for (const port of OWN) {
+      const refused = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port }))
+      expect([refused.code, refused.platformCode], String(port)).toEqual(['unreachable', 'ECONNREFUSED'])
+    }
     expect(dial).not.toHaveBeenCalled()
     for (const port of OWN) await broker.net.listen(APP, { port: port + 1, scope: 'local' })
     expect(listen).toHaveBeenCalledTimes(OWN.length)

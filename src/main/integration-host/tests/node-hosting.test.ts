@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import type { LoaderStorage } from '../../../loader/index.js'
@@ -243,8 +243,9 @@ describe('a node started for the tests of an update', () => {
     const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
     expect(started.ok).toBe(true)
     if (started.ok) await started.end()
-    const own = integrationPrincipal(ORIGIN, 'node.under-test')
+    const own = testPrincipal(ORIGIN, 'node')
     expect(own).not.toBeNull()
+    expect(own).not.toBe(principal)
     expect(events).toContain(`end ${String(own)}`)
     expect(events).not.toContain(`end ${principal}`)
   })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseManifest, type ManifestResult } from '../manifest.js'
+import { SAMPLES } from './integration-samples.js'
 
 // Split out of manifest.test.ts (code-guidelines.md Rule 2's line limit),
 // the same reason unknown-fields.test.ts is its own file: this is
@@ -114,14 +115,16 @@ describe('tcp.listen / udp.bind -- port ranges (ADR-0034)', () => {
   })
 })
 
+// `router` is an integration's alone (integration-capabilities.test.ts holds the refusal in a site's manifest): its grammar is read through the declaration of an integration.
 describe('tcp.router -- the ports a holder may have opened on the router and dial from', () => {
   const routerWith = (router: unknown): Record<string, unknown> =>
-    withCapabilities({ net: { tcp: { router } } })
+    minimal({ integrations: [{ ...SAMPLES['network-node'], capabilities: { net: { tcp: { router } } } }] })
+  const declared = (result: ManifestResult): unknown => result.ok ? result.manifest.integrations?.[0]?.capabilities?.net?.tcp?.router : undefined
 
   it('takes port ranges in listen\'s grammar and carries them as declared', () => {
     const result = parseManifest(routerWith(['49152-65151', '6881']))
     expect(result.ok).toBe(true)
-    if (result.ok) expect(result.manifest.capabilities.net?.tcp?.router).toEqual(['49152-65151', '6881'])
+    expect(declared(result)).toEqual(['49152-65151', '6881'])
   })
 
   it.each([['*'], ['443:443'], ['80'], ['1023'], ['65536'], ['9000-8000'], [' 9000'], ['']])('refuses the pattern %j, as a listen port is refused', (pattern) => {

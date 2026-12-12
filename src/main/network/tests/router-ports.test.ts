@@ -151,8 +151,70 @@ describe('a router port is let go', () => {
     await vi.waitFor(() => { expect(router.held()).toEqual([50_000]) })
     await router.closeAll()
     finish({ state: 'mapped', port: 50_000 })
-    await asked
+    await expect(asked).resolves.toEqual({ state: 'off' })
     expect(log.length).toBeGreaterThanOrEqual(1)
     expect(router.held()).toEqual([])
+  })
+})
+
+// A host that asks while the router searches can lose the right to the port before the router answers: the answer then belongs to a port the host no longer holds.
+describe('a router that answers after the host lost the port', () => {
+  /** A router whose search ends when the test says, and says what it is told. */
+  function slowRig (patterns: { current: readonly string[] | undefined }) {
+    const log: string[] = []
+    let finish: (state: RouterMapping) => void = () => {}
+    const router = createHostRouter({
+      patterns: async () => patterns.current,
+      makeMapper: () => ({
+        open: async (port) => { log.push(`open ${String(port)}`); return await new Promise<RouterMapping>((resolve) => { finish = resolve }) },
+        close: async () => { log.push('close') },
+        state: () => ({ state: 'searching' }),
+        onChange: () => () => {}
+      }),
+      runs: () => true
+    })
+    return { router, log, answer: (state: RouterMapping) => { finish(state) } }
+  }
+
+  it.each<[string, RouterMapping]>([['mapped', { state: 'mapped', port: 50_000 }], ['none', { state: 'none' }], ['not-public', { state: 'not-public' }]])(
+    'answers off, and holds no port, when the grant was withdrawn while the router was asked and the router said %s', async (_word, said) => {
+      const patterns = { current: ['49152-65151'] as readonly string[] | undefined }
+      const { router, log, answer } = slowRig(patterns)
+      const asked = router.open(50_000)
+      await vi.waitFor(() => { expect(router.held()).toEqual([50_000]) })
+
+      patterns.current = undefined
+      await router.recheck()
+      answer(said)
+
+      await expect(asked).resolves.toEqual({ state: 'off' })
+      expect(router.held()).toEqual([])
+      expect(log[0]).toBe('open 50000')
+      expect(log.slice(1)).toContain('close')
+    })
+
+  it('answers off when the integration closed the port while the router was asked', async () => {
+    const { router, log, answer } = slowRig({ current: ['49152-65151'] })
+    const asked = router.open(50_000)
+    await vi.waitFor(() => { expect(router.held()).toEqual([50_000]) })
+
+    await router.close(50_000)
+    answer({ state: 'mapped', port: 50_000 })
+
+    await expect(asked).resolves.toEqual({ state: 'off' })
+    expect(router.held()).toEqual([])
+    expect(log[0]).toBe('open 50000')
+    expect(log.slice(1)).toContain('close')
+  })
+
+  it('still answers what the router said when the grant held the whole time', async () => {
+    const { router, answer } = slowRig({ current: ['49152-65151'] })
+    const asked = router.open(50_000)
+    await vi.waitFor(() => { expect(router.held()).toEqual([50_000]) })
+
+    answer({ state: 'mapped', port: 50_000 })
+
+    await expect(asked).resolves.toEqual({ state: 'mapped', port: 50_000 })
+    expect(router.held()).toEqual([50_000])
   })
 })

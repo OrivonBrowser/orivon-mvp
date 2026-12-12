@@ -6,14 +6,16 @@ import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { CID_PATTERN } from '../../broker/policy/pin.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { RESERVED_TOP_LEVEL_DOMAINS } from '../../protocols/reserved-names.js'
 import { ManifestInvalid, UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject, validateRelativePath } from './manifest.js'
 import { httpsUrlRejection } from './support.js'
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/
 const SHA256_HEX = /^[0-9a-f]{64}$/
-const ETH_NAME = /^(?:[a-z0-9-]{1,63}\.)+eth$/
+const NAME_LABEL = /^[a-z0-9-]{1,63}$/
+const TOP_LEVEL_LABEL = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
-const MAX_ETH_NAME = 253
+const MAX_NAME = 253
 const MAX_PATH_LENGTH = 1024
 const MAX_TEXT = 200
 
@@ -52,6 +54,18 @@ export function readOrIgnore<T extends { readonly ignored: readonly string[] }, 
   } catch (error) {
     return { ...none, ignored: [`${field}: ${rejectionReason(error)}: ignored`] }
   }
+}
+
+/**
+ * The top-level domain of `value` when it is made as a name is: lower-case labels of letters, digits and hyphens, one to 63 characters each, at
+ * most 253 in all, under a top-level domain that starts with a letter (so no IP literal is a name). Whether that domain is one the browser keeps
+ * for itself (`RESERVED_TOP_LEVEL_DOMAINS`) is for the caller, and which resolver answers the name is decided when it is read, as for any name.
+ */
+function nameTopLevel (value: string): string | undefined {
+  if (value.length > MAX_NAME) return undefined
+  const labels = value.split('.')
+  const top = labels.pop()
+  return top !== undefined && labels.length > 0 && labels.every((label) => NAME_LABEL.test(label)) && TOP_LEVEL_LABEL.test(top) ? top : undefined
 }
 
 function ipfsAddress (value: string): boolean {
@@ -131,14 +145,15 @@ export function httpsUrl (raw: Fields, path: string, key: string, required = fal
   return value
 }
 
-/** Where published results live: an `ipfs://` address, an ENS name or an https URL. */
+/** Where published results live: an `ipfs://` address, a name or an https URL. */
 export function address (raw: Fields, path: string, key: string): string {
   const value = present(raw, key)
   if (value === undefined) reject(`${path}.${key} is required`)
   if (typeof value !== 'string') reject(`${path}.${key} must be a string, got ${describeValue(value)}`)
-  const named = value.length <= MAX_ETH_NAME && ETH_NAME.test(value)
-  if (!named && !ipfsAddress(value) && httpsUrlRejection(value) !== null) {
-    reject(`${path}.${key} must be an ipfs:// address, an ENS name or an https: URL, got ${describeValue(value)}`)
+  const top = nameTopLevel(value)
+  if (top !== undefined && RESERVED_TOP_LEVEL_DOMAINS.has(top)) reject(`${path}.${key} must not be a name under .${top}, a top-level domain kept for special use, got ${describeValue(value)}`)
+  if (top === undefined && !ipfsAddress(value) && httpsUrlRejection(value) !== null) {
+    reject(`${path}.${key} must be an ipfs:// address, a name or an https: URL, got ${describeValue(value)}`)
   }
   return value
 }
