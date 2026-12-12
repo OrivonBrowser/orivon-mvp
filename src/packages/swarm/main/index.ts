@@ -32,7 +32,7 @@ export type { FeedKeys }
 /** The state of the best batch the node's page last listed, which its report tells when it reads its batches: what a bug report says of the node's storage. */
 let lead = 'none'
 
-/** What the Deletes of this run did to the records an earlier version kept for a site: how many they dropped, and how many could not drop them all. The section of the bug report states them. */
+/** What the Deletes and removals of this run did to the records an earlier version kept for the principals they ended: how many they dropped, and how many could not drop them all. The section of the bug report states them. */
 const earlierFeeds = { dropped: 0, failed: 0 }
 
 /** The profile's folder, where the data directory of an earlier version's node is; set when the package is registered. */
@@ -92,7 +92,7 @@ export function registerSwarmPackage ({ isPrivate, folder, broker, integrations,
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The feeds an earlier version made are lent beside it, each under the id of the site it was made for.
   if (node !== null && folder !== undefined && !isPrivate && feedOwners !== undefined) lendFeedCarry({ folder, principal: node, broker, ...feedOwners })
-  // A Delete of a site made before those feeds were carried leaves them in the earlier file, and the browser no longer knows the principal: the Delete tells it which principals it ended, and their records go.
+  // A Delete of a site, or a removal of an integration, made before those feeds were carried leaves them in the earlier file, and the browser no longer knows the principal: it tells which principals it ended, and their records go.
   if (node !== null && folder !== undefined && !isPrivate) lendFeedForget({ folder, principal: node, counted: (what, by) => { earlierFeeds[what] = Math.min(earlierFeeds[what] + by, Number.MAX_SAFE_INTEGER) } })
   // The chunks and the followed feeds an earlier build kept in the profile are deleted, in a private session too: nothing reads them, and a person who deletes a site must not keep them.
   if (folder !== undefined) sweepEarlierSwarmFiles(folder)

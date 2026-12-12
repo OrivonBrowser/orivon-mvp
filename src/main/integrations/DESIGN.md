@@ -71,7 +71,7 @@ An install starts a principal from nothing (`broker.forgetOrigin`), registers it
 failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
 IPFS node is let go of after the row is unlisted and the grants are gone and before anything awaits again: until then a host can start on demand and pin, and
 with the row gone none can. A node that cannot be asked is logged and does not stop the removal: the partitions are named anew either way, so the same
-integration added again finds none of what it pinned. A standard that the integration
+integration added again finds none of what it pinned. Once the row is unlisted and the grants are gone, the principal's end is told to the packages' main sides (`tellEnded`), once and never awaited, so what they kept under it goes too; a Delete tells them the principals of the whole site itself, and nothing a package does changes the removal. A standard that the integration
 defined takes the grants on its code with it, on any principal and on every profile and lower minor of the code, before its row goes, so a disk that
 refuses leaves the integration listed to be removed again; then it leaves the live registry, and the bundle goes with the site's last non-built-in
 integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
