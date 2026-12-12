@@ -132,7 +132,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const agent: ChannelAgentDoor | undefined = door === undefined
       ? undefined
       : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) }, mode: () => { mustBeOn(); return door.mode() } }
-    // The host that tests an update holds no row and no grant, and the broker keys every grant by a principal it can read, which this one is not (`testPrincipal`): the broker is never asked about it, and it is answered as a principal with nothing granted is.
+    // The host that tests an install or an update holds no row and no grant, and the broker keys every grant by a principal it can read, which this one is not (`testPrincipal`): the broker is never asked about it, and it is answered as a principal with nothing granted is.
     const holdsNothing = parseTestPrincipal(principal) !== null
     const brokerDoors: ChannelDoors = {
       handleFor: (code, options) => { mustBeOn(); return holdsNothing ? null : broker.handleForPrincipal(principal, code, options) },

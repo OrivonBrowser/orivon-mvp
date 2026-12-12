@@ -22,7 +22,7 @@ export const NOT_YET_PROVIDED_WORDS = 'the call\'s deadline came before the inte
 const DEADLINE_SLACK_MS = 50
 
 /**
- * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer), or the host that tests an update of one (a Reload goes through the update's check): its developer is the one
+ * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer), or the host that tests an install or an update of one (a first Load and a Reload both go through the check): its developer is the one
  * who reads the log, and the one place the integration's own text is wanted in it (a private session's lines hold none: callers add that). The host must be exactly the one such a folder is served at, over https, which no site can be at.
  */
 export function isLoadedForTesting (principal: Principal): boolean {

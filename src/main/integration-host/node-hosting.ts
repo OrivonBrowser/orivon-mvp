@@ -1,9 +1,10 @@
 // How an install tests a network node it is adding, a page or a component (a page node, or a data source that runs as a page, is a
 // page), before anything of it is written: the host is started over the bundle the install just pinned, with no grant, given the network
 // its declaration declares (every socket it opens is refused before the broker is asked, and the broker refuses each one as it does a running one's with nothing granted), and the vectors of each code reach the node through the channel of that host, below the router and its collapse of every
-// failure to `unavailable`, so the code the node reports is the code a vector reads. The host runs under the test principal of its origin and id, which no installed integration or on-the-fly copy shares, and is
-// ended, with its session cleared, before the install goes on. No Electron.
+// failure to `unavailable`, so the code the node reports is the code a vector reads. The host runs under the test principal of its origin and id, which no installed integration or on-the-fly copy shares, and its session is cleared before it starts, so a crash
+// that left one never lets the next check reopen it, and again when it is ended, before the install goes on. No Electron.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
+import { parseTestPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { hostCodesOf, usesOf } from '../../integrations/dependency-graph.js'
@@ -57,6 +58,8 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
         }
       }
       try {
+        // A check starts from nothing: what a crash left in the test principal's session mid-check is never reopened. Installs, updates and removals share one queue, so no other check of this principal is running.
+        if (parseTestPrincipal(principal) !== null) await host.end(principal)
         const started = await host.startUnderTest(spec)
         if (!started.ok) throw new Error(started.detail ?? started.reason)
         const channel = await hub.channelFor(principal)

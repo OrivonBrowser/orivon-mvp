@@ -189,14 +189,14 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
  */
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
   const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId, spec.route)
-  // The one caller that may name the host that tests an update (an install check's `declarationId` ends in `TEST_HOST_MARK`): `partitionOfKind` gave it a session only for that kind.
+  // The one caller that may name the host that tests an install or an update (an install check's `declarationId` ends in `TEST_HOST_MARK`): `partitionOfKind` gave it a session only for that kind.
   const principal = hostPrincipal(spec.origin, spec.declarationId)
   if (partition === null || principal === null) throw new Error('not a declaration an integration host can be made for')
   const installed = (spec.kind ?? 'installed') === 'installed'
   return await sealSession(partition, principal, { ...spec, devices: installed, camera: installed })
 }
 
-/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. It names no host that tests an update. */
+/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. It names no host that tests an install or an update. */
 export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
   const principal = integrationPrincipal(spec.origin, spec.declarationId)
   if (principal === null) throw new Error('not a declaration an integration host can be made for')

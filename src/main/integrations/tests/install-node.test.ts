@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
+import { TEST_HOST_MARK, integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
@@ -343,9 +343,9 @@ describe('the host an install starts to test a node', () => {
     expect(fake.started.map((start) => [start.declaration.id, start.underTest])).toEqual([['a', true], ['b', true]])
   })
 
-  it('never ends, answers or takes the grants of the site\'s own copy of the same integration, and the verdict is what it was', async () => {
+  it('runs the check under the test principal alone: the site\'s own copy stays running and is never closed, only the test\'s own storage is cleared, and the first install is written', async () => {
     const made = rig({ site: { integrations: [node('a')], files } })
-    const { pool, forks } = setup()
+    const { pool, forks, cleared, clearedKinds } = setup()
     const copy = principalOf('a')
     const tested = testPrincipal(ORIGIN, 'a') ?? ''
     // The site's own copy of the integration is running under the principal the integration would have.
@@ -369,8 +369,11 @@ describe('the host an install starts to test a node', () => {
     })
     const result = await createInstallRunner({ ...made.deps, nodes }).install({ hintedUrl: ORIGIN })
     expect(result).toMatchObject({ outcome: 'installed' })
-    // The test's networks are expected, its channel is read and its host is ended under the test principal alone.
-    expect(events).toEqual([`expecting ${tested}`, `channel ${tested}`, `end ${tested}`, 'withdraw'])
+    // The test's networks are expected, its session is cleared before its host starts, its channel is read and its host is ended, under the test principal alone.
+    expect(events).toEqual([`expecting ${tested}`, `end ${tested}`, `channel ${tested}`, `end ${tested}`, 'withdraw'])
+    // Only the test's own storage is cleared, before the host starts and when it ends: not the installed integration's partition (`#a`), nor the copy's.
+    expect(cleared).toEqual([`${ORIGIN}#a${TEST_HOST_MARK}`, `${ORIGIN}#a${TEST_HOST_MARK}`])
+    expect(clearedKinds).toEqual(['install-check', 'install-check'])
     // The copy runs beside the test's host while the vectors run, and is never closed.
     expect(liveDuring.length).toBeGreaterThan(0)
     for (const live of liveDuring) expect(live).toEqual([copy, tested].sort())

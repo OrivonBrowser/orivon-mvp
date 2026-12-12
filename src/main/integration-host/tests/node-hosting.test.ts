@@ -251,6 +251,49 @@ describe('a node started for the tests of an update', () => {
   })
 })
 
+describe('a node started for the tests of an install, after a crash left its test session behind', () => {
+  const tested = testPrincipal(ORIGIN, 'node') ?? ''
+
+  it('finds the session of the test principal empty when its host starts, and leaves the installed integration\'s session alone', async () => {
+    // What each session holds: the installed integration's own, and what a check that crashed left in the test's.
+    const sessions = new Map<string, string>([[principal, 'the person\'s data'], [tested, 'left by a crash']])
+    const seen: Array<string | undefined> = []
+    const hosting = createNodeHosting({
+      host: () => ({
+        startUnderTest: async (spec: HostSpec) => { seen.push(sessions.get(spec.principal)); sessions.set(spec.principal, 'written by the check'); return { ok: true as const, adapter: {} as HostProcessAdapter } },
+        end: async (who) => { sessions.delete(who) }
+      }),
+      hub: () => ({ expecting: () => () => {}, channelFor: async () => ({}) as IntegrationChannel }),
+      storage: () => STORAGE,
+      registry,
+      now: () => 1_000
+    })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
+    expect(started.ok).toBe(true)
+    expect(seen).toEqual([undefined])
+    expect(sessions.get(principal)).toBe('the person\'s data')
+    if (started.ok) await started.end()
+    expect(sessions.has(tested)).toBe(false)
+    expect(sessions.get(principal)).toBe('the person\'s data')
+  })
+
+  it('ends the test principal before its host starts, and ends nothing before a host that is not a test\'s', async () => {
+    const test = rig()
+    await test.hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
+    expect(test.events.filter((event) => event.startsWith('end ') || event.startsWith('start '))).toEqual([`end ${tested}`, `start install-check ${ORIGIN}/node.html egress=false`])
+    const plain = rig()
+    await plain.hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    expect(plain.events.some((event) => event.startsWith('end '))).toBe(false)
+  })
+
+  it('refuses the check, starts no host and withdraws what was expected when the session cannot be cleared', async () => {
+    const { hosting, events } = rig({ end: async () => { throw new Error('did not exit') } })
+    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })).toEqual({ ok: false, reason: 'did not exit' })
+    expect(events.some((event) => event.startsWith('start '))).toBe(false)
+    expect(events.at(-1)).toBe('withdraw')
+  })
+})
+
 describe('a node started for the tests of an install while a part of the host is not published yet', () => {
   const pool = { startUnderTest: async () => ({ ok: true as const, adapter: {} as HostProcessAdapter }), end: async () => {} }
   const channels: Pick<ChannelHub, 'channelFor' | 'expecting'> = { expecting: () => () => {}, channelFor: async () => ({}) as IntegrationChannel }

@@ -23,7 +23,7 @@ const ON_THE_FLY_HOST = new RegExp(`^integration-otf-[0-9a-f]{${String(NAME_DIGI
 /** Which integrations a host runs: one the person installed, one a site brings for itself alone, or a candidate an install is testing, which runs in the partition an installed one would (`./host-pool.ts`'s `HostSpec.kind`). */
 export type HostKind = 'installed' | 'on-the-fly' | 'install-check'
 
-/** The SHA-256 of `<origin>#<hostId>` as 64 hex digits, for a `hostId` that `hostPrincipal` accepts: a declaration's id, or the id of the host that tests an update of it; null when either is not valid. */
+/** The SHA-256 of `<origin>#<hostId>` as 64 hex digits, for a `hostId` that `hostPrincipal` accepts: a declaration's id, or the id of the host that tests an install or an update of it; null when either is not valid. */
 function digestOf (origin: string, hostId: string): string | null {
   return hostPrincipal(origin, hostId) === null ? null : createHash('sha256').update(`${origin}#${hostId}`).digest('hex')
 }
@@ -43,14 +43,14 @@ function sessionOf (origin: string, key: string | null): string | null {
 
 /**
  * The key of one declaration: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid.
- * It is never the key of the host that tests an update: that id ends in `TEST_HOST_MARK`, which no declaration's id holds, and only `partitionOfKind` names its session, for an install check, so
+ * It is never the key of the host that tests an install or an update: that id ends in `TEST_HOST_MARK`, which no declaration's id holds, and only `partitionOfKind` names its session, for an install check, so
  * no caller that takes a declaration's id from a row or a manifest can name it.
  */
 export function hostKey (origin: string, declarationId: string): string | null {
   return integrationPrincipal(origin, declarationId) === null ? null : digestOf(origin, declarationId)
 }
 
-/** Whether `declarationId` names the host of an update's test, not a declaration. */
+/** Whether `declarationId` names the host of an install's or an update's test, not a declaration. */
 const isTestHostId = (declarationId: string): boolean => declarationId.endsWith(TEST_HOST_MARK)
 
 /**
@@ -80,7 +80,7 @@ export function onTheFlyPartition (origin: string, declarationId: string): strin
 }
 
 /**
- * The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. Only an install check may be the test of an update
+ * The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. Only an install check may be the host of a test
  * (`declarationId` ending in `TEST_HOST_MARK`), and this is the one door to its session: for any other kind there is none, and no other function here names it.
  */
 export function partitionOfKind (kind: HostKind, origin: string, declarationId: string, route?: TunnelKind): string | null {

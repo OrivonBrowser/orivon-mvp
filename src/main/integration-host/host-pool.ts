@@ -422,7 +422,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }
 
   const end = async (principal: Principal, kind?: HostSpec['kind']): Promise<void> => {
-    // An integration's host, or the host that tests an update of one (`testPrincipal`): the id a test host's session is named by is the declaration's and the mark that no declaration holds.
+    // An integration's host, or the host that tests an install or an update of one (`testPrincipal`): the id a test host's session is named by is the declaration's and the mark that no declaration holds.
     const parsed = parsePrincipal(principal)
     const tested = parsed === null ? parseTestPrincipal(principal) : null
     const named = parsed?.kind === 'integration' ? { origin: parsed.origin, hostId: parsed.declarationId } : tested === null ? null : { origin: tested.origin, hostId: `${tested.declarationId}${TEST_HOST_MARK}` }

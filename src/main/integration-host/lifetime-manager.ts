@@ -111,7 +111,7 @@ const realTimer = (run: () => void, ms: number): (() => void) => {
   return () => { clearTimeout(timer) }
 }
 
-/** Whether `id` is the host of an integration, or the host that tests an update of one: both are written about, so a developer reads why a check refused (`orivon://report`). Writing it decides nothing: no strike ends a host for a break of the protocol, and the crash strike, the call deadlines and the channel's allowance are as they are. */
+/** Whether `id` is the host of an integration, or the host that tests an install or an update of one: both are written about, so a developer reads why a check refused (`orivon://report`). Writing it decides nothing: no strike ends a host for a break of the protocol, and the crash strike, the call deadlines and the channel's allowance are as they are. */
 const isIntegration = (id: string): boolean => integrationOfHost(id) !== null
 
 export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
