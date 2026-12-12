@@ -337,15 +337,12 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** The choice of servers an earlier version kept for each chain's light client. The package that runs the client takes the choice over and the browser resets its copy, so the copy reads Orivon's servers whatever the person chose: the package states the choice in its own section. */
-const SERVERS_OF_THE_PACKAGE: ReadonlySet<SettingKey> = new Set<SettingKey>(['web3.ethServers', 'web3.gnosisServers'])
-
-/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers a package took over. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so the copy reads Orivon's servers whatever the person chose, and the package states the choice in its own section. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
-  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !SERVERS_OF_THE_PACKAGE.has(key))
+  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers'))
 ]
 
 export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {
