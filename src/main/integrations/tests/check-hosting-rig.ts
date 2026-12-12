@@ -13,7 +13,7 @@ import { createNodeHosting } from '../../integration-host/node-hosting.js'
 import type { NodeHosting, NodeRegistry, NodeStart, StartedNode } from '../node-hosting.js'
 
 /** What no code of a request's own registry is known to: the registry the hosting falls back to when a request names none, which an install's checks never leave out. */
-const NO_CODES: NodeRegistry = { lookup: () => undefined, groupsFor: () => [], functionsFor: () => [], isCoreAnswered: () => false }
+const NO_CODES: NodeRegistry = { lookup: () => null, groupsFor: () => [], functionsFor: () => [], isCoreAnswered: () => false }
 
 export interface RecordedHosting extends NodeHosting {
   readonly start: Mock<NodeHosting['start']>
