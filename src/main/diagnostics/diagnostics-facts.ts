@@ -337,7 +337,7 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so the copy reads Orivon's servers whatever the person chose, and the package states the choice in its own section. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states Gnosis Chain's choice in its own section. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',

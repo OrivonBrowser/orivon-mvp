@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SETTINGS, type SettingKey } from '../../settings/schema.js'
 import { channelOf, REPORTED_SETTINGS, reportedSettings } from '../diagnostics-facts.js'
 
 describe('channelOf', () => {
@@ -24,6 +25,13 @@ describe('reportedSettings', () => {
     const stated = reportedSettings(() => 'custom')
     for (const key of ['web3.ethServers', 'web3.gnosisServers']) expect(stated).not.toHaveProperty(key)
     expect(stated).toHaveProperty(['web3.lightClient'])
+  })
+
+  it('leaves out exactly the choices of servers by their name, and keeps every other web3 switch and choice: a new one that ends in Servers must be decided, not dropped unseen', () => {
+    const web3 = (Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
+    const left = web3.filter((key) => !REPORTED_SETTINGS.includes(key))
+    expect(left).toEqual(['web3.ethServers', 'web3.gnosisServers'])
+    for (const key of ['web3.lightClient', 'web3.lightClientCarried', 'web3.nodeLightClient', 'web3.nodeLightClientCarried', 'web3.scoreMix', 'web3.ethGatewayRedirect']) expect(REPORTED_SETTINGS).toContain(key)
   })
 
   it('states how the new tab picture is chosen and how bright it is drawn, a number only for a setting that is one', () => {
