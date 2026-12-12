@@ -210,7 +210,7 @@ words, cut to one short line, never a key, a passphrase, the certificate itself 
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, whether a call may move from a model you
 pay for by plan to one you pay for by request, the
-Ethereum light client (Helios) and whether it asks Orivon's servers or your own, where `ipfs://` content
+Ethereum light client (Helios), where `ipfs://` content
 comes from (your own IPFS node or public gateways), whether the IPFS lookup service and the Swarm
 node are on, opening `.eth.limo` addresses as `.eth` names, which tunnel is chosen, whether the built-in
 Nym tunnel is on, and whether everything goes through the tunnel), never an address or a folder; for each of the four nodes

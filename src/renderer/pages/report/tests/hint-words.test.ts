@@ -12,6 +12,11 @@ describe('the words next to the Technical details box', () => {
     expect(DIAGNOSTICS_HINT.endsWith('No addresses of pages you visited and nothing you typed.')).toBe(true)
   })
 
+  it('does not promise a count of the servers the person named for the light clients: the package that runs them states its own, so the settings carry none', () => {
+    expect(DIAGNOSTICS_HINT).not.toMatch(/servers of their own/)
+    expect(DIAGNOSTICS_HINT).not.toMatch(/light clients are set to ask/)
+  })
+
   it('still says what else the section holds', () => {
     for (const part of ['Versions', 'the extensions installed', 'how often the network service restarted', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
   })
