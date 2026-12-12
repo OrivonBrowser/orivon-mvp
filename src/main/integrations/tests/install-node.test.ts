@@ -1,12 +1,17 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
+import type { LoaderStorage } from '../../../loader/index.js'
+import type { ChannelHub } from '../../integration-host/channel-hub.js'
+import type { IntegrationChannel } from '../../integration-host/channel.js'
+import { createNodeHosting } from '../../integration-host/node-hosting.js'
+import { setup, specOf as hostSpecOf } from '../../integration-host/tests/host-pool-rig.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { componentLogicFiles } from '../../../../test/apps/integrations/component-logic/site.mjs'
 import { createInstallRunner } from '../install-runner.js'
@@ -327,5 +332,52 @@ describe('adding a node that runs as a component', () => {
     const fake = fakeNodes(made, heightIs(7))
     await runnerOf(made, fake).install({ hintedUrl: ORIGIN, ids: ['wasm'] })
     expect(fake.started[0]?.registry?.lookup(TRADE)?.code).toBe(TRADE)
+  })
+})
+
+describe('the host an install starts to test a node', () => {
+  it('is asked to run under the test principal for a first install, whatever the number of nodes', async () => {
+    const made = rig({ site: { integrations: [node('a'), node('b')], files } })
+    const fake = fakeNodes(made)
+    expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(fake.started.map((start) => [start.declaration.id, start.underTest])).toEqual([['a', true], ['b', true]])
+  })
+
+  it('never ends, answers or takes the grants of the site\'s own copy of the same integration, and the verdict is what it was', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const { pool, forks } = setup()
+    const copy = principalOf('a')
+    const tested = testPrincipal(ORIGIN, 'a') ?? ''
+    // The site's own copy of the integration is running under the principal the integration would have.
+    await pool.acquire(copy, () => hostSpecOf('a', { principal: copy, origin: ORIGIN, kind: 'on-the-fly' }))
+    const events: string[] = []
+    const liveDuring: string[][] = []
+    const channel = {
+      call: async (call) => { liveDuring.push([...pool.live()].sort()); return await correct(call.code, call.fn) },
+      receive: () => {}, close: () => {}, forget: () => true, provided: () => [], leftOut: async () => new Set<string>()
+    } as IntegrationChannel
+    const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
+      expecting: (who) => { events.push(`expecting ${who}`); return () => { events.push(`withdraw`) } },
+      channelFor: async (who) => { events.push(`channel ${who}`); return channel }
+    }
+    const nodes = createNodeHosting({
+      host: () => ({ startUnderTest: async (spec) => await pool.acquire(spec.principal, () => spec), end: async (who) => { events.push(`end ${who}`); await pool.end(who) } }),
+      hub: () => hub,
+      storage: () => ({}) as unknown as LoaderStorage,
+      registry: made.registry.view,
+      now: () => 1_000
+    })
+    const result = await createInstallRunner({ ...made.deps, nodes }).install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed' })
+    // The test's networks are expected, its channel is read and its host is ended under the test principal alone.
+    expect(events).toEqual([`expecting ${tested}`, `channel ${tested}`, `end ${tested}`, 'withdraw'])
+    // The copy runs beside the test's host while the vectors run, and is never closed.
+    expect(liveDuring.length).toBeGreaterThan(0)
+    for (const live of liveDuring) expect(live).toEqual([copy, tested].sort())
+    expect(forks.hosts).toHaveLength(2)
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    expect(forks.hosts[1]?.closes.count).toBe(1)
+    expect(pool.live()).toEqual([copy])
+    expect(made.integrations.grants.get(copy)?.conformance).toEqual({ passed: 5, answered: 0, ran: 5, skipped: 4, failed: [], at: 1234 })
   })
 })

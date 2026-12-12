@@ -200,7 +200,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
  * can serve or provides a code the browser knows no function of.
  */
 export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES, underTest = false): HostSpec | null {
-  // The test of an update runs as a principal no declared id can equal (`testPrincipal`), in a session named by the declaration's id and the mark of it, so it shares nothing with the installed integration of that id or of any other.
+  // The test of an install or an update (`underTest`, which every check sets) runs as a principal no declared id can equal (`testPrincipal`), in a session named by the declaration's id and the mark of it, so it shares nothing with the installed integration of that id or of any other, nor with the site's own copy of it.
   const declarationId = underTest ? `${declaration.id}${TEST_HOST_MARK}` : declaration.id
   const principal = underTest ? testPrincipal(origin, declaration.id) : integrationPrincipal(origin, declaration.id)
   if (principal === null) return null

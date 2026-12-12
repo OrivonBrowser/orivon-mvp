@@ -214,7 +214,7 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const moved = staged === undefined ? undefined : await movesKeptBundle(deps, origin, staged.tree.root)
   if (moved !== undefined) return { ok: false, refusal: keptOtherBundle(origin, moved) }
   const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
-  const checked = await checkAll(deps, plan, moving, staged, pin, true)
+  const checked = await checkAll(deps, plan, moving, staged, pin)
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
   const running = hosts.failure()
   if ('refusal' in checked) return running === undefined ? { ok: false, refusal: inUpdate(checked.refusal) } : failed(running)

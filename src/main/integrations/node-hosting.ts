@@ -29,7 +29,7 @@ export interface NodeStart {
   readonly registry?: NodeRegistry | undefined
   /** The libraries the same install adds, which the node may link. */
   readonly libraries?: readonly Integration[] | undefined
-  /** The integration is installed already (an update): its test host has an identity of its own, so ending it clears nothing the installed one stored. */
+  /** The host runs under the test principal of the origin and id, whose session is its own: it shares no principal, grant or stored state with the installed integration or with the site's own copy of it, and ending it clears nothing of theirs. Every check an install or an update makes sets it. */
   readonly underTest?: boolean | undefined
   /** What answers the codes the integration uses while it is tested: its vectors read the chain these describe. Absent, a code it uses goes to the browser's router and doors, which give a host with no grant nothing. */
   readonly networks?: CheckNetworks | undefined
