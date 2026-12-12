@@ -16,8 +16,8 @@ import { callerHash } from '../publisher/feed-limits.js'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const FEEDS_NOT_MOVED_WORDS = "The feeds an earlier version made were left where they are, and the Swarm node's page keeps none of them yet"
-/** The words a report gives when a Delete could not drop the records an earlier version kept for the site it deleted; the reason is in the note's code. */
-export const FEEDS_NOT_FORGOTTEN_WORDS = 'A Delete could not remove the feed keys an earlier version kept for the site, and they stay where they are'
+/** The words a report gives when a Delete or a removal could not drop the records an earlier version kept for what it ended (a Delete of a site, or an integration removed on its own); the reason is in the note's code. */
+export const FEEDS_NOT_FORGOTTEN_WORDS = 'A Delete or a removal could not remove the feed keys an earlier version kept, and they stay where they are'
 /** The records that name their site by a hash: a feed (`fk-<site>-<label>`) and the count of a site's writes (`fb-<site>`). */
 const RECORD = /^(fk|fb)-([0-9a-f]{24})(-[0-9a-f]{24})?$/
 
@@ -73,7 +73,7 @@ async function forgetRecords (vault: Records, vaultPath: string, ids: Iterable<s
 }
 
 /**
- * Drops from the earlier file every record of `principals`, the principals a Delete ended: a feed's key (`fk-<hash of the principal>-<label>`) and the count of its writes (`fb-<hash of the principal>`), readable or not, and no other principal's. A
+ * Drops from the earlier file every record of `principals`, the principals a Delete or a removal ended: a feed's key (`fk-<hash of the principal>-<label>`) and the count of its writes (`fb-<hash of the principal>`), readable or not, and no other principal's. A
  * Delete made before the move ran (the node's page was off, or the move failed) is the only thing that reaches them: the page is told only the ids it handed, and the move offers nothing of a principal the browser no longer knows. Returns how many records went.
  */
 export async function forgetEarlierFeeds (vault: Records, folder: string, principals: readonly string[]): Promise<number> {

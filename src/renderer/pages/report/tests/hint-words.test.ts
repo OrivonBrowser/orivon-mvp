@@ -12,6 +12,17 @@ describe('the words next to the Technical details box', () => {
     expect(DIAGNOSTICS_HINT.endsWith('No addresses of pages you visited and nothing you typed.')).toBe(true)
   })
 
+  it('names what the report still holds of a light client\'s servers, in closed words and with no address', () => {
+    expect(DIAGNOSTICS_HINT).toMatch(/for a light client's servers whether it was started on Orivon's servers or on ones you named/)
+    expect(DIAGNOSTICS_HINT).toMatch(/how many execution servers and whether a beacon server are yours/)
+    expect(DIAGNOSTICS_HINT).toMatch(/how many attempts at an execution server ended, how many of them failed and in a fixed word how the last failure went/)
+    expect(DIAGNOSTICS_HINT).toMatch(/never an address, a key or what a server said/)
+  })
+
+  it('does not say the browser counts the servers of each light client: the package that runs them states that, and the settings carry none', () => {
+    expect(DIAGNOSTICS_HINT).not.toMatch(/light clients are set to ask/)
+  })
+
   it('still says what else the section holds', () => {
     for (const part of ['Versions', 'the extensions installed', 'how often the network service restarted', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
   })

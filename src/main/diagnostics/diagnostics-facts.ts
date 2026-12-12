@@ -18,7 +18,6 @@ import type { NameRelayStatus } from '../route/name-relay/relay-status.js'
 import type { StartupRecord } from '../startup/startup-marks.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
-import type { OwnServers } from './light-client-facts.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
 import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
@@ -267,8 +266,6 @@ export interface DiagnosticsFacts {
     /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
     readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
-    /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
-    readonly ownServers: OwnServers
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
     /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
@@ -340,15 +337,12 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-export { reportedOwnServers } from './light-client-facts.js'
-export type { OwnServerCount, OwnServers } from './light-client-facts.js'
-
-/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
-  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
+  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers'))
 ]
 
 export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {

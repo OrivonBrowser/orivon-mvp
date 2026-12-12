@@ -50,8 +50,7 @@ from disk, and tell the Settings page.
 (never in a private window) the armed Delete holds a box, ticked: ticked, the id ends and each integration hears it (`onForget`); unticked (`keepId`), the id
 stays and the site added again is handed it. Why and how: `../verifier/DESIGN.md`, The id of a site.
 
-**The packages' feeds go with the site's id.** A Delete ends the id and each package's page is told (`onForget`), which drops what it kept; a Clear leaves them. A package's main side hears the principals the Delete
-ended through `site-deleted-hook.ts`, once, after the removals: never in a private window, and with the id kept only the integrations it removed. Nothing it answers reaches the Delete.
+**The packages' feeds go with the site's id.** A Delete ends the id and tells each package's page (`onForget`) to drop what it kept; a Clear leaves them. A package's main side hears the principals ended by a Delete (after its removals; the id kept, only integrations it removed) or by a removal (its own), once, never in a private window (`site-deleted-hook.ts`). Nothing it answers reaches either.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
 

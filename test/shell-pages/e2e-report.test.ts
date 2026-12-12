@@ -138,6 +138,11 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect((body['diagnostics'] as { packages: { swarm?: unknown } }).packages.swarm).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
+    // The choice of servers for a light client is the package's to state (`packages.helios`): the settings block holds no copy of it, and the browser states no count of servers of their own.
+    const browserBlock = (body['diagnostics'] as { browser: { settings: Record<string, unknown> } }).browser
+    expect(browserBlock).not.toHaveProperty('ownServers')
+    expect(browserBlock.settings).not.toHaveProperty(['web3.ethServers'])
+    expect(browserBlock.settings).not.toHaveProperty(['web3.gnosisServers'])
     // No call of a confirm-each-call group was asked about, and the browser owes no integration host a retirement: counts of nothing, in the words the report holds.
     const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
     expect(counted.browser.confirmCalls).toEqual([])

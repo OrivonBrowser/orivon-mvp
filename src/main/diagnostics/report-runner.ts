@@ -21,7 +21,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
-import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
@@ -152,7 +152,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       aiAgent: agentReading(),
       tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
-      ownServers: reportedOwnServers((key) => services.settings.get(key)),
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
