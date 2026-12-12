@@ -1,7 +1,7 @@
 // Removes an installed integration with everything its install put in the browser: its host first, then what its principal holds in the
 // broker (the ledger's grants, its handles, its registration and its code grants) and in the wallet (its connections and its Account
 // grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, the partitions its code kept in (named anew), its own files folder, what the browser still had to tell it
-// of the spaces it retired and, with the last integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
+// of the spaces it retired, what the packages' main sides hear of its principal's end and, with the last integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -68,6 +68,11 @@ export interface RemoveDeps {
    * unlisted and the grants are gone, whether or not the files could be let go of, since no call is made as the integration any more. Absent in a build with no ids.
    */
   readonly forgetIds?: (principal: Principal) => void
+  /**
+   * Tells the packages' main sides that the removal ended `principal`, once the row is unlisted and the grants are gone, whether or not the files could be let go of: the records they kept under it go with it.
+   * Never awaited, and nothing it does or throws reaches the removal. Absent for a removal that replaces a package's version, for a Delete, which tells the packages the principals of the whole site itself, and in a private window.
+   */
+  readonly tellEnded?: (principal: Principal) => void
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
   /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
@@ -175,8 +180,18 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     noteProblem({ area: 'integration', summary: FOLDER_REMAINS_NOTE, code: 'integration-folder-remains', detail: `${principal}: ${typeof code === 'string' ? code : 'the folder could not be deleted'}` })
   }
   deps.forgetIds?.(principal)
+  tellPackages(deps, principal)
   if (!keptFilesRemain && !folderRemains) deps.forgetOwed?.(principal)
   return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}), ...(folderRemains ? { folderRemains: true as const } : {}), ...(wallet === 'owed' ? { walletOwed: true as const } : {}) }
+}
+
+/** The packages' main sides hear that `principal` ended; a door that throws changes nothing of the removal. */
+function tellPackages (deps: Pick<RemoveDeps, 'tellEnded'>, principal: Principal): void {
+  try {
+    deps.tellEnded?.(principal)
+  } catch {
+    // The door never throws; whatever a package does with what it is told is not the removal's.
+  }
 }
 
 /**

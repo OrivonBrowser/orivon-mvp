@@ -352,6 +352,25 @@ describe('the integration install subsystem', () => {
     expect(existsSync(join(private_.userData, 'wallet', 'connections-owed.json'))).toBe(false)
   })
 
+  it('gives the removal the door that tells the packages a principal ended, which hears the principal and nothing else, and none in a private window', async () => {
+    const { lendSiteDeleted } = await import('../../web3site-data/site-deleted-hook.js')
+    const heard = vi.fn()
+    const takeBack = lendSiteDeleted('integration:https://package.example#node', heard)
+    try {
+      const { ctx } = started(false)
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      const sol = integrationPrincipal('https://site.example', 'sol') ?? ''
+      ;(built.deps?.['tellEnded'] as (principal: string) => void)(sol)
+      expect(heard).toHaveBeenCalledExactlyOnceWith([sol])
+      const private_ = started(true)
+      await integrationInstallSubsystem.afterReady?.(private_.ctx)
+      expect(built.deps?.['tellEnded']).toBeUndefined()
+      expect(heard).toHaveBeenCalledTimes(1)
+    } finally {
+      takeBack()
+    }
+  })
+
   it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {
     const { ctx } = started(false)
     await integrationInstallSubsystem.afterReady?.(ctx)

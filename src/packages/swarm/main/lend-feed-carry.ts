@@ -59,14 +59,14 @@ export function lendFeedCarry ({ folder, principal, broker, principals, siteIdOf
 
 export interface LendFeedForget {
   readonly folder: string
-  /** The principal of the node's page: the browser's door for a Delete is lent under it. */
+  /** The principal of the node's page: the browser's door for a Delete or a removal is lent under it. */
   readonly principal: string
   /** What the report counts: the records a Delete dropped, and the Deletes that could not drop them all. */
   readonly counted: (what: 'dropped' | 'failed', by: number) => void
 }
 
 /**
- * Lends the door a Delete tells the principals it ended: the records of those the earlier file still holds go, whether the move ran or not (a site deleted before it ran leaves its records there, and the
+ * Lends the door a Delete or a removal tells the principals it ended: the records of those the earlier file still holds go, whether the move ran or not (a site deleted before it ran leaves its records there, and the
  * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete.
  */
 export function lendFeedForget ({ folder, principal, counted }: LendFeedForget): void {
