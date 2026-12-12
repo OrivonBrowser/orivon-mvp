@@ -50,6 +50,7 @@ import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
 import { createBusy } from './site-busy.js'
+import { tellSiteDeleted } from './site-deleted-hook.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
 import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
@@ -121,6 +122,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
+      // A private window keeps nothing under the principals of an earlier version, so no package is told of its Deletes.
+      ...(services.isPrivate ? {} : { tell: tellSiteDeleted }),
       ...installBackedDeps(() => ctx.integrationInstall, libraries)
     }, { libraries: () => ctx.libraries, named: libraries })
     return deleteStepsOf({

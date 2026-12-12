@@ -8,7 +8,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
-const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'keptDashboard'] as const
+const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'packagesTold', 'keptDashboard'] as const
 const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
@@ -26,7 +26,7 @@ const ORDER = [
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'packagesTold', 'keptDashboard',
   'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
@@ -61,6 +61,11 @@ describe('the steps of a Delete', () => {
     expect(names.indexOf('removedFolders')).toBe(names.indexOf('removedFiles') + 1)
   })
 
+  it('tell the packages which principals ended after every removal and the files and folders a removal left, and before the browser storage', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('packagesTold')).toBe(names.indexOf('removedFolders') + 1)
+    expect(names.indexOf('packagesTold')).toBeLessThan(names.indexOf('browserStorage'))
+  })
 
   it('end the integrations before the browser storage they ran over', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)

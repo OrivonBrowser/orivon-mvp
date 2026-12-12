@@ -21,15 +21,15 @@ out or moved without a test failing) with the step that forgets where the site w
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-deleted-hook.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
-storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
+storage is in, whether a hidden copy of it is open, and the copy an export carries), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`installedFrom`, `providedBy`, `librariesOf`, `extensionsCarriedFrom` and the removal `ctx.integrationInstall` carries), [`../libraries/`](../libraries/README.md) (`LibraryStore.forgetSite`, which rejects with `NoRoomToProtect` when the list of shared copies has no room to record a Delete, and the sentence the step tells then), [`../newtab/`](../newtab/) (`restoreListGrant`), [`../install/`](../install/) (`site-extensions.ts`, which lists the extensions a site's declarations installed, the runner only), [`../extensions/`](../extensions/) (the removal `ctx.extensions` carries, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
+`forgetServingFor`), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -40,19 +40,18 @@ asks the first-visit keeper to forget the origin: its download is cancelled, and
 
 **Delete is a plan, not a function.** `deleteSiteData(plan, origin)` checks every refusal in order, then runs every
 step in order. The runner builds the plan again for each Delete, from what the person ticked (`stepsFor(choice)`). A refusal returns the words of its reason (read after "Orivon did not delete anything:") or null; the first that gives words stops everything, and the reply carries them. The page shows them, and reads the site's status again so that a site in use also shows the note. A step that throws is logged
-and named in the reply, and the steps after it still run: a site half-deleted must not stay half-served. The runner
-builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
-for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
+and named in the reply, and the later steps still run: a half-deleted site must not stay half-served. The runner
+builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered for it: the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what its code kept (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when what a removed integration kept could not be made unreachable, give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), forget what the wallet spared of the ones that went, say so when what a removed integration kept could not be made unreachable, tell the packages (`packagesTold`), give a dashboard that stays in use its list back, forget the calls it and its integrations made to the person's AI models (`modelCallsStep`: the record names the site that asked), remove the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **The site's id is one box of the question.** What integrations keep for a site beyond a Clear is under the id its calls are handed. Once one was handed it
 (never in a private window) the armed Delete holds a box, ticked: ticked, the id ends and each integration hears it (`onForget`); unticked (`keepId`), the id
 stays and the site added again is handed it. Why and how: `../verifier/DESIGN.md`, The id of a site.
 
-**The Swarm feeds go with the site's id.** The browser has no Swarm step of its own: a Delete ends the site's id, and the Swarm node's page is told it ended (`onForget`), which drops the feeds it kept
-under that id. A Clear of the site's data leaves them. The question lists no feeds and counts none: the page holds them, and a count per site would need a call main makes to the page.
+**The packages' feeds go with the site's id.** A Delete ends the id and each package's page is told (`onForget`), which drops what it kept; a Clear leaves them. A package's main side hears the principals the Delete
+ended through `site-deleted-hook.ts`, once, after the removals: never in a private window, and with the id kept only the integrations it removed. Nothing it answers reaches the Delete.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
 
@@ -74,8 +73,8 @@ service worker registrations, so a page of the site that opens afterwards finds 
 tab closed (`session.serviceWorkers.getAllRunning()` lists it), and Electron has no call to stop one, so a running
 worker alone does not refuse a delete. That the browser then stops the removed worker once it is idle is *provisional*: it was not measured, because the test harness keeps an attached worker from idling. A real port's worker, read in a browser nothing is attached to, settles it.
 
-**The emptied partition folder stays.** The partition's data is cleared; its folder under `Partitions/` is left, because
-the cleanup of partitions without an app runs once per profile start.
+**The emptied partition folder stays.** Its data is cleared; its folder under `Partitions/` is left until the cleanup
+of partitions without an app, which runs once per profile start.
 
 **`openFolder` makes the folder first.** A site that holds an `fs` grant but has not written yet has no folder, and
 opening a path that does not exist shows an error in the system's file manager. A site with no folder and no `fs`

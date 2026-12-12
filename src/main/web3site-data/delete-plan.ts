@@ -54,6 +54,8 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.removedConnections,
     integration.removedFiles,
     integration.removedFolders,
+    // After the removals: the integrations that went are among the principals a package's main side is told ended, and one that stays, or whose removal was refused, is not.
+    integration.packagesTold,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
     integration.keptDashboard,
     // After the integrations are removed: the record of calls to the person's AI models names the site and its integrations.

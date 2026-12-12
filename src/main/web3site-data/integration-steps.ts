@@ -3,7 +3,7 @@
 // until its own removal has run, in a private window too (whose listing is empty). No Electron: every dependency comes in, so the
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
-import { principalKind } from '../../broker/policy/principal.js'
+import { parsePrincipal, principalKind } from '../../broker/policy/principal.js'
 import { restoreListGrant } from '../newtab/dashboard-commands.js'
 import { holdsListGrant } from '../newtab/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
@@ -77,6 +77,8 @@ export interface IntegrationStepsDeps {
   readonly releaseIfLast: (origin: string) => Promise<Release>
   /** Whether the folder the site's files were pinned in is there, which `releaseIfLast` lets go of with the last integration. */
   readonly holdsFiles: (origin: string) => Promise<boolean>
+  /** Tells the packages that asked to hear of it which principals the Delete ended (`site-deleted-hook.ts`); never waited for. Absent: nothing is told. */
+  readonly tell?: (ended: readonly string[]) => void
 }
 
 /**
@@ -182,6 +184,13 @@ export function installedPrincipalsOf (integrations: Pick<IntegrationsService, '
   return installedFrom(integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
 }
 
+/** Whether `principal` is the site's own or one of the site's integrations: a Delete ends no other site's principal. */
+function isOfSite (origin: string, principal: string): boolean {
+  if (principal === origin) return true
+  const parsed = parsePrincipal(principal)
+  return parsed?.kind === 'integration' && parsed.origin === origin
+}
+
 export interface IntegrationSteps {
   /** Sets aside the records of the site this version cannot read, when the question left them ticked. Runs first: every step after it reads what the records hold. */
   readonly keptRecords: DeleteStep
@@ -201,6 +210,8 @@ export interface IntegrationSteps {
   readonly removedFiles: DeleteStep
   /** Says so when the files folder of a removed integration could not be deleted. */
   readonly removedFolders: DeleteStep
+  /** Tells the packages' main sides which principals the Delete ended, once the removals are over. Never fails and never waits: nothing a package does reaches the Delete. */
+  readonly packagesTold: DeleteStep
   /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
   readonly keptDashboard: DeleteStep
 }
@@ -237,6 +248,9 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   // The origins whose removal wrote the forget of an integration's wallet connections down: the removal made it, so the step below tells the person and forgets nothing again.
   const walletOwed = new Set<string>()
   const listHeld = new Set<string>()
+  // The principals this Delete's steps ended, by site: those whose kept files the step below forgot, and those of the integrations the removals took. What a package's main side is told once the removals are over.
+  const keptEnded = new Map<string, string[]>()
+  const removedEnded = new Map<string, string[]>()
   return {
     keptRecords: keptRecordsStep(deps.setAsideChosen, deps.setAside),
     dashboardHeld: dashboardHeldStep((origin) => {
@@ -249,7 +263,9 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
         const keeping = deps.principalsKeepingFor(origin)
         if (keeping.some((principal) => sparedByUnread(origin, principal))) deps.spared(origin)
         const readable = readablePrincipals(origin)
-        return keeping.filter((principal) => !readable.includes(principal) && !sparedByUnread(origin, principal))
+        const forgotten = keeping.filter((principal) => !readable.includes(principal) && !sparedByUnread(origin, principal))
+        keptEnded.set(origin, forgotten)
+        return forgotten
       },
       forget: async (principal) => { await deps.forgetCodeFiles(principal, deps.keepId === true ? { keepId: true } : {}) }
     }),
@@ -271,6 +287,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       remove: deps.remove,
       removed: (origin, { principal }, result) => {
         // The removal forgets the wallet's records of the principal itself. A principal it wrote the forget down for is not owed again: a second entry would only repeat the first.
+        if (principal !== undefined) removedEnded.set(origin, [...removedEnded.get(origin) ?? [], principal])
         if (result.walletOwed === true) walletOwed.add(origin)
         else if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
@@ -298,6 +315,29 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     }),
     removedFiles: removedFilesStep(filesRemain),
     removedFolders: removedFoldersStep(foldersRemain),
+    packagesTold: {
+      name: 'packages told of the Delete',
+      run: (origin) => {
+        const own = keptEnded.get(origin) ?? []
+        const gone = removedEnded.get(origin) ?? []
+        keptEnded.delete(origin)
+        removedEnded.delete(origin)
+        const registry = deps.integrations()
+        // A private window keeps nothing under an earlier version's principals.
+        if (deps.tell === undefined || registry?.privateSession === true) return
+        // The id box covers the site's id and what is held for the site, so unticked it leaves the site's own principal and those of its kept files out. An integration the Delete removed ended its principal whatever the box says. With no registry to read, which integrations stay cannot be told: only the site's own principal is told then.
+        const siteOwn = deps.keepId === true ? [] : registry === undefined ? [origin] : [origin, ...own]
+        // The site's own principal ends with its grants. An integration that is installed now, whether its removal was refused or a row this build cannot read names it, keeps what it holds. No other site's principal is told, whatever a step listed.
+        const stays = new Set(installedPrincipals(origin))
+        const ended = [...new Set([...siteOwn, ...gone])].filter((principal) => !stays.has(principal) && isOfSite(origin, principal))
+        if (ended.length === 0) return
+        try {
+          deps.tell(ended)
+        } catch {
+          // The door never throws; whatever a package does with what it is told is not the Delete's.
+        }
+      }
+    },
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
       const broker = deps.broker()

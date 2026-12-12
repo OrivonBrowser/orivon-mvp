@@ -16,6 +16,8 @@ import { callerHash } from '../publisher/feed-limits.js'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const FEEDS_NOT_MOVED_WORDS = "The feeds an earlier version made were left where they are, and the Swarm node's page keeps none of them yet"
+/** The words a report gives when a Delete could not drop the records an earlier version kept for the site it deleted; the reason is in the note's code. */
+export const FEEDS_NOT_FORGOTTEN_WORDS = 'A Delete could not remove the feed keys an earlier version kept for the site, and they stay where they are'
 /** The records that name their site by a hash: a feed (`fk-<site>-<label>`) and the count of a site's writes (`fb-<site>`). */
 const RECORD = /^(fk|fb)-([0-9a-f]{24})(-[0-9a-f]{24})?$/
 
@@ -54,6 +56,34 @@ function readState (path: string): State | 'unreadable' | undefined {
 }
 
 const encoder = new TextEncoder()
+type Records = Pick<CredentialVault, 'has' | 'remove' | 'ids'>
+
+/** Removes `ids` from the earlier file, each tried even when one fails (the vault puts back a record it could not remove), and the file itself once no feed record is left in it: what is left is the earlier list of uploads, which names no site that could still use it. The first failure is thrown after the last. */
+async function forgetRecords (vault: Records, vaultPath: string, ids: Iterable<string>): Promise<void> {
+  let failed: unknown
+  for (const id of ids) {
+    try {
+      if (vault.has(id)) await vault.remove(id)
+    } catch (error) {
+      failed ??= error
+    }
+  }
+  if (vault.ids().every((id) => !RECORD.test(id))) await rm(vaultPath, { force: true })
+  if (failed !== undefined) throw failed
+}
+
+/**
+ * Drops from the earlier file every record of `principals`, the principals a Delete ended: a feed's key (`fk-<hash of the principal>-<label>`) and the count of its writes (`fb-<hash of the principal>`), readable or not, and no other principal's. A
+ * Delete made before the move ran (the node's page was off, or the move failed) is the only thing that reaches them: the page is told only the ids it handed, and the move offers nothing of a principal the browser no longer knows. Returns how many records went.
+ */
+export async function forgetEarlierFeeds (vault: Records, folder: string, principals: readonly string[]): Promise<number> {
+  const hashes = principals.map(callerHash)
+  const ids = vault.ids().filter((id) => hashes.some((hash) => id === `fb-${hash}` || id.startsWith(`fk-${hash}-`)))
+  // A file the vault could not read lists nothing, and is left exactly as it is.
+  if (ids.length > 0) await forgetRecords(vault, join(folder, FEED_RECORDS_FILE), ids)
+  return ids.length
+}
+
 const exists = async (path: string): Promise<boolean> => await lstat(path).then(() => true, () => false)
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, index) => byte === b[index])
 
@@ -76,12 +106,7 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
     return found
   }
 
-  async function forget (vault: ReturnType<FeedCarryDeps['vault']>, ids: Iterable<string>): Promise<void> {
-    for (const id of ids) if (vault.has(id)) await vault.remove(id)
-    // Only the records of the earlier list of uploads are left when every feed went: it names no site that could still use it, and the file goes with it.
-    const left = vault.ids().filter((id) => RECORD.test(id))
-    if (left.length === 0) await rm(vaultPath, { force: true })
-  }
+  const forget = async (vault: Records, ids: Iterable<string>): Promise<void> => { await forgetRecords(vault, vaultPath, ids) }
 
   const record = (state: State): void => { writeFileAtomic(statePath, JSON.stringify({ state }), 0o600) }
 
@@ -100,6 +125,11 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
         return undefined
       }
       for (const [from, to] of moving) {
+        // A Delete dropped this record since it was listed: it is no longer the move's, and its absence is not a locked store.
+        if (!vault.has(from)) {
+          moving.delete(from)
+          continue
+        }
         const value = await vault.get(from)
         // A record that cannot be opened now (the secret store is locked) is no reason to move the others without it: nothing is moved, and the next start asks again.
         if (value === undefined) throw new Error('locked')
@@ -122,7 +152,8 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
     const bytes = encoder.encode(JSON.stringify({ v: 1, entries }))
     const offer: HostOffer = {
       offered: { files: [{ path: FEED_CARRY_PATH, size: bytes.length }], values: {} },
-      read: async (path) => path === FEED_CARRY_PATH ? new Blob([bytes]).stream() : undefined,
+      // The bytes were sealed when the offer was made. A Delete that dropped a record since leaves the page nothing: it keeps none, and the next start offers again without the deleted site's.
+      read: async (path) => path === FEED_CARRY_PATH && [...moving.keys()].every((from) => vault.has(from)) ? new Blob([bytes]).stream() : undefined,
       imported: async (said: Imported) => {
         // A page that kept none of it (it says so, or lists nothing) leaves everything where it is; the next start offers it again.
         if (!said.ok || said.files.length !== 1 || said.files[0]?.path !== FEED_CARRY_PATH || said.files[0].size !== bytes.length) {

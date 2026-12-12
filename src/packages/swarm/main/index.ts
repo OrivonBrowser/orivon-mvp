@@ -24,13 +24,16 @@ import { sweepEarlierSwarmFiles } from './move/swarm-chunk-sweep.js'
 import { sharedOwnNodeRelay } from './own-node-relay.js'
 import { createSwarmSection } from './report-section.js'
 import type { FeedOwners } from './feed-carry.js'
-import { lendFeedCarry } from './lend-feed-carry.js'
+import { lendFeedCarry, lendFeedForget } from './lend-feed-carry.js'
 
 export { SWARM_PACKET }
 export type { FeedKeys }
 
 /** The state of the best batch the node's page last listed, which its report tells when it reads its batches: what a bug report says of the node's storage. */
 let lead = 'none'
+
+/** What the Deletes of this run did to the records an earlier version kept for a site: how many they dropped, and how many could not drop them all. The section of the bug report states them. */
+const earlierFeeds = { dropped: 0, failed: 0 }
 
 /** The profile's folder, where the data directory of an earlier version's node is; set when the package is registered. */
 let profileFolder: string | undefined
@@ -46,7 +49,7 @@ function swarmPlainKeyLeft (): boolean {
 }
 
 /** The package's section of the bug report: the plain key and the batch are read here, and the node's page tells the key's state and the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
-const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead, counts: () => sharedOwnNodeRelay().counts(), chosen: () => sharedOwnNodeRelay().chosen() })
+const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead, counts: () => sharedOwnNodeRelay().counts(), chosen: () => sharedOwnNodeRelay().chosen(), earlierFeeds: () => earlierFeeds })
 
 export interface SwarmPackageDeps {
   /** A private window has no node of this computer to move an earlier node's files into, no row of the node to follow and no node of its own to name. */
@@ -89,6 +92,8 @@ export function registerSwarmPackage ({ isPrivate, folder, broker, integrations,
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The feeds an earlier version made are lent beside it, each under the id of the site it was made for.
   if (node !== null && folder !== undefined && !isPrivate && feedOwners !== undefined) lendFeedCarry({ folder, principal: node, broker, ...feedOwners })
+  // A Delete of a site made before those feeds were carried leaves them in the earlier file, and the browser no longer knows the principal: the Delete tells it which principals it ended, and their records go.
+  if (node !== null && folder !== undefined && !isPrivate) lendFeedForget({ folder, principal: node, counted: (what, by) => { earlierFeeds[what] = Math.min(earlierFeeds[what] + by, Number.MAX_SAFE_INTEGER) } })
   // The chunks and the followed feeds an earlier build kept in the profile are deleted, in a private session too: nothing reads them, and a person who deletes a site must not keep them.
   if (folder !== undefined) sweepEarlierSwarmFiles(folder)
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
