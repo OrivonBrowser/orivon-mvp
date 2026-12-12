@@ -42,7 +42,7 @@ export interface SectionSources {
   readonly counts?: () => OwnNodeCountsReading | undefined
   /** Which node publishes: `builtin` or `own`. */
   readonly chosen?: () => string
-  /** What the Deletes of this run did to the records an earlier version kept for a site: how many they dropped, and how many could not drop them all. */
+  /** What the Deletes and removals of this run did to the records an earlier version kept for a principal they ended: how many they dropped, and how many could not drop them all. */
   readonly earlierFeeds?: () => { readonly dropped: number, readonly failed: number }
 }
 

@@ -1,5 +1,5 @@
 // A removal tells the packages' main sides that it ended the integration's principal: once, when the row is unlisted and the grants are gone, never awaited, and
-// never when the principal did not end. A removal that replaces a package's version and one a Delete makes (which tells the packages itself) tell nothing here.
+// never when the principal did not end. The removal of a package's earlier version tells its principals; one a Delete makes tells nothing here, since a Delete tells the packages itself.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
@@ -149,7 +149,7 @@ describe('what the install service tells the packages of a removal', () => {
     expect(tellEnded).not.toHaveBeenCalled()
   })
 
-  it('tells nothing of the removal that takes away a package\'s earlier version for the version that replaces it', async () => {
+  it('tells the principal of the earlier version a package replaces, once, and never the principal of the version that replaces it', async () => {
     const made = createRig(site())
     rigs.push(made)
     heldVersion(made, [scoreDeclaration()])
@@ -157,7 +157,9 @@ describe('what the install service tells the packages of a removal', () => {
     const page = pageOf(await rootOf(made))
     expect(await serviceOf(made, tellEnded).install({ hintedUrl: ORIGIN, askedBy: STORE, page })).toMatchObject({ outcome: 'installed' })
     expect(made.integrations.entries().some((entry) => entry.origin === OTHER)).toBe(false)
-    expect(tellEnded).not.toHaveBeenCalled()
+    expect(made.integrations.entries().some((entry) => entry.origin === ORIGIN)).toBe(true)
+    expect(tellEnded).toHaveBeenCalledExactlyOnceWith(integrationPrincipal(OTHER, 'score'))
+    expect(tellEnded).not.toHaveBeenCalledWith(principalOf('score'))
   })
 
   it('removes as before in a build that has no door', async () => {

@@ -28,7 +28,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
    * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser, and everything its principal holds: its grants, its files folder and its host's storage, so that adding it again asks again. A built-in is never removed.
    * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`). Without it,
    * the libraries the site holds when the removal is asked for: one an install adds while the removal waits its turn is not released.
-   * A removal asked for without `known` tells the packages' main sides that the principal ended (`tellEnded`); a Delete tells them itself, with the principals of the whole site.
+   * A removal asked for without `known` tells the packages' main sides that the principal ended (`tellEnded`), and so does the removal of a replaced version of a package; a Delete tells them itself, with the principals of the whole site.
    */
   readonly remove: (id: string, known?: ReadonlySet<string>) => Promise<RemoveResult>
   /**
@@ -96,7 +96,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
 export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
-  // A removal inside an install that replaces a package's version tells the packages nothing, and a Delete tells them itself (`packagesTold`): only a removal asked for without `known` does.
+  // A Delete tells the packages the principals of the whole site itself (`packagesTold`), so the removals it asks for tell nothing; a removal asked for without `known` and the removal of a replaced version tell the principal they end.
   const { tellEnded, ...untold } = deps
   const removing = extras === undefined ? untold : { ...untold, updateKept: extras.kept }
   const removingTold = tellEnded === undefined ? removing : { ...removing, tellEnded }
@@ -110,7 +110,8 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   const replace = async (origin: string): Promise<boolean> => {
     const known = libraryIdsOf(deps.integrations, origin)
     for (const entry of installedFrom(deps.integrations.entries(), origin)) {
-      if (!(await removeIntegration(removing, entry.id, known)).ok) return false
+      // The replaced version's origin is never the installing one (`holdsName`), so this never tells a principal that stays installed.
+      if (!(await removeIntegration(removingTold, entry.id, known)).ok) return false
     }
     await releaseIfLast(removing, origin, known)
     return !deps.integrations.entries().some((entry) => entry.origin === origin)

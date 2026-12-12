@@ -1,5 +1,5 @@
 // Lends the Swarm node's page the feeds an earlier version made (`./feed-carry.ts` makes the offer): the browser opens the credential file with the system's secret store and seals each record for the page's
-// principal with its own `secrets`. A private session moves nothing. It also hears of the Delete of a site, and drops what the earlier file holds for the principals the Delete ended. Tied to Electron through `safeStorage`.
+// principal with its own `secrets`. A private session moves nothing. It also hears of the Delete of a site and of the removal of an integration, and drops what the earlier file holds for the principals they ended. Tied to Electron through `safeStorage`.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { safeStorage } from 'electron'
@@ -61,13 +61,13 @@ export interface LendFeedForget {
   readonly folder: string
   /** The principal of the node's page: the browser's door for a Delete or a removal is lent under it. */
   readonly principal: string
-  /** What the report counts: the records a Delete dropped, and the Deletes that could not drop them all. */
+  /** What the report counts: the records a Delete or a removal dropped, and the ones that could not drop them all. */
   readonly counted: (what: 'dropped' | 'failed', by: number) => void
 }
 
 /**
  * Lends the door a Delete or a removal tells the principals it ended: the records of those the earlier file still holds go, whether the move ran or not (a site deleted before it ran leaves its records there, and the
- * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete.
+ * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete or the removal.
  */
 export function lendFeedForget ({ folder, principal, counted }: LendFeedForget): void {
   lendSiteDeleted(principal, async (ended) => {

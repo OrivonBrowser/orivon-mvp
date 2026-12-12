@@ -70,7 +70,7 @@ export interface RemoveDeps {
   readonly forgetIds?: (principal: Principal) => void
   /**
    * Tells the packages' main sides that the removal ended `principal`, once the row is unlisted and the grants are gone, whether or not the files could be let go of: the records they kept under it go with it.
-   * Never awaited, and nothing it does or throws reaches the removal. Absent for a removal that replaces a package's version, for a Delete, which tells the packages the principals of the whole site itself, and in a private window.
+   * Never awaited, and nothing it does or throws reaches the removal. Absent for a Delete, which tells the packages the principals of the whole site itself, and in a private window.
    */
   readonly tellEnded?: (principal: Principal) => void
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
