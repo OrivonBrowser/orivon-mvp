@@ -1,4 +1,5 @@
 // What the page says of the servers of Ethereum's and of Gnosis Chain's light client for the bug report: closed words and whole, bounded counts, and nothing a server or a connection said.
+// test:changed reads src/packages/helios/integration/helios-host.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'

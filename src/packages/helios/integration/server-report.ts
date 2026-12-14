@@ -9,7 +9,7 @@ import type { ServerChain } from './servers.js'
 /** Which kind of servers a client was started on: Orivon's, or any the person named. */
 export const SERVER_KINDS = ['orivon', 'custom'] as const
 export type ServerKind = typeof SERVER_KINDS[number]
-/** The kinds, and `unknown` while no client has started to say. */
+/** The kinds, and `unknown` until a start has begun in this run to say. */
 export const SERVER_CHOICES = ['unknown', ...SERVER_KINDS] as const
 export type ServerChoice = typeof SERVER_CHOICES[number]
 

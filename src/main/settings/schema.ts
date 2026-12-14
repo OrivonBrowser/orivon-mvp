@@ -108,7 +108,7 @@ const SPECS = {
   'web3.lightClient': { kind: 'bool', default: true },
   // Whether the earlier switch above was carried into the rows of the packages that took over the light clients' other half: set once their rows were switched off, so a row the person turns on later is not switched off at the next start.
   'web3.lightClientCarried': { kind: 'bool', default: false },
-  // Whether the light client of the node Orivon still runs for the person is on: the switch of its row, which is the only thing that writes it. Applied at once.
+  // An earlier version's switch of the light client of the node Orivon still runs for the person: its row is gone, so nothing writes it now, and the carry reads it.
   'web3.nodeLightClient': { kind: 'bool', default: true },
   // Whether the earlier switch was carried into that row: set once the row took an "off", so a row the person turns on later is not switched off at the next start. Apart from the flag above, so neither carry settles the other.
   'web3.nodeLightClientCarried': { kind: 'bool', default: false },
