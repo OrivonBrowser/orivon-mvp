@@ -7,6 +7,7 @@ import type { IntegrationType } from '../contracts/index.js'
 import { CID_PATTERN } from '../broker/policy/pin.js'
 import { parseStandardCode, satisfiesCode } from '../broker/policy/standard-code.js'
 import { HIDDEN_CHARACTERS, LINE_BREAKS } from '../standards/decoders/hidden-characters.js'
+import { nameRefusal } from '../standards/dns-name.js'
 import { isPackageName } from './package-name.js'
 
 export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
@@ -24,9 +25,6 @@ const MAX_SUMMARY = 280
 const MAX_PROVIDED = 16
 
 const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
-/** A name under any top-level domain: two to nine labels, the last of which starts with a letter, so an address of digits and dots is never one. */
-const NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const MAX_NAME_CHARS = 253
 const RECORD_TYPE = /^[a-z][a-z0-9-]{0,31}$/
 const NAMESPACE = /^\.[a-z0-9][a-z0-9-]{0,62}$/
 /** A surrogate with no partner: no font draws it, and it is not text. */
@@ -44,7 +42,7 @@ export interface CatalogueProvides {
 
 /**
  * One suggestion. `address` is `ipfs://<cid>` or a name (`bitcoin-node.orivonstack.eth`), whichever the feed wrote; the name forms
- * `ipfs://<name>` and `https://<name>` are read as the name. A name is read by its shape alone, under any top-level domain: whether
+ * `ipfs://<name>` and `https://<name>` are read as the name. A name is read by the name rule alone, under any top-level domain that is not reserved: whether
  * a name resolver the person has on serves it is asked when the entry is rated or offered, never when the feed is read.
  */
 export interface CatalogueEntry {
@@ -87,9 +85,9 @@ export function contentAddress (address: string): FeedAddress {
   return { ok: false, why: isNameAddress(address) ? 'name' : 'invalid' }
 }
 
-/** Whether `address` is a name (`bitcoin-node.orivonstack.eth`) by its shape alone: under any top-level domain, with no scheme, port or path. */
+/** Whether `address` is a name (`bitcoin-node.orivonstack.eth`) by the one name rule alone (`nameRefusal`): under any top-level domain the browser does not keep for itself, with no scheme, port or path. */
 export function isNameAddress (address: string): boolean {
-  return address.length <= MAX_NAME_CHARS && NAME.test(address)
+  return nameRefusal(address) === undefined
 }
 
 /**

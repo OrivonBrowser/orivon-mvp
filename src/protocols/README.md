@@ -21,7 +21,7 @@ reserved namespace of an installed name-resolution integration. [`row-says.ts`](
 
 **What it depends on.** The top-level files depend only on [`resolution/`](resolution/), on
 each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what a source reports it loaded, on
-[`../standards/record-identity.ts`](../standards/record-identity.ts) and [`record-reading.ts`](../standards/record-reading.ts), and `reserved-names.ts` on `../standards/link-schemes/`. Each folder's own `README.md` says what it depends on.
+[`../standards/record-identity.ts`](../standards/record-identity.ts) and [`record-reading.ts`](../standards/record-reading.ts), and `reserved-names.ts` on `../standards/link-schemes/` and `../standards/reserved-top-level-domains.ts`. Each folder's own `README.md` says what it depends on.
 
 **What it must never import.** The top-level files and every `descriptor.ts`: `electron`,
 `node:*`, any package, and any protocol's code. The main process, the loader and the renderer
