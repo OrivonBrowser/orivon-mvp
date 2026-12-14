@@ -23,6 +23,12 @@ export interface PortRange {
 }
 
 /**
+ * True for a port the adapter must treat as one another program holds: it is skipped, as a port that fails to bind is, and when it is the only port asked for the bind fails as
+ * a taken port does. Read for each port the adapter tries, so the answer is the one at that moment. Throwing is the check's own failure and ends the bind with it.
+ */
+export type TakenPort = (port: number) => boolean
+
+/**
  * Why a bind was refused. FOR THE BROKER'S LOCAL LOG ONLY, same rule as
  * ConnectDenialReason -- a denial that varied by reason on the wire would let
  * an app map exactly which ports its grant excludes.

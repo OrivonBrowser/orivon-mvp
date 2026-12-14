@@ -15,7 +15,7 @@ import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -126,8 +126,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
-    // A port held for another principal is not bound here, so a socket cannot take the place of the listener it was declared for. Port 0 asks for any free one.
-    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw heldPortRefusal()
+    // A port held for another principal is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there, so a socket cannot take the place of the
+    // listener the port was declared for. Every check below runs for a held port as for any other.
+    const taken = takenPorts(deps, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -140,7 +141,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        bound = await deps.bind(ranges, signal, scope)
+        bound = await deps.bind(ranges, signal, scope, taken)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -152,7 +153,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
-      // Port 0 asks the system for one, so the port is known only now: a socket that landed on a held port is closed at once and refused as a named held port is, never registered or handed back.
+      // The adapter skips a held port, but the held ports can change while it picks, and an adapter that did not skip one would leave a socket there: a socket that landed on a held port
+      // is closed at once and refused as a taken port is, never registered or handed back.
       // A check that throws closes the socket too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
