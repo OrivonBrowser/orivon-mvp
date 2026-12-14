@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chosenVerifierPorts, loopbackPort, nodePort, routePort } from '../../verifier/loopback-port.js'
 import { reachesLocalNode, requestsHeldPort } from '../local-node-ports.js'
+import { gatedFrontPort, gatedPorts, refusesOwnPort, seatIntegrationListenPorts, seatRouteFrontPorts } from '../own-port-question.js'
 
 interface Registered {
   readonly filter: { urls: string[] }
@@ -23,17 +24,22 @@ beforeEach(() => {
 
 const PORTS: ReadonlySet<number> = new Set([20_123, 20_456])
 
+/** The names the hosts files Fedora, RHEL, CentOS and Debian ship give to 127.0.0.1 and `::1`: the system answers them with loopback with no DNS. */
+const HOSTS_FILE_NAMES = ['localhost4', 'localhost6', 'localhost.localdomain', 'localhost4.localdomain4', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback']
+
 /** Every way a URL can name 127.0.0.1, where Orivon's own nodes listen, or 0.0.0.0, which reaches it, or `::1`, the other address of `localhost`. */
 const REACHING = [
   '127.0.0.1', '127.1', '127.0.1', '0x7f.1', '0x7f000001', '0177.0.0.1', '2130706433', '017700000001', '127.0.0.1.',
   'localhost', 'LOCALHOST', 'localhost.', 'LOCALHOST.', 'node.localhost', 'a.b.localhost', 'sub.localhost.', 'SUB.Localhost.',
   '[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[0:0:0:0:0:ffff:7f00:1]', '[0000:0000:0000:0000:0000:ffff:7f00:0001]',
   '0.0.0.0', '0', '0x0', '[::ffff:0.0.0.0]', '[::ffff:0:0]', '[0:0:0:0:0:ffff:0:0]',
-  '[::1]', '[0:0:0:0:0:0:0:1]', '[0000:0000:0000:0000:0000:0000:0000:0001]'
+  '[::1]', '[0:0:0:0:0:0:0:1]', '[0000:0000:0000:0000:0000:0000:0000:0001]',
+  ...HOSTS_FILE_NAMES, ...HOSTS_FILE_NAMES.map((name) => `${name}.`), ...HOSTS_FILE_NAMES.map((name) => name.toUpperCase()), 'Localhost.LocalDomain.'
 ]
 
 /** Addresses no listener of Orivon's own nodes answers at: the rest of 127.0.0.0/8 and the unspecified IPv6 address, which are other listeners' to answer. */
-const NOT_REACHING = ['127.0.0.2', '127.255.255.254', '[::]', '[::ffff:7f00:2]', '[::ffff:1:2]', '10.0.0.1', '[2001:db8::1]', 'example.com', 'localhost.example.com', 'notlocalhost', 'localhostx', 'sub.localhost.example', 'xlocalhost.com']
+const NOT_REACHING = ['127.0.0.2', '127.255.255.254', '[::]', '[::ffff:7f00:2]', '[::ffff:1:2]', '10.0.0.1', '[2001:db8::1]', 'example.com', 'localhost.example.com', 'notlocalhost', 'localhostx', 'sub.localhost.example', 'xlocalhost.com',
+  'ip6-localnet', 'ip6-allnodes', 'localhost5', 'localhost4.localdomain6', 'localhost.localdomain.example.com', 'my-localhost4', 'ip6-loopback.example', 'xlocalhost.localdomain']
 
 describe('reachesLocalNode', () => {
   it.each(REACHING.flatMap((host) => ['http', 'https', 'ws', 'wss'].map((scheme) => `${scheme}://${host}:20123/ipfs/bafy?format=raw`)))('is true for %s', (url) => {
@@ -100,8 +106,7 @@ describe('requestsHeldPort', () => {
 })
 
 describe('the ports the gate keeps pages from', () => {
-  it('are the ports of Orivon\'s own nodes and of every listener an integration holds, read at each request', async () => {
-    const { gatedPorts, seatIntegrationListenPorts } = await import('../local-node-port-gate.js')
+  it('are the ports of Orivon\'s own nodes and of every listener an integration holds, read at each request', () => {
     expect([...gatedPorts()]).toEqual([])
     const held = new Set([30_001, 30_002])
     seatIntegrationListenPorts(() => held)
@@ -114,7 +119,7 @@ describe('the ports the gate keeps pages from', () => {
   })
 
   it('cancel a request to the port of an integration\'s listener on any spelling of 127.0.0.1, and let the port of a site\'s own listener through', async () => {
-    const { installLocalNodePortGate, seatIntegrationListenPorts } = await import('../local-node-port-gate.js')
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
     const principalPorts = new Set([30_123])
     seatIntegrationListenPorts(() => principalPorts)
     installLocalNodePortGate({} as never)
@@ -189,7 +194,7 @@ const SPELLINGS = ['127.0.0.1', 'localhost', '[::1]', '0x7f.1', '[::ffff:127.0.0
 
 describe('the ports of every kind of Orivon listener', () => {
   it('asking for the verifier\'s ports chooses none, and the ports chosen are refused to a page on every spelling', async () => {
-    const { gatedPorts, installLocalNodePortGate, seatRouteFrontPorts } = await import('../local-node-port-gate.js')
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
     seatRouteFrontPorts(() => false)
     expect(chosenVerifierPorts().size).toBe(0)
     expect(gatedPorts().size).toBe(0)
@@ -210,7 +215,7 @@ describe('the ports of every kind of Orivon listener', () => {
   })
 
   it('refuses a local node\'s port, the verifier\'s, a route front\'s and an integration listener\'s to a page, each on its own', async () => {
-    const { installLocalNodePortGate, seatIntegrationListenPorts, seatRouteFrontPorts } = await import('../local-node-port-gate.js')
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
     const node = nodePort('gate-test-node')
     const verifier = loopbackPort()
     const front = 41_001
@@ -231,8 +236,8 @@ describe('the ports of every kind of Orivon listener', () => {
     seatIntegrationListenPorts(() => new Set())
   })
 
-  it('lets a load through a front go on: it names the site, never the front\'s port, and a front\'s port at another host is not this computer', async () => {
-    const { installLocalNodePortGate, seatIntegrationListenPorts, seatRouteFrontPorts } = await import('../local-node-port-gate.js')
+  it('lets a load through a front go on: it names the site and never the front\'s port, so no site is asked of the fronts, and a front\'s port at another host is not this computer', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
     const front = 41_003
     const asked: number[] = []
     seatRouteFrontPorts((port) => { asked.push(port); return port === front })
@@ -240,21 +245,80 @@ describe('the ports of every kind of Orivon listener', () => {
     installLocalNodePortGate({} as never)
     const { matches, run } = registered.runs.at(-1)!
     // What a page loaded through a front asks Chromium for: the address of the site or the name, on its own port or none. The front is the proxy the request travels by, so no webRequest URL names it.
-    for (const url of ['https://vitalik.eth/', 'https://name.eth/index.html', 'http://example.com/', 'https://example.com:8443/', 'wss://relay.example.org/socket', 'http://127.0.0.1/', 'https://localhost/', 'http://[::1]:41999/', 'orivon://settings/', 'data:text/plain,hi']) {
+    for (const url of ['https://vitalik.eth/', 'https://name.eth/index.html', 'http://example.com/', 'wss://relay.example.org/socket', 'http://127.0.0.1/', 'https://localhost/', 'orivon://settings/', 'data:text/plain,hi']) {
       expect(matches(url), url).toBe(false)
       expect(await run({ url }, { marker: 2 }), url).toEqual({ marker: 2 })
     }
-    // A front's port at a host that is not this computer is no request to the front, whatever port a site names.
-    for (const url of [`https://example.com:${String(front)}/`, `http://10.0.0.1:${String(front)}/`, `http://example.com:41004/`]) {
+    expect(asked, 'a URL that names no port asks the fronts nothing').toEqual([])
+    // A site that names a port of its own, or the front's port at a host that is not this computer, is no request to the front: the fronts are not asked about them at all.
+    for (const url of ['https://example.com:8443/', `https://example.com:${String(front)}/`, `http://10.0.0.1:${String(front)}/`, 'https://name.eth:8545/', `https://my-localhost4:${String(front)}/`, `wss://sub.localhost.example:${String(front)}/`]) {
+      expect(matches(url), url).toBe(false)
       expect(await run({ url }, { marker: 3 }), url).toEqual({ marker: 3 })
     }
-    expect(asked.length).toBeGreaterThan(0)
+    // Another host at the port of a listener an integration holds: the host decision is the gate's, and this is not this computer.
+    expect(await run({ url: 'http://example.com:41004/' }, { marker: 3 })).toEqual({ marker: 3 })
+    expect(asked, 'a host that is not this computer asks the fronts nothing').toEqual([])
+    // A loopback page of a developer or an app on a port that is no front's goes on, and is the one request that asks.
+    for (const url of ['http://127.0.0.1:3000/', 'http://localhost:5173/', 'http://[::1]:41999/']) {
+      expect(matches(url), url).toBe(false)
+      expect(await run({ url }, { marker: 4 }), url).toEqual({ marker: 4 })
+    }
+    expect(asked).toEqual([3000, 3000, 5173, 5173, 41_999, 41_999])
     seatRouteFrontPorts(() => false)
     seatIntegrationListenPorts(() => new Set())
   })
 
+  it('refuses a front\'s port at every name of this computer, the names a hosts file ships among them, and asks the fronts only for those', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const front = 41_008
+    const asked: number[] = []
+    seatRouteFrontPorts((port) => { asked.push(port); return port === front })
+    installLocalNodePortGate({} as never)
+    const { matches, run } = registered.runs.at(-1)!
+    for (const host of [...SPELLINGS, ...HOSTS_FILE_NAMES, 'sub.localhost.']) {
+      const url = `http://${host}:${String(front)}/`
+      expect(matches(url), url).toBe(true)
+      expect(await run({ url }, {}), url).toEqual({ cancel: true })
+    }
+    expect(asked.length).toBe(2 * ([...SPELLINGS, ...HOSTS_FILE_NAMES, 'sub.localhost.'].length))
+    asked.length = 0
+    for (const host of ['example.com', '10.0.0.1', '127.0.0.2', 'my-localhost4', 'ip6-localnet']) {
+      const url = `http://${host}:${String(front)}/`
+      expect(matches(url), url).toBe(false)
+      expect(await run({ url }, {}), url).toEqual({})
+    }
+    expect(asked).toEqual([])
+    seatRouteFrontPorts(() => false)
+  })
+
+  it('refuses a request to this computer when the question about the fronts cannot be answered, and still never asks it for another host', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const asked: number[] = []
+    seatRouteFrontPorts((port) => { asked.push(port); throw new Error('the route controller is not there') })
+    installLocalNodePortGate({} as never)
+    const { matches, run } = registered.runs.at(-1)!
+    for (const host of SPELLINGS) {
+      const url = `http://${host}:41009/`
+      expect(matches(url), url).toBe(true)
+      expect(await run({ url }, { marker: 5 }), url).toEqual({ marker: 5, cancel: true })
+    }
+    expect(asked.length).toBeGreaterThan(0)
+    asked.length = 0
+    for (const url of ['https://example.com:41009/', 'http://10.0.0.1:41009/', 'https://vitalik.eth/']) {
+      expect(matches(url), url).toBe(false)
+      expect(await run({ url }, { marker: 6 }), url).toEqual({ marker: 6 })
+    }
+    expect(asked).toEqual([])
+    // The pure functions answer the same without the gate around them.
+    const throwing = (): boolean => { throw new Error('no answer') }
+    expect(reachesLocalNode('http://127.0.0.1:41009/', new Set(), throwing)).toBe(true)
+    expect(requestsHeldPort('http://localhost4:41009/', new Set(), throwing)).toBe(true)
+    expect(reachesLocalNode('http://example.com:41009/', new Set(), throwing)).toBe(false)
+    seatRouteFrontPorts(() => false)
+  })
+
   it('asks the route fronts at each request, so a front that begins to listen is covered and one that stops is let go', async () => {
-    const { installLocalNodePortGate, seatRouteFrontPorts } = await import('../local-node-port-gate.js')
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
     const fronts = new Set<number>()
     seatRouteFrontPorts((port) => fronts.has(port))
     installLocalNodePortGate({} as never)
@@ -271,7 +335,7 @@ describe('the ports of every kind of Orivon listener', () => {
   })
 
   it('asks the route controller the question its own-port check puts to every front: a proxy challenge from 127.0.0.1 at the port', async () => {
-    const { gatedFrontPort, localNodePortGateSubsystem } = await import('../local-node-port-gate.js')
+    const { localNodePortGateSubsystem } = await import('../local-node-port-gate.js')
     const asked: Array<{ isProxy: boolean, host: string, port: number }> = []
     const credentials = { username: 'u', password: 'p' }
     const ctx = { broker: undefined, routes: { controller: { challengeCredentials: (info: { isProxy: boolean, host: string, port: number }) => { asked.push(info); return info.port === 41_006 ? credentials : undefined } } } }
@@ -282,5 +346,23 @@ describe('the ports of every kind of Orivon listener', () => {
     // Before the routes are published, no front is held.
     await localNodePortGateSubsystem.afterReady?.({ broker: undefined, routes: undefined } as never)
     expect(gatedFrontPort(41_006)).toBe(false)
+  })
+
+  it('is the question the embedded-page session asks first: a port Orivon holds at a name of this computer is refused, a failing question refuses, and a site is not', () => {
+    const front = 41_011
+    seatRouteFrontPorts((port) => port === front)
+    seatIntegrationListenPorts(() => new Set([41_012]))
+    const node = nodePort('own-question-node')
+    try {
+      for (const host of ['127.0.0.1', 'localhost', '[::1]', 'localhost4', 'ip6-loopback']) {
+        for (const port of [front, 41_012, node]) expect(refusesOwnPort(`http://${host}:${String(port)}/`), `${host}:${String(port)}`).toBe(true)
+      }
+      for (const url of ['https://example.com:41011/', 'http://127.0.0.1:3000/', 'https://vitalik.eth/', 'not a url', '']) expect(refusesOwnPort(url), url).toBe(false)
+      seatIntegrationListenPorts(() => { throw new Error('the broker is not there') })
+      expect(refusesOwnPort('https://example.com/')).toBe(true)
+    } finally {
+      seatRouteFrontPorts(() => false)
+      seatIntegrationListenPorts(() => new Set())
+    }
   })
 })

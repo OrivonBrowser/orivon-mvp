@@ -25,8 +25,8 @@ it cancels a loopback image or media request from a page that holds a `tcp.liste
 port is not one its own listeners hold, on the default session and each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
-`local-node-port-gate.ts` cancels, in every session, a page's request to a loopback port Orivon holds (a node's, the verifier's, a route front's, an integration's; the pure part is `local-node-ports.ts`),
-so no page can time a node that keeps what it fetched. It takes every URL, drops all but the held ports first and decides the host itself, on every spelling of 127.0.0.1, `0.0.0.0` and `::1`.
+`local-node-port-gate.ts` cancels, in every session the owner covers, a page's request to a loopback port the broker's own-port check holds as Orivon's (a node's, the verifier's, a route front's, a listening integration's; not a range a declaration holds with nothing listening yet),
+so no page can time a node that keeps what it fetched. It takes every URL, drops all but the held ports first and decides the host itself, on every spelling of 127.0.0.1, `0.0.0.0` and `::1` and the names a hosts file ships for them (`localhost4`, `localhost.localdomain`, `ip6-loopback`); a front is asked about a name of this computer only, and a question that fails refuses. `local-node-ports.ts` is the pure decision, `own-port-question.ts` the ports and the question.
 `own-node-gate.ts` does the same for the Swarm node the person named on its page when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
 interface, which Orivon's own do not, so for a node on this computer it refuses the node's port at every address of this computer (the loopback class and each address of its interfaces, read
 at each decision), not at the spellings of one; `../../packages/swarm/publisher/own-node/README.md` lists the class. `own-node-place.ts` is the pure decision, told where the node is by that folder,
@@ -264,7 +264,7 @@ because a handler added to the owner later (the name hold guard follows the rout
 replace the listener that module set: for those events the owner still keeps the handlers registered on a reserved
 session, never runs them and never calls Electron for them again, and every other event of the session stays the owner's.
 The internal-pages session cancels every request to the network but its dev server's already.
-The sealed host of an integration ([`../integration-host/`](../integration-host/)) registers through the owner: the route guard and the local-node port gate are registered on every session the runtime creates, its own included, and its seal runs ahead of both.
+The sealed host of an integration ([`../integration-host/`](../integration-host/)) registers through the owner: the route guard and the local-node port gate are registered on every session the runtime creates, its own included, and its seal runs ahead of both. The three sessions above that set their own listener are not covered by that: the internal-pages session refuses every request to the network, an isolated `WebContext` refuses http and ws and sends https through the broker, and the embedded-page session asks `own-port-question.ts` first in its own listener.
 
 **The five observer events fan out and answer nothing.** Electron's `onSendHeaders`,
 `onResponseStarted`, `onBeforeRedirect`, `onCompleted` and `onErrorOccurred` listeners take no
