@@ -19,9 +19,9 @@ const RANGE = '20000-32767'
 
 const ownLoopbackPort: NonNullable<CreateBrokerOptions['ownLoopbackPort']> = (port) => port === OWN_PORT
 
-/** A port kept closed that is picked (`KEPT`, or `undefined` for one that is not yet), and records each report that a dial to it connected. */
-function keptPort (port: number | undefined = KEPT): ClosedPort & { readonly taken: ReturnType<typeof vi.fn<(port: number) => void>> } {
-  return { current: () => port, taken: vi.fn<(port: number) => void>() }
+/** A port kept closed that is picked (`KEPT`, or `null` for one that is not yet), and records each report that a dial to it connected. */
+function keptPort (port: number | null = KEPT): ClosedPort & { readonly taken: ReturnType<typeof vi.fn<(port: number) => void>> } {
+  return { current: () => port ?? undefined, taken: vi.fn<(port: number) => void>() }
 }
 
 const seenByThePage = (error: { code: string, message: string, platformCode?: string, handleId?: string }): Record<string, unknown> =>
@@ -150,7 +150,7 @@ describe('a connection to a held port is dialled at the port kept closed', () =>
 
   it.each([
     ['no port kept closed is given', undefined],
-    ['none is picked yet', keptPort(undefined)]
+    ['none is picked yet', keptPort(null)]
   ])('refuses a held port at once as it did before, dialling nothing, when %s', async (_why, closedPort) => {
     const dial = vi.fn<Dial>(async () => okSocket())
     const broker = await brokerWith({ dial, ownLoopbackPort, ...(closedPort === undefined ? {} : { closedPort }) })
@@ -299,7 +299,7 @@ describe('connectSecure to a held port is dialled at the port kept closed', () =
 
   it.each([
     ['no port kept closed is given', undefined],
-    ['none is picked yet', keptPort(undefined)]
+    ['none is picked yet', keptPort(null)]
   ])('refuses a held port at once as it did before, dialling nothing, when %s', async (_why, closedPort) => {
     const dialSecure = vi.fn<DialSecure>(async () => okSecureSocket())
     const broker = await brokerWith({ dialSecure, ownLoopbackPort, ...(closedPort === undefined ? {} : { closedPort }) })
@@ -319,7 +319,7 @@ describe('connectSecure to a held port is dialled at the port kept closed', () =
     const closed = await rejection(broker.net.connectSecure(APP, { host: '0.0.0.0', port: OTHER_PORT, ...secure }))
     const held = await rejection(broker.net.connectSecure(APP, { host: '0.0.0.0', port: OWN_PORT, ...secure }))
 
-    expect(connects).toEqual([{ host: '0.0.0.0', port: OTHER_PORT }, { host: '0.0.0.0', port: KEPT }])
+    expect(connects, JSON.stringify([seenByThePage(closed), seenByThePage(held)])).toEqual([{ host: '0.0.0.0', port: OTHER_PORT }, { host: '0.0.0.0', port: KEPT }])
     expect(seenByThePage(held)).toEqual(seenByThePage(closed))
     expect(closedPort.taken).not.toHaveBeenCalled()
   })

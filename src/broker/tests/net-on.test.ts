@@ -214,7 +214,8 @@ describe('the loopback rule of a host instance', () => {
     expect(route.connects).toEqual([])
   })
 
-  it('refuses a datagram to a listener Orivon runs itself, and a bind of a port held for another principal, to an instance on a route as to the broker\'s own net', async () => {
+  // A datagram to a held port is dropped and reported sent, as one to a port nothing listens on is, so it tells the sender nothing a closed port does not; a bind of one is refused as a port in use.
+  it('drops a datagram to a listener Orivon runs itself, and refuses a bind of a port held for another principal, to an instance on a route as to the broker\'s own net', async () => {
     const OWN_PORT = 23456
     const send = vi.fn(async () => ({ sent: true as const }))
     const bind = vi.fn(async () => okUdpSocket({ send }))
@@ -223,7 +224,7 @@ describe('the loopback rule of a host instance', () => {
     await registerAndGrant(broker, { net: { udp: { bind: { local: ['20000-32767'] }, send: hosts.map((host) => `${host}:20000-32767`) } } }, [['udp.bind.local', ['20000-32767']], ['udp.send', hosts.map((host) => `${host}:20000-32767`)]])
     for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => undefined, loopbackGate: () => true })]) {
       const socket = await instance.udpBind(APP, { port: 0, scope: 'local' })
-      for (const address of hosts) expect(await socket.send({ data: new Uint8Array([1]), address, port: OWN_PORT, family: 'IPv4' }), address).toEqual({ sent: false, code: 'denied' })
+      for (const address of hosts) expect(await socket.send({ data: new Uint8Array([1]), address, port: OWN_PORT, family: 'IPv4' }), address).toEqual({ sent: true })
       expect((await rejection(instance.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('limit')
     }
     expect(send).not.toHaveBeenCalled()
@@ -280,7 +281,7 @@ describe('the loopback rule of a host instance', () => {
     const socket = await instance.udpBind(APP, { port: 40005 })
     await expect(socket.send(datagramTo('peer.example', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
     await expect(socket.send(datagramTo('93.184.216.34', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
-    await expect(socket.send(datagramTo('127.0.0.1', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
+    await expect(socket.send(datagramTo('127.0.0.1', 6881))).resolves.toEqual({ sent: true })
     expect(rawSend).not.toHaveBeenCalled()
     expect(deps.resolve).not.toHaveBeenCalled()
   })
