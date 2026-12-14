@@ -10,6 +10,9 @@ import type { ClosedPort } from '../broker-options.js'
 /** How many loopback ports one pick tries before it gives up, leaving held answers to refuse at once as they did with no port. */
 const PICK_ATTEMPTS = 16
 
+/** How long the port stays as it was judged: `current` is asked for every datagram and dial of every principal, and `avoid` reads every installed declaration. */
+const RECHECK_MS = 1_000
+
 /** The sockets a pick listens on, each closed once the port is published. */
 type Probe = Server
 
@@ -39,10 +42,12 @@ function noIpv6 (error: unknown): boolean {
 /**
  * Picks the port at creation and again after each `taken`, both without waiting: the broker starts with none, and a held port answers at once until the first pick is in. `avoid` is
  * every port some principal holds or may hold (the verifier's, the nodes', an integration's declared ranges), asked at each pick and at each `current`, so the port never lands where a
- * listener is, or may soon be. `log` is told one fixed line for each pick and each burn, with no port in it.
+ * listener is, or may soon be. `log` is told one fixed line for each pick and each burn, with no port in it. The port is judged again by `avoid` at most once a second, since `current` is asked at
+ * every dial and datagram.
  */
-export function createClosedPort (avoid: (port: number) => boolean, log: (line: string) => void = (line) => { console.info(line) }): ClosedPort {
+export function createClosedPort (avoid: (port: number) => boolean, log: (line: string) => void = (line) => { console.info(line) }, now: () => number = Date.now): ClosedPort {
   let port: number | undefined
+  let judgedAt = 0
   let picking = false
   /** The ports a dial connected to: never picked again in this run. */
   const burnt = new Set<number>()
@@ -81,7 +86,7 @@ export function createClosedPort (avoid: (port: number) => boolean, log: (line: 
         const probes: Probe[] = []
         const found = await candidate(probes)
         // Published before the probes close, so the browser's own check already holds the port while the broker still owns it: no listener the broker opens lands on it in between.
-        if (found !== undefined) port = found
+        if (found !== undefined) { port = found; judgedAt = now() }
         await Promise.all(probes.map(closeServer))
         // A dial that reached the probe while it was still open reported the port taken: it is not the port to keep, and the next candidate is picked here, since nothing else will.
         if (found !== undefined && port === found) {
@@ -100,6 +105,8 @@ export function createClosedPort (avoid: (port: number) => boolean, log: (line: 
   return {
     current: () => {
       if (port === undefined) return undefined
+      if (now() - judgedAt < RECHECK_MS) return port
+      judgedAt = now()
       if (!avoid(port)) return port
       // An installation now declares a range that covers it: its integration must be able to listen there, so the port moves on and held answers refuse at once until the next is in.
       burnt.add(port)

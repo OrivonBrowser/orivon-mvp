@@ -32,8 +32,9 @@ async function logged (lines: readonly string[], count: number): Promise<void> {
 /** The lines a picker logs, and the picker. */
 function picker (avoid: (port: number) => boolean = () => false) {
   const lines: string[] = []
-  const closedPort = createClosedPort(avoid, (line) => { lines.push(line) })
-  return { closedPort, lines }
+  const clock = { now: Date.now() }
+  const closedPort = createClosedPort(avoid, (line) => { lines.push(line) }, () => clock.now)
+  return { closedPort, lines, clock }
 }
 
 function listenOn (port: number, host: string): Promise<Server> {
@@ -115,14 +116,28 @@ describe('the port kept closed', () => {
   it('moves when a range that covers it is declared, and answers none until the next is in', async () => {
     let covered = false
     let current: number | undefined
-    const { closedPort } = picker((port) => covered && port === current)
+    const { closedPort, clock } = picker((port) => covered && port === current)
     current = await until(() => closedPort.current(), 'a port')
     covered = true
+    clock.now += 1_001
 
     expect(closedPort.current()).toBeUndefined()
     const next = await until(() => closedPort.current(), 'another port')
 
     expect(next).not.toBe(current)
+  })
+
+  it('judges the port again at most once a second, since it is asked for at every dial and datagram', async () => {
+    let asked = 0
+    const { closedPort, clock } = picker(() => { asked += 1; return false })
+    const port = await until(() => closedPort.current(), 'a port')
+    const before = asked
+
+    for (let i = 0; i < 100; i += 1) expect(closedPort.current()).toBe(port)
+    expect(asked).toBe(before)
+    clock.now += 1_001
+    expect(closedPort.current()).toBe(port)
+    expect(asked).toBe(before + 1)
   })
 
   it('gives up after a bounded number of tries when every port is to be avoided, and says so once without a port in it', async () => {
