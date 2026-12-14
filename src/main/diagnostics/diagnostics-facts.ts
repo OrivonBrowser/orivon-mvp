@@ -337,7 +337,7 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** The earlier version's switches of the light clients: nothing writes them now (the package's row is the live switch, and the report's `networks` block states it), so a profile made after the move reads the default and an upgraded one reads the switch as it stood when it was carried. The `Carried` flags beside them stay stated. */
+/** The earlier version's switches of the light clients: nothing writes them now (the package's row is the live switch, and the report's `networks` block states it), so each reads its default, or the switch as it stood when the carry read it. The `Carried` flags beside them stay stated. */
 const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient', 'web3.nodeLightClient']
 
 /** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section; and not the earlier version's two switches of the light clients, which nothing writes now, so the package's section states whether its light client has started and the `networks` block whether its row is on. */
