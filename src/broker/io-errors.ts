@@ -85,12 +85,22 @@ export function mapIoError (error: unknown, kind: 'net' | 'fs'): OrivonError {
 }
 
 /**
- * What a dial to a port nothing listens on answers a page: `unreachable`, `NETWORK_FAILED` and the system's own word. A connection to a port held for another principal (a listener Orivon
- * runs, a port an integration's declaration holds, a port another route holds) answers it too, with nothing dialled, so a caller that holds a loopback grant cannot map those listeners by
- * telling a held port's answer from a closed one's: the code, the words and the system's word are the same. The time is not hidden: a held port answers with no dial, a closed one after one.
+ * What a dial to a port nothing listens on answers a page: `unreachable`, `NETWORK_FAILED` and the system's own word. It is the answer for a port held for another principal (a listener
+ * Orivon runs, a port an integration's declaration holds, a port another route holds) only where no dial to the port kept closed is possible: before the first one is picked, or when a dial
+ * to it connected, which means something took it. Otherwise a held port is dialled at that port, and the system's own answer (its code, its words, its time) is what a page reads, as for a
+ * closed one (`CreateBrokerOptions.closedPort`).
  */
 export function closedPortRefusal (): OrivonError {
   return fail('unreachable', NETWORK_FAILED, undefined, 'ECONNREFUSED')
+}
+
+/**
+ * Whether a rejection of a secure dial ended before any peer answered: an error the broker or an adapter made itself (`invalid` for credentials that do not load, `timeout`, `revoked`,
+ * `unreachable`), or the system's own failure to connect (`syscall` `connect`). A failure past the connect (a handshake or a verification failure, a reset after the peer spoke) is not: some
+ * peer answered. The dial of a held port reads it to tell a port kept closed from one something took.
+ */
+export function endedBeforePeer (error: unknown): boolean {
+  return isOrivonError(error) || (error as { syscall?: unknown } | null)?.syscall === 'connect'
 }
 
 /**

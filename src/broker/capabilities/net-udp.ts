@@ -12,7 +12,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
-import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
+import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
@@ -68,8 +68,6 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
 
-    if (isLoopbackTarget(datagram.address) && deps.loopbackGate?.(datagram.port) === false) return { sent: false, code: 'denied' }
-
     const live = deps.routeFor?.(key)
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {
@@ -97,8 +95,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    // The loopback listeners Orivon runs, and the ports another integration's declaration holds, are no destination of a datagram a loopback grant covers, as they are none of a connection (./net.ts).
-    if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) return { sent: false, code: 'denied' }
+    if (!decision.allowed) return { sent: false, code: 'denied' }
+    // The loopback listeners Orivon runs, the ports another integration's declaration holds and a port another route's host holds are no destination of a datagram a loopback grant covers, as they are none of
+    // a connection (./net.ts). Only an address the grant covers is judged, so a caller whose grant does not reach it is told what it is told of any address. The datagram is dropped and reported as a datagram to a
+    // port nothing listens on is: a send to one is `sent`, since nothing tells the sender a datagram went unheard.
+    if ((reachesThisComputer(decision.addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) return { sent: true }
 
     // The FIRST checked literal, not the address the app named. checkConnect
     // requires EVERY answer to pass, so any of them is safe to use, and
