@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_FAILED, closedPortRefusal, dialRefusal, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
+import { NETWORK_FAILED, closedPortRefusal, dialRefusal, endedBeforePeer, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
 import { fail } from '../errors.js'
 
 describe('isOrivonError', () => {
@@ -173,5 +173,20 @@ describe('the words of a refused or failed dial', () => {
 
     expect(dialRefusal(timeout)).toBe(timeout)
     expect(dialRefusal(raw)).toBe(raw)
+  })
+})
+
+describe('whether a secure dial ended before a peer answered', () => {
+  it('is so for a refusal the broker or an adapter made itself, whatever its code', () => {
+    for (const code of ['invalid', 'timeout', 'revoked', 'unreachable'] as const) expect(endedBeforePeer(fail(code, 'the dial ended'))).toBe(true)
+  })
+
+  it('is so for the system\'s own failure to connect, and for none other', () => {
+    expect(endedBeforePeer(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', syscall: 'connect' }))).toBe(true)
+    expect(endedBeforePeer(Object.assign(new Error('certificate'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }))).toBe(false)
+    expect(endedBeforePeer(Object.assign(new Error('reset'), { code: 'ECONNRESET', syscall: 'read' }))).toBe(false)
+    expect(endedBeforePeer(new Error('boom'))).toBe(false)
+    expect(endedBeforePeer(null)).toBe(false)
+    expect(endedBeforePeer(undefined)).toBe(false)
   })
 })
