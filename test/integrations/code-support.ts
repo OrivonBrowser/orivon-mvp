@@ -112,6 +112,18 @@ export async function runCode (server: AppServer, view: Page, code: string, step
 }
 
 /**
+ * Whether the page's `orivon.use(code, options)` answers a handle the first time it asks. A page that asks for a wallet code while the browser is still reading its Accounts' first lists
+ * waits for that read, as far as the request's own time, and is given its handle; nothing is asked again here, so a `null` is the browser's answer to a code it cannot give.
+ * Nothing is called on the handle, and the grant the page holds is the one it was given.
+ */
+export async function useAnswersOnce (server: AppServer, view: Page, code: string, groups: readonly string[]): Promise<boolean> {
+  return await pageCall(server, view, async (asked: string, narrowed: string[]): Promise<boolean> => {
+    const orivon = (window as unknown as { orivon: { use: (code: string, options?: unknown) => Promise<Record<string, unknown> | null> } }).orivon
+    return await orivon.use(asked, { groups: narrowed }) !== null
+  }, code, [...groups])
+}
+
+/**
  * Whether the page's `orivon.use(code, options)` answers a handle within `waitMs`, asked again every 300 ms while it answers `null`. A browser that has just started has no Account
  * answering a wallet code until the Account's lists are read, so a page that asks in that moment is told `null` as one is told of a code nobody provides; it asks again.
  * Nothing is called on the handle, and the grant the page holds is the one it was given.

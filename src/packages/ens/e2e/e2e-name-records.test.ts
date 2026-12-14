@@ -22,7 +22,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
-import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { startSwarmPage } from '../../../../test/integrations/swarm-publish-support.js'
 
@@ -164,7 +164,7 @@ it('[app:names-code-set-record-points-to-the-record-page] answers unavailable fo
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
   servers.push(opened.site)
   // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-  expect(await useAnswers(opened.site, opened.view, 'SWARM_0_2', ['publish'], 60_000)).toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, 'SWARM_0_2', ['publish'])).toBe(true)
   const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
   const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest
   expect(await setRecord(opened.site, opened.view, ['second.eth', 'contenthash', `bzz://${manifest}`])).toEqual(UNAVAILABLE)

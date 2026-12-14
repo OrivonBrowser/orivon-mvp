@@ -21,7 +21,7 @@ import { skewFixtureNodeClock } from '../../../../test/support/swarm-fixture.js'
 import { openSwarmPage } from './swarm-node-page.test-helpers.js'
 import { callGated, feedStorageOf, shortened, updateAtOn } from './swarm-feed.test-helpers.js'
 import type { FeedStorage } from './swarm-feed.test-helpers.js'
-import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 import { BATCH, closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, ROOMY, stageArchive, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
@@ -107,7 +107,7 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
   // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-  expect(await useAnswers(opened.site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
   return opened
 }
 
@@ -378,7 +378,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     site = opened.site
     servers.push(site)
     // The page of the Swarm package starts with the browser: a code it answers is asked again until it does.
-    expect(await useAnswers(site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(site, opened.view, UPLOADS, ['publish'])).toBe(true)
     const before = await feedStorage(first.app)
     const made = await callOnce(site, opened.view, 'feedCreate', ['kept'])
     expect(made).toMatchObject({ ok: true, value: { sealed: true } })
@@ -400,7 +400,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
   try {
     expect(await verifierListening(second.app)).toBe(true)
     const view = await reopen(second, site as AppServer, 'swarm-restart')
-    expect(await useAnswers(site as AppServer, view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(site as AppServer, view, UPLOADS, ['publish'])).toBe(true)
     // The same key, so the same owner, and the index after the one written before the restart; nothing was asked of the network to find it.
     expect(await callOnce(site as AppServer, view, 'feedCreate', ['kept'])).toMatchObject({ ok: true, value: { owner, topic } })
     expect((await callAnswering(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)], 'Allow', FEEDS, second.app)).outcome).toEqual({ ok: true, value: { owner, index: 1 } })
