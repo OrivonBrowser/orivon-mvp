@@ -1,8 +1,10 @@
-// What the page tells the browser's side of its package about the servers of Gnosis Chain's light client, for the bug report (`../main/report-section.ts`): which kind of servers the client was started on (Orivon's, or
-// ones the person named), how many execution servers and whether a beacon server are the person's, how many times an execution server was asked and how many of those did not answer well, and the closed word for
-// the last way one did not. Counts and closed words only: never an address, a key, a status text or a code a server chose (a status or a JSON-RPC code is folded to a word here, and a connection code to `unreachable`). The
+// What the page tells the browser's side of its package about the servers of each light client it runs, Ethereum's and Gnosis Chain's, for the bug report (`../main/report-section.ts`): which kind of servers the client was
+// started on (Orivon's, or ones the person named), how many execution servers and whether a beacon server are the person's, how many times an execution server was asked and how many of those did not answer well, and the
+// closed word for the last way one did not. Each report names its chain, and the main side keeps one set of counts for each. Counts and closed words only: never an address, a key, a status text or a code a server chose (a status or a JSON-RPC code is folded to a word here, and a connection code to `unreachable`). The
 // page counts as the servers answer and says what changed at most once a second (`createServerReporter`); the main side adds the changes up (`createServerCounts`). A change that was not taken is said again a second later, joined to what changed since. Plain, so the page and the main side read one definition.
 import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
+import { SERVER_CHAINS } from './servers.js'
+import type { ServerChain } from './servers.js'
 
 /** Which kind of servers a client was started on: Orivon's, or any the person named. */
 export const SERVER_KINDS = ['orivon', 'custom'] as const
@@ -58,16 +60,13 @@ const TRIED = 'serversTried'
 const FAILED = 'serversFailed'
 const LAST = 'serversLast'
 
-/** Gnosis Chain's servers are the ones the report states. */
-const CHAIN_WORD = 'gnosis'
-
 const count = (value: unknown, most: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= most
 const plus = (a: number, b: number): number => Math.min(a + b, Number.MAX_SAFE_INTEGER)
 
-/** The report of a change, in flat scalars as the host's report door takes them. */
-export function serversReport (change: ServerChange): Readonly<Record<string, string | number>> {
+/** The report of a change in the servers of `chain`, in flat scalars as the host's report door takes them. */
+export function serversReport (chain: ServerChain, change: ServerChange): Readonly<Record<string, string | number>> {
   return {
-    [CHAIN]: CHAIN_WORD,
+    [CHAIN]: chain,
     ...(change.chosen === undefined ? {} : { [KIND]: change.chosen.kind, [OWN]: Math.min(change.chosen.own, MAX_OWN_SERVERS), [BEACON]: change.chosen.beacon ? 1 : 0 }),
     [TRIED]: Math.min(change.tried, MAX_REPORTED_CALLS),
     [FAILED]: Math.min(change.failed, MAX_REPORTED_CALLS),
@@ -75,19 +74,26 @@ export function serversReport (change: ServerChange): Readonly<Record<string, st
   }
 }
 
-/** The change a report tells of, or undefined for a report that is not one, or any part of which is not a closed word or a whole count within its bound. */
-export function serversOfReport (report: Readonly<Record<string, string | number | boolean>>): ServerChange | undefined {
-  if (report[CHAIN] !== CHAIN_WORD) return undefined
+/** A change and the chain whose servers it tells of. */
+export interface ServersTold {
+  readonly chain: ServerChain
+  readonly change: ServerChange
+}
+
+/** The change a report tells of and its chain, or undefined for a report that is not one, names a chain the section does not state, or any part of which is not a closed word or a whole count within its bound. */
+export function serversOfReport (report: Readonly<Record<string, string | number | boolean>>): ServersTold | undefined {
+  const chain = SERVER_CHAINS.find((each) => each === report[CHAIN])
+  if (chain === undefined) return undefined
   const [tried, failed, last] = [report[TRIED], report[FAILED], report[LAST]]
   if (!count(tried, MAX_REPORTED_CALLS) || !count(failed, MAX_REPORTED_CALLS) || failed > tried) return undefined
   const word = last === undefined ? undefined : SERVER_PROBLEMS.find((each) => each === last)
   if (last !== undefined && word === undefined) return undefined
   const kind = report[KIND]
-  if (kind === undefined) return { tried, failed, ...(word === undefined ? {} : { last: word }) }
+  if (kind === undefined) return { chain, change: { tried, failed, ...(word === undefined ? {} : { last: word }) } }
   const known = SERVER_KINDS.find((each) => each === kind)
   const [own, beacon] = [report[OWN], report[BEACON]]
   if (known === undefined || !count(own, MAX_OWN_SERVERS) || (beacon !== 0 && beacon !== 1)) return undefined
-  return { chosen: { kind: known, own, beacon: beacon === 1 }, tried, failed, ...(word === undefined ? {} : { last: word }) }
+  return { chain, change: { chosen: { kind: known, own, beacon: beacon === 1 }, tried, failed, ...(word === undefined ? {} : { last: word }) } }
 }
 
 export interface ServerCounts {
@@ -134,6 +140,8 @@ export const REPORT_AFTER_MS = 1000
 export const REPORT_WAIT_MS = 2000
 
 export interface ServerReporterDeps {
+  /** The chain whose client's servers this reporter tells of. */
+  readonly chain: ServerChain
   /** The page's own `fetch`. */
   readonly ownFetch: (url: string, init: RequestInit) => Promise<{ readonly ok?: boolean }>
   /** Runs `then` after `ms`; the page's timer unless a test stands one in. */
@@ -166,7 +174,7 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
     let taken = false
     sending = true
     try {
-      const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: serversReport({ ...(sent.chosen === undefined ? {} : { chosen: sent.chosen }), tried: sent.tried, failed: sent.failed, ...(sent.last === undefined ? {} : { last: sent.last }) }) }), signal: AbortSignal.timeout(REPORT_WAIT_MS) })
+      const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: serversReport(deps.chain, { ...(sent.chosen === undefined ? {} : { chosen: sent.chosen }), tried: sent.tried, failed: sent.failed, ...(sent.last === undefined ? {} : { last: sent.last }) }) }), signal: AbortSignal.timeout(REPORT_WAIT_MS) })
       taken = reply.ok !== false
     } catch {
       // The counts are for the report: a call is never failed for a report that was not delivered.
@@ -199,4 +207,9 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
       soon()
     }
   }
+}
+
+/** One reporter for each chain whose servers the person chooses, so a chain's attempts and start are said under its own name and never joined to another's. */
+export function createServerReporters (deps: Omit<ServerReporterDeps, 'chain'>): Readonly<Record<ServerChain, ServerNotes>> {
+  return { ethereum: createServerReporter({ ...deps, chain: 'ethereum' }), gnosis: createServerReporter({ ...deps, chain: 'gnosis' }) }
 }

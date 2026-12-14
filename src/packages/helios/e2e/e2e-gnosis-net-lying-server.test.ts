@@ -8,7 +8,7 @@
 // client's clock stands at the instant of the recording (lent to the page as its test value), so the checks that compare against the time are made and not skipped. A page is told
 // only that no provider can answer; the reason the client gave is read from the Helios page itself, through the host seam, which is how the changed answer is shown to have been refused.
 // The report the person would send, made after the first reads, states Gnosis Chain's servers as counts and closed words (Orivon's servers chosen, how many attempts were made and how
-// many failed, the last failure's word) and holds no name or address of a server.
+// many failed, the last failure's word) and holds no name or address of a server; beside them it states Ethereum's servers in the same words, as not started, since no read asked its client.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-gnosis-net-lying-server.test.ts
 import { createServer as createTlsServer } from 'node:https'
@@ -24,7 +24,7 @@ import { GnosisReplay, loadAnswers, serveReplay } from '../../../../test/support
 import type { RecordedAnswers, ReplayServer } from '../../../../test/support/gnosis-replay-support.js'
 import { TAMPER_VECTORS, readRequest, tamper } from '../../../../test/support/gnosis-tamper-vectors.js'
 import type { ReadName } from '../../../../test/support/gnosis-tamper-vectors.js'
-import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
+import { ETHEREUM_ENDPOINTS, GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
 import { FIRST_PIECE_BLOCKS } from '../integration/log-reads.js'
 import type { EthRpcReply } from '../integration/eth-rpc.js'
 import { LOG_RANGE_WORDS } from '../../../main/standards/page-words.js'
@@ -47,10 +47,12 @@ const SPLIT_LIES = ['split-first-piece', 'split-last-piece', 'split-added-log']
 const HELIOS_PRINCIPAL = integrationPrincipal('https://helios.orivon.eth', 'helios') as string
 /** The address of every server Orivon asks for Gnosis Chain: none of them, and none of their names, may be in a report. */
 const SERVER_URLS: readonly string[] = [...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis]
+/** The address of every server Orivon asks for Ethereum: the report states Ethereum's servers too, and holds none of these either. Never dialled here: the replay answers Gnosis Chain's names only. */
+const ETHEREUM_URLS: readonly string[] = [...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc, ...ETHEREUM_ENDPOINTS.checkpointBeaconApis]
 const LAST_WORDS = ['none', 'no-answer', 'unreachable', 'rate-limited', 'server-error', 'refused', 'not-rpc', 'rpc-error', 'other']
 
 interface ServersReported { readonly choice: string, readonly own: number, readonly beacon: number, readonly tried: number, readonly failed: number, readonly last: string }
-interface ReportRead { readonly description?: string, readonly diagnostics?: { readonly packages?: { readonly helios?: { readonly gnosisServers?: ServersReported } } } }
+interface ReportRead { readonly description?: string, readonly diagnostics?: { readonly packages?: { readonly helios?: { readonly ethereumServers?: ServersReported, readonly gnosisServers?: ServersReported } } } }
 
 let app: ElectronApplication
 let chrome: Page
@@ -135,7 +137,7 @@ async function openReportPage (): Promise<Page> {
  * The report the person would send now, looked at again until it states an attempt at a server: the page tells its package what changed at most once a second, so a report opened in the
  * same moment as the reads is made before the first word of them arrives.
  */
-async function reportOfServers (): Promise<{ readonly text: string, readonly servers: ServersReported | undefined }> {
+async function reportOfServers (): Promise<{ readonly text: string, readonly servers: ServersReported | undefined, readonly ethereum: ServersReported | undefined, readonly section: readonly string[] }> {
   const what = 'The servers of Gnosis Chain'
   let read: { text: string, report: ReportRead | undefined } = { text: '', report: undefined }
   const counted = await waitFor(async () => {
@@ -145,7 +147,8 @@ async function reportOfServers (): Promise<{ readonly text: string, readonly ser
     return (read.report?.diagnostics?.packages?.helios?.gnosisServers?.tried ?? 0) > 0
   }, 45_000)
   expect(counted, `the report never stated an attempt at a server; its packages read ${JSON.stringify(read.report?.diagnostics?.packages ?? null).slice(0, 700)}`).toBe(true)
-  return { text: read.text, servers: read.report?.diagnostics?.packages?.helios?.gnosisServers }
+  const helios = read.report?.diagnostics?.packages?.helios
+  return { text: read.text, servers: helios?.gnosisServers, ethereum: helios?.ethereumServers, section: Object.keys(helios ?? {}) }
 }
 
 /** What a page is told by one function, as the recording's reads ask it. */
@@ -187,16 +190,19 @@ it('[app:gnosis-net-0-1-reads-are-proven] a page that asks for GNOSIS_NET_0_1 re
   expect(replay.served.length, 'the page was answered without the servers being asked').toBeGreaterThan(10)
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('the report states Gnosis Chain\'s servers after the client has read them: Orivon\'s servers chosen, the attempts made and failed, the last failure\'s word, and no name or address of a server', async () => {
-  const { text, servers } = await reportOfServers()
+it('the report states Gnosis Chain\'s servers after the client has read them: Orivon\'s servers chosen, the attempts made and failed, the last failure\'s word, and no name or address of a server; Ethereum\'s are stated in the same words as not started', async () => {
+  const { text, servers, ethereum, section } = await reportOfServers()
+  expect(section, 'the section states the reads of logs and each chain\'s servers').toEqual(['logReads', 'ethereumServers', 'gnosisServers'])
+  // No read in this spec asks Ethereum's client, which starts at its first call: the section says no client has started and counts no attempt.
+  expect(ethereum, 'the section states Ethereum\'s servers').toEqual({ choice: 'unknown', own: 0, beacon: 0, tried: 0, failed: 0, last: 'none' })
   expect(servers, 'the section states the servers').toBeDefined()
   expect(Object.keys(servers as ServersReported)).toEqual(['choice', 'own', 'beacon', 'tried', 'failed', 'last'])
   expect(servers).toMatchObject({ choice: 'orivon', own: 0, beacon: 0 })
   expect((servers as ServersReported).tried, 'the client asked an execution server').toBeGreaterThan(0)
   expect((servers as ServersReported).failed).toBeLessThanOrEqual((servers as ServersReported).tried)
   expect(LAST_WORDS).toContain((servers as ServersReported).last)
-  for (const url of SERVER_URLS) expect(text, url).not.toContain(url)
-  for (const name of hostsOf(SERVER_URLS)) expect(text, name).not.toContain(name)
+  for (const url of [...SERVER_URLS, ...ETHEREUM_URLS]) expect(text, url).not.toContain(url)
+  for (const name of hostsOf([...SERVER_URLS, ...ETHEREUM_URLS])) expect(text, name).not.toContain(name)
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:gnosis-net-0-1-refuses-a-changed-answer] a server that changes one field of one answer is refused by the light client in its own words, the page is told unavailable and never the changed value, and the unchanged answers pass again', async () => {

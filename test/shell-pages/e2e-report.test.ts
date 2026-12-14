@@ -143,6 +143,11 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(browserBlock).not.toHaveProperty('ownServers')
     expect(browserBlock.settings).not.toHaveProperty(['web3.ethServers'])
     expect(browserBlock.settings).not.toHaveProperty(['web3.gnosisServers'])
+    // Nothing writes an earlier version's switches of the light clients now, so the settings block does not state them as live switches: the package's section says whether its client has started, and what the carry did with them stays stated.
+    expect(browserBlock.settings).not.toHaveProperty(['web3.lightClient'])
+    expect(browserBlock.settings).not.toHaveProperty(['web3.nodeLightClient'])
+    expect(browserBlock.settings).toHaveProperty(['web3.lightClientCarried'])
+    expect(browserBlock.settings).toHaveProperty(['web3.nodeLightClientCarried'])
     // No call of a confirm-each-call group was asked about, and the browser owes no integration host a retirement: counts of nothing, in the words the report holds.
     const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
     expect(counted.browser.confirmCalls).toEqual([])

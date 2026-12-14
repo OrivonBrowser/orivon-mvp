@@ -1,8 +1,12 @@
-// What the page says of Gnosis Chain's servers for the bug report: closed words and whole, bounded counts, and nothing a server or a connection said.
+// What the page says of the servers of Ethereum's and of Gnosis Chain's light client for the bug report: closed words and whole, bounded counts, and nothing a server or a connection said.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { problemOf } from '../light-client/rpc-failover.js'
-import { MAX_OWN_SERVERS, MAX_REPORTED_CALLS, REPORT_AFTER_MS, SERVER_PROBLEMS, createServerCounts, createServerReporter, serverProblemOf, serversOfReport, serversReport } from '../server-report.js'
+import { MAX_OWN_SERVERS, MAX_REPORTED_CALLS, REPORT_AFTER_MS, SERVER_PROBLEMS, createServerCounts, createServerReporter, createServerReporters, serverProblemOf, serversOfReport, serversReport } from '../server-report.js'
 import type { ServerChange } from '../server-report.js'
+import { SERVER_CHAINS } from '../servers.js'
+import type { ServerChain } from '../servers.js'
 
 describe('the closed word of how an execution server failed', () => {
   it('folds each trouble the light client notes to one word, and what it does not know to other', () => {
@@ -29,21 +33,31 @@ describe('the closed word of how an execution server failed', () => {
 describe('what a report of the servers holds', () => {
   it('is the same change when it is made and when it is read', () => {
     const change: ServerChange = { chosen: { kind: 'custom', own: 3, beacon: true }, tried: 12, failed: 2, last: 'rate-limited' }
-    expect(serversOfReport(serversReport(change))).toEqual(change)
-    expect(serversOfReport(serversReport({ tried: 1, failed: 0 }))).toEqual({ tried: 1, failed: 0 })
+    for (const chain of SERVER_CHAINS) {
+      expect(serversOfReport(serversReport(chain, change)), chain).toEqual({ chain, change })
+      expect(serversOfReport(serversReport(chain, { tried: 1, failed: 0 })), chain).toEqual({ chain, change: { tried: 1, failed: 0 } })
+    }
+  })
+
+  it('names the chain whose servers it tells of, Ethereum\'s or Gnosis Chain\'s, and no other', () => {
+    expect(SERVER_CHAINS).toEqual(['ethereum', 'gnosis'])
+    expect(serversReport('ethereum', { tried: 1, failed: 0 })).toMatchObject({ serversChain: 'ethereum' })
+    expect(serversReport('gnosis', { tried: 1, failed: 0 })).toMatchObject({ serversChain: 'gnosis' })
+    expect(serversOfReport({ ...serversReport('ethereum', { tried: 2, failed: 1 }) })?.chain).toBe('ethereum')
+    expect(serversOfReport({ ...serversReport('gnosis', { tried: 2, failed: 1 }) })?.chain).toBe('gnosis')
   })
 
   it('bounds the counts it says, and reads none that is over a bound', () => {
-    const said = serversReport({ chosen: { kind: 'custom', own: 10_000, beacon: false }, tried: 10 ** 12, failed: 10 ** 12 })
+    const said = serversReport('ethereum', { chosen: { kind: 'custom', own: 10_000, beacon: false }, tried: 10 ** 12, failed: 10 ** 12 })
     expect(said).toMatchObject({ serversOwn: MAX_OWN_SERVERS, serversTried: MAX_REPORTED_CALLS, serversFailed: MAX_REPORTED_CALLS })
     expect(serversOfReport({ ...said, serversOwn: MAX_OWN_SERVERS + 1 })).toBeUndefined()
     expect(serversOfReport({ ...said, serversTried: MAX_REPORTED_CALLS + 1 })).toBeUndefined()
   })
 
   it('reads nothing of a report that names another chain, a word that is not a closed one, a count that is not whole, or more failures than calls', () => {
-    const good = serversReport({ chosen: { kind: 'orivon', own: 0, beacon: false }, tried: 2, failed: 1, last: 'no-answer' })
+    const good = serversReport('gnosis', { chosen: { kind: 'orivon', own: 0, beacon: false }, tried: 2, failed: 1, last: 'no-answer' })
     expect(serversOfReport(good)).toBeDefined()
-    for (const bad of [{ serversChain: 'sepolia' }, { serversKind: 'rpc.example.com' }, { serversLast: 'answered a JSON-RPC error (code 7)' }, { serversLast: 'none' }, { serversTried: -1 }, { serversTried: 1.5 }, { serversTried: '2' }, { serversFailed: 3 }, { serversBeacon: 2 }, { serversOwn: '1' }]) {
+    for (const bad of [{ serversChain: 'sepolia' }, { serversChain: 'hoodi' }, { serversChain: 'mainnet' }, { serversChain: 'Ethereum' }, { serversKind: 'rpc.example.com' }, { serversLast: 'answered a JSON-RPC error (code 7)' }, { serversLast: 'none' }, { serversTried: -1 }, { serversTried: 1.5 }, { serversTried: '2' }, { serversFailed: 3 }, { serversBeacon: 2 }, { serversOwn: '1' }]) {
       expect(serversOfReport({ ...good, ...bad }), JSON.stringify(bad)).toBeUndefined()
     }
     expect(serversOfReport({})).toBeUndefined()
@@ -74,10 +88,11 @@ describe('the counts of the servers of a run', () => {
 })
 
 describe('the page saying its servers', () => {
-  function rig (taken: (url: string) => boolean | Error = () => true) {
+  function rig (taken: (url: string) => boolean | Error = () => true, chain: ServerChain = 'gnosis') {
     const bodies: Array<Record<string, unknown>> = []
     const waits: Array<() => void> = []
     const notes = createServerReporter({
+      chain,
       ownFetch: async (_url, init) => {
         const answer = taken(String(_url))
         if (answer instanceof Error) throw answer
@@ -142,6 +157,7 @@ describe('the page saying its servers', () => {
     const replies: Array<(reply: { ok: boolean }) => void> = []
     const waits: Array<() => void> = []
     const notes = createServerReporter({
+      chain: 'gnosis',
       ownFetch: async (_url, init) => {
         bodies.push((JSON.parse(String(init.body)) as { report: Record<string, unknown> }).report)
         return await new Promise<{ ok: boolean }>((resolve) => { replies.push(resolve) })
@@ -169,5 +185,46 @@ describe('the page saying its servers', () => {
     notes.outcome(undefined)
     await flush()
     expect(bodies.map((body) => [body['serversKind'], body['serversTried']])).toEqual([['orivon', 5], ['orivon', 6]])
+  })
+
+  it('says Ethereum\'s servers under Ethereum\'s name, with the same words and bounds as Gnosis Chain\'s', async () => {
+    const { notes, bodies, flush } = rig(() => true, 'ethereum')
+    notes.chosen({ kind: 'custom', own: 2, beacon: true })
+    notes.outcome(undefined)
+    notes.outcome('answered 503')
+    await flush()
+    expect(bodies).toEqual([{ serversChain: 'ethereum', serversKind: 'custom', serversOwn: 2, serversBeacon: 1, serversTried: 2, serversFailed: 1, serversLast: 'server-error' }])
+    expect(serversOfReport(bodies[0] as Record<string, string | number>)?.chain).toBe('ethereum')
+  })
+
+  it('gives each chain a reporter of its own: what one says is never joined to the other\'s, and each names its chain', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const waits: Array<() => void> = []
+    const notes = createServerReporters({
+      ownFetch: async (_url, init) => {
+        bodies.push((JSON.parse(String(init.body)) as { report: Record<string, unknown> }).report)
+        return { ok: true }
+      },
+      after: (then) => { waits.push(then) }
+    })
+    expect(Object.keys(notes)).toEqual([...SERVER_CHAINS])
+    notes.ethereum.chosen({ kind: 'custom', own: 1, beacon: false })
+    notes.ethereum.outcome('answered 429')
+    notes.gnosis.chosen({ kind: 'orivon', own: 0, beacon: false })
+    for (let each = 0; each < 3; each++) notes.gnosis.outcome(undefined)
+    waits.splice(0).forEach((then) => { then() })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    const byChain = (chain: string): Record<string, unknown> | undefined => bodies.find((body) => body['serversChain'] === chain)
+    expect(bodies).toHaveLength(2)
+    expect(byChain('ethereum')).toEqual({ serversChain: 'ethereum', serversKind: 'custom', serversOwn: 1, serversBeacon: 0, serversTried: 1, serversFailed: 1, serversLast: 'rate-limited' })
+    expect(byChain('gnosis')).toEqual({ serversChain: 'gnosis', serversKind: 'orivon', serversOwn: 0, serversBeacon: 0, serversTried: 3, serversFailed: 0 })
+  })
+})
+
+describe('the hidden page of the package', () => {
+  it('gives the source of each chain the reporter of its own chain, so Ethereum\'s client says its servers too', () => {
+    const page = readFileSync(join(import.meta.dirname, '../helios-host.ts'), 'utf8')
+    expect(page).toMatch(/createChainSource\(\{ network: 'mainnet'[^\n]*notes: serverNotes\.ethereum/)
+    expect(page).toMatch(/createChainSource\(\{ network: 'gnosis'[^\n]*notes: serverNotes\.gnosis/)
   })
 })
