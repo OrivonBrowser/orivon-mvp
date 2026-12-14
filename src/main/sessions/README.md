@@ -25,7 +25,7 @@ it cancels a loopback image or media request from a page that holds a `tcp.liste
 port is not one its own listeners hold, on the default session and each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
-`local-node-port-gate.ts` cancels, in every session, a page's request to a loopback port a local node or an integration's listener holds (the broker lists those; `local-node-ports.ts` is the pure
+`local-node-port-gate.ts` cancels, in every session, a page's request to a loopback port a local node, the verifier, a route front or an integration's listener holds (the broker lists those; `local-node-ports.ts` is the pure
 decision), so no page can time a node that keeps what it fetched. It takes every URL, drops all but the held ports first and decides the host itself, on every spelling of 127.0.0.1, `0.0.0.0` and `::1`.
 `own-node-gate.ts` does the same for the Swarm node the person named on its page when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
 interface, which Orivon's own do not, so for a node on this computer it refuses the node's port at every address of this computer (the loopback class and each address of its interfaces, read

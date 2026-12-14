@@ -68,7 +68,7 @@ A web3 record's contract is filed under the same subject as that integration's o
 
 **One pick is made before the skip exists: the launch's dead end.** Its port is in the `--proxy-server` switch, which cannot move after ready, and the route subsystem picks it in `beforeReady`, when the registry is not up, so it skips no declaration. Every other pick is made after the verifier subsystem is ready, and a node's pick no longer forces the verifier's: the verifier's own-road port is chosen when the verifier host first asks for it.
 
-What each check reads: the broker's own-port check refuses the verifier's ports, the local nodes' ports and route fronts' ports to every caller, and the ports the rows declare to every caller but the integrations of the declaring package; the local-node port gate (`../sessions/local-node-port-gate.ts`) cancels a page's request to the ports Orivon's local nodes hold and the ports integrations listen on now. Neither is changed by a pick, and no pick widens what a page may bind or dial.
+What each check reads: the broker's own-port check refuses the verifier's ports, the local nodes' ports and route fronts' ports to every caller, and the ports the rows declare to every caller but the integrations of the declaring package; the local-node port gate (`../sessions/local-node-port-gate.ts`) cancels a page's request to the ports Orivon's local nodes hold, the ports the verifier listens on (once chosen: asking chooses none), the route fronts' ports and the ports integrations listen on now; a load through a front names the site, never the front's port. Neither is changed by a pick, and no pick widens what a page may bind or dial.
 
 ## The id of a site
 

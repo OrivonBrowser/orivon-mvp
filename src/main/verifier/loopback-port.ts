@@ -111,7 +111,12 @@ const chosenRoutePorts = new Map<TunnelKind, number>()
 
 /** Every port the verifier or a node holds now: the one a new choice must not be. A port nobody chose yet is not chosen here, so a node's pick before the verifier's reads no declaration the verifier's would. */
 function held (): Set<number> {
-  return new Set([...(chosen === undefined ? [] : [chosen]), ...chosenRoutePorts.values(), ...chosenNodePorts.values()])
+  return new Set([...chosenVerifierPorts(), ...chosenNodePorts.values()])
+}
+
+/** The ports the verifier holds now: the own road's and each tunnel's that was chosen. A port nobody chose yet is not chosen here (`verifierPorts` chooses them all), so a read made on every request picks nothing. */
+export function chosenVerifierPorts (): ReadonlySet<number> {
+  return new Set([...(chosen === undefined ? [] : [chosen]), ...chosenRoutePorts.values()])
 }
 
 /**
