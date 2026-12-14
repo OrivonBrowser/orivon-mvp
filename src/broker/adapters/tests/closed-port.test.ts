@@ -1,5 +1,5 @@
 // The loopback port the broker keeps free of every listener (`closed-port.ts`), against real sockets: a dial to it is refused by the system, it is published before the sockets that
-// proved it free close, it moves only when a dial to it connected or a range that covers it is declared, and it is never one the picker was told to avoid.
+// proved it free close, it is drawn from the band it is given, it moves only when a dial to it connected or a range that covers it is declared, and it is never one the picker was told to avoid.
 
 import { createServer } from 'node:net'
 import type { AddressInfo, Server } from 'node:net'
@@ -30,10 +30,10 @@ async function logged (lines: readonly string[], count: number): Promise<void> {
 }
 
 /** The lines a picker logs, and the picker. */
-function picker (avoid: (port: number) => boolean = () => false) {
+function picker (avoid: (port: number) => boolean = () => false, band?: { first: number, last: number }, random?: () => number) {
   const lines: string[] = []
   const clock = { now: Date.now() }
-  const closedPort = createClosedPort(avoid, (line) => { lines.push(line) }, () => clock.now)
+  const closedPort = createClosedPort(avoid, { log: (line) => { lines.push(line) }, now: () => clock.now, ...(band === undefined ? {} : { band }), ...(random === undefined ? {} : { random }) })
   return { closedPort, lines, clock }
 }
 
@@ -46,6 +46,14 @@ function listenOn (port: number, host: string): Promise<Server> {
       resolve(server)
     })
   })
+}
+
+/** A port nothing listens on now, as the system gives one. */
+async function freePort (): Promise<number> {
+  const probe = await listenOn(0, '127.0.0.1')
+  const { port } = probe.address() as AddressInfo
+  await new Promise<void>((resolve) => { probe.close(() => { resolve() }) })
+  return port
 }
 
 async function hasIpv6Loopback (): Promise<boolean> {
@@ -171,5 +179,44 @@ describe('the port kept closed', () => {
     const server = await listenOn(port, '127.0.0.1')
 
     expect((server.address() as AddressInfo).port).toBe(port)
+  })
+
+  it('draws from the band it is given, and from the system only when the band has none free', async () => {
+    const band = await freePort()
+    const inBand = picker(() => false, { first: band, last: band })
+    expect(await until(() => inBand.closedPort.current(), 'a port of the band')).toBe(band)
+
+    // The only port of the band is held by a listener: the pick falls back to what the system gives.
+    const held = await freePort()
+    await listenOn(held, '127.0.0.1')
+    const fallback = picker(() => false, { first: held, last: held })
+    const given = await until(() => fallback.closedPort.current(), 'a port the system gave')
+    expect(given).not.toBe(held)
+  })
+
+  // The picker reads the declarations of the installed integrations; a read that throws leaves the port unjudged, which is a port not to keep, and must not leave its probe listening.
+  it('treats an avoid that throws as a port not to keep, and closes its sockets', async () => {
+    const band = await freePort()
+    const { closedPort, lines } = picker(() => { throw new Error('the declarations could not be read') }, { first: band, last: band })
+
+    await until(() => (lines.length > 0 ? true : undefined), 'its log line')
+
+    expect(closedPort.current()).toBeUndefined()
+    expect(lines).toEqual(['[closed-port] no loopback port could be kept free, so ports held for another principal answer at once'])
+    // The probes are closed: the port is free to listen on, as it was before the pick.
+    expect((await listenOn(band, '127.0.0.1')).listening).toBe(true)
+  })
+
+  it('moves on when the judgement of the port it holds throws', async () => {
+    let throwing = false
+    const { closedPort, clock } = picker(() => { if (throwing) throw new Error('the declarations could not be read'); return false })
+    const first = await until(() => closedPort.current(), 'a port')
+    throwing = true
+    clock.now += 1_001
+
+    expect(closedPort.current()).toBeUndefined()
+    throwing = false
+    const second = await until(() => closedPort.current(), 'another port')
+    expect(second).not.toBe(first)
   })
 })

@@ -21,7 +21,7 @@ import { foundNameJudge } from '../../main/route/found-domain-reading.js'
 import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
-import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
+import { QUIET_PORTS, heldNodePorts, keepClear, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { declaredListensOf } from '../../main/verifier/page-node.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationTestServers } from '../../main/route/integration-test-seam.js'
@@ -102,7 +102,9 @@ export const brokerIpcSubsystem: Subsystem = {
     const testServers = integrationTestServers(process.env)
     // The loopback port a connection to a held port is dialled at, so the system answers it as it answers a closed port. It never lands where a listener is or may be: a port the browser or an installed integration's declaration holds.
     const routeFront = (port: number): boolean => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
-    const closedPort = createClosedPort((port) => verifierPorts().has(port) || heldNodePorts().has(port) || routeFront(port) || declaredListensOf(ctx).some((range) => port >= range.lo && port <= range.hi))
+    // Drawn from the quiet band the browser's own pickers draw from, which the system gives no outgoing connection and no `listen(0)` on its defaults, and those pickers skip it (`keepClear`): a route front or a listener of the browser's never lands on it.
+    const closedPort = createClosedPort((port) => verifierPorts().has(port) || heldNodePorts().has(port) || routeFront(port) || declaredListensOf(ctx).some((range) => port >= range.lo && port <= range.hi), { band: QUIET_PORTS })
+    keepClear(() => closedPort.current())
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new

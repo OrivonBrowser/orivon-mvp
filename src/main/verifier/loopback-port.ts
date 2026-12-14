@@ -19,6 +19,16 @@ export function skipDeclaredPorts (read: () => readonly DeclaredRange[]): void {
   declaredRanges = read
 }
 
+let closedPort: () => number | undefined = () => undefined
+
+/**
+ * Where every pick of this file reads the loopback port the broker keeps free of every listener (`closed-port.ts`, which draws it from `QUIET_PORTS` too): no pick takes it, so no verifier, route or node
+ * listener ever lands on it, and a connection of the broker's own to it is refused by the system as to any free port. The port is read at each pick, since it moves when something takes it.
+ */
+export function keepClear (read: () => number | undefined): void {
+  closedPort = read
+}
+
 /**
  * Where the port is looked for: below every system's default range for the local end of an outgoing connection
  * (Linux from 32768, Windows and macOS from 49152). A port from that range, as `listen(0)` gives, can be handed to a
@@ -66,7 +76,9 @@ function scanQuiet (random: () => number, usable: (port: number) => boolean): nu
  * at random and then by looking at the whole band. Declarations steer a pick and never deny it, because an installed package can list ranges enough to hold the band: when they hold every free port of it, the pick
  * takes a free quiet port they hold (one log line says so), and only a quiet band with nothing that binds goes to the system's range. The declared ranges are read once, as this pick starts.
  */
-function pick (purpose: string, avoided: ReadonlySet<number>): number {
+function pick (purpose: string, alreadyHeld: ReadonlySet<number>): number {
+  const kept = closedPort()
+  const avoided = kept === undefined ? alreadyHeld : new Set([...alreadyHeld, kept])
   const declared = declaredRanges()
   const unheld = (port: number): boolean => !avoided.has(port) && !declared.some(({ lo, hi }) => port >= lo && port <= hi) && bindsNow(port)
   const steered = drawQuiet(Math.random, unheld) ?? scanQuiet(Math.random, unheld)

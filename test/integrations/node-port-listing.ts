@@ -101,7 +101,11 @@ export async function medianConnectTimes (view: Page, serve: (js: string) => voi
   }, host, first, second, rounds)
 }
 
-/** Whether two median times are as close as two closed ports' are: within a quarter of the closed one's, and never under 5 ms. */
+/**
+ * Whether two median times are as close as two closed ports' are: within a quarter of the closed one's, and never under 5 ms. On Linux and macOS a refusal takes microseconds, far under that
+ * floor, through the page's own round trip, so this cannot fail there for a held port answered at once; it has its teeth where a refusal takes about a second (Windows). The Kolmogorov-Smirnov
+ * unit (`src/broker/tests/net-held-port-timing.test.ts`) is what sees a gap of microseconds, so a green run of this on Linux or macOS is no proof of the time claim.
+ */
 export function timesAlike (held: number, closed: number): boolean {
   return Math.abs(held - closed) <= Math.max(0.25 * closed, 5)
 }

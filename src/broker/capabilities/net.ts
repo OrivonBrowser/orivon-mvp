@@ -10,7 +10,7 @@ import type { HandleTable } from '../handles/handles.js'
 import type { FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { closedPortRefusal, dialRefusal, mapIoError } from '../io-errors.js'
+import { closedPortRefusal, dialRefusal, dialTimedOut, mapIoError } from '../io-errors.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
@@ -189,7 +189,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           const standIn = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
           // A port held for another principal (the loopback listeners Orivon runs, the ports an integration's declaration holds, a port another route's host holds) is no destination of
           // a connection a loopback grant covers. It is judged only for an address the grant covers, so a caller whose grant does not reach it is told what it is told of any
-          // address, and it is answered as a closed port is, by dialling a port the broker keeps closed (`CreateBrokerOptions.closedPort`) in its place, on the same addresses by the same call, at the
+          // address, and it is answered as a closed port is, by dialling a port the broker keeps closed (`CreateBrokerOptions.closedPort`) in its place, on the addresses that reach this computer by the same call, at the
           // place the dial would have happened: after the checks a dial to a closed port passes, inside the same in-flight slot, so the system gives the code, the words, the system's word and the
           // time. With no such port picked it is `closedPortRefusal` at once. The addresses are what is judged, never the name asked: a name that resolves to this computer is the same
           // destination as the address.
@@ -203,19 +203,25 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          // A held port is dialled at the port kept closed, with only the port swapped (`decoy`): the one dial of every connection, so nothing differs between a held port and a closed one but the port.
+          // A held port is dialled at the port kept closed, with only the port swapped (`decoy`), and only on the addresses that reach this computer: a name that also resolves a remote address never
+          // sends anything there at that port, which would tell its owner the port and that the asked one is held. The remote addresses are not dialled at all, so a held port refuses as it did before.
           const decoy = held ? deps.closedPort?.current() : undefined
-          if (held && decoy === undefined) throw closedPortRefusal()
-          const dialAt = async (port: number): Promise<DialedSocket> => standIn !== undefined ? await deps.dial(['127.0.0.1'], port, signal) : sourcePort === undefined ? await deps.dial(decision.addresses, port, signal) : await deps.dial(decision.addresses, port, signal, sourcePort)
+          const decoyAddresses = standIn !== undefined ? ['127.0.0.1'] : decision.addresses.filter((address) => reachesThisComputer([address]))
+          if (held && (decoy === undefined || decoyAddresses.length === 0)) throw closedPortRefusal()
+          const dialAt = async (port: number, addresses: readonly string[]): Promise<DialedSocket> => standIn !== undefined ? await deps.dial(['127.0.0.1'], port, signal) : sourcePort === undefined ? await deps.dial(addresses, port, signal) : await deps.dial(addresses, port, signal, sourcePort)
           // A dial that fails answers in the words of every failed dial (`dialRefusal`): the address it tried is not for a page, which could not read it of a held port.
           try {
-            dialed = await dialAt(decoy ?? standIn ?? opts.port)
+            dialed = await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses)
           } catch (error) {
+            // A closed loopback port never leaves a connection unanswered: a dial of the port kept closed that gave up waiting means something took it and holds the connection.
+            if (decoy !== undefined && dialTimedOut(error)) deps.closedPort?.taken(decoy)
             throw dialRefusal(error)
           }
           if (decoy !== undefined) {
-            // The port kept closed answered: something took it. The connection is closed unread, the port is replaced, and the caller is told what a closed port tells.
-            deps.closedPort?.taken(decoy)
+            // The port kept closed answered. A connection whose both ends are that port is the port connected to itself (a caller that dialled from it, `localPort`, or a system that gave it as the dial's own
+            // end), which nothing took, so it is not replaced: no caller can burn the port by naming it. Any other means something took it: the port is replaced.
+            // Either way the connection is closed unread and the caller is told what a closed port tells.
+            if (dialed.localPort !== decoy || dialed.remotePort !== decoy) deps.closedPort?.taken(decoy)
             await dialed.destroy('aborted')
             throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
           }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_FAILED, closedPortRefusal, dialRefusal, endedBeforePeer, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
+import { NETWORK_FAILED, NETWORK_TIMED_OUT, closedPortRefusal, dialRefusal, dialTimedOut, endedBeforePeer, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
 import { fail } from '../errors.js'
 
 describe('isOrivonError', () => {
@@ -167,12 +167,26 @@ describe('the words of a refused or failed dial', () => {
     expect([worded.code, worded.message, worded.platformCode]).toEqual(['unreachable', NETWORK_FAILED, 'ECONNREFUSED'])
   })
 
+  it('takes the port out of the timeout the adapter worded, keeping its code and the system\'s word: a held port\'s timeout names no port, nor does a closed port\'s', () => {
+    const worded = dialRefusal(fail('timeout', 'connecting to port 23457 exceeded 30000ms', undefined, 'ETIMEDOUT')) as { code: string, message: string, platformCode?: string }
+
+    expect([worded.code, worded.message, worded.platformCode]).toEqual(['timeout', NETWORK_TIMED_OUT, 'ETIMEDOUT'])
+    expect(NETWORK_TIMED_OUT).not.toMatch(/\d/)
+  })
+
   it('leaves every other rejection as it came: another code keeps its words, a raw error is left to mapIoError', () => {
-    const timeout = fail('timeout', 'connecting to port 23457 exceeded 30000ms')
+    const revoked = fail('revoked', 'the dial was abandoned')
     const raw = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:23457'), { code: 'ECONNREFUSED' })
 
-    expect(dialRefusal(timeout)).toBe(timeout)
+    expect(dialRefusal(revoked)).toBe(revoked)
     expect(dialRefusal(raw)).toBe(raw)
+  })
+
+  it('tells a dial that gave up waiting from every other rejection', () => {
+    expect(dialTimedOut(fail('timeout', 'connecting to port 23457 exceeded 30000ms'))).toBe(true)
+    expect(dialTimedOut(fail('unreachable', 'could not connect'))).toBe(false)
+    expect(dialTimedOut(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT', syscall: 'connect' }))).toBe(false)
+    expect(dialTimedOut(null)).toBe(false)
   })
 })
 
