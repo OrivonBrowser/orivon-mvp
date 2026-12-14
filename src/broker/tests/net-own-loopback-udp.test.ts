@@ -23,12 +23,14 @@ async function brokerWith (deps: Partial<CreateBrokerOptions>): Promise<Broker> 
 }
 
 describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () => {
-  it.each(['127.0.0.1', '::1', 'localhost'])('refuses a datagram to %s on a held port though the loopback grant covers it, and sends nothing', async (address) => {
+  // A datagram to a port nothing listens on is reported sent: nothing tells the sender it went unheard. A held port reports the same, so a loopback grant cannot list the held ports by telling the
+  // answers apart, and the datagram is dropped, never delivered.
+  it.each(['127.0.0.1', '::1', 'localhost'])('drops a datagram to %s on a held port though the loopback grant covers it, reporting it sent as a datagram to a closed port is', async (address) => {
     const send = vi.fn(async () => ({ sent: true as const }))
     const broker = await brokerWith({ bind: async () => okUdpSocket({ send }), ownLoopbackPort })
     const socket = await broker.net.udpBind(APP, { port: 0, scope: 'local' })
 
-    expect(await socket.send(datagram({ address, port: OWN_PORT, family: address === '::1' ? 'IPv6' : 'IPv4' }))).toEqual({ sent: false, code: 'denied' })
+    expect(await socket.send(datagram({ address, port: OWN_PORT, family: address === '::1' ? 'IPv6' : 'IPv4' }))).toEqual({ sent: true })
     expect(send).not.toHaveBeenCalled()
   })
 
@@ -46,14 +48,17 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
     expect(await (await open.net.udpBind(APP, { port: 0, scope: 'local' })).send(datagram({ address: '93.184.216.34', port: OWN_PORT }))).toEqual({ sent: true })
   })
 
-  it('reads the held ports live: a port held after the socket was bound is refused from then on', async () => {
+  it('reads the held ports live: a port held after the socket was bound is dropped from then on', async () => {
     const held = new Set<number>()
-    const broker = await brokerWith({ bind: async () => okUdpSocket(), ownLoopbackPort: (port) => held.has(port) })
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const broker = await brokerWith({ bind: async () => okUdpSocket({ send }), ownLoopbackPort: (port) => held.has(port) })
     const socket = await broker.net.udpBind(APP, { port: 0, scope: 'local' })
 
     expect(await socket.send(datagram({ port: OWN_PORT }))).toEqual({ sent: true })
+    expect(send).toHaveBeenCalledTimes(1)
     held.add(OWN_PORT)
-    expect(await socket.send(datagram({ port: OWN_PORT }))).toEqual({ sent: false, code: 'denied' })
+    expect(await socket.send(datagram({ port: OWN_PORT }))).toEqual({ sent: true })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('refuses to bind a port that is held for another principal, and binds the port it is asked for when the check says it is its own', async () => {

@@ -41,6 +41,30 @@ describe('ownLoopbackPortCheck', () => {
   })
 })
 
+describe('the port the broker keeps closed', () => {
+  const sources = { verifier: () => new Set<number>(), nodes: () => new Set<number>(), routeFront: () => false }
+
+  it('is held for every caller, the integration whose declared range covers it included, and read on every call', () => {
+    let kept: number | undefined
+    const held = ownLoopbackPortCheck({ ...sources, declared: () => [{ principal: NODE, lo: 24_000, hi: 24_100 }], closed: () => kept })
+
+    expect([SITE, NODE, OTHER, ''].map((caller) => held(24_050, caller))).toEqual([true, false, true, true])
+    kept = 24_050
+    expect([SITE, NODE, OTHER, ''].map((caller) => held(24_050, caller))).toEqual([true, true, true, true])
+    expect([SITE, NODE, OTHER].map((caller) => held(24_051, caller))).toEqual([true, false, true])
+    kept = undefined
+    expect(held(24_050, NODE)).toBe(false)
+  })
+
+  it('holds nothing while none is picked, and nothing beside the port itself', () => {
+    const held = ownLoopbackPortCheck({ ...sources, declared: () => [], closed: () => 26_500 })
+
+    expect([26_499, 26_500, 26_501].map((port) => held(port, SITE))).toEqual([false, true, false])
+    expect(ownLoopbackPortCheck({ ...sources, declared: () => [], closed: () => undefined })(26_500, SITE)).toBe(false)
+    expect(ownLoopbackPortCheck({ ...sources, declared: () => [] })(26_500, SITE)).toBe(false)
+  })
+})
+
 describe('a port an installed integration declares its page listens on', () => {
   const held = ownLoopbackPortCheck({
     verifier: () => new Set(),

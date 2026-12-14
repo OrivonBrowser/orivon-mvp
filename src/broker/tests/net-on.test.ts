@@ -229,15 +229,16 @@ describe('the loopback rule of a host instance', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  // Datagrams cross routes no more than connections do: the send of a socket the instance bound is held to the same gate, per datagram, before the socket is asked to send.
-  it('refuses a datagram to a local port the gate says another route holds, and sends to every other port, from a socket the instance bound', async () => {
+  // Datagrams cross routes no more than connections do: the send of a socket the instance bound is held to the same gate, per datagram, before the socket is asked to send. The datagram is dropped and reported
+  // sent, as a datagram to a port nothing listens on is, so the gate tells the sender nothing a closed port does not.
+  it('drops a datagram to a local port the gate says another route holds, and sends to every other port, from a socket the instance bound', async () => {
     const send = vi.fn(async () => ({ sent: true as const }))
     const broker = routedBroker(undefined, { bind: async () => okUdpSocket({ send }) })
     await registerAndGrant(broker, { net: { udp: { bind: { local: ['30000-30010'] }, send: ['127.0.0.1:*'] } } }, [['udp.bind.local', ['30000-30010']], ['udp.send', ['127.0.0.1:*']]])
     const socket = await broker.netOn({ loopbackGate: (port) => port !== 8080 }).udpBind(APP, { port: 30000 })
     const datagram = (port: number) => ({ data: new Uint8Array([1]), address: '127.0.0.1', port, family: 'IPv4' as const })
 
-    expect(await socket.send(datagram(8080))).toEqual({ sent: false, code: 'denied' })
+    expect(await socket.send(datagram(8080))).toEqual({ sent: true })
     expect(send).not.toHaveBeenCalled()
     expect(await socket.send(datagram(9090))).toEqual({ sent: true })
     expect(send).toHaveBeenCalledTimes(1)
