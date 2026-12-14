@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, manifestWith, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
+import { APP, manifestWith, okSecureSocket, okSocket, okUdpSocket, skippingTaken } from './index.test-helpers.js'
 import { datagramTo, echoServer, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { EchoServer } from './net-route.test-helpers.js'
 import type { DialedSecureSocket, DialedSocket } from '../broker-contracts.js'
@@ -218,7 +218,7 @@ describe('the loopback rule of a host instance', () => {
     const OWN_PORT = 23456
     const send = vi.fn(async () => ({ sent: true as const }))
     const bind = vi.fn(async () => okUdpSocket({ send }))
-    const broker = routedBroker(undefined, { bind, ownLoopbackPort: (port: number) => port === OWN_PORT })
+    const broker = routedBroker(undefined, { bind: skippingTaken.bind(bind), ownLoopbackPort: (port: number) => port === OWN_PORT })
     const hosts = ['127.0.0.1', 'localhost']
     await registerAndGrant(broker, { net: { udp: { bind: { local: ['20000-32767'] }, send: hosts.map((host) => `${host}:20000-32767`) } } }, [['udp.bind.local', ['20000-32767']], ['udp.send', hosts.map((host) => `${host}:20000-32767`)]])
     for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => undefined, loopbackGate: () => true })]) {
