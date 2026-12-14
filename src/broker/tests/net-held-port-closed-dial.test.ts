@@ -311,7 +311,8 @@ describe('connectSecure to a held port is dialled at the port kept closed', () =
   })
 
   it('dials a routed caller\'s held 0.0.0.0 at the port kept closed through its route, with the route\'s own answer for a refusal', async () => {
-    const { route, connects } = recordedRoute({ connect: async () => { throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED', syscall: 'connect' }) } })
+    const connects: Array<{ host: string, port: number }> = []
+    const { route } = recordedRoute({ connect: async (host, port) => { connects.push({ host, port }); throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED', syscall: 'connect' }) } })
     const closedPort = keptPort()
     const broker = routedBroker(route, { ownLoopbackPort, closedPort })
     await registerAndGrant(broker, { net: { https: { connect: [`0.0.0.0:${RANGE}`] } } }, [['https.connect', [`0.0.0.0:${RANGE}`]]])
@@ -319,7 +320,7 @@ describe('connectSecure to a held port is dialled at the port kept closed', () =
     const closed = await rejection(broker.net.connectSecure(APP, { host: '0.0.0.0', port: OTHER_PORT, ...secure }))
     const held = await rejection(broker.net.connectSecure(APP, { host: '0.0.0.0', port: OWN_PORT, ...secure }))
 
-    expect(connects, JSON.stringify([seenByThePage(closed), seenByThePage(held)])).toEqual([{ host: '0.0.0.0', port: OTHER_PORT }, { host: '0.0.0.0', port: KEPT }])
+    expect(connects).toEqual([{ host: '0.0.0.0', port: OTHER_PORT }, { host: '0.0.0.0', port: KEPT }])
     expect(seenByThePage(held)).toEqual(seenByThePage(closed))
     expect(closedPort.taken).not.toHaveBeenCalled()
   })
