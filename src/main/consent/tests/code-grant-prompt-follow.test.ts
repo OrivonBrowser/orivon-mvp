@@ -214,11 +214,41 @@ describe('a question drawn with no offer, because the wallet answered after the 
       expect(asked).toHaveLength(3)
       expect(applied).toHaveLength(1)
       expect(applied[0]?.facts).toEqual(['Address: 0x9858EfFD…EcaEda94 (Main account)'])
+      expect(applied[0]?.checkboxLabel, 'the switch an offer brings is the one a question drawn with the offer has').toBe('Use a separate address for this site')
       expect(settled).toHaveLength(1)
       expect(settled[0]).toMatch(/^first:asked:/)
-      expect(settledWith(settled[0]), 'no switch for an address of its own was drawn, so none is settled').toMatchObject({ separate: false })
+      expect(settledWith(settled[0]), 'the person left the switch it gained as it was').toMatchObject({ separate: false })
       expect(settledWith(settled[0])).not.toHaveProperty('account')
       expect(settledWith(settled[0])).not.toHaveProperty('listId')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('settles the person\'s own choice on the switch it gained: a ticked answer is a separate address, in the words a question drawn with its offer has', async () => {
+    vi.useFakeTimers()
+    try {
+      const settled: string[] = []
+      const { wallet, change } = fakeWallet(new Promise<never>(() => {}), undefined, alone(settledBy('first', settled)))
+      const applied: QuestionChange[] = []
+      askQuestion.mockImplementation(async (_target: unknown, _spec: unknown, options: Asked['options']) => {
+        const took = new Promise<void>((resolve) => { options.follow?.((next) => { applied.push(next); resolve(); return true }) })
+        change()
+        await took
+        return pressed({ checkboxChecked: true })
+      })
+      const drawn = prompt(wallet)
+      await vi.advanceTimersByTimeAsync(3_100)
+      await drawn
+      expect(settled).toHaveLength(1)
+      expect(settledWith(settled[0])).toMatchObject({ separate: true })
+
+      askQuestion.mockReset()
+      const { wallet: withOffer } = fakeWallet(alone(async () => {}))
+      askQuestion.mockResolvedValue(pressed({ response: 0 }))
+      await prompt(withOffer)
+      const [, spec] = askQuestion.mock.calls[0] as unknown as [unknown, { checkboxLabel?: string }]
+      expect(spec.checkboxLabel, 'the words a late change brings are these').toBe(applied[0]?.checkboxLabel)
     } finally {
       vi.useRealTimers()
     }
