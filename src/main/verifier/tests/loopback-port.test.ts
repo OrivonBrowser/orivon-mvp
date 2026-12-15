@@ -178,6 +178,19 @@ describe('the ports installed integrations declare to listen on', () => {
     expect(nodePort('wide-and-listened')).not.toBe(24_451)
   })
 
+  it('are read whole for each integration when two ranges overlap, and a pick skips the overlap and the rest of both', () => {
+    const rows = [rowListening('one', '24451-24460'), rowListening('two', '24455-24466')]
+    const sources = { integrations: { entries: () => rows } }
+    const ranges = declaredListensOf(sources)
+    expect(ranges).toEqual([{ principal: rows[0]?.principal, lo: 24_451, hi: 24_460 }, { principal: rows[1]?.principal, lo: 24_455, hi: 24_466 }])
+    skipDeclaredPorts(() => declaredListensOf(sources))
+    // The first random draw is a port both ranges hold: without both ranges read, a pick could take it.
+    vi.spyOn(Math, 'random').mockReturnValueOnce((24_457 - QUIET_PORTS.first + 0.5) / (QUIET_PORTS.last - QUIET_PORTS.first + 1))
+    expect(nodePort('overlapped-first')).not.toBe(24_457)
+    const picks = Array.from({ length: 40 }, (_, index) => nodePort(`overlapped-${String(index)}`))
+    expect(picks.filter((port) => holds(ranges, port))).toEqual([])
+  })
+
   it('are read for a node\'s pick before the verifier\'s, which is not made meanwhile: the verifier\'s own pick reads them when it is made', async () => {
     vi.resetModules()
     const fresh = await import('../loopback-port.js')

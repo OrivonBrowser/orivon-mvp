@@ -49,6 +49,28 @@ window.probeBind = async ({ kind, port, scope }) => {
   }
 }
 
+const kept = new Map()
+
+/** A listener a spec asks a page to keep: `probeHold` opens it and leaves it open (its local port is the key), `probeRelease` closes it again. */
+window.probeHold = async ({ port, scope }) => {
+  const net = window.orivonIntegration?.net
+  if (net === undefined) return { ok: false, code: 'no net' }
+  try {
+    const socket = await net.listen({ port, scope })
+    kept.set(socket.localPort, socket)
+    return { ok: true, localPort: socket.localPort }
+  } catch (error) {
+    return { ok: false, code: codeOf(error) }
+  }
+}
+
+window.probeRelease = async (port) => {
+  const socket = kept.get(port)
+  kept.delete(port)
+  await socket?.close()
+  return socket !== undefined
+}
+
 /** A fetch of `url` by the page itself: the status and the start of the text, or why it failed. */
 window.probeFetch = async (url) => {
   try {

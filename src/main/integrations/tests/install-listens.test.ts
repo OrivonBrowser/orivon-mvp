@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { add, removeIntegration } from '../../../integrations/registry-edit.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { declaredListens } from '../../verifier/page-node.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
@@ -37,36 +39,28 @@ const heldOnly = (made: Rig): readonly string[] => made.integrations.entries().f
 
 describe('adding an integration that declares ports its page listens on', () => {
   const first = listening('first', 'First listener', '9100-9110')
+  const FIRST = integrationPrincipal(OTHER_ORIGIN, 'first') ?? ''
+  const DEMO = integrationPrincipal(ORIGIN, 'demo') ?? ''
 
   it.each([
-    ['a port inside the range', '9105', 9105],
-    ['a range that starts below it and ends inside it', '9000-9105', 9100],
-    ['a range that starts inside it and ends above it', '9109-9200', 9109],
-    ['a range that holds it whole', '9000-9200', 9100],
-    ['its first port alone', '9100', 9100]
-  ])('refuses %s, with nothing written and nobody asked, and names the first port both ranges hold', async (_what, range, port) => {
+    ['a port inside the range', '9105', [{ principal: DEMO, lo: 9105, hi: 9105 }]],
+    ['its first port alone', '9100', [{ principal: DEMO, lo: 9100, hi: 9100 }]],
+    ['a range that starts below it and ends inside it', '9000-9105', []],
+    ['a range that starts inside it and ends above it', '9109-9200', []],
+    ['a range that holds it whole', '9000-9200', []]
+  ])('adds %s, with the person asked as for any other and both rows held: a range of at most sixteen ports is read whole for both, a wider one holds only what its page listens on', async (_what, range, demoHolds) => {
     const { made, run } = install([listening('demo', 'Demo listener', range)], [first])
-    const refusal = refusalOf(await run())
-    expect(refusal).toEqual({ code: 'listen-declaration', words: `Demo listener was not added. Its listener on port ${String(port)} is refused: another integration installed here holds that port.` })
-    expect(heldOnly(made)).toEqual([`${OTHER_ORIGIN}#first`])
-    expect(made.integrations.grants.list()).toEqual([])
-    expect(made.asked).toEqual([])
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
+    expect([...heldOnly(made)].sort()).toEqual([`${OTHER_ORIGIN}#first`, `${ORIGIN}#demo`].sort())
+    expect(made.asked).not.toEqual([])
+    expect(declaredListens(made.integrations.entries())).toEqual([{ principal: FIRST, lo: 9100, hi: 9110 }, ...demoHolds])
   })
 
-  it('says nothing of the other integration beyond that it holds the port: not its name, not its range', async () => {
-    const { run } = install([listening('demo', 'Demo listener', '9105')], [first])
-    const words = refusalOf(await run())?.words ?? ''
-    expect(words).toContain('port 9105')
-    expect(words).not.toContain('First listener')
-    expect(words).not.toContain('9110')
-    expect(words).not.toContain('9100')
-  })
-
-  it('refuses a listener on the other\'s network scope as on its local scope', async () => {
+  it('adds a listener on the other\'s network scope as on its local scope', async () => {
     const network = { type: 'name-resolution', id: 'net', name: 'Net listener', namespaces: ['.sol'], entry: 'resolver.html', capabilities: { net: { tcp: { listen: { network: ['9105'] } } } } } as Integration
     const { made, run } = install([listening('demo', 'Demo listener', '9105')], [network])
-    expect(refusalOf(await run())?.code).toBe('listen-declaration')
-    expect(heldOnly(made)).toEqual([`${OTHER_ORIGIN}#net`])
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
+    expect([...heldOnly(made)].sort()).toEqual([`${OTHER_ORIGIN}#net`, `${ORIGIN}#demo`].sort())
   })
 
   it('adds two integrations of one install that declare a port in common, as they are the pages of one package', async () => {
@@ -75,12 +69,11 @@ describe('adding an integration that declares ports its page listens on', () => 
     expect([...heldOnly(made)].sort()).toEqual([`${ORIGIN}#one`, `${ORIGIN}#two`])
   })
 
-  it('still refuses an integration of another origin that declares a port the integrations of one origin share, and writes nothing', async () => {
+  it('adds an integration of another origin that declares a port the integrations of one origin share', async () => {
     const shared = [listening('one', 'One listener', '9300-9310'), listening('two', 'Two listener', '9310-9320')]
     const { made, run } = install([listening('demo', 'Demo listener', '9310')], shared)
-    expect(refusalOf(await run())).toEqual({ code: 'listen-declaration', words: 'Demo listener was not added. Its listener on port 9310 is refused: another integration installed here holds that port.' })
-    expect([...heldOnly(made)].sort()).toEqual([`${OTHER_ORIGIN}#one`, `${OTHER_ORIGIN}#two`])
-    expect(made.asked).toEqual([])
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
+    expect([...heldOnly(made)].sort()).toEqual([`${OTHER_ORIGIN}#one`, `${OTHER_ORIGIN}#two`, `${ORIGIN}#demo`].sort())
   })
 
   it('adds one whose ports overlap nobody\'s, next to a held range or far from it, and one that declares none', async () => {
@@ -93,11 +86,21 @@ describe('adding an integration that declares ports its page listens on', () => 
     expect(await none.run()).toMatchObject({ outcome: 'installed' })
   })
 
-  it('holds a port for the integration that declared it first, and gives it up when that integration is removed', async () => {
+  it('reads the ranges of both integrations whole while neither listens, and gives a port to the one that listens on it, the rest of the other\'s range staying its own', async () => {
+    const { made, run } = install([listening('demo', 'Demo listener', '9105-9120')], [first])
+    expect(await run()).toMatchObject({ outcome: 'installed' })
+    const entries = made.integrations.entries()
+    const heldBy = (listensNow: Readonly<Record<string, readonly number[]>>): ReturnType<typeof declaredListens> => declaredListens(entries, (principal) => new Set(listensNow[principal] ?? []))
+    expect(heldBy({})).toEqual([{ principal: FIRST, lo: 9100, hi: 9110 }, { principal: DEMO, lo: 9105, hi: 9120 }])
+    expect(heldBy({ [DEMO]: [9107] })).toEqual([{ principal: FIRST, lo: 9100, hi: 9106 }, { principal: FIRST, lo: 9108, hi: 9110 }, { principal: DEMO, lo: 9105, hi: 9120 }])
+    expect(heldBy({ [FIRST]: [9107] })).toEqual([{ principal: FIRST, lo: 9100, hi: 9110 }, { principal: DEMO, lo: 9105, hi: 9106 }, { principal: DEMO, lo: 9108, hi: 9120 }])
+  })
+
+  it('leaves the other integration its whole range when the one it overlaps is removed', async () => {
     const { made, run } = install([listening('demo', 'Demo listener', '9105')], [first])
-    expect(refusalOf(await run())?.code).toBe('listen-declaration')
+    expect(await run()).toMatchObject({ outcome: 'installed' })
     expect(made.integrations.change((rows) => removeIntegration(rows, `${OTHER_ORIGIN}#first`)).ok).toBe(true)
-    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
+    expect(declaredListens(made.integrations.entries())).toEqual([{ principal: DEMO, lo: 9105, hi: 9105 }])
   })
 })
 
@@ -125,12 +128,13 @@ describe('updating an integration that declares ports its page listens on', () =
     expect(applied.ok).toBe(true)
   })
 
-  it('refuses a new version that declares a port another installed integration holds, and keeps the installed one as it was', async () => {
+  it('does not refuse a new version that declares a port another installed integration holds: it is read as it is for an install, and the other integration keeps its range', async () => {
     const declared = listening('demo', 'Demo listener', '9105')
     const { made, deps, hosts, planned, relaunch } = await setUp(declared, [listening('first', 'First listener', '9200-9210')])
     made.serve({ version: '1.0.1', integrations: [listening('demo', 'Demo listener', '9105', '9205')], files: FILES })
     const applied = await applyUpdate({ ...deps, hosts, relaunch }, await planned(), new Map(), ORIGIN)
-    expect(applied).toMatchObject({ ok: false, refusal: { code: 'listen-declaration', words: 'Demo listener was not updated, so nothing of this site was. Its listener on port 9205 is refused: another integration installed here holds that port.' } })
-    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration).toEqual(declared)
+    expect(applied).not.toMatchObject({ ok: false, refusal: { code: expect.stringMatching(/^listen/) } })
+    expect(applied.ok).toBe(true)
+    expect(declaredListens(made.integrations.entries()).filter((range) => range.principal === integrationPrincipal(OTHER_ORIGIN, 'first'))).toEqual([{ principal: integrationPrincipal(OTHER_ORIGIN, 'first'), lo: 9200, hi: 9210 }])
   })
 })

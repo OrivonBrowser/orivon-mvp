@@ -12,8 +12,6 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { listenClaimsOf } from '../integrations/listen-claims.js'
-import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { ListedPackage } from '../integrations/package-names.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
@@ -133,7 +131,7 @@ export interface CarriedBlock {
   readonly info: PackageInfo
 }
 
-/** What one packet's files gave: the integrations its listing names by id, its look, and whether the files could be read. */
+/** What one packet's files gave: the integrations its listing names by id, and its look. */
 interface PacketReading {
   /** The origin the packet is added from; absent when its address is one no site can have. */
   readonly origin: string | undefined
@@ -141,8 +139,6 @@ interface PacketReading {
   readonly look: PacketLook
   /** The manifest's `package` block, when the files were read and the manifest has one. */
   readonly info?: PackageInfo
-  /** `read` when the files checked and were read; `unread` when they did not (the packet is still one the build ships); `absent` when the build embedded none for it. */
-  readonly state: 'read' | 'unread' | 'absent'
 }
 
 /**
@@ -152,7 +148,7 @@ interface PacketReading {
  */
 async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<PacketReading> {
   const without: Pick<PacketReading, 'declarations' | 'look'> = { declarations: [], look: look ?? NO_LOOK }
-  if (read === undefined) return { ...without, origin: undefined, state: 'absent' }
+  if (read === undefined) return { ...without, origin: undefined }
   let origin: string | undefined
   try {
     origin = originOf(site)
@@ -160,13 +156,13 @@ async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<
     const found = await listedFiles(origin, files)
     if (!found.ok) {
       unreadPacket(site.folder, found.reason, say)
-      return { ...without, origin, state: 'unread' }
+      return { ...without, origin }
     }
     const { manifest, listed } = found
-    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), state: 'read' }
+    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }) }
   } catch (error) {
     unreadPacket(site.folder, String(error), say)
-    return { ...without, origin, state: 'unread' }
+    return { ...without, origin }
   }
 }
 
@@ -187,40 +183,6 @@ export async function readListed (packets: readonly ListedSite[], say: Say = toL
 /** The declarations of the integrations the packets' listings name by id, read from the checked files. */
 export async function listedDeclarations (packets: readonly ListedSite[], say: Say = toLog): Promise<readonly Integration[]> {
   return (await readListed(packets, say)).declarations
-}
-
-/**
- * The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none.
- * The origin of a packet that could not be read is among the origins: it is still one the build ships, though its ranges are not among the claims.
- */
-export async function listedListens (packets: readonly ListedSite[], say: Say = toLog): Promise<ShippedListens> {
-  const each = await Promise.all(packets.map(async (one) => await readPacket(one, say)))
-  const unread = each.filter((one) => one.state === 'unread').length
-  return {
-    origins: new Set(each.flatMap(({ origin, state }) => state !== 'absent' && origin !== undefined ? [origin] : [])),
-    claims: each.flatMap(({ origin, declarations, state }) => state === 'read' && origin !== undefined ? declarations.flatMap((declaration) => listenClaimsOf(declaration, origin)) : []),
-    ...(unread > 0 && { unread })
-  }
-}
-
-/**
- * The reader of the packets' listening ranges that an install asks: the packets are read at the first install that needs the ranges, and the answer is kept for the rest of the run only when it is whole. A read that
- * rejects, or that left a packet unread, is made again at the next install, so a packet that could not be read once does not leave its ranges unclaimed, or every listening install refused, until the browser restarts.
- */
-export function shippedListensOf (packets: readonly ListedSite[], read: typeof listedListens = listedListens, say: Say = toLog): () => Promise<ShippedListens> {
-  let kept: Promise<ShippedListens> | undefined
-  return async () => {
-    const reading = kept ?? read(packets, say)
-    kept = reading
-    try {
-      const got = await reading
-      if (got.unread !== undefined && kept === reading) kept = undefined
-      return got
-    } catch (error) {
-      if (kept === reading) kept = undefined
-      throw error
-    }
-  }
 }
 
 /**
