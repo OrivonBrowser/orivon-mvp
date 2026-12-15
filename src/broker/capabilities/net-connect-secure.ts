@@ -13,7 +13,7 @@ import type {
   CreateBrokerOptions, DialedSecureSocket, DialedSocket, FailableSecureTcpSocket, SecureDialOptions, SecureDialTarget
 } from '../broker-contracts.js'
 import { fail } from '../errors.js'
-import { closedPortRefusal, mapTlsError } from '../io-errors.js'
+import { closedPortRefusal, dialTimedOut, endedBeforePeer, mapTlsError, timedOutAtClosedPort } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
@@ -83,6 +83,37 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     return { host, port, addresses }
   }
 
+  /**
+   * `via`'s dial of `target`. A port held for another principal (`held`) is dialled the same way with only the port swapped for the one the broker keeps closed
+   * (`CreateBrokerOptions.closedPort`), on the addresses of the target that reach this computer and no other (a name that also resolves a remote address never sends anything there at that port), so
+   * the system gives the code, the words and the time of any closed port, and the credentials are checked first, as they are for any dial. A rejection that ended before a peer answered is forwarded
+   * as a closed port's is. Anything past the connect (a handshake or a verification failure), a dial that gave up waiting (a closed loopback port never leaves one unanswered, so something took
+   * the port and holds the connection, a stalled handshake included) or a success means something answers there: the connection is closed unread, the port is replaced, and the caller is told what a closed port tells,
+   * or in port-free words that it timed out (the adapter's own name the host and the port kept closed). With no such port picked, a held port is refused at once (`closedPortRefusal`).
+   */
+  async function dialSecureOrClosed (target: SecureDialTarget, held: boolean, via: (target: SecureDialTarget) => Promise<DialedSecureSocket>): Promise<DialedSecureSocket> {
+    const decoy = held ? deps.closedPort?.current() : undefined
+    if (held && decoy === undefined) throw closedPortRefusal()
+    if (decoy === undefined) return await via(target)
+    const addresses = target.addresses?.filter((address) => reachesThisComputer([address]))
+    if (addresses === undefined ? !reachesThisComputer([target.host]) : addresses.length === 0) throw closedPortRefusal()
+    let dialed: DialedSecureSocket
+    try {
+      dialed = await via({ ...target, port: decoy, ...(addresses === undefined ? {} : { addresses }) })
+    } catch (error) {
+      if (dialTimedOut(error)) {
+        deps.closedPort?.taken(decoy)
+        throw timedOutAtClosedPort(error)
+      }
+      if (endedBeforePeer(error)) throw error
+      deps.closedPort?.taken(decoy)
+      throw closedPortRefusal()
+    }
+    deps.closedPort?.taken(decoy)
+    await dialed.destroy('aborted')
+    throw closedPortRefusal()
+  }
+
   return async function connectSecure (origin, opts) {
     const key = canonical(origin)
     const { host: hostArg, port, signal: abandon, ...options } = opts
@@ -111,7 +142,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       /** Whether the handshake binds the name, a host instance holds the name's answers to the grant and tells which addresses are this computer's own: the answers of a fake-IP proxy are the name's own, and the address check accepts them unless this computer holds the address (`ConnectCheckOptions`). */
       let answersChecked: boolean
       let standIn: number | undefined
-      /** Whether the port is held for another principal: answered, once the checks a dial to a closed port passes have been, as a closed port is (`closedPortRefusal`), with nothing dialled. */
+      /** Whether the port is held for another principal: dialled, once the checks a dial to a closed port passes have been, at the port the broker keeps closed in its place (`dialSecureOrClosed`). */
       let held = false
       try {
         // The grant is checked against the NAME the app asked for, always --
@@ -132,8 +163,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           held = held || reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          if (held) throw closedPortRefusal()
-          dialed = await deps.dialSecure({ host, port: standIn, addresses: ['127.0.0.1'] }, options, signal)
+          dialed = await dialSecureOrClosed({ host, port: standIn, addresses: ['127.0.0.1'] }, held, async (target) => await deps.dialSecure(target, options, signal))
         } else if (viaRoute) {
           // A routed app: no T20 (the route is its proxy), and a name is never
           // resolved here. A literal the handshake does not bind to the name
@@ -143,8 +173,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           if (!bound && isLiteral(host)) await addressCheckedTarget(current.patterns, host, port)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          if (held) throw closedPortRefusal()
-          dialed = await dialSecureThroughRoute(route, { host, port }, options, signal)
+          dialed = await dialSecureOrClosed({ host, port }, held, async (target) => await dialSecureThroughRoute(route, target, options, signal))
         } else {
           // Before ANY resolution or handshake attempt: both targets below
           // resolve `host` through `deps.resolve`, a lookup no configured
@@ -163,8 +192,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // completion for a capability the app no longer holds.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          if (held) throw closedPortRefusal()
-          dialed = await deps.dialSecure(target, options, signal)
+          dialed = await dialSecureOrClosed(target, held, async (at) => await deps.dialSecure(at, options, signal))
         }
       } catch (error) {
         // mapTlsError, NOT mapIoError: a failed handshake or a certificate/

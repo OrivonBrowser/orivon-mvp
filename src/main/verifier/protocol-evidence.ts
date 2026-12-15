@@ -3,7 +3,8 @@
 // the walk says a row checked against the address (`ServedFrom.checkedBy`) is shown as verified by that row's word, which the page's trust is limited by, and when the address names a content id
 // outright, that page is known by the id (`checkedAddressContent`), as the page of a name leading to the same record is. A typed DNS name loads as one of the DNSLink values it publishes, and then
 // the evidence names the value that loaded and the ones tried first, as it does for a name. An address whose mount followed the content to a version of its own (a feed: `SiteProvenance.version`) says so in the
-// words a kept copy of a typed address uses, since what it names is never the content's own hash, and what the reader checked is the version it found, never bytes the address fixes.
+// words a kept copy of a typed address uses, since what it names is never the content's own hash, and what the reader checked is the version it found, never bytes the address fixes; a page a reader checked is known by that
+// version, the hash of the content read now, and never by the address (`content-evidence.ts`).
 import { CHECK_WORDS } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { followedVersion } from '../../protocols/resolution/records.js'

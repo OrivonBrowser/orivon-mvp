@@ -1,20 +1,25 @@
 // The search package's shipped Explore engine on a fresh profile: the Web3 mode is on and the chip names Explore, a search goes to
 // Explore's address, the chip switches to the Web2 engine, and Settings holds the same choice. A fixture on port 0 stands in for the
-// Web2 engine the profile names; no real engine is ever reached.
+// Web2 engine the profile names; no real engine is ever reached. A search typed over a loaded page is drawn as a pending address while the
+// engine's name is checked, with no site mark, and nothing that acts on a site (a bookmark) takes the page being left for it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/search/e2e/e2e-search-engines-explore.test.ts
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../../../../test/support/launch-electron.mjs'
+import { closing, overlayOpen, overlayPage } from '../../../../test/support/bookmark-bubble-helpers.js'
+import { pressCommand } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { html, launchShell, startServer } from '../../../../test/support/qa-helpers.js'
 import type { FixtureServer } from '../../../../test/support/qa-helpers.js'
-import { openSettings, openTab, rowsOf, shootDropdown, tabAddresses, typeInBar, waitForRows } from '../../../../test/support/search-engine-ui-support.js'
-import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { loadInTab, openSettings, openTab, rowsOf, shootDropdown, tabAddresses, typeInBar, waitForRows } from '../../../../test/support/search-engine-ui-support.js'
+import { ABSENCE_SETTLE_MS, activeTabInfo, delay, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 
 const TEST_TIMEOUT_MS = 120_000
+/** The name of the engine is checked offline for up to the light client's own wait, and the page ends in the one that says so. */
+const NAME_CHECK_ENDS_MS = 90_000
 
 let server: FixtureServer
 
@@ -83,3 +88,56 @@ it('searches the Web3 with Explore on a fresh profile, switches to the Web2 from
     await closeElectron(app)
   }
 }, TEST_TIMEOUT_MS)
+
+/** The addresses of the bookmarks the profile holds on disk (writes are debounced). */
+async function savedUrls (app: ElectronApplication): Promise<string[]> {
+  try {
+    const file = JSON.parse(await readFile(join(profileDirOf(app) as string, 'bookmarks.json'), 'utf8')) as { roots: Record<string, Array<{ url?: string }>> }
+    return Object.values(file.roots).flat().flatMap((node) => node.url === undefined ? [] : [node.url])
+  } catch {
+    return []
+  }
+}
+
+it('draws a search typed over a loaded page as a pending address while the engine\'s name is checked, with no site mark, and bookmarks nothing of the page it leaves', async () => {
+  const { app, chrome } = await launchShell({ seedProfile: seed })
+  const display = chrome.locator('#address-display')
+  const pendingMark = async (): Promise<string | null> => await display.getAttribute('data-pending')
+  try {
+    // The page the tab holds is saved first, so Mod+D and the star could read it as the page the bar now names. The key does reach it: the bubble opens.
+    const held = `${server.origin}/held`
+    await loadInTab(app, chrome, held)
+    await pressCommand(app, '/held', 'bookmark.toggle')
+    const bubble = await overlayPage(app)
+    await closing(async () => await bubble.keyboard.press('Escape'))
+    expect(await waitFor(async () => !(await overlayOpen(app)))).toBe(true)
+    expect((await waitForTab(chrome, { bookmarked: true })).ok).toBe(true)
+    expect(await waitFor(async () => (await savedUrls(app)).join() === held)).toBe(true)
+
+    await typeInBar(chrome, 'free speech')
+    expect((await waitForRows(app, 1))[0]).toContain('Explore')
+    await chrome.keyboard.press('Enter')
+
+    // The bar names Explore's address at once and draws it as not loaded yet; the page the tab holds is still on screen and is still the held page.
+    expect(await waitFor(async () => (await addressOf(chrome)) === 'explore.orivonstack.eth/#/search?q=free+speech' && (await pendingMark()) === 'true')).toBe(true)
+    expect(await display.locator('.address-note').innerText()).toBe('Loading')
+    expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().some((wc) => wc.getURL().endsWith('/held') && !wc.isDestroyed()))).toBe(true)
+
+    // No site mark is drawn for it, and the star is not filled by the page being left being saved.
+    expect(await chrome.locator('#web3-mark').isHidden()).toBe(true)
+    expect(await chrome.locator('#site-permissions-btn').isHidden()).toBe(true)
+    expect((await activeTabInfo(chrome)).bookmarked).toBe(false)
+
+    // Mod+D acts on nothing: no bubble, and the saved page stays the one saved before, never under the engine's name.
+    await pressCommand(app, '/held', 'bookmark.toggle')
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await overlayOpen(app)).toBe(false)
+    expect(await savedUrls(app)).toEqual([held])
+
+    // The pending address ends with the load, whatever it ends in.
+    expect(await waitFor(async () => (await pendingMark()) === 'false', NAME_CHECK_ENDS_MS)).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, NAME_CHECK_ENDS_MS + TEST_TIMEOUT_MS)

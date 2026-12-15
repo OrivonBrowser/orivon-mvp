@@ -7,10 +7,13 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
 import { modeOfEarlier } from '../../../main/integrations/builtins/loading.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { localNodeInputs } from '../../../main/verifier/local-nodes.js'
+import { apiPortWordOf } from '../../../main/verifier/page-node.js'
+import type { ApiPortWord } from '../../../main/verifier/page-node.js'
 import type { CarriedRow } from '../../../main/integrations/registry-assembly.js'
 import type { FeedKeys } from '../publisher/feed-keys.js'
 import { SWARM_PACKET } from '../listing.js'
-import { SWARM_NODE_ID } from '../integration/declaration.js'
+import { SWARM_API_PORT, SWARM_NODE_ID } from '../integration/declaration.js'
 import { leadOfReport } from '../integration/gui-answer.js'
 import { plainKeyLeft } from '../node-protocol/node-key.js'
 import { SWARM_NODE_IDENTITY } from '../node-protocol/protocol.js'
@@ -35,6 +38,9 @@ let lead = 'none'
 /** What the Deletes and removals of this run did to the records an earlier version kept for the principals they ended: how many they dropped, and how many could not drop them all. The section of the bug report states them. */
 const earlierFeeds = { dropped: 0, failed: 0 }
 
+/** Where the node's API port stands at the broker, read when the report is made; set when the package is registered. */
+let apiPortOf: () => ApiPortWord | undefined = () => undefined
+
 /** The profile's folder, where the data directory of an earlier version's node is; set when the package is registered. */
 let profileFolder: string | undefined
 
@@ -49,7 +55,7 @@ function swarmPlainKeyLeft (): boolean {
 }
 
 /** The package's section of the bug report: the plain key and the batch are read here, and the node's page tells the key's state and the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
-const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead, counts: () => sharedOwnNodeRelay().counts(), chosen: () => sharedOwnNodeRelay().chosen(), earlierFeeds: () => earlierFeeds })
+const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: () => lead, counts: () => sharedOwnNodeRelay().counts(), chosen: () => sharedOwnNodeRelay().chosen(), earlierFeeds: () => earlierFeeds, apiPort: () => apiPortOf() })
 
 export interface SwarmPackageDeps {
   /** A private window has no node of this computer to move an earlier node's files into, no row of the node to follow and no node of its own to name. */
@@ -74,6 +80,7 @@ export function registerSwarmPackage ({ isPrivate, folder, broker, integrations,
   lendSwarmNode()
   reportSection.install(SWARM_PACKET.name)
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
+  apiPortOf = () => node === null ? undefined : apiPortWordOf(localNodeInputs.holder(node, SWARM_API_PORT))
   // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report, which tells the gate that keeps pages away from that node where it is.
   const relay = sharedOwnNodeRelay()
   // Where that node is, and whether the person chose it, are remembered from the last run: the gate that keeps pages away from it is armed now, not when the node's page has loaded, and the older codes' feeds

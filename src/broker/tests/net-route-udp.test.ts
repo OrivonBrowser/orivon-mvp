@@ -200,8 +200,8 @@ describe('listen and udp.bind for a routed app', () => {
     const server = await broker.net.listen(APP, { port: 30005 })
     const udp = await broker.net.udpBind(APP, { port: 40005 })
 
-    expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local')
-    expect(bind).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local')
+    expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', undefined)
+    expect(bind).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', undefined)
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
     await server.close()
     await udp.close()
@@ -227,7 +227,7 @@ describe('listen and udp.bind for a routed app', () => {
 
     const server = await broker.net.listen(APP, { port: 30005, scope: 'network' })
 
-    expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'network')
+    expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'network', undefined)
     await server.close()
   })
 })

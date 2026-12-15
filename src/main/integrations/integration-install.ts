@@ -15,6 +15,7 @@ import type { CarriedRow } from './registry-assembly.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
 import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
+import type { Joined } from './builtins/scores.js'
 import type { PackageNames } from './package-names.js'
 import { releaseIfLast, releaseWithoutTurn, removeIntegration } from './remove-integration.js'
 import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
@@ -71,6 +72,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly rowCarries?: readonly CarriedRow[]
   /** The name resolvers the build's packets add that the profile has not added: what Name resolution lists, with Try again and the place of the engine row. Absent before the packets are tried, and in a build with none. */
   readonly resolverRows?: ResolverRows
+  /** A score lookup waits on this while the pre-install is trying to add a Web3 Score provider the build carries (`../preinstalled/joining.ts`). Absent before the packets are tried, and in a build that carries none. */
+  readonly scoreJoined?: Joined
 }
 
 /**

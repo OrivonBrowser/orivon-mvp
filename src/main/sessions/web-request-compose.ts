@@ -18,11 +18,36 @@ export interface OrderedHandler<Details, Result> {
   readonly run: (details: Details, soFar: Result) => Result | Promise<Result>
 }
 
+/** What a failure was in: the handler's own `run`, which `onError` is told with the handler's order alone, or its `matches`, which it is told so by a third argument. */
+export type FailedPart = 'matches'
+
+/** Tells `onError` without letting a throw of its own out: composing never rejects, whatever the caller's reporting does. */
+function report (onError: (error: unknown, order: number, part?: FailedPart) => void, error: unknown, order: number, part?: FailedPart): void {
+  try {
+    if (part === undefined) onError(error, order)
+    else onError(error, order, part)
+  } catch {
+    // Saying what failed must not stop the handlers that still have to answer.
+  }
+}
+
+/**
+ * The handlers whose `matches` accepts `url`, in order. A `matches` that throws is reported and counted as a match, so that the
+ * handler's own `run` decides: a gate whose test cannot be answered must still be asked, and every other handler still runs.
+ */
 function sorted<Details, Result> (
   handlers: ReadonlyArray<OrderedHandler<Details, Result>>,
-  url: string
+  url: string,
+  onError: (error: unknown, order: number, part?: FailedPart) => void
 ): ReadonlyArray<OrderedHandler<Details, Result>> {
-  return handlers.filter((handler) => handler.matches(url)).slice().sort((a, b) => a.order - b.order)
+  return handlers.filter((handler) => {
+    try {
+      return handler.matches(url)
+    } catch (error) {
+      report(onError, error, handler.order, 'matches')
+      return true
+    }
+  }).slice().sort((a, b) => a.order - b.order)
 }
 
 /**
@@ -39,7 +64,11 @@ function sorted<Details, Result> (
  * PREVIOUS handler left, never from a half-applied result of the failing
  * one -- so one broken handler cannot corrupt what an earlier, working one
  * already decided, and the caller always gets a well-formed `Result` back,
- * never a thrown error.
+ * never a thrown error. A handler whose `matches` throws is logged the same
+ * way and asked anyway (its `run` decides); an answer that cannot be tested for the end of the chain is no opinion too; no opinion is therefore a pass,
+ * and a handler whose job is to refuse a request answers a refusal itself
+ * when its own `run` fails, since nothing here can tell which handlers those
+ * are.
  */
 export async function composeWebRequest<Details, Result> (
   handlers: ReadonlyArray<OrderedHandler<Details, Result>>,
@@ -47,18 +76,19 @@ export async function composeWebRequest<Details, Result> (
   url: string,
   seed: Result,
   isTerminal: (result: Result) => boolean,
-  onError: (error: unknown, order: number) => void
+  onError: (error: unknown, order: number, part?: FailedPart) => void
 ): Promise<Result> {
   let current = seed
-  for (const handler of sorted(handlers, url)) {
+  for (const handler of sorted(handlers, url, onError)) {
     try {
       const next = await handler.run(details, current)
+      // The test of the answer is part of the handler's run: an answer it cannot be read from is no opinion, and never replaces what the handlers before left.
+      const terminal = isTerminal(next)
       current = next
+      if (terminal) return current
     } catch (error) {
-      onError(error, handler.order)
-      continue
+      report(onError, error, handler.order)
     }
-    if (isTerminal(current)) return current
   }
   return current
 }

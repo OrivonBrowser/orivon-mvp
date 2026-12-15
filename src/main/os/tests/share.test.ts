@@ -6,7 +6,7 @@ import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/pack
 beforeEach(() => { claimIpfsAndSwarm() })
 afterEach(() => { releaseSchemes() })
 
-const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
+const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string, addressPending?: true } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 
 describe('shareAddressFor', () => {
   it('is the address the person sees, for a page that has one', () => {
@@ -30,6 +30,14 @@ describe('shareAddressFor', () => {
     for (const url of ['', 'orivon://settings', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/page.html', 'file:///etc/passwd', 'view-source:https://example.com/', 'javascript:alert(1)', 'data:text/html,x', 'about:blank']) {
       expect(shareAddressFor(tab(url)), url).toBeUndefined()
     }
+  })
+})
+
+describe('shareAddressFor while the bar names an address still loading', () => {
+  it('is no address, for a name the bar shows with no scheme as for one it shows with a scheme: the tab\'s own page is not the address the bar names', () => {
+    expect(shareAddressFor(tab('explore.example.eth/#/search?q=cats', { url: 'https://held.example/', addressPending: true }))).toBeUndefined()
+    expect(shareAddressFor(tab('https://explore.example.eth/#/search?q=cats', { url: 'https://held.example/', addressPending: true }))).toBeUndefined()
+    expect(shareAddressFor(tab('explore.example.eth/', { url: 'https://explore.example.eth/' }))).toBe('https://explore.example.eth/')
   })
 })
 

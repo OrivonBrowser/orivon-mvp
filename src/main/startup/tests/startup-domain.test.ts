@@ -48,6 +48,11 @@ describe('startupDomain', () => {
     expect(handle({ type: 'currentPages' })).toEqual(['https://vitalik.eth/blog', 'https://a.example/'])
   })
 
+  it('leaves out a tab whose bar names an address still loading, whose page is not that address\'s', () => {
+    const { handle } = domain([tab('https://a.example/'), tab('https://engine.example/#/search?q=cats', { url: 'https://held.example/', addressPending: true })])
+    expect(handle({ type: 'currentPages' })).toEqual(['https://a.example/'])
+  })
+
   it('lists at most eight', () => {
     const { handle } = domain(Array.from({ length: 12 }, (_, n) => tab(`https://${String(n)}.example/`)))
     expect(handle({ type: 'currentPages' })).toHaveLength(8)
