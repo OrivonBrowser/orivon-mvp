@@ -29,8 +29,6 @@ export interface NodeStart {
   readonly registry?: NodeRegistry | undefined
   /** The libraries the same install adds, which the node may link. */
   readonly libraries?: readonly Integration[] | undefined
-  /** The host runs under the test principal of the origin and id, whose session is its own: it shares no principal, grant or stored state with the installed integration or with the site's own copy of it, and ending it clears nothing of theirs. Every check an install or an update makes sets it. */
-  readonly underTest?: boolean | undefined
   /** What answers the codes the integration uses while it is tested: its vectors read the chain these describe. Absent, a code it uses goes to the browser's router and doors, which give a host with no grant nothing. */
   readonly networks?: CheckNetworks | undefined
 }
@@ -49,6 +47,6 @@ export type StartedNode =
   | { readonly ok: false, readonly reason: string }
 
 export interface NodeHosting {
-  /** Starts the host of `start.declaration` with no grant, and resolves once its document is up: a page holds the network its declaration declares, every socket it opens refused before the broker is asked and by the broker as it refuses a running one's with nothing granted; a component's Worker holds none. */
+  /** Starts the host of `start.declaration` with no grant, under the test principal of its origin and id alone (which shares no principal, grant, session or stored state with an installed integration or with the site's own copy of it, and ending it clears nothing of theirs), and resolves once its document is up: a page holds the network its declaration declares, every socket it opens refused before the broker is asked and by the broker as it refuses a running one's with nothing granted; a component's Worker holds none. */
   readonly start: (start: NodeStart) => Promise<StartedNode>
 }

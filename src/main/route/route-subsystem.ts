@@ -80,7 +80,7 @@ import { forgetKeptFilesInProfile, idleHost, tunnelDefaultChanged } from '../ver
 import { nodeRouteDecidedBySystem } from '../verifier/node-route.js'
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
-import { startDeadEnd } from './dead-end.js'
+import { startSessionsDeadEnd } from './dead-end.js'
 import { launchedDeadEnd, releaseAppRequests, setLaunchDeadEnd } from './launch-dead-end.js'
 import { launchMappedHosts } from './launch-mapped-hosts.js'
 import { holdForFirstNameTable } from './first-name-table.js'
@@ -130,7 +130,7 @@ export const routeSubsystem: Subsystem = {
     const userData = ctx.app.getPath('userData')
     // Had before any session is stopped, so that stopping one takes no waiting: the listener a stopped session is pointed at.
     const launched = launchedDeadEnd()
-    const deadEnd: DeadEnd = await (launched ?? startDeadEnd()).catch(async () => await startDeadEnd())
+    const deadEnd: DeadEnd = await (launched ?? startSessionsDeadEnd()).catch(startSessionsDeadEnd)
     // The requests made with no session start on the dead end the launch switch names; the computer's own setting is theirs until the controller points them.
     if (launched !== undefined) await releaseAppRequests(async () => { await app.setProxy({ mode: 'system' }) })
     const deadEndRule = (): string => `http://127.0.0.1:${String(deadEnd.port)}`

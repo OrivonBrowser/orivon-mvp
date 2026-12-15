@@ -3,11 +3,13 @@
 // it that the update path would refuse shows here.
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import { IPFS_ICON, IPFS_NODE_DECLARATION, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../../../packages/ipfs/node/declaration.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
-import type { NodeHosting, StartedNode } from '../node-hosting.js'
+import { recordedHosting } from './check-hosting-rig.js'
+import type { RecordedHosting } from './check-hosting-rig.js'
 import { ORIGIN, createRig } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
@@ -49,15 +51,9 @@ function correctNode (code: string): ConformanceInvoke {
   }
 }
 
-/** A host that answers the vectors that can be tried without a network the way a correct node does. */
-function hosting (): NodeHosting & { readonly start: ReturnType<typeof vi.fn<NodeHosting['start']>> } {
-  return {
-    start: vi.fn(async (): Promise<StartedNode> => ({
-      ok: true,
-      invokeFor: (code): ConformanceInvoke => correctNode(code),
-      end: async () => {}
-    }))
-  }
+/** A host that answers the vectors that can be tried without a network the way a correct node does, and records the principal each check starts and ends under. */
+function hosting (): RecordedHosting {
+  return recordedHosting((_request, code): ConformanceInvoke => correctNode(code))
 }
 
 /** The site serving the first version of the packet, installed through the install runner. */
@@ -69,6 +65,8 @@ async function installed () {
   expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
   const first = await made.bundles.pinnedHash(ORIGIN)
   nodes.start.mockClear()
+  nodes.specs.length = 0
+  nodes.ended.length = 0
   return { made, nodes, up, first }
 }
 
@@ -87,7 +85,10 @@ describe('a newer version of the IPFS package\'s packet with other page files', 
     const moved = await made.bundles.pinnedHash(ORIGIN)
     expect(moved).not.toBe(first)
     expect(nodes.start).toHaveBeenCalledTimes(1)
-    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved, underTest: true })
+    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved })
+    // The host it starts and ends is the test principal's: the installed node's principal is never started, cleared or ended by the check.
+    expect(nodes.specs.map((spec) => spec.principal)).toEqual([testPrincipal(ORIGIN, IPFS_NODE_DECLARATION.id)])
+    expect(nodes.ended).not.toContain(integrationPrincipal(ORIGIN, IPFS_NODE_DECLARATION.id))
     expect(made.integrations.grants.list().map((grant) => grant.bundleHash)).toEqual([moved])
     expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, NODE_SCRIPT_PATH.slice(1)))).toBe('page code 2')
   })
@@ -104,7 +105,10 @@ describe('a newer version of the IPFS package\'s packet with other page files', 
     expect(moved).not.toBe(first)
     expect(made.asked).toEqual([])
     expect(nodes.start).toHaveBeenCalledTimes(1)
-    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved, underTest: true })
+    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved })
+    // The host it starts and ends is the test principal's: the installed node's principal is never started, cleared or ended by the check.
+    expect(nodes.specs.map((spec) => spec.principal)).toEqual([testPrincipal(ORIGIN, IPFS_NODE_DECLARATION.id)])
+    expect(nodes.ended).not.toContain(integrationPrincipal(ORIGIN, IPFS_NODE_DECLARATION.id))
     expect(made.integrations.grants.list().map((grant) => grant.bundleHash)).toEqual([moved])
     expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, NODE_SCRIPT_PATH.slice(1)))).toBe('page code 2')
   })
