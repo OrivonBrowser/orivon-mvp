@@ -90,7 +90,7 @@ describe('what the built-in agent tells the model and the person', () => {
     expect(MAX_CONTEXT_MESSAGES).toBe(200)
   })
 
-  it('tells the model of no tool that runs a site: the standing words, and the plan's when there is a plan tool, and nothing of a check', () => {
+  it('tells the model of no tool that runs a site: the standing words, with the words of the plan when there is a plan tool, and nothing of a check', () => {
     expect(instructionsFor({ planned: false, notAllowed: [], off: [] })).toBe(INSTRUCTIONS)
     expect(instructionsFor({ planned: true, notAllowed: [], off: [] })).toBe(`${INSTRUCTIONS} ${PLAN_INSTRUCTIONS}`)
     expect(INSTRUCTIONS).not.toContain('check_site')
