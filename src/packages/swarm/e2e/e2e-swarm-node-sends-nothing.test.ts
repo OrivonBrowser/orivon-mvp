@@ -23,7 +23,7 @@ import { openSettings } from '../../../../test/support/web3sites-kept-support.js
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-interface Section { key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
+interface Section { apiPort?: string, key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
 
 /** What the report would say of the node now: the description changes so the preview, which main rebuilds after each change, is the one asked for. */
 async function swarmNodeInReport (app: ElectronApplication, chrome: Page, description: string): Promise<{ section: Section | undefined, text: string }> {
@@ -46,7 +46,10 @@ it('[app:swarm-node-sends-nothing] reports the Swarm node in the Swarm package\'
   try {
     await runPhase('the report of a node nothing has asked', async (check) => {
       const { section, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
-      check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(section) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(section))
+      // The section also states where the node's API port stands at the broker, in one closed word: the node's page holds it or has not taken it yet, and no other integration holds it.
+      const { apiPort, ...rest }: Partial<Section> = section ?? {}
+      check(`the section states the node's API port as held by its page or held by no integration (${String(apiPort)})`, apiPort === 'held' || apiPort === 'free')
+      check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(rest) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(rest))
       check('the diagnostics hold no key of the node outside `packages`', !('swarmNode' in (JSON.parse(text) as { diagnostics: object }).diagnostics))
       check('the report holds no address, key or amount of the node', !/0x[0-9a-fA-F]{40}/.test(JSON.stringify(section)) && !/password|secret|amount/i.test(JSON.stringify(section)))
     })
