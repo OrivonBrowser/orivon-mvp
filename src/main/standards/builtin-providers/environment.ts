@@ -5,7 +5,7 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
-import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
+import type { FolderInspector, PreviewInspector } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { EndedIds } from '../../integration-host/forget-ids.js'
 import type { SiteIdHand } from '../hosted-partition.js'
@@ -36,8 +36,6 @@ export interface BuiltinEnvironment {
   readonly isAgent?: (principal: Principal) => boolean
   /** Whether `principal` is the principal of a protocol integration, as the person's registry says. The name it looks up is the one an address wrote, so its lookup follows no offchain gateway either; without it no caller is one. */
   readonly isProtocol?: (principal: Principal) => boolean
-  /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
-  readonly previews?: PreviewOpener
   /** Runs a folder the caller keeps in a view nobody sees and says what it showed (`../../preview/`); without it `previewInspect` is unavailable. */
   readonly inspections?: PreviewInspector
   /** Runs a folder the caller hands in as a CAR in a view nobody sees, keeping nothing of it (`../../preview/`); without it `previewInspectFolder` is unavailable. */

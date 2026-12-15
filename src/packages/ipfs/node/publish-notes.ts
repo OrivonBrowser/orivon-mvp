@@ -37,12 +37,14 @@ export interface PublishNotesDeps {
   readonly kept: () => number
   /** Whether the node holds something it announces or names, so the page keeps it awake. */
   readonly held: () => boolean
+  /** How many copies of kept folders the page holds for sites to open. */
+  readonly copies?: () => number
   /** The stamp of this load of the page. */
   readonly load?: () => number
 }
 
 export function createPublishNotes (deps: PublishNotesDeps): PublishNotes {
-  const counts: Record<PublishGroup, Partial<Record<PublishOutcome, number>>> = { announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} }
+  const counts: Record<PublishGroup, Partial<Record<PublishOutcome, number>>> = { announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {}, previews: {}, copies: {} }
   const reads: Record<ReadGroup, Partial<Record<ReadEnding, number>>> = { block: {}, providers: {}, nameRecord: {} }
   let reach: { reach: ReachWord, reason: ReasonWord } = { reach: 'unknown', reason: 'none' }
   let holds: { keys: KeyWord, roots: number, names: number } = { keys: 'unknown', roots: 0, names: 0 }
@@ -61,7 +63,7 @@ export function createPublishNotes (deps: PublishNotesDeps): PublishNotes {
       const load = (deps.load ?? pageLoad)()
       const groups = PUBLISH_GROUPS.map((group) => groupReportOf(group, counts[group], load)).filter((report): report is PublishReport => report !== undefined)
       const readGroups = READ_GROUPS.map((group) => readReportOf(group, reads[group], load)).filter((report): report is PublishReport => report !== undefined)
-      return [...groups, ...readGroups, stateReportOf({ ...reach, kept: deps.kept(), held: deps.held(), ...holds, ...owed.sites === undefined ? {} : { pendingSites: owed.sites }, ...owed.spaces === undefined ? {} : { pendingSpaces: owed.spaces } })]
+      return [...groups, ...readGroups, stateReportOf({ ...reach, kept: deps.kept(), held: deps.held(), ...holds, ...deps.copies === undefined ? {} : { copies: deps.copies() }, ...owed.sites === undefined ? {} : { pendingSites: owed.sites }, ...owed.spaces === undefined ? {} : { pendingSpaces: owed.spaces } })]
     }
   }
 }

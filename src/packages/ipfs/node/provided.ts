@@ -7,11 +7,13 @@ import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
-import type { ReadGroup } from '../publish-report.js'
+import type { PublishOutcome, ReadGroup } from '../publish-report.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
 import type { Announced } from './announce.js'
 import { unsentOf } from './keep.js'
 import type { Keeps } from './keep.js'
+import { notKeptOf } from './kept-copies.js'
+import type { KeptCopies } from './kept-copies.js'
 import type { NamedReads } from './named-reads.js'
 import { canonicalCid } from './read.js'
 import type { Reads } from './read.js'
@@ -25,8 +27,10 @@ export interface ProvidedDeps {
   readonly named: NamedReads
   /** The publish and address groups of `IPFS_0_2` and `IPFS_0_3` (`announce.ts`): the page answers them when it is given the way to. */
   readonly announced?: Announced
-  /** Counts the reads of a block, of the providers of a content id and of the signed record of a name, each when it starts and when it ends, for the bug report. */
-  readonly notes?: Pick<PublishNotes, 'noteRead'>
+  /** The copies of kept folders a site opens (`IPFS_0_2` and `IPFS_0_3`'s `previewOpen`): without them the page answers no preview. */
+  readonly copies?: Pick<KeptCopies, 'make' | 'unpinned'>
+  /** Counts the reads of a block, of the providers of a content id and of the signed record of a name, each when it starts and when it ends, and the opening of copies, for the bug report. */
+  readonly notes?: Pick<PublishNotes, 'noteRead'> & Partial<Pick<PublishNotes, 'note'>>
   /** `orivonIntegration.refusal`, `orivonIntegration.limit`, `orivonIntegration.unavailable` and `orivonIntegration.unsent`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
@@ -122,7 +126,10 @@ export function createProvided (deps: ProvidedDeps): Provided {
       if (await deps.announced?.announces(context, cid) === true) throw deps.refusal('the folder is still announced: withdraw it first')
       const reply = await deps.keeps.pin(named, text(cid), true, context.signal, msLeft(context))
       if (!reply.ok && reply.failure === 'not-found') return false
-      return reply.ok ? true : fails(reply, true)
+      if (!reply.ok) return fails(reply, true)
+      // What was copied of the folder for a site to open goes with the pin.
+      await deps.copies?.unpinned(named, reply.pin.cid)
+      return true
     },
     pins: async (context: IntegrationCallContext) => {
       // A call that names no space is one the browser made, as its test of the node at install: nothing is kept for it, so nothing is listed.
@@ -192,7 +199,30 @@ export function createProvided (deps: ProvidedDeps): Provided {
     }
   }
 
-  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing, ...deps.announced?.IPFS_0_2 }, IPFS_0_3: { ...read, ...store, ...importing, ...named, ...deps.announced?.IPFS_0_3 } }
+  /** The copy of a folder the caller keeps, which the caller opens at the address answered: counted by how the call ended, never by the content id or the site. */
+  const { copies } = deps
+  const previewing: IntegrationImplementation = copies === undefined
+    ? {}
+    : {
+        previewOpen: async (context: IntegrationCallContext, cid: unknown) => {
+          const ended = (outcome: PublishOutcome): void => { deps.notes?.note?.('previews', outcome) }
+          if (canonicalCid(text(cid)) === undefined) { ended('invalid'); throw deps.refusal('the CID is not a base32 CIDv1') }
+          const caller = space(context)
+          if (caller === undefined) { ended('invalid'); throw deps.refusal('a node keeps content only in the space of a site that asks') }
+          let reply: Awaited<ReturnType<KeptCopies['make']>>
+          try {
+            reply = await copies.make(caller, text(cid), context.signal, msLeft(context))
+          } catch (error) {
+            ended('failed')
+            throw error
+          }
+          if (reply.ok) { ended('ok'); return reply.address }
+          ended(notKeptOf(reply) ? 'not-kept' : reply.failure === 'refused' ? 'invalid' : reply.failure === 'limit' || reply.failure === 'unavailable' ? reply.failure : 'failed')
+          return fails(reply, true)
+        }
+      }
+
+  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing, ...previewing, ...deps.announced?.IPFS_0_2 }, IPFS_0_3: { ...read, ...store, ...importing, ...named, ...previewing, ...deps.announced?.IPFS_0_3 } }
 }
 
 export type { Reply }

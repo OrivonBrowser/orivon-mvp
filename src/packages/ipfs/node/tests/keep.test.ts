@@ -502,3 +502,37 @@ describe('a clear of cached data', () => {
     expect(listed).toEqual([SPACE, SPACE])
   })
 })
+
+describe('a pin let go of while the blocks of a space are read', () => {
+  it('waits for the hold of its space to end before the node is asked, and no other space waits', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    const cid = await added(keeps)
+    expect((await keeps.pin(SPACE, cid, false)).ok).toBe(true)
+    expect((await keeps.pin(OTHER, cid, false)).ok).toBe(true)
+    let open: () => void = () => {}
+    const holding = keeps.hold(SPACE, async () => { await new Promise<void>((resolve) => { open = resolve }) })
+    await vi.waitFor(() => { expect(open).not.toBe(undefined) })
+    const letting = keeps.pin(SPACE, cid, true)
+    const other = await keeps.pin(OTHER, cid, true)
+    expect(other.ok).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    // Another space's unpin went through; this space's has not reached the node while its blocks are read.
+    expect(node.calls.filter((call) => call.method === 'DELETE').map((call) => call.partition)).toEqual([OTHER])
+    expect(node.pinsOf(SPACE)).toContain(cid)
+    open()
+    await holding
+    expect((await letting).ok).toBe(true)
+    expect(node.calls.filter((call) => call.method === 'DELETE').map((call) => call.partition)).toEqual([OTHER, SPACE])
+    expect(node.pinsOf(SPACE)).not.toContain(cid)
+  })
+
+  it('holds a space after the holds asked before it, in order, and is not stopped by one that failed', async () => {
+    const { keeps } = await started({ features: 'add,pin' })
+    const order: string[] = []
+    const first = keeps.hold(SPACE, async () => { await new Promise((resolve) => setTimeout(resolve, 20)); order.push('first'); throw new Error('read failed') })
+    const second = keeps.hold(SPACE, async () => { order.push('second') })
+    await expect(first).rejects.toThrow('read failed')
+    await second
+    expect(order).toEqual(['first', 'second'])
+  })
+})
