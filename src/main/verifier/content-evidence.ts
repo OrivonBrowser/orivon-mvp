@@ -4,6 +4,8 @@ import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js
 import { provenFirstResolver, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import { readPointerOf, recordAddressOf } from '../../protocols/resolution/record-address.js'
+import { followedVersion } from '../../protocols/resolution/records.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { checkReport } from '../../standards/record-identity.js'
 import type { ReportCheck } from '../../standards/record-identity.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -61,14 +63,20 @@ function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefi
  * and a provider may assess the CID: the reader's word is the check, as a pin's CID is the answer of the resolver it records. A name that leads to a key (`keyedBy`) is the reader's word for the key's
  * value as well, which is then no pointer of this chain: the name's pointers are not verified. Undefined for a report nothing marked `verified`, one that names no reader, and one whose identity
  * the record does not fix, which a source claims and no provider may be asked about.
+ * An address whose reader followed the content to a version of its own (`followedVersion`: a feed, whose identity stays the same through every update) is known by that version, the hash of the content read now,
+ * and never by the identity, which names a pointer: a score filed under one update is then no score of the next. A version that is no content id names no content a provider could be asked about (`followed`).
  */
-function readersCid (provenance: SiteProvenance, identity: string, check: ReportCheck | undefined): { readonly cid: string, readonly keyedBy?: string } | undefined {
+function readersCid (provenance: SiteProvenance, identity: string, check: ReportCheck | undefined): { readonly cid: string, readonly keyedBy?: string, readonly followed?: true } | undefined {
   const served = provenance.servedFrom
   const keyed = namesKey(provenance)
   // A key's CID is the reader's word and no check of the bytes, so the walk names the reader beside an `unchecked` answer (`ServedFrom.keyedBy`); any other CID is the reader's check, named beside a `verified` one.
   const reader = keyed ? served?.keyedBy : served?.checks === 'verified' ? served.checkedBy : undefined
   if (reader === undefined || check?.ok !== true || !(check.fixed || keyed) || !identity.startsWith('cid:')) return undefined
-  return { cid: identity.slice('cid:'.length), ...(keyed ? { keyedBy: reader.name } : {}) }
+  const named = identity.slice('cid:'.length)
+  const version = keyed ? undefined : followedVersion(provenance.root, provenance.version)
+  if (version === undefined) return { cid: named, ...(keyed ? { keyedBy: reader.name } : {}) }
+  const content = canonicalContentId(version)
+  return content === undefined ? { cid: named, followed: true } : { cid: content }
 }
 
 /**
@@ -87,14 +95,15 @@ export function contentOf (provenance: SiteProvenance, pointersVerified: boolean
   const check = 'identity' in root ? reportCheck(provenance) : undefined
   const reader = 'identity' in root ? readersCid(provenance, root.identity, check) : undefined
   if ('identity' in root && reader === undefined && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
-  if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...said }
-  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
+  if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...(reader.followed === undefined ? {} : { followed: true as const }), ...said }
+  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...(followedVersion(root, provenance.version) === undefined ? {} : { followed: true as const }), ...said }
   if (provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   return { source: 'live', tree: root.bundleHash, pointersVerified, ...said }
 }
 
 /**
- * What a typed address is known by when a reader checked it: the content its own text names (`cid:<cid>`, `arw:<id>`), as a name that leads to the same record is, and whether every hop to it was proven.
+ * What a typed address is known by when a reader checked it: the content its own text names (`cid:<cid>`, `arw:<id>`), as a name that leads to the same record is, or the version its reader followed it to when its text names a pointer
+ * (`readersCid`), and whether every hop to it was proven.
  * Only for a page the walk marked `verified` and named the reader of, and whose report is the identity the address fixes (the hop of a page the walk checked is that record); the page is then held to the reader's
  * rating (`LoadedFrom.checkedBy`). Undefined for any other page, which a provider is asked about under its address.
  */
