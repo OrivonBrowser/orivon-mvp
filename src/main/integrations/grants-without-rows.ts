@@ -1,6 +1,7 @@
 // What a start does about the grants the broker holds for an integration's principal that no row of the registry lists. An install writes the grants before it lists the row and takes them back
 // when it is refused or cut short; a take-back that failed (a ledger that could not be written) leaves grants with no row, and a later install of the same declaration, or a site that
 // offers it to run for itself, would meet grants nobody asked for. The browser takes them back at the start, once the rows are read and between installs, and says how many integrations it did it for.
+// An integration holds code grants, capability kinds, or both, so a principal is found through the ledger of either.
 // It judges each principal alone and spares what it cannot tell:
 // - a principal a row lists, a built-in row included, or that a grant record or a record this build cannot read names;
 // - one whose site's rows were not all read, and the whole pass while a file of the registry cannot be used or in a private session, whose rows are a view of the profile's;
@@ -19,8 +20,8 @@ export interface GrantsWithoutRows {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'loadedWholeFor' | 'unreadPrincipalsOf' | 'blockedFiles' | 'privateSession'>
   /** Which integrations hold grants (`integrationPrincipals`) and takes back everything stored for one (`forgetPrincipal`). */
   readonly use: Pick<BrokerUseMethods, 'integrationPrincipals' | 'forgetPrincipal'>
-  /** Takes back the capability kinds the broker holds for an integration's principal. */
-  readonly broker: Pick<Broker, 'forgetOrigin'>
+  /** Which integrations hold capability kinds (`integrationPrincipalsWithKinds`) and takes them back (`forgetOrigin`). */
+  readonly broker: Pick<Broker, 'forgetOrigin' | 'integrationPrincipalsWithKinds'>
   /** Whether a site's own integration is chosen to run on the fly: it holds its grants with no row, and keeps them. */
   readonly onTheFly: (principal: Principal) => boolean
   readonly log: (message: string) => void
@@ -49,8 +50,8 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
   if (integrations.privateSession || integrations.blockedFiles().length > 0) return NOTHING
   let held: readonly Principal[]
   try {
-    // A list that leaves some out would hide a grant, so the broker throws rather than give one: nothing is taken back then.
-    held = use.integrationPrincipals()
+    // A list that leaves some out would hide a grant, so the broker throws rather than give one: nothing is taken back then. An integration that holds capability kinds and no code grant is named by the second list alone.
+    held = [...new Set([...use.integrationPrincipals(), ...await broker.integrationPrincipalsWithKinds()])]
   } catch (error) {
     log(`[integrations] the integrations that hold grants could not be listed, so none that no row lists was looked at: ${failureDetail(error) ?? 'unknown failure'}`)
     return NOTHING
@@ -68,7 +69,7 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
       continue
     }
     try {
-      // The capability kinds go first: the code grants are what lists this principal at the next start, so a step that fails leaves it to be found again.
+      // The capability kinds go first: the code grants (or the kinds themselves, for a principal that has no code grant) list this principal at the next start, so a step that fails leaves it to be found again.
       await broker.forgetOrigin(principal)
       use.forgetPrincipal(principal)
       forgotten++

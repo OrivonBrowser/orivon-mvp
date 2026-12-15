@@ -201,6 +201,12 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const refusals = refusedNow(item.declaration, deps.standards, item.leftOff)
     if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
+    // The code grants a take-back that failed left for this principal are not this install's: it starts from none, and one that cannot clear them is not saved.
+    try { deps.use.forgetPrincipal(principal) } catch (error) {
+      console.warn(`[integrations] the code grants held for an integration could not be cleared before it was added: ${String(error)}`)
+      noteProblem({ area: 'integration', summary: 'An integration was not added because permissions held for it from before could not be cleared.', code: 'install-grants-not-cleared' })
+      return refused(notSaved())
+    }
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
     // The kinds the declaration lists are granted as the person accepted them, over exactly the patterns it names; the record holds none of them.

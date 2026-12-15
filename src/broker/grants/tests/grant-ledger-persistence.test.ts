@@ -481,4 +481,34 @@ describe('an integration\'s principal, on the disk', () => {
       expect(readdirSync(join(dir, 'grants')).filter((entry) => existsSync(join(dir, 'grants', entry, 'grants.json')))).toEqual([originHash(APP)])
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
+
+  it('lists the integrations that hold a capability kind, stored or live, and never a site or an integration that holds none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-principal-'))
+    const SESSION = 'integration:http://127.0.0.1:8080#node'
+    const declared: Manifest = { ...manifestWith('1.0.0'), capabilities: { net: { tcp: { listen: { local: ['30000-30010'] } } } } }
+    const sorted = async (broker: ReturnType<typeof createBroker>): Promise<readonly string[]> => [...await broker.integrationPrincipalsWithKinds()].sort()
+    try {
+      const first = fresh(dir)
+      for (const origin of [APP, PRINCIPAL, SIBLING, SESSION]) await first.registerApp(origin, declared)
+      await first.grant(APP, 'tcp.listen.local', ['30000'])
+      await first.grant(PRINCIPAL, 'tcp.listen.local', ['30001-30002'])
+      await first.grant(SESSION, 'tcp.listen.local', ['30003'])
+      // The one that was registered and granted nothing holds no kind: it is not named.
+      expect(await sorted(first)).toEqual([PRINCIPAL, SESSION].sort())
+
+      // After a restart only the stored one is, with no registration of its own: that is how a start finds what no row lists.
+      const second = fresh(dir)
+      expect(await sorted(second)).toEqual([PRINCIPAL])
+      await second.registerApp(SIBLING, declared)
+      await second.grant(SIBLING, 'tcp.listen.local', ['30004'])
+      expect(await sorted(second)).toEqual([PRINCIPAL, SIBLING].sort())
+
+      // A stored file whose last kind was revoked holds none, and a forgotten principal is named no more.
+      await second.revokePersisted(PRINCIPAL, 'tcp.listen.local')
+      expect(await sorted(second)).toEqual([SIBLING])
+      await second.forgetOrigin(SIBLING)
+      expect(await sorted(second)).toEqual([])
+      expect(await sorted(fresh(dir))).toEqual([])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
 })

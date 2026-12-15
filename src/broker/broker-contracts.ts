@@ -495,4 +495,6 @@ export interface Broker extends BrokerPresenceGrants {
    * when a stored file could not be removed, and the sites whose file was refused keep their grants.
    */
   forgetAllSiteCodeGrants(): Promise<void>
+  /** The principals of the integrations the grant ledger holds a capability kind for, stored or live, never a site's or an extension's. Main's alone, for the start pass that takes back what no installed integration lists: it lists and grants nothing. */
+  integrationPrincipalsWithKinds(): Promise<readonly string[]>
 }
