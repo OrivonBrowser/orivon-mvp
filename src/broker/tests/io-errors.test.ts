@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_FAILED, NETWORK_TIMED_OUT, closedPortRefusal, dialRefusal, dialTimedOut, endedBeforePeer, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
+import { NETWORK_FAILED, NETWORK_TIMED_OUT, closedPortRefusal, dialRefusal, dialTimedOut, endedBeforePeer, timedOutAtClosedPort, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
 import { fail } from '../errors.js'
 
 describe('isOrivonError', () => {
@@ -167,19 +167,21 @@ describe('the words of a refused or failed dial', () => {
     expect([worded.code, worded.message, worded.platformCode]).toEqual(['unreachable', NETWORK_FAILED, 'ECONNREFUSED'])
   })
 
-  it('takes the port out of the timeout the adapter worded, keeping its code and the system\'s word: a held port\'s timeout names no port, nor does a closed port\'s', () => {
-    const worded = dialRefusal(fail('timeout', 'connecting to port 23457 exceeded 30000ms', undefined, 'ETIMEDOUT')) as { code: string, message: string, platformCode?: string }
+  it('leaves every other rejection as it came: another code keeps its words, a raw error is left to mapIoError', () => {
+    const timeout = fail('timeout', 'connecting to port 23457 exceeded 30000ms')
+    const raw = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:23457'), { code: 'ECONNREFUSED' })
+
+    expect(dialRefusal(timeout)).toBe(timeout)
+    expect(dialRefusal(raw)).toBe(raw)
+  })
+
+  it('takes the port out of the timeout of a dial of the port kept closed, keeping its code and the system\'s word, and leaves another rejection as it came', () => {
+    const worded = timedOutAtClosedPort(fail('timeout', 'connecting to port 23999 exceeded 30000ms', undefined, 'ETIMEDOUT')) as { code: string, message: string, platformCode?: string }
+    const revoked = fail('revoked', 'the dial was abandoned')
 
     expect([worded.code, worded.message, worded.platformCode]).toEqual(['timeout', NETWORK_TIMED_OUT, 'ETIMEDOUT'])
     expect(NETWORK_TIMED_OUT).not.toMatch(/\d/)
-  })
-
-  it('leaves every other rejection as it came: another code keeps its words, a raw error is left to mapIoError', () => {
-    const revoked = fail('revoked', 'the dial was abandoned')
-    const raw = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:23457'), { code: 'ECONNREFUSED' })
-
-    expect(dialRefusal(revoked)).toBe(revoked)
-    expect(dialRefusal(raw)).toBe(raw)
+    expect(timedOutAtClosedPort(revoked)).toBe(revoked)
   })
 
   it('tells a dial that gave up waiting from every other rejection', () => {

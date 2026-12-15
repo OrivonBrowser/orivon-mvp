@@ -10,7 +10,7 @@ import type { HandleTable } from '../handles/handles.js'
 import type { FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { closedPortRefusal, dialRefusal, dialTimedOut, mapIoError } from '../io-errors.js'
+import { closedPortRefusal, dialRefusal, dialTimedOut, mapIoError, timedOutAtClosedPort } from '../io-errors.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
@@ -213,8 +213,11 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           try {
             dialed = await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses)
           } catch (error) {
-            // A closed loopback port never leaves a connection unanswered: a dial of the port kept closed that gave up waiting means something took it and holds the connection.
-            if (decoy !== undefined && dialTimedOut(error)) deps.closedPort?.taken(decoy)
+            // A closed loopback port never leaves a connection unanswered: a dial of the port kept closed that gave up waiting means something took it and holds the connection, and its words name that port.
+            if (decoy !== undefined && dialTimedOut(error)) {
+              deps.closedPort?.taken(decoy)
+              throw timedOutAtClosedPort(error)
+            }
             throw dialRefusal(error)
           }
           if (decoy !== undefined) {

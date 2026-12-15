@@ -13,7 +13,7 @@ import type {
   CreateBrokerOptions, DialedSecureSocket, DialedSocket, FailableSecureTcpSocket, SecureDialOptions, SecureDialTarget
 } from '../broker-contracts.js'
 import { fail } from '../errors.js'
-import { closedPortRefusal, dialRefusal, dialTimedOut, endedBeforePeer, mapTlsError } from '../io-errors.js'
+import { closedPortRefusal, dialTimedOut, endedBeforePeer, mapTlsError, timedOutAtClosedPort } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
@@ -89,18 +89,12 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
    * the system gives the code, the words and the time of any closed port, and the credentials are checked first, as they are for any dial. A rejection that ended before a peer answered is forwarded
    * as a closed port's is. Anything past the connect (a handshake or a verification failure), a dial that gave up waiting (a closed loopback port never leaves one unanswered, so something took
    * the port and holds the connection, a stalled handshake included) or a success means something answers there: the connection is closed unread, the port is replaced, and the caller is told what a closed port tells,
-   * or in port-free words that it timed out. A dial that gave up waiting is worded with no host and no port, held or not. With no such port picked, a held port is refused at once (`closedPortRefusal`).
+   * or in port-free words that it timed out (the adapter's own name the host and the port kept closed). With no such port picked, a held port is refused at once (`closedPortRefusal`).
    */
   async function dialSecureOrClosed (target: SecureDialTarget, held: boolean, via: (target: SecureDialTarget) => Promise<DialedSecureSocket>): Promise<DialedSecureSocket> {
     const decoy = held ? deps.closedPort?.current() : undefined
     if (held && decoy === undefined) throw closedPortRefusal()
-    if (decoy === undefined) {
-      try {
-        return await via(target)
-      } catch (error) {
-        throw dialTimedOut(error) ? dialRefusal(error) : error
-      }
-    }
+    if (decoy === undefined) return await via(target)
     const addresses = target.addresses?.filter((address) => reachesThisComputer([address]))
     if (addresses === undefined ? !reachesThisComputer([target.host]) : addresses.length === 0) throw closedPortRefusal()
     let dialed: DialedSecureSocket
@@ -109,7 +103,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     } catch (error) {
       if (dialTimedOut(error)) {
         deps.closedPort?.taken(decoy)
-        throw dialRefusal(error)
+        throw timedOutAtClosedPort(error)
       }
       if (endedBeforePeer(error)) throw error
       deps.closedPort?.taken(decoy)
