@@ -230,22 +230,14 @@ describe('the document\'s half of a call with proof and of a call that failed in
   })
 })
 
-describe('what an integration page says of a name\'s other records, in the main world', () => {
-  it('hands the word to the bridge with the call, for every function of the handle, and only when one was said', async () => {
+describe('what an integration page puts in the options of `use`, in the main world', () => {
+  it('hands the bridge a call with nothing of an option it does not know, whatever the value of it', async () => {
     const { api, called } = standing(() => 1)
-    for (const word of ['inherited', 'set', 'unknown']) {
+    for (const word of ['inherited', 'set', 'unknown', 'always', true, 1, null, '']) {
       const handle = await api.use(CODE, { otherRecords: word })
       await handle.chainId()
-      expect(called.at(-1), word).toEqual([CODE, 'chainId', [], undefined, undefined, word])
+      expect(called.at(-1), String(word)).toEqual([CODE, 'chainId', [], undefined, undefined])
     }
-    await (await api.use(CODE)).chainId()
-    expect(called.at(-1)).toEqual([CODE, 'chainId', [], undefined, undefined])
-  })
-
-  it('refuses another word before the bridge hears of it', async () => {
-    const { api, called } = standing(() => 1)
-    for (const word of ['always', true, 1, null, '']) await expect(api.use(CODE, { otherRecords: word }), String(word)).rejects.toMatchObject({ code: 'invalid' })
-    expect(called).toEqual([])
   })
 })
 

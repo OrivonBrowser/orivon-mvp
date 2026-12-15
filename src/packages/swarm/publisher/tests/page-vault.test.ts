@@ -91,8 +91,10 @@ describe('the secrets the publisher keeps', () => {
     expect(await sealing.read('fk-9')).toEqual({ state: 'none' })
     expect(await reading(failing(Object.assign(new Error('calling too frequently'), { code: 'limit' })))).toEqual({ state: 'refused' })
     expect(await reading(failing(Object.assign(new Error('bytes this origin did not produce'), { code: 'invalid' })))).toEqual({ state: 'unreadable' })
-    expect(await reading(failing(new Error('locked')))).toEqual({ state: 'unreadable' })
-    expect(await reading(failing(null))).toEqual({ state: 'unreadable' })
+    // Anything else the browser or the store answers says nothing of the record: it is a read to ask again, never a key another version wrote.
+    for (const code of ['timeout', 'internal', 'denied', 'unavailable']) expect(await reading(failing(Object.assign(new Error('the call failed'), { code })))).toEqual({ state: 'refused' })
+    expect(await reading(failing(new Error('locked')))).toEqual({ state: 'refused' })
+    expect(await reading(failing(null))).toEqual({ state: 'refused' })
     // A secret that is kept and has no keyring now is unreadable, and `get` answers undefined for every read that is not `ok`.
     const vault = createPageVault({ store, secrets: undefined })
     await vault.ready()
@@ -101,6 +103,63 @@ describe('the secrets the publisher keeps', () => {
     const refused = createPageVault({ store, secrets: failing(Object.assign(new Error('x'), { code: 'limit' })) })
     await refused.ready()
     expect(await refused.get('fk-1')).toBeUndefined()
+  })
+
+  it('tells a store that failed to give the ciphertext back from one that lost it, and a secret that opens to no text from one that opens', async () => {
+    const store = createMemoryStore()
+    const sealing = createPageVault({ store, secrets: keyring() })
+    await sealing.ready()
+    await sealing.put('fk-1', 'the key')
+    const failing = { ...store, get: async (): Promise<never> => { throw new Error('the page\'s storage failed') } }
+    const broken = createPageVault({ store: failing, secrets: keyring() })
+    await broken.ready()
+    expect(await broken.read('fk-1')).toEqual({ state: 'refused' })
+    const lost = createPageVault({ store: { ...store, get: async () => undefined }, secrets: keyring() })
+    await lost.ready()
+    expect(await lost.read('fk-1')).toEqual({ state: 'unreadable' })
+    const notText = createPageVault({ store, secrets: { ...keyring(), decrypt: async () => new Uint8Array([0xff, 0xfe, 0xfd]) } })
+    await notText.ready()
+    expect(await notText.read('fk-1')).toEqual({ state: 'unreadable' })
+  })
+
+  it('asks the keyring again after the browser refused the question, and keeps the answer once it gave one', async () => {
+    const store = createMemoryStore()
+    const refusal = Object.assign(new Error('calling too frequently'), { code: 'limit' })
+    const answers: Array<boolean | Error> = [refusal, refusal, true]
+    let asked = 0
+    const secrets: SecretsApi = { ...keyring(), available: async () => { const next = answers[asked] ?? true; asked += 1; if (next instanceof Error) throw next; return next } }
+    const vault = createPageVault({ store, secrets })
+    await vault.ready()
+    // While the browser will not say whether a keyring seals, a secret is not kept for this run only without the caller knowing: it is not kept.
+    expect(await vault.persistent()).toBe(false)
+    expect(await vault.put('fk-1', 'the key')).toBe(false)
+    expect(vault.has('fk-1')).toBe(false)
+    expect(await store.keys()).toEqual([])
+    // The next call asks again, and what it is told is sealed in the store.
+    expect(await vault.put('fk-2', 'the next key')).toBe(true)
+    expect(await vault.persistent()).toBe(true)
+    expect(await store.keys()).toEqual([`${VAULT_PATH_PREFIX}fk-2`])
+    expect(await vault.read('fk-2')).toEqual({ state: 'ok', secret: 'the next key' })
+    expect(await vault.put('fk-3', 'another')).toBe(true)
+    // Two refused questions and the answer after them, and no fourth question: an answer is kept for the run.
+    expect(asked).toBe(3)
+  })
+
+  it('asks again after any refusal of the question, and keeps the answer "no keyring" for the run', async () => {
+    for (const code of ['timeout', 'internal', 'denied']) {
+      let asked = 0
+      const secrets: SecretsApi = { ...keyring(), available: async () => { asked += 1; if (asked === 1) throw Object.assign(new Error('refused'), { code }); return true } }
+      const vault = createPageVault({ store: createMemoryStore(), secrets })
+      expect(await vault.persistent()).toBe(false)
+      expect(await vault.persistent()).toBe(true)
+      expect(asked).toBe(2)
+    }
+    let asked = 0
+    const none: SecretsApi = { ...keyring(), available: async () => { asked += 1; return false } }
+    const vault = createPageVault({ store: createMemoryStore(), secrets: none })
+    expect(await vault.put('fk-1', 'x')).toBe(true)
+    expect(await vault.persistent()).toBe(false)
+    expect(asked).toBe(1)
   })
 
   it('leaves the files of the node alone, whatever else the store holds', async () => {

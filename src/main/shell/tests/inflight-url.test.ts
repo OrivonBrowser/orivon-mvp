@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { trackInflightUrl } from '../inflight-url.js'
+import { endTypedSearchUnless, sameAddress, trackInflightUrl } from '../inflight-url.js'
 import type { TabRecord } from '../tab-types.js'
 
 function setup (shown = true): { wc: EventEmitter, record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget'> } {
@@ -143,5 +143,92 @@ describe('a view the tab has swapped out', () => {
     back()
     old.emit('did-fail-load', {}, -105, 'x', 'https://old.example/', true)
     expect(record.inflightTarget).toBe('https://slow.example/')
+  })
+})
+
+describe('the search a person typed, shown while it loads', () => {
+  const SEARCH = 'https://engine.example/#/search?q=cats'
+  function typed (): { wc: EventEmitter, record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> } {
+    const wc = new EventEmitter()
+    const record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> = { typedSearch: SEARCH }
+    trackInflightUrl(wc as never, record, () => true)
+    return { wc, record }
+  }
+
+  it('is kept while its navigation starts and is under way', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start(SEARCH))
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it('is kept when the view stops loading its blank page before the search starts', () => {
+    const { wc, record } = typed()
+    wc.emit('did-stop-loading')
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it.each([
+    ['commits', 'did-navigate', [{}, SEARCH]],
+    ['stops loading', 'did-stop-loading', []],
+    ['fails in the main frame', 'did-fail-load', [{}, -105, 'x', SEARCH, true]],
+    ['is cancelled before it commits', 'did-fail-provisional-load', [{}, -3, 'ERR_ABORTED', SEARCH, true]]
+  ])('ends with the load that %s', (_label, event, args) => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start(SEARCH))
+    wc.emit(event, ...args)
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('ends when another address starts to load in its place', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start('https://other.example/'))
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('ends when the page takes the search at once, in the document it is in, which has no commit of its own', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start(SEARCH, { isSameDocument: true }))
+    expect(record.typedSearch).toBeUndefined()
+    expect(record.inflightUrl).toBeUndefined()
+  })
+
+  it('is kept by a same-document move of the page to another address, which is not the search\'s load', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start('https://engine.example/#/site/x', { isSameDocument: true }))
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it('is not ended by a same-document load of a view the tab no longer shows', () => {
+    const wc = new EventEmitter()
+    const record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> = { typedSearch: SEARCH }
+    trackInflightUrl(wc as never, record, () => false)
+    wc.emit('did-start-navigation', start(SEARCH, { isSameDocument: true }))
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it('is not ended by the events of a view the tab no longer shows', () => {
+    const wc = new EventEmitter()
+    const record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> = { typedSearch: SEARCH }
+    trackInflightUrl(wc as never, record, () => false)
+    wc.emit('did-navigate', {}, 'https://old.example/')
+    wc.emit('did-stop-loading')
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+})
+
+describe('the address a typed search is loading, when another load takes the tab\'s place', () => {
+  const SEARCH = 'https://engine.example/#/search?q=cats'
+
+  it('ends for the load of another address', () => {
+    const record: Pick<TabRecord, 'typedSearch'> = { typedSearch: SEARCH }
+    endTypedSearchUnless(record, 'https://held.example/back')
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('stays for the load of the search itself, however the address is written', () => {
+    const record: Pick<TabRecord, 'typedSearch'> = { typedSearch: SEARCH }
+    endTypedSearchUnless(record, 'https://ENGINE.example:443/#/search?q=cats')
+    expect(record.typedSearch).toBe(SEARCH)
+    expect(sameAddress(SEARCH, 'https://engine.example/#/search?q=dogs')).toBe(false)
   })
 })

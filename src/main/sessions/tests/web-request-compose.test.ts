@@ -98,4 +98,74 @@ describe('composeWebRequest', () => {
     const result = await composeWebRequest(handlers, { url: 'https://a.example/' }, 'https://a.example/', SEED, cancelled, onError)
     expect(result.log).toEqual(['registered-first', 'registered-second'])
   })
+
+  describe('an answer the chain cannot read', () => {
+    const URL_ASKED = 'https://a.example/'
+
+    it('is no opinion: the chain resolves from what the handlers before left, and never rejects', async () => {
+      const onError = vi.fn()
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        handler('before', 1),
+        { order: 2, matches: matchAll, run: () => undefined as unknown as Result },
+        handler('after', 3)
+      ]
+      await expect(composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)).resolves.toEqual({ log: ['before', 'after'] })
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError).toHaveBeenCalledWith(expect.any(TypeError), 2)
+    })
+  })
+
+  describe('a handler whose predicate throws', () => {
+    const URL_ASKED = 'https://a.example/'
+    const throwing = (): boolean => { throw new Error('matches boom') }
+
+    it('is told to onError by its order and the handler after it still cancels', async () => {
+      const onError = vi.fn()
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        { order: 1, matches: throwing, run: (_d, soFar) => ({ log: [...soFar.log, 'A'] }) },
+        { order: 2, matches: matchAll, run: (_d, soFar) => ({ cancel: true, log: [...soFar.log, 'B'] }) }
+      ]
+      const result = await composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)
+      expect(result).toEqual({ cancel: true, log: ['A', 'B'] })
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'matches boom' }), 1, 'matches')
+    })
+
+    it('is counted as a match: its own run decides, and a run that cancels cancels the request', async () => {
+      const onError = vi.fn()
+      const run = vi.fn((_d: Details, soFar: Result): Result => ({ cancel: true, log: [...soFar.log, 'gate'] }))
+      const later = vi.fn((_d: Details, soFar: Result): Result => ({ log: [...soFar.log, 'later'] }))
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        { order: 1, matches: throwing, run },
+        { order: 2, matches: matchAll, run: later }
+      ]
+      const result = await composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)
+      expect(result).toEqual({ cancel: true, log: ['gate'] })
+      expect(run).toHaveBeenCalledTimes(1)
+      expect(later).not.toHaveBeenCalled()
+    })
+
+    it('resolves, and never rejects, whichever handler throws and whatever the report does', async () => {
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        { order: 1, matches: throwing, run: () => { throw new Error('run boom') } },
+        { order: 2, matches: throwing, run: (_d, soFar) => ({ log: [...soFar.log, 'ran'] }) },
+        handler('plain', 3)
+      ]
+      const reporting = vi.fn((): void => { throw new Error('the report failed') })
+      await expect(composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, reporting)).resolves.toEqual({ log: ['ran', 'plain'] })
+      expect(reporting).toHaveBeenCalledTimes(3)
+    })
+
+    it('asks the handlers that do not throw as before, and tells onError once per throw, in the order of each handler', async () => {
+      const onError = vi.fn()
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        handler('first', 1),
+        { order: 7, matches: throwing, run: (_d, soFar) => ({ log: [...soFar.log, 'seven'] }) },
+        { order: 9, matches: () => false, run: () => { throw new Error('not asked') } }
+      ]
+      const result = await composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)
+      expect(result.log).toEqual(['first', 'seven'])
+      expect(onError.mock.calls.map((call) => call[1])).toEqual([7])
+    })
+  })
 })

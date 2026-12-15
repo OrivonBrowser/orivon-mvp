@@ -13,6 +13,7 @@ import { isLocalPartition } from '../local-files/partition.js'
 import type { TabRecord } from './tab-types.js'
 import type { NavigationReferrer } from './navigation-referrer.js'
 import { applyTabSignals } from './tab-signals.js'
+import { endTypedSearchUnless } from './inflight-url.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
 import { holdSessionStorage, readSessionStorage, SESSION_STORAGE_CARRY_FLAG, showsOriginOf } from './session-storage-handoff.js'
@@ -184,6 +185,8 @@ function swapView (
   if (storage !== undefined && parked === undefined) holdSessionStorage(newView.webContents, storage)
   record.view = newView
   record.partition = nextPartition
+  // The events of the view being left are ignored from here on, so a typed search it was loading ends here unless this swap is the one that loads it.
+  endTypedSearchUnless(record, target)
   record.isDashboardTab = dashboard
   delete record.dashboardUrl
   record.internalPage = null

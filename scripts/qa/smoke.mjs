@@ -527,9 +527,10 @@ async function main () {
     // What this check proves, precisely: parseOmniboxInput's `search` branch
     // reaches loadURL with the exact right target, through the real
     // renderer -> IPC -> TabManager path. What it does NOT prove, and cannot,
-    // is that the engine answered -- the address bar shows the tab's
-    // webContents.getURL(), and Chromium commits the REQUESTED url even when
-    // it serves an error page instead. An earlier version of this check
+    // is that the engine answered -- the address bar shows the address the
+    // search is loading (pending) from the moment its load starts, and after
+    // that the tab's webContents.getURL(), and Chromium commits the REQUESTED
+    // url even when it serves an error page instead. An earlier version of this check
     // claimed to exercise a real network round trip and forbade "mocking" it;
     // that claim was false -- it passed identically with DNS blackholed, which
     // is how the discrepancy was found. Making it a genuine round-trip test
@@ -542,8 +543,9 @@ async function main () {
     // Nothing is known yet of where the Explore name's page lives, so the bar
     // shows the name bare, with no scheme.
     const wantSearch = { address: expectedSearchUrl.replace(/^https:\/\//, '') }
-    // The tab shows the name once its page is committed, and the page of a name is first checked by the ENS and Ethereum light client packages. The run
-    // has no network, so the check ends in the page that says so, after the packages' retries: seconds more than the wait of a loopback page.
+    // The bar shows the name while the page of the name is still waiting for its first check by the ENS and Ethereum light client packages, which the
+    // run has no network for, so the check ends in the page that says so after the packages' retries. This item reads the address the bar shows
+    // meanwhile, not the commit of the results page: it says nothing of those seconds, and the wait is the one of a loopback page.
     const search = await navigateTo(SEARCH_QUERY, wantSearch)
 
     checkTab('a plain-text address-bar entry resolves to an Explore search, not a URL', wantSearch, search)

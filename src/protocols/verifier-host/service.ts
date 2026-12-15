@@ -264,7 +264,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
     schemes === undefined ? undefined : code ? byRows({ ...rowDeps, readerCounts: readerCountsNow }, schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows(rowDeps, schemes, travels === 'direct' ? undefined : travels),
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined,
-    dns)
+    dns,
+    // The word that lifts the hold on a claimed scheme's page is the one the server holds a document to: asked of main afresh, since the mount outlives the answer.
+    readerCountsNow)
     everySites.push({ sites: made, code, registry: of })
     return made
   }

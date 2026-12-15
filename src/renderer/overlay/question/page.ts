@@ -251,6 +251,8 @@ export const questionPage: OverlayPage = {
       if (view.checkboxLabel !== undefined) {
         const box = h('input', { type: 'checkbox' })
         box.checked = ticked?.id === view.id && ticked.checked
+        // A pointer or key that lands while the panel arms must not tick the box: a redraw can put it where a button was a moment ago. A click on its label and Space on the box both arrive here as the box's own click.
+        box.addEventListener('click', (event) => { if (root.classList.contains('arming')) event.preventDefault() })
         box.addEventListener('change', () => { ticked = { id: view.id, checked: box.checked } })
         tick = box
       }

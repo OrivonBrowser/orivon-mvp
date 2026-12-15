@@ -12,7 +12,7 @@ import { ownerAt } from '../integration/owner.js'
 import type { OwnerAt } from '../integration/owner.js'
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from './manager-words.js'
 import { ensNameFromHost } from '../integration/name.js'
-import { contenthashCall, contenthashIn, recordsOf, setContenthashCall, setterOf } from '../integration/contenthash-forms.js'
+import { contenthashCall, contenthashIn, setContenthashCall, setterOf } from '../integration/contenthash-forms.js'
 import type { Setter } from '../integration/contenthash-forms.js'
 import { pickResolver } from '../integration/resolver-pick.js'
 import { chainClient, ChainLookup } from '../integration/chain-read.js'
@@ -42,8 +42,6 @@ export interface Managed {
   readonly data: Hex
   /** A composite resolver handed the name to `resolver`, as the ENSv1 mirror does for a name still held in ENSv1. */
   readonly mirrored: boolean
-  /** When the change would end the name's other records: it has none of its own and the resolver has a default (`inherited`), or it does not say. */
-  readonly otherRecords?: 'inherited' | 'unknown'
   /** The contenthash the resolver holds now: `0x` when it holds none. */
   readonly previous: Hex
   /** Every read was checked by the node that gave it. */
@@ -132,11 +130,9 @@ export async function readManagement (read: ChainRead, name: string, account: Ad
   if (tried.kind !== 'data') return owns ? { kind: 'unjudged', words: refused } : { kind: 'not-manager', owner: held.owner }
   const previous = contenthashIn(heldNow, setter)
   if (previous === null) return { kind: 'unjudged', words: CANNOT_READ_RESOLVER }
-  const records = setter === 'name' ? await recordsOf(read, resolver, name) : undefined
-  if (records !== undefined) replies.push(...records.replies)
   return {
     kind: 'ok', name, node, resolver, owner: held.owner, wrapped: held.wrapped, registry: held.registry, entry: held.entry, via: owns ? 'owner' : 'approved', setter, data, mirrored,
-    ...(records?.records === undefined ? {} : { otherRecords: records.records }), previous, ...provenAt(replies)
+    previous, ...provenAt(replies)
   }
 }
 

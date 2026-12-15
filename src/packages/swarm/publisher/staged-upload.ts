@@ -10,6 +10,7 @@ import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../node-protoco
 import type { NodeApi } from './node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE, TOO_MUCH } from './page-words.js'
 import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from './own-node-page-words.js'
+import { NODE_WORDS } from './own-node/words.js'
 import { REPLY_MARGIN_MS } from './ports.js'
 import type { NodeKind, NotUploaded, Uploaded } from './ports.js'
 import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
@@ -90,7 +91,7 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
   /** The batch the files are stamped with, or why none can be, in the words a page may say; `none` is told when the node listed its storage and none of it has room. */
   async function batchFor (target: StagedTarget, needed: number, signal: AbortSignal, none: () => void): Promise<string> {
     const listed = await target.node.stamps(signal)
-    if (!listed.ok) return sentNothing(target.kind === 'own' && listed.because === 'unauthorized' ? OWN_NODE_PAGE_WORDS.token : target.kind === 'own' ? OWN_NODE_PAGE_WORDS.noStorage : NOT_LISTED)
+    if (!listed.ok) return sentNothing(listed.because === 'token-unread' ? NODE_WORDS.tokenRead : target.kind === 'own' && listed.because === 'unauthorized' ? OWN_NODE_PAGE_WORDS.token : target.kind === 'own' ? OWN_NODE_PAGE_WORDS.noStorage : NOT_LISTED)
     const choice = chooseBatch(listed.stamps, needed, target.kind)
     if (choice.ok) return choice.batch.batchId
     none()

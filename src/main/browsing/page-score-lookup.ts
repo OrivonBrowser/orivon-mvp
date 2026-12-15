@@ -26,6 +26,7 @@ import type { PageMark } from './page-mark.js'
 import { contentOfAddress, originOfContentId } from './scheme-content.js'
 import type { SchemeContent, SpellAddress } from './scheme-content.js'
 import { readHomeAtRoot } from './site-home.js'
+import { shownAt } from './shown-name.js'
 
 /** Explore asks about some sixty sites on one load. */
 export const PAGE_LOOKUP_CAPACITY = 128
@@ -39,7 +40,7 @@ const SCHEME_ADDRESS = /^([a-z][a-z0-9]{0,30}):\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
-  /** The content CID the name `host` names, resolved through the name resolvers the person has on as a tab's load resolves a name, in `partition`, without the record an installed site pinned; undefined or a throw when it does not resolve. */
+  /** The content CID the name or address `host` names now, resolved as a tab's load resolves it, in `partition`, without the record an installed site pinned: for content that moves under one address (a feed) the content it stands at now; undefined or a throw when it does not resolve or no reader checked it. */
   readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
   /** How the integration serving a scheme spells a name, asked for the page at `partition` (`verifierCanonical`); undefined when it refuses, fails or does not answer in time. Asked only for a spelling that is no content id's own. */
   readonly canonicalName: SpellAddress
@@ -69,8 +70,11 @@ type Content = { readonly cid: string, readonly origin: string }
 
 type Named = { readonly kind: 'content', readonly at: SchemeContent } | { readonly kind: 'name', readonly host: string }
 
-/** What a score is asked about: the identifier a provider files it under, what the address named, and the content a manifest can be read from (only for a content id). */
-interface Target { readonly id: string, readonly named: Named | undefined, readonly content: Content | undefined }
+/**
+ * What a score is asked about: the identifier a provider files it under, what the address named, and the content a manifest can be read from (only for a content id).
+ * `placed`: where the page is shown when the address is not the content's own, which a typed address that stands at content of its own (a feed) never is.
+ */
+interface Target { readonly id: string, readonly named: Named | undefined, readonly content: Content | undefined, readonly placed?: ShownAt }
 
 /** The host of `address` when it names a name under a top-level domain a name resolver holds (the address table says which), typed bare or over https. */
 function nameHostOf (address: string): string | undefined {
@@ -111,7 +115,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   function clientFor (caller: string): MixedScoreClient {
     let client = clients.get(caller)
     if (client === undefined) {
-      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now, qualifyNames: false })
+      client = createMixedScoreClient({ sources: deps.sources, ...(deps.joined === undefined ? {} : { joined: deps.joined }), mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now, qualifyNames: false })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
       clients.delete(caller)
@@ -122,12 +126,21 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
 
   /**
    * What a score is asked about for `named`: the content a name resolves to is filed under its content id, and the origin the shield would show it at is the name's own; content an address names
-   * is filed under the identifier of its record type, and has a root to read a manifest from only when that identifier is a content id.
+   * is filed under the identifier of its record type, and has a root to read a manifest from only when that identifier is a content id. A typed address of a content id is read as a name is, now, inside this
+   * lookup: one whose content is that id is the content's own address, and one that stands at content of its own (a feed, whose id names a pointer that stays the same while the content moves) is asked about
+   * the content it stands at now, placed as the shield places that address, and is not the content's own address. An address that cannot be read now names nothing.
    */
-  async function targetOf (named: Named, caller: string): Promise<Target | undefined> {
+  async function targetOf (named: Named, caller: string, routed: boolean): Promise<Target | undefined> {
     if (named.kind === 'content') {
       const { at } = named
-      return { id: at.identity, named, content: at.kind === 'cid' ? { cid: at.name, origin: at.origin } : undefined }
+      if (at.kind !== 'cid') return { id: at.identity, named, content: undefined }
+      // A routed app's lookup resolves nothing in the verifier (its route is not the verifier's), and no provider on asks nothing, so the address is read by its own id there: an address that stands at content of its own is asked about by the id of its pointer.
+      if (routed || (await clientFor(caller).verdictFor(undefined, undefined, caller)).verdict.status === 'off') return { id: at.identity, named, content: { cid: at.name, origin: at.origin } }
+      const now = canonicalContentId(await deps.resolveNameContent(new URL(at.origin).hostname, caller) ?? '')
+      const id = now === undefined ? undefined : scoreIdOf({ kind: 'cid', value: now })
+      if (now === undefined || id === undefined) return undefined
+      if (id === at.identity) return { id: at.identity, named, content: { cid: at.name, origin: at.origin } }
+      return { id, named, content: { cid: now, origin: at.origin }, placed: shownAt(at.origin, id, false) }
     }
     const cid = canonicalContentId(await deps.resolveNameContent(named.host, caller) ?? '')
     const id = cid === undefined ? undefined : scoreIdOf({ kind: 'cid', value: cid })
@@ -138,7 +151,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   async function addressTarget (address: string, caller: string, routed: boolean): Promise<Target | undefined> {
     const named = await namedBy(address, caller, deps.canonicalName)
     // A routed app's lookup resolves no name in the verifier: the name's own route is not the app's.
-    return named === undefined || (routed && named.kind === 'name') ? undefined : await targetOf(named, caller)
+    return named === undefined || (routed && named.kind === 'name') ? undefined : await targetOf(named, caller, routed)
   }
 
   /**
@@ -146,10 +159,11 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
    * and at the content's own address, which needs no read. One that lists none keeps the content's manifest, which
    * a routed app's lookup may not read from a gateway.
    */
-  async function counts (verdict: Extract<ProviderVerdict, { status: 'judged' }>, named: Named | undefined, content: Content | undefined, routed: boolean): Promise<boolean> {
+  async function counts (verdict: Extract<ProviderVerdict, { status: 'judged' }>, target: Target, routed: boolean): Promise<boolean> {
+    const { named, content } = target
     const names = verdict.evaluation.names
     if (evaluationListsNames(verdict.evaluation)) {
-      const at: ShownAt = named?.kind === 'name' ? { kind: 'name', name: named.host } : { kind: 'own-address' }
+      const at: ShownAt = target.placed ?? (named?.kind === 'name' ? { kind: 'name', name: named.host } : { kind: 'own-address' })
       return judgedLevelCountsAt(nameBinding(names, at))
     }
     // An identifier that is not a content id names no place a manifest could bind it to, and no name can borrow it: the verdict is about exactly it.
@@ -175,7 +189,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     switch (verdict.status) {
       case 'judged': {
         const level = verdict.evaluation.trustlessity.level
-        const counted = await counts(verdict, target.named, target.content, routed)
+        const counted = await counts(verdict, target, routed)
         return { provider: verdict.provider.name, level: counted && (level === 1 || level === 2 || level === 3 || level === 4) ? level : null }
       }
       case 'no-score':
@@ -212,7 +226,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     switch (verdict.status) {
       case 'judged': {
         const level = verdict.evaluation.trustlessity.level
-        if (!isScoreLevel(level) || !await counts(verdict, target.named, target.content, routed)) return neutralMark('not-counted', mix.warnings)
+        if (!isScoreLevel(level) || !await counts(verdict, target, routed)) return neutralMark('not-counted', mix.warnings)
         const marks = deps.marksFor?.(verdict.provider.address)
         return { why: 'judged', level, provider: verdict.provider.name, look: lookOf(verdict.provider.name, marks?.marks, verdict.evaluation.mark, level, level), warnings: mix.warnings }
       }
