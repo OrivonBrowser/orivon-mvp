@@ -102,6 +102,27 @@ describe('isFromHost code-call, for the lane a call serves', () => {
   ])('refuses a lane that is %s', (_what, lane) => {
     expect(isFromHost({ ...call, lane })).toBe(false)
   })
+
+  it('accepts a call that says it is for a read made for no tab, or that says it is not, and one that says nothing', () => {
+    expect(isFromHost(call)).toBe(true)
+    expect(isFromHost({ ...call, background: true })).toBe(true)
+    expect(isFromHost({ ...call, background: false })).toBe(true)
+    expect(isFromHost({ ...call, lane: 'page', background: false })).toBe(true)
+  })
+
+  it('refuses a call that is both in the page lane and for a read made for no tab', () => {
+    expect(isFromHost({ ...call, lane: 'page', background: true })).toBe(false)
+  })
+
+  it.each([
+    ['a word', 'true'],
+    ['a number', 1],
+    ['null', null],
+    ['an object', { background: true }],
+    ['a list', [true]]
+  ])('refuses a call whose background mark is %s', (_what, background) => {
+    expect(isFromHost({ ...call, background })).toBe(false)
+  })
 })
 
 describe('isFromHost gather-call', () => {

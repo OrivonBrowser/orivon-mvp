@@ -23,7 +23,7 @@ export const STORAGE_WORKER_PATH = '/storage.js'
 
 /**
  * The loopback port the node's API listens on, one for every computer: the page holds it (`lifecycle.ts`) and the reader declares a connect to it. *Provisional*: a
- * port another program holds leaves the node off, with its condition saying so, until it is free.
+ * port another program or integration holds leaves the node off, with its condition and the report's `apiPort` word saying so, until the page loads again: the declaration holds this one port, so there is none to move to.
  */
 export const NODE_API_PORT = 24_451
 /** The node's trustless-gateway and keeping endpoint on loopback: the page reads and keeps through it for the sites it serves, by the connect pattern below. */

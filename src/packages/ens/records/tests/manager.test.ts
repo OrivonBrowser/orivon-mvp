@@ -241,21 +241,6 @@ describe('whether an account may change where a name on ENSv2 points', () => {
     expect(await readManagement(chainRead(world), 'app.garden.eth', OTHER, NEW_HASH)).toEqual({ kind: 'not-manager', owner: ME })
   })
 
-  it('warns that the other records of a name end when it has none of its own and the resolver has a default record, and does not when it has one', async () => {
-    const sub = 'app.garden.eth'
-    const inherited = v2({ [PERMISSIONED]: { kind: 'permissioned', roles: [ME], records: {}, fallback: OLD_HASH } })
-    expect(await readManagement(chainRead(inherited), sub, ME, NEW_HASH)).toMatchObject({ kind: 'ok', otherRecords: 'inherited' })
-    const own = v2({ [PERMISSIONED]: { kind: 'permissioned', roles: [ME], records: { [sub]: OLD_HASH }, fallback: OLD_HASH } })
-    expect(await readManagement(chainRead(own), sub, ME, NEW_HASH)).not.toHaveProperty('otherRecords')
-    const bare = v2({ [PERMISSIONED]: { kind: 'permissioned', roles: [ME], records: {} } })
-    expect(await readManagement(chainRead(bare), sub, ME, NEW_HASH)).not.toHaveProperty('otherRecords')
-  })
-
-  it('warns conditionally when the resolver does not say whether the name has a record of its own', async () => {
-    const world = { ...v2(), interfere: ({ fn }: { fn: string }) => (fn === 'getRecordId' ? 'revert' as const : undefined) }
-    expect(await readManagement(chainRead(world), NAME, ME, NEW_HASH)).toMatchObject({ kind: 'ok', otherRecords: 'unknown' })
-  })
-
   it('is not judged when the owner of the name cannot be read', async () => {
     const world = { ...v2(), interfere: ({ fn }: { fn: string }) => (fn === 'findOwner' ? 'lookup' as const : undefined) }
     expect(await readManagement(chainRead(world), NAME, ME, NEW_HASH)).toEqual({ kind: 'unjudged', words: CANNOT_READ_OWNER })

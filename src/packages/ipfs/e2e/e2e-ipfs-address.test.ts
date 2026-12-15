@@ -3,6 +3,7 @@
 // it (`https://<cid>.ipfs.orivon`), as a secure context, from blocks the
 // verifier checked. Driven through the test seam's gateways, so nothing
 // leaves the machine.
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
@@ -15,6 +16,18 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEO
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** Replaces the clipboard's writes in the main process by a recorder, so nothing reaches the machine, runs Copy web link on the tab in front, and returns the text it wrote ('' when none came). */
+async function copiedWebLink (app: ElectronApplication, chrome: Page): Promise<string> {
+  await app.evaluate(({ clipboard }) => {
+    const copied: string[] = []
+    ;(globalThis as unknown as { __copied: string[] }).__copied = copied
+    clipboard.writeText = (async (text: string) => { copied.push(text) }) as typeof clipboard.writeText
+  })
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('share.copyWebLink') })
+  await waitFor(async () => await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied.length > 0), 10_000)
+  return await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied.at(-1) ?? '')
+}
 
 it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link, and opens an ipns:// DNSLink name and a signed ipns:// key, each shown as its address', async () => {
   await runPhase('ipfs-address', async (check) => {
@@ -63,6 +76,10 @@ it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link,
       check(`it is a secure context, and its verified script ran (${JSON.stringify(page)})`, page.secure && page.ran === 'ran')
       check(`the gateway was asked for raw blocks (${String(gateway.requests.length)} requests)`, gateway.requests.some((r) => r.endsWith('?format=raw')))
 
+      // Copy web link writes the https address of the host the package lists for its `ipfs://` links, so the link opens in any browser.
+      const webLink = await copiedWebLink(app, chrome)
+      check(`Copy web link on an ipfs:// tab writes the package's own link host (${webLink})`, webLink === `https://${site}.ipfs.dweb.link/`)
+
       await view.click('#next')
       const followed = await waitForTab(chrome, { address: `ipfs://${linked}/`, title: 'linked fixture' })
       check(`an ipfs:// link in the page loads in the tab, shown as its address (${JSON.stringify(followed.info)})`, followed.ok)
@@ -77,6 +94,8 @@ it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link,
       check(`an ipns:// key opens the site its signed record names, shown as its address (${JSON.stringify(keyed.info)})`, keyed.ok)
       check('the page runs at the key\'s own origin', findViewShowing(app, chrome, `https://${key}.ipns.orivon/`) !== undefined)
       check('the gateway was asked for the key\'s signed record', gateway.requests.includes(`/ipns/${key}?format=ipns-record`))
+      const keyLink = await copiedWebLink(app, chrome)
+      check(`Copy web link on an ipns:// tab writes the package's own link host (${keyLink})`, keyLink === `https://${key}.ipns.dweb.link/`)
 
       await clickAddressBarRetrying(chrome, 'ipns://site.eth')
       const viaIpns = await waitForTab(chrome, { address: 'ipfs://site.eth/', title: 'ipfs fixture' })
@@ -87,6 +106,8 @@ it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link,
       const viaIpfs = await waitForTab(chrome, { address: 'ipfs://site.eth/', title: 'ipfs fixture' })
       check(`ipfs://site.eth/ does the same (${JSON.stringify(viaIpfs.info)})`, viaIpfs.ok)
 
+      expect(webLink).toBe(`https://${site}.ipfs.dweb.link/`)
+      expect(keyLink).toBe(`https://${key}.ipns.dweb.link/`)
       expect(typed.ok && followed.ok && named.ok && keyed.ok && viaIpns.ok && viaIpfs.ok).toBe(true)
       expect(page).toEqual({ origin: `https://${site}.ipfs.orivon`, secure: true, ran: 'ran' })
     } finally {

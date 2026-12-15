@@ -1,8 +1,7 @@
 // The change of where a `.eth` name points, as the record page makes it: it reads who controls the name and whether the person's account may change it (`manager.ts`), builds the
 // resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract the resolver's declaration lists (`../integration/declaration.ts`
 // `contracts`, which is how the sheet words it), sends what was signed through the person's nodes, and reads the name again once the nodes report the transaction as mined. A read through a site's `use` (the record page's) carries no proof and no block, so it is not ordered after the block that holds the transaction; one through an integration's own `use` is. It says, with
-// the call it asks the wallet to sign, what the name's other records are (`UseOptions.otherRecords`): an integration's own `use` honours it, a site's ignores it, and the sheet then draws the
-// cautious words as the browser's own. It holds no key and no node.
+// the call it asks the wallet to sign; the sheet draws the cautious words on the name's other records as the browser's own. It holds no key and no node.
 import { hexToBytes, keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
@@ -43,7 +42,7 @@ export interface SetRecordDeps {
   readonly wait?: (ms: number, signal: AbortSignal) => Promise<void>
 }
 
-type Use = (code: string, options?: { readonly groups?: readonly string[], readonly otherRecords?: 'inherited' | 'set' | 'unknown' }) => Promise<Record<string, ((...args: unknown[]) => Promise<unknown>) | undefined> | null>
+type Use = (code: string, options?: { readonly groups?: readonly string[] }) => Promise<Record<string, ((...args: unknown[]) => Promise<unknown>) | undefined> | null>
 
 const codeOf = (error: unknown): string | undefined => {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
@@ -77,8 +76,7 @@ export async function setRecord (context: Pick<IntegrationCallContext, 'use' | '
   const managed = await readManagement(read, name, account as `0x${string}`, hash)
   if (managed.kind === 'no-resolver' || managed.kind === 'not-manager') return { status: managed.kind }
   if (managed.kind === 'unjudged') throw deps.unavailable(managed.words)
-  // What this resolver knows of the name's other records, said with the call: the wallet draws it as this resolver's own word.
-  const signTransaction = await functionOf(context, deps, 'ETH_0_1', 'signTransaction', { groups: KEYS_GROUPS, otherRecords: managed.otherRecords ?? 'set' })
+  const signTransaction = await functionOf(context, deps, 'ETH_0_1', 'signTransaction', { groups: KEYS_GROUPS })
   let signed: unknown
   try {
     // `ETH_0_1.signTransaction` takes the call's data as bytes, as every function of the code does: the broker refuses a hexadecimal string there.

@@ -3,7 +3,7 @@
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { MAX_LISTED_ADDRESSES } from '../settings/address-checks.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
-import { handOnAddress } from '../shell/tab-address.js'
+import { addressIsPending, handOnAddress } from '../shell/tab-address.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 
 const MAX_TEXT = 2048
@@ -23,9 +23,9 @@ export function startupDomain (windows: Pick<WindowRegistry, 'findOwner'>): Inte
       if (request.type === 'currentPages') {
         const owner = windows.findOwner(caller.contents)
         if (owner === undefined) return []
-        // The page's own address, never a title or an icon (a name the bar shows bare is given by its https URL); Settings itself and the new tab page are not pages to open.
+        // The page's own address, never a title or an icon (a name the bar shows bare is given by its https URL); Settings itself, the new tab page and a bar that names an address still loading are not pages to open.
         const open = owner.tabs.getState().tabs
-          .filter((tab) => !tab.isInternal && !tab.isNewTab && isWebAddress(tab.displayUrl))
+          .filter((tab) => !tab.isInternal && !tab.isNewTab && !addressIsPending(tab) && isWebAddress(tab.displayUrl))
           .map(handOnAddress)
         return [...new Set(open)].slice(0, MAX_LISTED_ADDRESSES)
       }

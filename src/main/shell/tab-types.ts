@@ -63,6 +63,8 @@ export interface TabState {
   preview?: { readonly short: string }
   /** What the address bar may say about the connection: a warning, a mark for a local file, or nothing (browsing/connection.ts). */
   connection: Connection
+  /** Set while the address bar shows the address a typed search is loading, not the page the tab still holds (`TabRecord.typedSearch`): the chrome draws no mark for that address, since nothing of it has been checked, and no command that acts on a site takes the tab for one (tab-address.ts's `addressIsPending`). Absent when not. */
+  addressPending?: true
   /** Kept at the strip's start, narrow, and not closed by accident. */
   pinned: boolean
   /** The page's sound is switched off. */
@@ -370,6 +372,8 @@ export interface TabRecord {
   inflightUrl?: string
   /** Where that navigation leads now: `inflightUrl`, or the address a redirect of it has led to. Absent when none is in flight. */
   inflightTarget?: string
+  /** The address a search the person typed is loading, from the typing until the load commits, fails, stops or is taken at once in the document it is in, or a view swap loads another address (inflight-url.ts clears it where `inflightUrl` clears; tab-parking.ts's swap). The address bar and the tab's title show it meanwhile, in place of the page the tab still holds, and only while `inflightUrl` is this address (tab-state.ts). Never set for a page's own navigation or a typed address, only for text the address bar read as a search. Absent when none. */
+  typedSearch?: string
   /** Set on a tab that began as a popup a page opened with an opener (`popup-with-opener.ts`): the view Chromium made for it. While that is still the tab's `view` and it has committed nothing, the page that opened it can write into its empty document, which `webContents.opener` cannot say once that page has cut the link. Absent on a tab the browser opened itself and on one a link with a target opened. */
   popupWithOpener?: WebContentsView
   /** The temporary routed session this tab last left an app for, so Forward onto that page opens it in the same session and never directly (leaving-route.ts). */

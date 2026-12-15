@@ -4,6 +4,7 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
@@ -11,6 +12,7 @@ import type { NameDecision } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
+import type { BeforeSendHeadersHandler } from '../sessions/web-request-owner.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { pageOriginOf } from '../../protocols/verifier-host/partition-key.js'
 import { documentLoads } from './document-loads-store.js'
@@ -102,10 +104,13 @@ export function verifiedHostFilter (): WebRequestFilter {
  * A request the verifier hands to the shell (`shell-serves.ts`'s `isHandedToShell`) is also kept out of the
  * HTTP cache, read and write: the session's cache may hold bytes from before the site was served that the shell's check never
  * saw (see README.md's Design notes).
+ * A stamp that fails (the frame gone mid-request, a read of what a site keeps in this browser that rejects) cancels the request: passed on, it would reach the host
+ * with whatever partition and load choice the page named, and without the person's hold on a source nothing can check.
  */
 export function installPartitionStamp (target: Session, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
   const session = ++stampedSessions
   const requestOf = (id: number): string => `${String(session)}:${String(id)}`
+  const stampFailed = createCancelLog('[verifier] a request to a name of the integration path could not be stamped, so it was cancelled')
   // A page's request is a load in flight from the stamp to its end, and only for an origin a mount may name: the verifier host asks main for a space only for such a page (`mount-check.ts`).
   const ended = (details: { readonly id: number }): void => { loadsInFlight.end(requestOf(details.id)) }
   webRequestOwnerFor(target).onCompleted(verifiedHostFilter(), targetsVerifiedHost, ended)
@@ -113,7 +118,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
   // A redirect ends the load it was noted for: one off the integration path never reports a completion the filters above match (they read the final address), and one onto another page of it is a request the next stamp below notes again under the partition
   // that stamp names: the page's own for a main-frame request, so a mount for the page the request left is denied, and the top page's for a frame's or a subresource's.
   webRequestOwnerFor(target).onBeforeRedirect(verifiedHostFilter(), targetsVerifiedHost, ended)
-  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+  const stamp: BeforeSendHeadersHandler = async (details, current) => {
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
     // every mark is stripped there, the page's and the loader's own, and none is set.
@@ -147,6 +152,16 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })
     // The stamped headers: the host decides on what it receives, and the stamp is part of its rule.
     return { ...current, requestHeaders: isHandedToShell(details.url, choice) ? withoutHttpCache(choice) : choice }
+  }
+  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    try {
+      return await stamp(details, current)
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: the request would reach the verifier carrying whatever partition and load choice the page named, and a
+      // choice the person made to hold a site back from a source nothing can check would not be stamped. A stamp that cannot tell cancels, and the host sees no request of it.
+      stampFailed(error)
+      return { ...current, cancel: true }
+    }
   })
 }
 
@@ -198,17 +213,24 @@ const MAIN_FRAME_MARKS_KEPT = 256
  * comes after the removal of what a website left; one that settles never is cancelled.
  */
 export function installWorkerScriptGuard (target: Session, holdMs: number = SCRIPT_HOLD_MS): void {
+  const guardFailed = createCancelLog('[verifier] a service worker script could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsShellServedHost, async (details, current) => {
-    const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
-    if (refusesWorkerScript(response)) {
-      console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)
+    try {
+      const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
+      if (refusesWorkerScript(response)) {
+        console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)
+        return { ...current, cancel: true }
+      }
+      if (holdsWorkerScript(response) && !(await settledOrigin(new URL(details.url).origin, holdMs))) {
+        console.warn('[verifier] refused a service worker script of an origin that had not settled:', details.url)
+        return { ...current, cancel: true }
+      }
+      return current
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: a script registered unchecked would answer the app's navigations with the grants of its document. A guard that cannot tell cancels, as one that never settles does.
+      guardFailed(error)
       return { ...current, cancel: true }
     }
-    if (holdsWorkerScript(response) && !(await settledOrigin(new URL(details.url).origin, holdMs))) {
-      console.warn('[verifier] refused a service worker script of an origin that had not settled:', details.url)
-      return { ...current, cancel: true }
-    }
-    return current
   })
 }
 

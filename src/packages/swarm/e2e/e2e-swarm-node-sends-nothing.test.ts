@@ -16,14 +16,14 @@ import { afterAll, expect, it } from 'vitest'
 import { runPhase, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../../../../test/support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, launchShell } from '../../../../test/support/qa-helpers.js'
-import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { delay, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-interface Section { key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
+interface Section { apiPort?: string, key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
 
 /** What the report would say of the node now: the description changes so the preview, which main rebuilds after each change, is the one asked for. */
 async function swarmNodeInReport (app: ElectronApplication, chrome: Page, description: string): Promise<{ section: Section | undefined, text: string }> {
@@ -46,7 +46,11 @@ it('[app:swarm-node-sends-nothing] reports the Swarm node in the Swarm package\'
   try {
     await runPhase('the report of a node nothing has asked', async (check) => {
       const { section, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
-      check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(section) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(section))
+      // The section also states where the node's API port stands at the broker, in one closed word. Nothing has asked for the node, so its page has not taken the port yet (the second test below, which makes the page take it, reads `held`),
+      // and no other integration holds it: `not-held` says only that, and not that no program outside the browser does.
+      const { apiPort, ...rest }: Partial<Section> = section ?? {}
+      check(`the section states that no integration's page holds the node's API port while nothing has asked for the node (${String(apiPort)})`, apiPort === 'not-held')
+      check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(rest) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(rest))
       check('the diagnostics hold no key of the node outside `packages`', !('swarmNode' in (JSON.parse(text) as { diagnostics: object }).diagnostics))
       check('the report holds no address, key or amount of the node', !/0x[0-9a-fA-F]{40}/.test(JSON.stringify(section)) && !/password|secret|amount/i.test(JSON.stringify(section)))
     })
@@ -101,6 +105,13 @@ it('[app:swarm-node-port-is-closed-to-pages] gives a page no way to the node\'s 
       // The node is the Swarm package's page, which takes its port when it starts: the check is made on a port the node holds, never on one it has not taken yet.
       const held = await waitFor(async () => await portIsHeld(nodePort), 60_000)
       check('the Swarm node\'s page holds that port', held)
+      // The report states the port as held by the node's own page once the page has taken it: the report reads the broker when it is rebuilt, so a new description asks again.
+      let { section } = await swarmNodeInReport(app, chrome, 'Where the Swarm node stands')
+      for (let ask = 1; section?.apiPort !== 'held' && ask <= 15; ask += 1) {
+        await delay(2_000)
+        ;({ section } = await swarmNodeInReport(app, chrome, `Where the Swarm node stands ${String(ask)}`))
+      }
+      check(`the report states the node's API port as held by the node's own page (${String(section?.apiPort)})`, section?.apiPort === 'held')
 
       await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
       check('a page is open in a tab', (await waitForTab(chrome, { title: 'storage fixture' })).ok)

@@ -17,14 +17,13 @@ async function asked (data: Uint8Array, over: WorldOptions = {}): Promise<void> 
 }
 
 describe('what a report counts of the declared name calls the wallet read', () => {
-  it('counts a call the sheet words as read, how the answer to its read stands, and what the integration said of the name\'s other records for a call that sets one', async () => {
+  it('counts a call the sheet words as read, and how the answer to its read stands, for a call that claims a name and for one that sets a record', async () => {
     await asked(claimData('alice'), { holder: HELD_BY })
     expect(nameChangeReading()).toEqual({ read: 1, changed: 0, unread: 0, dormant: 0, 'not-read': 0 })
     expect(nameJudgementReading().now).toEqual({ proven: 1, unproven: 0, unread: 0, none: 0 })
-    expect(nameJudgementReading().records).toEqual({ inherited: 0, set: 0, unknown: 0 })
     await asked(setTextData('alice', 'url', 'https://alice.example'))
     expect(nameChangeReading().read).toBe(2)
-    expect(Object.values(nameJudgementReading().records).reduce((all, count) => all + count, 0)).toBe(1)
+    expect(nameJudgementReading()).not.toHaveProperty('records')
   })
 
   it('counts a call no provider confirms as dormant, and says why in the group of the calls not read', async () => {
