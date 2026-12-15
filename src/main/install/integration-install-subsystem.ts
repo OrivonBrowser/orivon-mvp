@@ -26,7 +26,7 @@ import { registerInstalledPrincipals } from '../integrations/principal-manifest.
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf, shippedListensOf } from '../preinstalled/listed.js'
+import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
@@ -114,14 +114,11 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
     publishPreinstalledAdds(ctx, addsOf(listed.packets))
-    // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
-    const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
     const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, siteId: verifierSiteId, siteIds: hostedSiteIds, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     const installDeps = {
       loader,
       integrations,
-      shippedListens,
       // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists and the profile added stays a package while it holds nothing.
       packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => addedPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added) }),
       standards: { view: standards.view, providers: standards.providers },

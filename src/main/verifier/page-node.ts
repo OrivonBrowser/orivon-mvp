@@ -48,7 +48,7 @@ export const HELD_RANGE_PORTS = 16
 
 const NO_PORTS: ReadonlySet<number> = new Set()
 
-/** The ranges a declaration lists in `tcp.listen.local` and `tcp.listen.network` as written, whatever `HELD_RANGE_PORTS` would hold of them: what a new declaration is checked against what is held (`../integrations/listen-claims.ts`). */
+/** The ranges a declaration lists in `tcp.listen.local` and `tcp.listen.network` as written, whatever `HELD_RANGE_PORTS` would hold of them. */
 export function listenRangesOf (declaration: Pick<IntegrationEntry, 'declaration'>['declaration']): ReadonlyArray<{ readonly lo: number, readonly hi: number }> {
   const listen = declaration?.capabilities?.net?.tcp?.listen
   if (listen === undefined) return []
@@ -63,7 +63,8 @@ export function listenRangesOf (declaration: Pick<IntegrationEntry, 'declaration
  * too. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may start at any
  * moment and what the declaration says is what it will hold, with two bounds so a declaration cannot keep the machine's other ports from the other principals: a range of more than
  * `HELD_RANGE_PORTS` ports holds only the ports its integration listens on now (`listensNow`), and a port that several declarations hold goes to those of them that listen on it now, or to
- * all of them while none does. Nothing here names a package or a port.
+ * all of them while none does. Declarations of different origins may overlap (an install does not refuse it), so each range of a principal stays whole until another principal listens on a port of it:
+ * that port is then the listener's and its package's alone, and the other's bind of it is answered as a port something else holds (`EADDRINUSE`) and its dial to it as a closed port (`ECONNREFUSED`). Nothing here names a package or a port.
  */
 export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>, listensNow: (principal: string) => ReadonlySet<number> = () => NO_PORTS): readonly DeclaredListen[] {
   /** The principals that claim each port, in the order the rows name them. */

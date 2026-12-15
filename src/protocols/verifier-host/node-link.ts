@@ -25,8 +25,11 @@ export interface NodeWords {
 }
 
 export interface NodeLink {
-  /** Asks for the node and resolves once it is ready; rejects `unavailable` with the reason otherwise. */
-  ensure: (signal: AbortSignal) => Promise<void>
+  /**
+   * Asks for the node and resolves once it is ready; rejects `unavailable` with the reason otherwise. With `fresh` it goes on only once main answers this ask, never on the last answer
+   * it kept: a request that hands the node a partition key asks so, because a node's port may have been taken by another listener since main last said ready.
+   */
+  ensure: (signal: AbortSignal, options?: { readonly fresh?: boolean }) => Promise<void>
   /** What main says the node is doing. */
   notice: (notice: NodeNotice) => void
   /** A chunk is being read from the node: refreshes its idle wait, with a message every few seconds at most. */
@@ -118,7 +121,7 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
       notices += 1
       for (const wake of [...waiting]) wake()
     },
-    ensure: async (signal) => { await wait(signal, false) },
+    ensure: async (signal, options) => { await wait(signal, options?.fresh === true) },
     snapshot: traffic.snapshot,
     touch: () => {
       if (now() - askedAt >= touchEveryMs) ask()
