@@ -87,6 +87,17 @@ export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, '
   return [...kept].flatMap(([principal, ports]) => rangesOf(ports.sort((a, b) => a - b)).map(([lo, hi]) => ({ principal, lo, hi })))
 }
 
+/**
+ * `declaredListens` over what the running browser holds now: the registry's rows and the ports each integration listens on at the broker. The one reading the broker's own-port check and every random port pick of
+ * the browser (`loopback-port.ts`) go by, so a port one refuses to a page is a port the other never hands out. A registry or a broker that is not up holds nothing; `sources` is read at each call.
+ */
+export function declaredListensOf (sources: {
+  readonly integrations?: { readonly entries: () => ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>> } | undefined
+  readonly broker?: { readonly app: { readonly listenPortsSync: (principal: string) => ReadonlySet<number> } } | undefined
+}): readonly DeclaredListen[] {
+  return declaredListens(sources.integrations?.entries() ?? [], (principal) => sources.broker?.app.listenPortsSync(principal) ?? NO_PORTS)
+}
+
 /** Sorted ports as the runs of consecutive ones. */
 function rangesOf (ports: readonly number[]): ReadonlyArray<readonly [number, number]> {
   const runs: Array<[number, number]> = []

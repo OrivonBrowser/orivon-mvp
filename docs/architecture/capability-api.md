@@ -383,7 +383,9 @@ orivon.integrations.installed()      // => Promise<InstalledPackage[]>  one entr
                                       //   rejects `unavailable` in a private window
 orivon.integrations.install(req)     // => Promise<'installed' | 'updated' | 'cancelled' | 'refused'>  asks the browser to add
                                       //   the package at an immutable address, in the browser's own sheet: req is
-                                      //   { address: 'ipfs://<cid>' | 'bzz://<reference>', sha256: 'sha256:<hex>', package? };
+                                      //   { address, sha256: 'sha256:<hex>', package? }, where address is the address of
+                                      //   content by its own identifier in any scheme an installed integration claims
+                                      //   (`ipfs://<cid>`, `bzz://<reference>`), with no name, path, query or fragment;
                                       //   needs no grant (the person's answer in the sheet is the consent) but a press of the
                                       //   person's own in the tab, and is refused in a private window (ADR-TBD-a-page-may-ask-to-install-an-integration)
 
@@ -395,7 +397,7 @@ orivon.pay({ amount, accepts, reference?, deadline? }) // => Promise<PaymentHand
 
 // --- net ---
 orivon.net.connect({ host, port, signal?, localPort? }) // => Promise<TcpSocket>
-                                          //   localPort: dial from this port; needs a `tcp.router` pattern that covers it, else 'denied'
+                                          //   localPort: dial from this port; needs a `tcp.router` pattern that covers it (an integration's grant), else 'denied'
                                           //   aborting `signal` before it settles abandons the
                                           //   dial and rejects 'closed' (ADR-0071); connectSecure too
 orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket>  TLS terminated

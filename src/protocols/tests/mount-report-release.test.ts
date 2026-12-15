@@ -12,17 +12,18 @@ import { createSwarmGatherer } from '../swarm/gatherer.js'
 import { referenceCid } from '../swarm/reference.js'
 import { A, fakeSwarm } from '../swarm/tests/swarm.test-helpers.js'
 import { createRecordSource } from '../verifier-host/record-source.js'
+import { ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const provenance = { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
 
 /** Mounts with a report that holds a marker, and hands back the site and a weak reference to that marker: nothing else holds the report. */
-async function mountedWith (mount: (report: StepReport) => Promise<MountedSite>): Promise<{ site: MountedSite, marker: WeakRef<object> }> {
+async function mountedWith (mount: (report: StepReport) => Promise<Pick<MountedSite, 'ddoc'>>): Promise<{ site: Pick<MountedSite, 'ddoc'>, marker: WeakRef<object> }> {
   const marker = { held: true }
   const site = await mount(() => { void marker.held })
   return { site, marker: new WeakRef(marker) }
 }
 
-async function expectReleased (made: { site: MountedSite, marker: WeakRef<object> }): Promise<void> {
+async function expectReleased (made: { site: Pick<MountedSite, 'ddoc'>, marker: WeakRef<object> }): Promise<void> {
   await collectGarbage()
   expect(made.marker.deref()).toBeUndefined()
   // The site is still in use after the collection: only the load's report is let go.
@@ -33,7 +34,7 @@ describe('a mounted site holds nothing of the load that mounted it', () => {
   it('for IPFS', async () => {
     const dag = await buildDag({ 'index.html': '<h1>site</h1>' })
     const gatherer = createIpfsGatherer({ fetch: fakeGateways(dag.blocks).fetch, gateways: ['https://a.gateway'], resolveTxt: async () => [], ipnsSequences: memorySequenceStore() })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance }
+    const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(dag.root.toString()), provenance }
     await expectReleased(await mountedWith(async (report) => await gatherer.mount('vitalik.eth', [record], undefined, 'site', { report, fallback: true })))
   })
 
@@ -41,7 +42,7 @@ describe('a mounted site holds nothing of the load that mounted it', () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite({ 'index.html': '<h1>home</h1>' }, store)
     const gatherer = createSwarmGatherer({ fetch: fakeSwarm(store).fetch, endpoints: [A], feedIndexes: { highest: () => undefined, record: () => {} } })
-    const record: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(root) }, provenance }
+    const record: NameRecord = { type: 'contenthash', pointer: swarmContent(referenceCid(root)), provenance }
     await expectReleased(await mountedWith(async (report) => await gatherer.mount('site.eth', [record], undefined, 'site', { report })))
   })
 

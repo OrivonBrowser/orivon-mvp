@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isHostReplyValue } from '../host-messages.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The nodes a resolver's reads went through are main's own handles, so a reply carries them only in the form main gives one, and no more than a list may hold.
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const mount = (provedBy: unknown) => ({
   host: 'site.eth', resolver: 'name-resolver', ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1,
-  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'ENS names', proven: true, block: 9, ...(provedBy === undefined ? {} : { provedBy }) } }]
+  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'ENS names', proven: true, block: 9, ...(provedBy === undefined ? {} : { provedBy }) } }]
 })
 
 describe('isHostReplyValue, for the nodes a resolver\'s record was read through', () => {

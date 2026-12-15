@@ -7,6 +7,7 @@ import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { referenceCid } from '../../swarm/reference.js'
 import { fixedRecordOf } from '../record-fetch.js'
+import { arweaveContent, ipfsContent, magnetContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const ARW = 'aB3_-'.repeat(8) + 'xyz'
 const HASH_V1 = 'ab'.repeat(20)
@@ -29,25 +30,25 @@ const refusal = (recordType: string, value: string): string => {
 
 describe('the record a page names by its address', () => {
   it('is a content id for IPFS, taken in any spelling and kept in CIDv1 base32, as the content it names', () => {
-    expect(fixed('ipfs', cid)).toMatchObject({ identity: `cid:${cid}`, record: { type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } } })
+    expect(fixed('ipfs', cid)).toMatchObject({ identity: `cid:${cid}`, record: { type: 'contenthash', pointer: ipfsContent(cid), provenance: { via: 'address' } } })
     expect(fixed('ipfs', cidV0).identity).toBe(`cid:${CID.parse(cidV0).toV1().toString()}`)
   })
 
   it('is a reference for Swarm, as 64 hex characters or a Swarm content id', () => {
     const swarm = referenceCid(REFERENCE)
-    expect(fixed('bzz', REFERENCE)).toMatchObject({ identity: `cid:${swarm}`, record: { pointer: { kind: 'swarm', cid: swarm } } })
+    expect(fixed('bzz', REFERENCE)).toMatchObject({ identity: `cid:${swarm}`, record: { pointer: swarmContent(swarm) } })
     expect(fixed('bzz', REFERENCE.toUpperCase()).identity).toBe(`cid:${swarm}`)
     expect(fixed('bzz', swarm).identity).toBe(`cid:${swarm}`)
   })
 
   it('is a 43-character transaction id for Arweave, kept as it is written because its letters carry case', () => {
-    expect(fixed('arw', ARW)).toMatchObject({ identity: `arw:${ARW}`, record: { type: 'arw', pointer: { kind: 'arweave', id: ARW }, provenance: { via: 'address' } } })
+    expect(fixed('arw', ARW)).toMatchObject({ identity: `arw:${ARW}`, record: { type: 'arw', pointer: arweaveContent(ARW), provenance: { via: 'address' } } })
   })
 
   it('is an info-hash for a torrent: bare, written as an identity, or inside a magnet link of which only the hash is kept', () => {
     expect(fixed('magnet', HASH_V1).identity).toBe(`btih:${HASH_V1}`)
     expect(fixed('magnet', `btih:${HASH_V1}`).identity).toBe(`btih:${HASH_V1}`)
-    expect(fixed('magnet', `btmh:1220${HASH_V2}`)).toMatchObject({ identity: `btmh:1220${HASH_V2}`, record: { pointer: { kind: 'magnet', infohash: HASH_V2, version: 2 } } })
+    expect(fixed('magnet', `btmh:1220${HASH_V2}`)).toMatchObject({ identity: `btmh:1220${HASH_V2}`, record: { pointer: magnetContent(HASH_V2, 2) } })
     const link = fixed('magnet', `magnet:?xt=urn:btih:${HASH_V1.toUpperCase()}&dn=a%20name&tr=https%3A%2F%2Ftracker.example%2Fannounce&ws=https%3A%2F%2Fseed.example%2F`)
     expect(link.identity).toBe(`btih:${HASH_V1}`)
     // A source is handed the identity and nothing the page wrote beside it.
@@ -88,5 +89,18 @@ describe('the record a page names by its address', () => {
 
   it('is refused for the web in words that say a page reaches it through its own network grants', () => {
     expect(refusal('https', 'https://example.com/')).toContain('network')
+  })
+
+  it('is refused in the words of its record type: a page is told what its kind of record is', () => {
+    const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+    expect(refusal('ipfs', `${cid}/docs`)).toBe('an IPFS record is a content id and nothing else: no path, no name and no key')
+    expect(refusal('ipfs', KEY)).toBe('a key names something that is looked up, not content')
+    expect(refusal('ipfs', 'notacontentid')).toBe('that is not a content id')
+    expect(refusal('bzz', REFERENCE.slice(1))).toBe('a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id')
+    expect(refusal('arw', ARW.slice(1))).toBe('an Arweave record is a transaction id of 43 characters')
+    expect(refusal('magnet', 'zz'.repeat(20))).toBe('a torrent record is an info-hash, bare or in a magnet link')
+    expect(refusal('https', 'https://example.com/')).toBe('a page reaches the web through its own network grants, never through a fetch by address')
+    expect(refusal('ethfs', `0x${'ab'.repeat(20)}`)).toBe('a ethfs record is not content a fetch by address can read')
+    expect(refusal('ftp', 'ftp://example.com/')).toBe('a ftp record is not content a fetch by address can read')
   })
 })

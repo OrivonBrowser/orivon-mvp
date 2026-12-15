@@ -5,7 +5,6 @@
 
 import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
-import type { FolderEntries } from '../resolution/folder.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
@@ -14,7 +13,7 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage } from './code-call-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, NamesCode, RequestsCarriedMessage } from './name-resolver-protocol.js'
-import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { CanonicalAnswer, CanonicalRequest, ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
@@ -54,6 +53,8 @@ export const MAX_SOURCE_MESSAGE = 1024
 export function clipMessage (text: string): string {
   return text.length > MAX_SOURCE_MESSAGE ? `${text.slice(0, MAX_SOURCE_MESSAGE - 1)}…` : text
 }
+/** A version a row names for its mount sits inside the entity tag of the page, and main shows nothing of it but whether there is one: printable ASCII of at most 128 characters, and neither a space nor the quote that ends the tag. */
+export const VERSION_TEXT = /^[\x21\x23-\x7e]{1,128}$/
 /** The most failed sources a served-from may list. */
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */
@@ -253,6 +254,11 @@ export interface SiteProvenance {
   readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */
   readonly root?: ContentRoot | ContentIdentity
+  /**
+   * The state of the content the source read for this mount (a feed's update), present only when it is not the content `root` names (`followedVersion`): the address then names content its source followed to the
+   * latest version it found, and the identity of `root` is not the content's own hash. Left out when the source named no version or the identity's own content.
+   */
+  readonly version?: string
   readonly pointers: readonly PointerStep[]
   readonly ddoc: DdocReport
   readonly mountedAt: number
@@ -308,10 +314,6 @@ export type HostRequest =
   | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true, readonly lane?: 'page' } & HostLoadChoice)
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. The reply names the file that was served and the type the source gave it, so a page of the browser's own can serve it as a site would. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
-  | { readonly kind: 'ipfs-folder', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
-  /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
-  | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
   | { readonly kind: 'name-forget', readonly host: string }
@@ -319,6 +321,7 @@ export type HostRequest =
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
   | NameOutcomeRequest
   | PublisherRequest
+  | CanonicalRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -330,14 +333,14 @@ export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
   'ipfs-get': CodeReply<ServedFile>
-  'ipfs-folder': CodeReply<FolderEntries>
-  'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   /** `forgotten`: the mounts dropped. */
   'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-outcome': NameOutcome
   'dnslink-values': CodeReply<DnslinkValuesAnswer>
+  /** How the integration serving a scheme spells an address: a refusal or a failure of the call is `ok: false`, and a host that is down or silent rejects. */
+  canonical: CanonicalAnswer
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string

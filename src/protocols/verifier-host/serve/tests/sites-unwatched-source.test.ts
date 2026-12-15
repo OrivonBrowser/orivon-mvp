@@ -10,11 +10,12 @@ import { createIntegrationSource } from '../../integration-source.js'
 import type { Sites } from '../sites.js'
 import { DEFAULT_WITH_IPFS } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { sitesOf } from './ipfs-row.test-helpers.js'
+import { arweaveContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 const ID = 'a'.repeat(43)
 const ROW = 'https://arweave.example#arw-source'
-const record: NameRecord = { type: 'arw', pointer: { kind: 'arweave', id: ID }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'arw', pointer: arweaveContent(ID), provenance: { via: 'fixture' } }
 const ORDER: LoadRow[] = [...DEFAULT_WITH_IPFS.filter((row) => row.id !== ROW), { id: ROW, mode: 'on' }]
 
 /** A table that tells main of the loads a page claims, whose only way to load an Arweave record is an installed source that records what it is asked. */

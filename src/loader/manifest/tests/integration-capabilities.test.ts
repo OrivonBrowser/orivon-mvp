@@ -147,3 +147,34 @@ describe('integration.capabilities: the refusals a site gets', () => {
     expect(pinned.ignored.join('\n')).toContain('integrations[0].capabilities.net is refused')
   })
 })
+
+// `net.tcp.router` names the ports its holder may ask the person's router to open and dial from. An integration's host has the door that opens them and a site has none, so a
+// site's manifest that declares it is refused where it is read, and an integration's declaration of any type that may reach a network still reads it.
+describe('net.tcp.router: an integration\'s declaration alone', () => {
+  const ROUTER: Capabilities = { net: { tcp: { router: ['49152-65151'] } } }
+
+  it('is refused in a site\'s manifest, with words that name the member and who may declare it', () => {
+    const reason = asSite(ROUTER)
+    expect(typeof reason).toBe('string')
+    expect(reason).toContain('capabilities.net.tcp.router is refused: only an integration\'s declaration may name router ports')
+  })
+
+  it('is refused in a site\'s manifest beside a connect, a listen and a broader net, as it is alone', () => {
+    const wide: Capabilities = { net: { concurrentSockets: 4, tcp: { connect: ['api.example.com:443'], listen: { network: ['6881-6889'] }, router: ['6881'] } } }
+    expect(asSite(wide)).toContain('capabilities.net.tcp.router is refused')
+  })
+
+  it.each(FREE_TYPES)('is read in the declaration of a %s, as written', (type) => {
+    expect(asIntegration(SAMPLES[type], ROUTER)).toEqual(ROUTER)
+  })
+
+  it('is still a network member: an Account and a Crypto may not declare it', () => {
+    for (const type of NETWORK_FREE_TYPES) expect(asIntegration(SAMPLES[type], ROUTER), type).toContain('integrations[0].capabilities.net is refused')
+  })
+
+  it('does not reach what a site manifest declares beside its integrations: the site\'s own capabilities are read as a site\'s', () => {
+    const result = parseManifest(manifestWith({ capabilities: ROUTER, integrations: [{ ...SAMPLES['network-node'], capabilities: ROUTER }] }))
+    expect(result.ok).toBe(false)
+    expect(result.ok ? '' : result.reason).toContain('capabilities.net.tcp.router is refused')
+  })
+})

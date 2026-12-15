@@ -11,12 +11,13 @@ import { MODE_LABELS, buildGap, buildLoader, paintGap, paintLoader } from './loa
 import type { Gap, Loader, StepActions, StepPlace } from './load-order-rows.js'
 import { moveRow, nudgeRow } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../protocols/resolution/load-order.js'
+import { RECORD_TYPES } from '../../../standards/record-types/index.js'
 
 /** What the table reads and writes; the page that draws it gives these. A refusal is returned as the words for it, `null` when main took the change. */
 export interface LoadOrderState {
   /** The rows in the person's order, or none while the page has not read them. */
   rows: () => readonly LoadOrderRow[]
-  /** Other settings the notes depend on: the Swarm node's switch and the lookup service's. */
+  /** A setting the page follows from main. No note reads one now. */
   value: (key: string) => unknown
   setMode: (id: string, mode: LoadMode) => Promise<string | null>
   /** Places row `id` at `toIndex` of the rows as drawn, counted as the list stands once the row is out of it. */
@@ -35,7 +36,11 @@ const PLACES = ':scope > .lo-row, :scope > .lo-empty'
 const ARM_MS = 4000
 const HTTP_WARNING = 'HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected.'
 const FOOT_WORDS = 'A loader that is off is skipped. Use the arrows to change which one is asked first.'
-const HOW_WORDS = "A name can carry several records: its owner's default (contenthash) and content.ipfs, content.bzz, content.https or content.http. Each row is one kind of record through one source. Ask first: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open."
+const orWords = (items: readonly string[]): string => `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`
+/** The text keys a name's records are read from, as the record types' data gives them. */
+const RECORD_KEYS_WORDS = orWords(RECORD_TYPES.flatMap((definition) => definition.textKey ?? []))
+/** What the foot of the table says of a name's records, which keys among them. */
+export const HOW_WORDS = `A name can carry several records: its owner's default (contenthash) and ${RECORD_KEYS_WORDS}. Each row is one kind of record through one source. Ask first: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open.`
 
 /** Holds the page's redraws until the returned release is called: a drag moves a node a redraw would replace. */
 export type HoldRedraws = () => () => void
@@ -134,7 +139,6 @@ function createView (): LoadOrderView {
   }
 
   function paint (rows: readonly LoadOrderRow[]): void {
-    const settings = { lookupOn: state?.value('web3.ipfsLookupService') !== false }
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     const drawn = list.querySelectorAll(PLACES)
     const wanted = rows.map((row) => {
@@ -156,7 +160,7 @@ function createView (): LoadOrderView {
       const gap = row.gap === undefined ? undefined : gaps.get(row.id)
       if (gap !== undefined) { paintGap(gap, { ...place, lead: false, note: '', armed: false }, state?.findSource !== undefined); return }
       const loader = loaders.get(row.id)
-      if (loader !== undefined) paintLoader(loader, row, { ...place, lead: row.id === lead, note: noteOf(row, settings), armed: armed?.id === row.id && armed.mode === 'on' })
+      if (loader !== undefined) paintLoader(loader, row, { ...place, lead: row.id === lead, note: noteOf(row), armed: armed?.id === row.id && armed.mode === 'on' })
     })
     const text = loaderCount(rows)
     if (count.textContent !== text) count.textContent = text

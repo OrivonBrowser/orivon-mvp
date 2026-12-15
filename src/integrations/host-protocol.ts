@@ -20,7 +20,7 @@ const MAX_ISOLATION_LENGTH = 128
 
 /**
  * The longest the words of a failed call may be that the document tells the browser, in characters: what a function threw, as the log of a report may read it. It is the
- * longest a text record may be (`MAX_TEXT_RECORD_LENGTH`, `src/protocols/resolution/text-records.ts`, which this directory may not import).
+ * longest a text record may be (`MAX_TEXT_RECORD_LENGTH`, `src/standards/record-reading.ts`, which this directory may not import).
  */
 export const MAX_FAILURE_DETAIL = 2048
 

@@ -1,0 +1,312 @@
+// A Delete of a site made before the feeds an earlier version made were carried into the node's page (the page was off since the update, or the move failed) leaves that site's records in the earlier file, and the
+// site, added again, must not be handed them. The browser tells the package's main side which principals the Delete ended, through the door the package registers: `forgetEarlierFeeds` drops their records,
+// and the file once no feed is left in it. The move itself is `feed-carry.test.ts`; here it is only run beside a Delete.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../../broker/policy/principal.js'
+import { OFFER_NOT_READY } from '../../../../integrations/host-offer-wire.js'
+import { clearHostOffers, hostOfferOf } from '../../../../main/integration-host/host-offer-hook.js'
+import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
+import { originOf } from '../../../../main/integrations/install-entry-points.js'
+import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
+import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { clearReportSections } from '../../../../main/diagnostics/package-sections.js'
+import { lendSiteDeleted, tellSiteDeleted } from '../../../../main/web3site-data/site-deleted-hook.js'
+import { FEED_CARRY_PATH, FEED_RECORDS_FILE, SWARM_NODE_ID } from '../../integration/declaration.js'
+import { SWARM_PACKET } from '../../listing.js'
+import { callerHash } from '../../publisher/feed-limits.js'
+import { createFeedKeys, feedIdOf } from '../../publisher/feed-keys.js'
+import { feedCarryOffer, forgetEarlierFeeds } from '../feed-carry.js'
+import type { FeedCarryDeps } from '../feed-carry.js'
+import { registerSwarmPackage } from '../index.js'
+import { lendFeedCarry, lendFeedForget } from '../lend-feed-carry.js'
+import { createSwarmSection } from '../report-section.js'
+
+vi.mock('electron', async () => ({ safeStorage: (await import('../../../../main/passwords/dev-password-storage.js')).createFakeKeyring() }))
+const notes = vi.hoisted(() => [] as Array<{ area: string, code?: string, summary: string }>)
+vi.mock('../../../../main/diagnostics/problem-hook.js', () => ({ noteProblem: (problem: { area: string, code?: string, summary: string }) => { notes.push(problem); return undefined } }))
+
+// The real drop, until a test makes it fail.
+vi.mock('../feed-carry.js', async (original) => {
+  const actual = await original<typeof import('../feed-carry.js')>()
+  return { ...actual, forgetEarlierFeeds: vi.fn(actual.forgetEarlierFeeds) }
+})
+
+const GARDEN = 'https://garden.example'
+const SHOP = 'https://shop.example'
+const GARDEN_WIDGET = 'integration:https://garden.example#widget'
+const BATCH = 'ee'.repeat(32)
+
+const folders: string[] = []
+beforeEach(() => { notes.length = 0; vi.spyOn(console, 'log').mockImplementation(() => {}) })
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+  vi.restoreAllMocks()
+})
+
+const openVault = (folder: string): ReturnType<typeof createCredentialVault> => createCredentialVault({ path: join(folder, FEED_RECORDS_FILE), storage: createFakeKeyring() })
+
+/** A profile as an earlier version left it: two feeds and the count of its writes for each principal. */
+async function earlierProfile (principals: readonly string[] = [GARDEN, GARDEN_WIDGET, SHOP]): Promise<string> {
+  const folder = mkdtempSync(join(tmpdir(), 'orivon-swarm-forget-'))
+  folders.push(folder)
+  const feeds = createFeedKeys(openVault(folder))
+  for (const principal of principals) {
+    for (const label of ['main', 'blog']) expect((await feeds.create(principal, label)).state).toBe('ok')
+    expect(await feeds.stamp(principal, BATCH, 1_700_000_000_000)).toBe('ok')
+  }
+  return folder
+}
+
+/** The records the earlier file holds now for `principal`, read afresh. */
+const recordsOf = (folder: string, principal: string): string[] => openVault(folder).ids().filter((id) => id.includes(callerHash(principal)))
+
+describe('the records an earlier version kept, dropped by the Delete of the site that made them', () => {
+  it('drops every record of the principals the Delete ended and no other principal\'s, while the move has not run', async () => {
+    const folder = await earlierProfile()
+    expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+    expect(await forgetEarlierFeeds(openVault(folder), folder, [GARDEN, GARDEN_WIDGET])).toBe(6)
+    expect(recordsOf(folder, GARDEN)).toEqual([])
+    expect(recordsOf(folder, GARDEN_WIDGET)).toEqual([])
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    expect(existsSync(join(folder, FEED_RECORDS_FILE))).toBe(true)
+  })
+
+  it('drops a record this version cannot read as well as the ones it can, and a count of writes alone', async () => {
+    const folder = await earlierProfile([SHOP])
+    const vault = openVault(folder)
+    await vault.put(feedIdOf(GARDEN, 'future'), 'a record from a later version')
+    await vault.put(`fb-${callerHash(GARDEN)}`, '{"v":9}')
+    expect(await forgetEarlierFeeds(vault, folder, [GARDEN])).toBe(2)
+    expect(recordsOf(folder, GARDEN)).toEqual([])
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+  })
+
+  it('removes the file when no feed is left in it, and leaves it while another site\'s feeds are', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    const vault = openVault(folder)
+    await forgetEarlierFeeds(vault, folder, [GARDEN])
+    expect(existsSync(join(folder, FEED_RECORDS_FILE))).toBe(true)
+    await forgetEarlierFeeds(vault, folder, [SHOP])
+    expect(existsSync(join(folder, FEED_RECORDS_FILE))).toBe(false)
+  })
+
+  it('drops nothing of a principal that kept no record, and leaves a file it cannot read exactly as it is', async () => {
+    const folder = await earlierProfile([SHOP])
+    expect(await forgetEarlierFeeds(openVault(folder), folder, [GARDEN])).toBe(0)
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    const broken = mkdtempSync(join(tmpdir(), 'orivon-swarm-forget-'))
+    folders.push(broken)
+    writeFileSync(join(broken, FEED_RECORDS_FILE), 'not json')
+    expect(await forgetEarlierFeeds(openVault(broken), broken, [GARDEN])).toBe(0)
+    expect(readFileSync(join(broken, FEED_RECORDS_FILE), 'utf8')).toBe('not json')
+  })
+
+  it('tries every record when one cannot be removed, throws that failure after the last, and keeps the file', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    const vault = openVault(folder)
+    const stuck = feedIdOf(GARDEN, 'main')
+    const failing = { has: vault.has, ids: vault.ids, remove: async (id: string) => { if (id === stuck) throw new Error('disk'); await vault.remove(id) } }
+    await expect(forgetEarlierFeeds(failing, folder, [GARDEN])).rejects.toThrow('disk')
+    expect(recordsOf(folder, GARDEN)).toEqual([stuck])
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+  })
+})
+
+describe('a site deleted before the move ran is never handed its earlier feeds when it is added again', () => {
+  const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
+  const idOf = (principal: string): string => `id:${principal}`
+
+  interface CarryOptions {
+    /** The copy of the earlier file the move opens, where a test stands in for it. */
+    readonly vault?: (folder: string) => ReturnType<FeedCarryDeps['vault']>
+    /** Where the move's refusals are written. */
+    readonly refused?: string[]
+  }
+
+  function carryOf (folder: string, known: readonly string[], sealing: { failing: boolean }, options: CarryOptions = {}): ReturnType<typeof feedCarryOffer> {
+    const deps: FeedCarryDeps = {
+      folder,
+      principals: async () => known,
+      siteIdOf: (principal) => known.includes(principal) ? idOf(principal) : undefined,
+      vault: () => options.vault?.(folder) ?? openVault(folder),
+      seal: async (plain) => { if (sealing.failing) throw new Error('the secret store refused'); return xor(plain) },
+      open: async (sealed) => xor(sealed),
+      notReady: () => false,
+      note: () => {},
+      say: () => {},
+      refuse: (why) => { options.refused?.push(why) }
+    }
+    return feedCarryOffer(deps)
+  }
+
+  const offeredIds = async (offer: Awaited<ReturnType<ReturnType<typeof feedCarryOffer>>>): Promise<string[]> => {
+    if (offer === undefined || offer === OFFER_NOT_READY || 'failed' in offer) return []
+    const body = await new Response(await offer.read(offer.offered.files[0]?.path ?? '')).text()
+    return Object.keys((JSON.parse(body) as { entries: Record<string, string> }).entries).sort()
+  }
+
+  it('when the move failed: the Delete drops the site\'s records, and the move that runs later offers only the sites that kept theirs', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    // The move cannot seal the records: nothing is offered and nothing is removed.
+    expect(await carryOf(folder, [GARDEN, SHOP], { failing: true })()).toBeUndefined()
+    expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+    await forgetEarlierFeeds(openVault(folder), folder, [GARDEN])
+    // The site is added again: the browser knows its principal once more, and the earlier file holds nothing of it.
+    const offered = await offeredIds(await carryOf(folder, [GARDEN, SHOP], { failing: false })())
+    expect(offered).toEqual(['main', 'blog'].map((label) => feedIdOf(idOf(SHOP), label)).concat(`fb-${callerHash(idOf(SHOP))}`).sort())
+  })
+
+  it('when the move never ran: a site that kept nothing is offered nothing', async () => {
+    const folder = await earlierProfile([GARDEN])
+    await forgetEarlierFeeds(openVault(folder), folder, [GARDEN])
+    expect(await carryOf(folder, [GARDEN], { failing: false })()).toBeUndefined()
+  })
+
+  const taken = (offer: Awaited<ReturnType<ReturnType<typeof feedCarryOffer>>>): HostOffer => {
+    if (offer === undefined || offer === OFFER_NOT_READY || 'failed' in offer) throw new Error('an offer was expected')
+    return offer
+  }
+
+  it('a record dropped after the offer was made is not handed to the page: it reads nothing, and the next start offers the others again', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    // The move and the Delete share the one opened copy, as the package lends them.
+    const shared = openVault(folder)
+    const offer = taken(await carryOf(folder, [GARDEN, SHOP], { failing: false }, { vault: () => shared })())
+    expect(await offer.read(FEED_CARRY_PATH)).toBeDefined()
+    await forgetEarlierFeeds(shared, folder, [GARDEN])
+    expect(await offer.read(FEED_CARRY_PATH)).toBeUndefined()
+    // The page kept nothing, said so, and the move did not happen: the records of the site that stays are still there, and offered again.
+    await offer.imported({ ok: false })
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    expect(await offeredIds(await carryOf(folder, [GARDEN, SHOP], { failing: false })())).toEqual(['main', 'blog'].map((label) => feedIdOf(idOf(SHOP), label)).concat(`fb-${callerHash(idOf(SHOP))}`).sort())
+  })
+
+  it('a record dropped while the move reads them is left out of it, and the move is not refused as a locked secret store', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    const dropped = feedIdOf(GARDEN, 'main')
+    const refused: string[] = []
+    // The Delete's drop happens after the move listed what it owns and before it opens the record: the record is gone then, and the vault answers nothing for it.
+    const vault = (path: string): ReturnType<FeedCarryDeps['vault']> => {
+      const real = openVault(path)
+      return { ids: real.ids, has: (id) => id !== dropped && real.has(id), get: async (id) => id === dropped ? undefined : await real.get(id), remove: real.remove }
+    }
+    const offered = await offeredIds(await carryOf(folder, [GARDEN, SHOP], { failing: false }, { vault, refused })())
+    expect(refused).toEqual([])
+    expect(offered).toEqual(['main', 'blog'].map((label) => feedIdOf(idOf(SHOP), label)).concat(`fb-${callerHash(idOf(SHOP))}`, feedIdOf(idOf(GARDEN), 'blog'), `fb-${callerHash(idOf(GARDEN))}`).sort())
+  })
+})
+
+// The move and a Delete's drop through the wiring the package lends the browser: one opened copy of the earlier file.
+describe('the move and a Delete\'s drop share one copy of the earlier file', () => {
+  const NODE = integrationPrincipal('https://swarm.example', 'swarm-node') ?? ''
+  const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
+  const broker = { secrets: { encrypt: async (_principal: string, plain: Uint8Array) => xor(plain), decrypt: async (_principal: string, sealed: Uint8Array) => xor(sealed) } }
+
+  afterEach(() => {
+    clearHostOffers()
+    lendSiteDeleted(NODE, () => {})()
+  })
+
+  it('a Delete of a site the move does not carry, made after the offer and before the page confirms, is not written back by the move, and the file goes once the rest is moved', async () => {
+    const folder = await earlierProfile([GARDEN, SHOP])
+    // The browser can name the id of the shop only: the garden's records are not the move's, and only a Delete reaches them.
+    lendFeedCarry({ folder, principal: NODE, broker: () => broker as never, principals: async () => [GARDEN, SHOP], siteIdOf: (principal) => principal === SHOP ? `id:${principal}` : undefined })
+    lendFeedForget({ folder, principal: NODE, counted: () => {} })
+    const offer = await hostOfferOf(NODE)?.()
+    if (offer === undefined || offer === OFFER_NOT_READY || 'failed' in offer) throw new Error('an offer was expected')
+    tellSiteDeleted([GARDEN])
+    await vi.waitFor(() => { expect(recordsOf(folder, GARDEN)).toEqual([]) })
+    await offer.imported({ ok: true, files: [{ path: FEED_CARRY_PATH, size: offer.offered.files[0]?.size ?? 0 }] })
+    expect(recordsOf(folder, GARDEN)).toEqual([])
+    expect(recordsOf(folder, SHOP)).toEqual([])
+    expect(existsSync(join(folder, FEED_RECORDS_FILE))).toBe(false)
+  })
+})
+
+describe('the package\'s door for a Delete', () => {
+  const NODE = integrationPrincipal('https://swarm.example', 'swarm-node') ?? ''
+  const counted = (): { counts: { dropped: number, failed: number }, count: (what: 'dropped' | 'failed', by: number) => void, section: () => Record<string, unknown> } => {
+    const counts = { dropped: 0, failed: 0 }
+    const section = createSwarmSection({ plainLeft: () => false, batch: () => 'none', earlierFeeds: () => counts })
+    return { counts, count: (what, by) => { counts[what] += by }, section: () => section.read() as unknown as Record<string, unknown> }
+  }
+  const lent = (folder: string): ReturnType<typeof counted> => {
+    const door = counted()
+    lendFeedForget({ folder, principal: NODE, counted: door.count })
+    return door
+  }
+  afterEach(() => {
+    lendSiteDeleted(NODE, () => {})()
+    clearHostOffers()
+    clearReportSections()
+    vi.mocked(forgetEarlierFeeds).mockClear()
+  })
+
+  it('drops the records of the principals a Delete tells it ended, and counts them in the report', async () => {
+    const folder = await earlierProfile()
+    const { section } = lent(folder)
+    expect(section()['earlierFeeds']).toBeUndefined()
+    tellSiteDeleted([GARDEN, GARDEN_WIDGET])
+    await vi.waitFor(() => { expect(recordsOf(folder, GARDEN)).toEqual([]) })
+    expect(recordsOf(folder, GARDEN_WIDGET)).toEqual([])
+    expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    expect(section()['earlierFeeds']).toEqual({ dropped: 6 })
+    expect(JSON.stringify(section())).not.toContain('garden')
+  })
+
+  it('opens nothing when the earlier file is not there', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-swarm-forget-'))
+    folders.push(folder)
+    const { section } = lent(folder)
+    tellSiteDeleted([GARDEN])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(existsSync(join(folder, FEED_RECORDS_FILE))).toBe(false)
+    expect(vi.mocked(forgetEarlierFeeds)).not.toHaveBeenCalled()
+    expect(section()['earlierFeeds']).toBeUndefined()
+  })
+
+  it('counts a Delete that could not drop every record, and the report names no principal', async () => {
+    const folder = await earlierProfile([GARDEN])
+    vi.mocked(forgetEarlierFeeds).mockRejectedValueOnce(new Error(`disk, for ${GARDEN}`))
+    const { section } = lent(folder)
+    tellSiteDeleted([GARDEN])
+    await vi.waitFor(() => { expect(section()['earlierFeeds']).toEqual({ failed: 1 }) })
+    expect(JSON.stringify(section())).not.toContain('garden')
+    expect(notes.map((note) => note.code)).toEqual(['feeds-not-forgotten'])
+    expect(JSON.stringify(notes)).not.toContain('garden')
+    expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+  })
+
+  describe('once the package is registered', () => {
+    const registered = (folder: string | undefined, isPrivate: boolean): void => {
+      registerSwarmPackage({ isPrivate, folder, broker: () => undefined, integrations: { entries: () => [], change: () => ({ ok: true, entries: [] }) as never, onChange: () => () => {}, revocationOf: () => undefined } })
+    }
+    const registeredNode = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID) ?? ''
+    afterEach(() => { lendSiteDeleted(registeredNode, () => {})() })
+
+    it('drops the records of the principals a Delete tells it ended', async () => {
+      const folder = await earlierProfile()
+      registered(folder, false)
+      tellSiteDeleted([GARDEN, GARDEN_WIDGET])
+      await vi.waitFor(() => { expect(recordsOf(folder, GARDEN)).toEqual([]) })
+      expect(recordsOf(folder, GARDEN_WIDGET)).toEqual([])
+      expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    })
+
+    it('hears nothing in a private session: the earlier file is left as it is', async () => {
+      const folder = await earlierProfile()
+      registered(folder, true)
+      tellSiteDeleted([GARDEN])
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+    })
+
+    it('is told of a Delete in a profile with no folder without failing', () => {
+      registered(undefined, false)
+      expect(() => { tellSiteDeleted([GARDEN]) }).not.toThrow()
+    })
+  })
+})

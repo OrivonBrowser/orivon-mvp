@@ -114,7 +114,7 @@ describe('parseOrivonLink: what is refused', () => {
   })
 
   it('refuses a name in ipfs:// or ipns:// that is not one name', () => {
-    for (const target of ['ipfs://a b', 'ipfs://ünï', 'ipfs://a@b', 'ipfs://a:80/x', `ipfs://${'a'.repeat(254)}`, 'ipfs://[::1]/x', 'ipfs://a\\b']) {
+    for (const target of ['ipfs://a b', 'ipfs://ünï', 'ipfs://a@b', 'ipfs://a:80:1/x', 'ipfs://a:x/x', `ipfs://${'a'.repeat(254)}`, 'ipfs://[::1]/x', 'ipfs://a\\b']) {
       refused(`orivon:open?u=${encodeURIComponent(target)}`)
     }
   })
@@ -282,9 +282,25 @@ describe('an orivon:open link that names a scheme an integration claims', () => 
 
   it('keeps every refusal it has for the schemes it always read: a path that climbs, an escaped separator, a qualifier that is not digits, another scheme', () => {
     claim()
-    for (const link of ['orivon:open?u=mynet://hello/../x', 'orivon:open?u=mynet://hello/a%252Fb', 'orivon:open?u=mynet://hello:abc/x', 'orivon:open?u=mynet://hello:1:2/x', 'orivon:open?u=othernet://hello/', 'orivon:open?u=ipfs://hello:1/']) {
+    for (const link of ['orivon:open?u=mynet://hello/../x', 'orivon:open?u=mynet://hello/a%252Fb', 'orivon:open?u=mynet://hello:abc/x', 'orivon:open?u=mynet://hello:1:2/x', 'orivon:open?u=othernet://hello/', 'orivon:open?u=ipfs://hello:abc/', 'orivon:open?u=ipns://hello:1:2/', 'orivon:open?u=ipfs://hello/../x', 'orivon:open?u=ipns://hello/a%252Fb']) {
       expect(parseOrivonLink(link), link).toBeUndefined()
     }
     expect(parseOrivonLink('orivon:open?u=ipns://docs.ipfs.tech')).toEqual({ target: 'ipns://docs.ipfs.tech' })
+  })
+
+  it('reads every claimed scheme alike: the IPFS package\'s two as much as a third party\'s, a qualifier of digits included, which the integration itself accepts or refuses', () => {
+    claim()
+    expect(parseOrivonLink('orivon:open?u=ipfs://hello:1/')).toEqual({ target: 'ipfs://hello:1/' })
+    expect(parseOrivonLink('orivon:open?u=ipns://hello:12/x')).toEqual({ target: 'ipns://hello:12/x' })
+    expect(openableOrivonLink('orivon:open?u=ipfs://hello:1/')).toEqual({ url: 'https://ipfs.orivon/hello:1/' })
+  })
+
+  it('reads no scheme of the IPFS package while its claim is gone, or held for one site\'s pages alone, as it reads no other', () => {
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(parseOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
+    expect(parseOrivonLink(`orivon:open?u=ipns://${KEY}`)).toBeUndefined()
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    expect(parseOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
+    expect(openableOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
   })
 })

@@ -23,7 +23,7 @@ function fakeTree (): { root: string, assets: [] } {
 }
 
 function reconsentResult (manifest = manifestWith()): LoadNeedsReconsent {
-  return { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: fakeTree(), entries: [], declaration: { bundleHash: fakeTree().root, leaves: [] }, content: { cid: 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', via: 'ipfs', pointersVerified: true } }
+  return { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: fakeTree(), entries: [], declaration: { bundleHash: fakeTree().root, leaves: [] }, content: { identity: 'cid:bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', type: 'ipfs', via: 'content', pointersVerified: true } }
 }
 
 function capabilityPromptResult (manifest = manifestWithCapabilities(), requestedPatterns: LoadNeedsCapabilityPrompt['requestedPatterns'] = { 'tcp.connect': ['api.example.com:443'] }): LoadNeedsCapabilityPrompt {

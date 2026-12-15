@@ -19,10 +19,10 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
-import { dnsRecordOf, valuesOfDnsName } from './scheme-dns-name.js'
+import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
 import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
@@ -141,19 +141,19 @@ export class Sites {
    * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
    * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
-   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it joins a kept (or stale) mount of the site, and with none it is mounted as a load with no partition is, once and keeping nothing, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
+   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it is served a fresh mount of the site, joining one still running, or a stale good record, which it never re-proves, and with none to serve it is mounted as a load with no partition is, once and keeping nothing: it never starts a mount in the site's space, nor leaves a failure under the site's key, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (unspaced && (current === undefined || (current.expires <= this.now() && current.good === undefined))) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
-    if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
+    const now = this.now()
+    if (unspaced && !servesOwnRead(current, now, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
+    if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
-    const now = this.now()
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
@@ -169,7 +169,7 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(current, host, partition, choice, fixed)
+      if (!unspaced) this.revalidate(current, host, partition, choice, fixed)
       if (fresh) this.tellRow(host, current.good)
       return fresh ? await this.steps.forDocument(current.good.progress, Promise.resolve(current.good), host, partition) : current.good
     }

@@ -6,7 +6,8 @@
 import { readCapped } from '../../../protocols/gateways/gateways.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
-import type { DataGatherer } from '../../../protocols/resolution/providers.js'
+import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import { ipfsContentPointer } from '../../../protocols/ipfs/pointers.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
@@ -45,8 +46,7 @@ export interface KeepDeps {
   /** Reaches the node's endpoint and nothing else: the page's `fetch`, which the browser holds to the pattern the declaration lists. */
   readonly send: Send
   /** The node's row alone, which the read-back after an add is made through: a gatherer with the node's endpoint and no gateway, so no public source can vouch for an added CID. */
-  readonly readBack: Pick<DataGatherer, 'mount'>
-  readonly pinTurns: PinTurns
+  readonly readBack: Pick<IpfsGatherer, 'mount'>
   /** Told each time the node passed its health check and has the features asked for: what waited for the node may be tried again. */
   readonly readied?: () => void
   /**
@@ -185,6 +185,8 @@ export interface Keeps {
 }
 
 export function createKeeps (deps: KeepDeps): Keeps {
+  // One for every space this page keeps for, so that no wiring can give each its own queue in front of the node's one pin slot.
+  const pinTurns = new PinTurns()
   return {
     async add (space, bytes, cancelled) {
       if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
@@ -198,7 +200,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
         const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
         if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')
         // The node is trusted to store, not to name: read the bytes back from the node alone, through the path that checks every block, and compare.
-        const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer: ipfsContentPointer(cid), provenance: { via: 'address' } }], ready.signal, space)
         const back = await readSiteFile(mounted, undefined, MAX_ADD_BYTES, ready.signal)
         if (!back.ok) return back
         if (!sameBytes(back.bytes, bytes)) return fail('unverifiable', 'the CID the node returned names other bytes than were added')
@@ -219,7 +221,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (full !== undefined) return full
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
-        const response = await deps.pinTurns.run(space, send, ready.signal)
+        const response = await pinTurns.run(space, send, ready.signal)
         if (response === undefined) return fail('limit', 'this site already has a pin or an import running or waiting: the node keeps one thing at a time, and a site has one turn')
         // A 400 is the node saying the CAR is not a complete folder under its root: the page's to fix.
         if (response.status === 400) {
@@ -231,7 +233,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
         if (imported === undefined) return fail('unavailable', 'the node answered an import with something unexpected')
         if (imported.cid !== named.cid) return fail('unverifiable', 'the node kept other content than the CAR names')
         // The node is trusted to store, not to name: its root block is read back from the node alone, through the path that checks every block.
-        const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: imported.cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: ipfsContentPointer(imported.cid), provenance: { via: 'address' } }], ready.signal, space)
         const root = await mounted.open('/', undefined, ready.signal)
         await root.body[Symbol.asyncIterator]().return?.()
         return { ok: true, imported }
@@ -251,7 +253,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
         // Only a pin takes the node's one pin slot; letting go of one does not wait for it.
-        const response = unpin ? await send() : await deps.pinTurns.run(space, send, ready.signal)
+        const response = unpin ? await send() : await pinTurns.run(space, send, ready.signal)
         if (response === undefined) return fail('limit', 'this site already has a pin running or waiting: the node pins one thing at a time, and a site has one turn')
         if (!response.ok) return unpin ? await statusFailure(response, 'the content') : await pinFailure(response)
         if (unpin) { await response.body?.cancel(); return { ok: true, pin: { cid } } }

@@ -1,11 +1,22 @@
 {
-  "format": "orivon-record-type/1",
+  "format": "orivon-record-type/2",
   "recordType": "http",
+  "name": "HTTP",
+  "textKey": "content.http",
   "identifierForms": [
     {
       "prefix": "sha256",
       "pattern": "^[0-9a-f]{64}$",
       "fixedByRecord": false
+    }
+  ],
+  "text": [
+    {
+      "protocol": "http",
+      "prefixes": [
+        "http://"
+      ],
+      "reads": "web-address"
     }
   ]
 }

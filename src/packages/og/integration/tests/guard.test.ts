@@ -8,12 +8,13 @@ import { createSession, OgRefusal } from '../tail.js'
 import { censusAt, fakeChain, FIRST_BLOCK, upgradedLog, worldOf } from './world.js'
 import type { Faults } from './world.js'
 import { VECTORS } from './vectors.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const vector = (id: string): (typeof VECTORS)[number] => VECTORS.find((one) => one.id === id) as (typeof VECTORS)[number]
 const CHECKPOINT = FIRST_BLOCK - 1_000
 const PASSES = vector('unwrapped-passes')
 const OTHER_CODE = `0x${'cd'.repeat(20)}`
-const IPFS = [{ kind: 'ipfs', cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }]
+const IPFS = [ipfsContent('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')]
 
 async function lookup (setup: { implementation?: string, logs?: ReturnType<typeof upgradedLog>[], faults?: Faults, upgrades?: Census['upgrades'] } = {}, which = PASSES): Promise<{ answer: () => ReturnType<typeof resolveOg>, asked: ReturnType<typeof fakeChain>['asked'] }> {
   const world = worldOf(which, { spread: 300 })

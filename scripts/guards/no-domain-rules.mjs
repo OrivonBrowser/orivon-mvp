@@ -21,7 +21,7 @@ import { isInvokedDirectly, trackedFiles } from '../lib/cli.mjs'
 
 /** The files that may name a label, each with why. */
 export const ALLOWED_FILES = new Map([
-  ['src/protocols/resolution/contenthash.ts', 'the codec names ENS\'s contenthash record format gives its entries, which say nothing about how a name is looked up']
+  ['src/standards/record-types/unread-codes.json', 'the names of the contenthash codes no record type reads, which only word an unsupported record and say nothing about how a name is looked up']
 ])
 
 /** The directories scanned. */

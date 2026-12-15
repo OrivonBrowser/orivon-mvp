@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, followedVersion, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -12,11 +12,6 @@ const SOURCE_LOOK_ALIKES = ['\u0415NS', 'Hel\u0456os', '\u041erivon', '\u041eriv
 const HONEST_NAMES = ['\u0421\u043b\u0443\u0436\u0431\u0430 \u0438\u043c\u0451\u043d', '\u03a5\u03c0\u03b7\u03c1\u03b5\u03c3\u03af\u03b1 \u03bf\u03bd\u03bf\u03bc\u03ac\u03c4\u03c9\u03bd', 'ENS Mirror']
 
 describe('rootId', () => {
-  it('is the CID of an IPFS or Swarm root', () => {
-    expect(rootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
-    expect(rootId({ kind: 'swarm', cid: 'bagaswarm' })).toBe('bagaswarm')
-  })
-
   it("is the bundle hash of a DDOC root", () => {
     expect(rootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
   })
@@ -25,18 +20,40 @@ describe('rootId', () => {
 describe('rootId, a reported identity', () => {
   it('is the identity text the source reported', () => {
     expect(rootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+    expect(rootId({ identity: 'cid:bafyipfs' })).toBe('cid:bafyipfs')
   })
 })
 
 describe('pinnedRootId', () => {
-  it('is the bare CID of a root a gatherer reported and of the `cid:` identity a reader reported', () => {
-    expect(pinnedRootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
+  it('is the bare CID of the `cid:` identity a reader reported', () => {
     expect(pinnedRootId({ identity: 'cid:bafyipfs' })).toBe('bafyipfs')
+    expect(pinnedRootId({ identity: 'cid:bagaswarm' })).toBe('bagaswarm')
   })
 
   it('is the root as `rootId` writes it for every other root', () => {
     expect(pinnedRootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
     expect(pinnedRootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
+  })
+})
+
+describe('followedVersion', () => {
+  const root = { identity: 'cid:bagaswarm' }
+
+  it('is the version a source named when it is not the content the identity names', () => {
+    expect(followedVersion(root, 'bagaupdate')).toBe('bagaupdate')
+    expect(followedVersion({ identity: `arw:${'a'.repeat(43)}` }, 'update-2')).toBe('update-2')
+  })
+
+  it('is nothing for a source that named no version, and for the identity\'s own content in either spelling', () => {
+    expect(followedVersion(root, undefined)).toBeUndefined()
+    expect(followedVersion(root, 'bagaswarm')).toBeUndefined()
+    expect(followedVersion(root, 'cid:bagaswarm')).toBeUndefined()
+    expect(followedVersion({ identity: `btih:${'0a'.repeat(20)}` }, `${'0a'.repeat(20)}`)).toBeUndefined()
+  })
+
+  it('is nothing for a mount whose root names no identity: there is no content to be followed from', () => {
+    expect(followedVersion(undefined, 'bagaupdate')).toBeUndefined()
+    expect(followedVersion({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` }, 'bagaupdate')).toBeUndefined()
   })
 })
 
@@ -48,15 +65,6 @@ describe('SourceOffered', () => {
     expect(offered.sourceFault).toBe(false)
     expect(offered.row).toBe('https')
   })
-
-  it('is what GatewaysOffered is, for the row ipfs-gateways', () => {
-    const offered = new GatewaysOffered('your node could not')
-    expect(offered).toBeInstanceOf(SourceOffered)
-    expect(offered).toBeInstanceOf(ResolutionError)
-    expect(offered.row).toBe('ipfs-gateways')
-    expect(offered.failure).toBe('unavailable')
-    expect(offered.offersGateways).toBe(true)
-  })
 })
 
 describe('installedResolverTitle', () => {
@@ -66,8 +74,13 @@ describe('installedResolverTitle', () => {
     expect(installedResolverTitle('\u202e ')).toBe('Name resolver')
   })
 
+  it('reserves the name of every record type and of every key of one, which the three titles an IPFS or Swarm resolver carries are among', () => {
+    expect(RESOLVER_TITLES).toEqual(['IPFS', 'IPNS', 'Swarm', 'Arweave', 'Torrent', 'EthFS', 'Web3', 'HTTPS', 'HTTP'])
+    for (const title of RESOLVER_TITLES) expect(installedResolverTitle(title.toLowerCase())).toBe(`${title.toLowerCase()} (installed resolver)`)
+  })
+
   it('is qualified when the name would read as a resolver of Orivon\'s own, so an installed one is never shown as the built-in', () => {
-    for (const own of [...Object.values(RESOLVER_TITLES), 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
+    for (const own of [...RESOLVER_TITLES, 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
       expect(installedResolverTitle(own)).toMatch(/\(installed resolver\)$/)
     }
     expect(installedResolverTitle('Swarm nodes')).toBe('Swarm nodes')

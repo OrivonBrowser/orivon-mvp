@@ -45,7 +45,7 @@ describe('the tunnel a tab\'s websites go through while the tunnel settings cann
 describe('the tunnel switches of a tab', () => {
   it('are about a tab, follow the browser while the tab has no choice and carry no choice then', () => {
     const tunnel = tabTunnel(facts({ everywhere: true }))
-    expect(tunnel).toMatchObject({ via: 'nym', following: true, subject: 'tab', notices: {}, swarm: false })
+    expect(tunnel).toMatchObject({ via: 'nym', following: true, subject: 'tab', notices: {}, nodeOnly: false })
     expect('tabChoice' in tunnel).toBe(false)
   })
 
@@ -81,7 +81,7 @@ describe('a tab and the tunnel integration', () => {
 
 describe('the tunnel switches of a tab showing a website', () => {
   const ORIGIN = 'https://news.example'
-  const site = (over: Partial<SiteTunnel> = {}): SiteTunnel => ({ via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: PROXY, ...over })
+  const site = (over: Partial<SiteTunnel> = {}): SiteTunnel => ({ via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: PROXY, ...over })
   const tabSite = (over: Partial<TabSiteFacts> = {}): SiteTunnel => tabSiteTunnel({ origin: ORIGIN, choice: undefined, entry: undefined, ownProfile: undefined, everywhere: false, site: site(), ...over })
 
   it('are about the tab, follow the browser while the tab has no choice and the website no entry, and have nothing to save', () => {
@@ -108,10 +108,10 @@ describe('the tunnel switches of a tab showing a website', () => {
     expect(tabSite({ choice: 'direct' })).toMatchObject({ via: null, always: { on: false, available: false } })
   })
 
-  it('keep everything the website\'s own panel tells: why a tunnel cannot be chosen, the storage notices, Swarm, the proxy, and whether the settings could be read', () => {
+  it('keep everything the website\'s own panel tells: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node and by whom, the proxy, and whether the settings could be read', () => {
     const proxy = { address: '127.0.0.1:9050', users: { sites: 1, apps: 0, tabs: 0, everything: false } }
-    const own = site({ blocked: { socks5: 'no-proxy', nym: 'not-kept' }, notices: { nym: 'nym', off: 'direct' }, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
-    expect(tabSite({ site: own })).toMatchObject({ blocked: own.blocked, notices: own.notices, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
+    const own = site({ blocked: { socks5: 'no-proxy', nym: 'not-kept' }, notices: { nym: 'nym', off: 'direct' }, nodeOnly: true, nodeOnlyBy: 'Relay', proxy, unreadable: true, defaultKind: 'socks5' })
+    expect(tabSite({ site: own })).toMatchObject({ blocked: own.blocked, notices: own.notices, nodeOnly: true, nodeOnlyBy: 'Relay', proxy, unreadable: true, defaultKind: 'socks5' })
   })
 
   it('list the tunnel integration as a third tunnel, light it for a page that goes through it, and name the built-in tunnel that carries it once it is gone', () => {

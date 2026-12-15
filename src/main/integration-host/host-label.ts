@@ -2,7 +2,7 @@
 // origin is a site the person visited, which no line of that session's log may carry in a principal: there a host is its kind and a short hash that holds for this run, so two lines about one host
 // still say they are about one, and nothing says whose it is. `hideSite` also removes the exact origin from a text, and leaves any other address a text quotes. Elsewhere the principal is the line's own, as the row the person sees is found by it. No Electron.
 import { createHash, randomBytes } from 'node:crypto'
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { TEST_HOST_MARK, parsePrincipal, parseTestPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MASK } from '../../protocols/servers/endpoint-mask.js'
 
@@ -15,15 +15,15 @@ const HASH_DIGITS = 8
 /** The full stops, hyphens and underscores a declaration id may end in, which a sentence may also put after a principal: free text cannot tell the two apart, so a label leaves them out of what it hashes. */
 const ENDING = /[._-]+$/
 
-/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run. Two ids of one site that differ only in how they end read as one host. */
+/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run; the host that tests an install or an update is the install check. Two ids of one site that differ only in how they end read as one host. */
 export function hostLabel (principal: Principal, privateSession: boolean): string {
   if (!privateSession) return principal
-  const kind = parsePrincipal(principal)?.kind ?? 'principal'
+  const kind = parsePrincipal(principal)?.kind ?? (parseTestPrincipal(principal) === null ? 'principal' : 'install check')
   return `${kind} ${createHash('sha256').update(RUN).update(principal.replace(ENDING, '')).digest('hex').slice(0, HASH_DIGITS)}`
 }
 
-/** A principal of an integration inside a line of free text: `integration:`, an origin, `#` and a declaration id. */
-const PRINCIPAL_IN_TEXT = /integration:[^\s#'"<>`]+#[a-z0-9][a-z0-9._-]{0,63}/g
+/** A principal of an integration inside a line of free text: `integration:`, an origin, `#` and a declaration id, and the mark of a host that tests an install or an update when it ends so. */
+const PRINCIPAL_IN_TEXT = new RegExp(`integration:[^\\s#'"<>\`]+#[a-z0-9][a-z0-9._-]{0,63}(?:${TEST_HOST_MARK})?`, 'g')
 
 /**
  * `text` with every principal of an integration in it written as `hostLabel` writes it, in a private session; the text of any other session as it is. For the lines a part writes whose

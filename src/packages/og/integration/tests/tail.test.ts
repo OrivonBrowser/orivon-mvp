@@ -10,12 +10,13 @@ import type { Scan } from '../tail.js'
 import { censusAt, fakeChain, FIRST_BLOCK, transactionHashOf, worldOf } from './world.js'
 import type { Faults, World } from './world.js'
 import { VECTORS } from './vectors.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const vector = (id: string): (typeof VECTORS)[number] => VECTORS.find((one) => one.id === id) as (typeof VECTORS)[number]
 const NAME = vector('unwrapped-passes')
 const CHECKPOINT = FIRST_BLOCK - 1_000
 const census = (names: Record<string, NameEntry> = {}, block = CHECKPOINT): ReturnType<typeof censusAt> => censusAt(block, names)
-const PASSING = [{ kind: 'ipfs', cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }]
+const PASSING = [ipfsContent('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')]
 const pointers = (records: Awaited<ReturnType<typeof resolveOg>>): unknown[] => records.map((record) => record.pointer)
 
 /** A chain whose every log query takes `perWindowMs` of a clock the session reads. */

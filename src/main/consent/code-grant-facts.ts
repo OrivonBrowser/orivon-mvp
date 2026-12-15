@@ -7,21 +7,16 @@ import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
+import { isStorageModule } from '../../standards/storage-modules.js'
 import { answersAlone } from '../standards/call-rules.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { CodeProvider } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { AnswererLine, CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'
 
-/** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
-const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3', 'SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3', 'ETHFS_0_1'])
-
-/** Whether `moduleCode` reaches a store of files: what a site's write through it leaves behind is kept for the site, and Delete has to find it. */
-export const isStorageModule = (moduleCode: string): boolean => STORAGE_MODULES.has(moduleCode)
-
 const iconOf = (kind: string, moduleCode: string): CodeIcon => {
   if (kind === 'web3-score') return 'code-score'
-  return STORAGE_MODULES.has(moduleCode) ? 'code-storage' : 'code-network'
+  return isStorageModule(moduleCode) ? 'code-storage' : 'code-network'
 }
 
 /** The icon of the rows of a code: the module's, or the network's for a code no module describes. */

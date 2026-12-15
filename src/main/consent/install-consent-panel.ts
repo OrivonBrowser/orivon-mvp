@@ -71,7 +71,7 @@ export function describeInstallPanel (
 ): InstallPanelContent {
   const rows: InstallPanelRow[] = []
   for (const capability of capabilities) {
-    const offered = offerCapability(manifest, capability, level)
+    const offered = offerCapability(manifest, capability, level, origin)
     if (offered === undefined) continue
     const { risk, softened } = shownGrantRisk(capability, offered.patterns, level)
     rows.push({ capability, warning: offered.warning, risk, softened, message: offered.message, explanation: offered.explanation })

@@ -13,6 +13,7 @@ import type { GatherSource } from '../protocol.js'
 import { callDeadlineMs } from '../pace.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
 import { createSchemeAnswerer } from '../scheme-answerer.js'
+import { arweaveContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 /** A route that waits one and a half times what a direct connection does: neither direct nor so slow that the cap hides the stretch. */
 const MIDDLING: RouteProfile = { id: 'middling', roundTripMs: 750, coldStartMs: 0, bytesPerSecond: 1_000_000 }
@@ -94,7 +95,7 @@ describe('the deadlines of a scheme row\'s calls', () => {
 const ROW = 'https://arweave.example#arw-source'
 const ARW = 'a'.repeat(43)
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
-const arweave = (): NameRecord => ({ type: 'arw', pointer: { kind: 'arweave', id: ARW }, provenance: { via: 'fixture' } })
+const arweave = (): NameRecord => ({ type: 'arw', pointer: arweaveContent(ARW), provenance: { via: 'fixture' } })
 
 async function gatherDeadlines (route?: 'nym', pace?: RouteMeter): Promise<Array<readonly [string, number]>> {
   const asked: GatherAsk[] = []

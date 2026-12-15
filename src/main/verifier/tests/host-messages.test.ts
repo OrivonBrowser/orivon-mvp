@@ -4,6 +4,13 @@ import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord } fr
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { referenceCid } from '../../../protocols/swarm/reference.js'
+
+/** Content, a key and a Swarm reference as their record types spell them: a pointer is held to those forms. */
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+const SWARM = referenceCid('ab'.repeat(32))
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
 beforeEach(() => { routeDomains('eth') })
@@ -158,7 +165,7 @@ describe('isFromHost gather-call', () => {
 })
 
 describe('isHostReplyValue, for where a site was served from', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
   it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: `0x${'a'.repeat(40)}:eth` } }])('accepts %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(servedFrom === undefined ? {} : { servedFrom }) })).toBe(true)
@@ -170,7 +177,7 @@ describe('isHostReplyValue, for where a site was served from', () => {
 })
 
 describe('isHostReplyValue, for the source a site was loaded through', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
   it.each([undefined, { id: 'ipfs-node', name: 'IPFS node' }, { id: 'pinning@ipfs', name: 'Pinning gateway' }])('accepts %j', (source) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(source === undefined ? {} : { source }) })).toBe(true)
@@ -198,7 +205,7 @@ describe('isHostReplyValue, for a served-from the host clamped', () => {
 })
 
 describe('isHostReplyValue, for the widened record model', () => {
-  const base = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const base = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
   const onAddress = { via: 'address' }
   const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
   const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onAddress, ...extra })
@@ -206,10 +213,13 @@ describe('isHostReplyValue, for the widened record model', () => {
   it.each([
     { kind: 'url', scheme: 'https', url: 'https://example.com/site' },
     { kind: 'url', scheme: 'http', url: 'http://example.com/' },
-    { kind: 'arweave', id: `${'abc_def-1'.repeat(4)}abc_def` },
-    { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
-    { kind: 'magnet', infohash: 'b'.repeat(64), version: 2 },
-    { kind: 'ethfs', pointer: `0x${'d'.repeat(40)}` },
+    ipfsContent(CID),
+    swarmContent(SWARM),
+    ipnsKey(KEY),
+    arweaveContent(`${'abc_def-1'.repeat(4)}abc_def`),
+    magnetContent('a'.repeat(40), 1),
+    magnetContent('b'.repeat(64), 2),
+    ethfsFile(`0x${'d'.repeat(40)}`),
     { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'eth' },
     { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'es-m' },
     { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'oeth' },
@@ -224,21 +234,21 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'url', scheme: 'https', url: '' },
     { kind: 'url', scheme: 'https', url: `https://example.com/${'a'.repeat(2100)}` },
     { kind: 'url', scheme: 'https' },
-    { kind: 'arweave', id: 5 },
-    { kind: 'arweave', id: 'a'.repeat(129) },
-    { kind: 'arweave', id: 'a'.repeat(42) },
+    { kind: 'content', type: 'arw', identity: 5 },
+    arweaveContent('a'.repeat(129)),
+    arweaveContent('a'.repeat(42)),
     { kind: 'url', scheme: 'https', url: 'http://example.com/' },
     { kind: 'url', scheme: 'https', url: 'not a url' },
     { kind: 'link', url: 'javascript:alert(1)' },
-    { kind: 'magnet', infohash: 'a'.repeat(64), version: 1 },
-    { kind: 'magnet', infohash: 'A'.repeat(40), version: 1 },
-    { kind: 'magnet', infohash: 'a'.repeat(40), version: 3 },
-    { kind: 'magnet', infohash: 'a'.repeat(40) },
-    { kind: 'ethfs', pointer: 'd'.repeat(40) },
-    { kind: 'ethfs', pointer: `0x${'D'.repeat(40)}` },
-    { kind: 'ethfs', pointer: `0x${'d'.repeat(39)}` },
-    { kind: 'ethfs', pointer: `0x${'d'.repeat(41)}` },
-    { kind: 'ethfs' },
+    magnetContent('a'.repeat(64), 1),
+    magnetContent('A'.repeat(40), 1),
+    { kind: 'content', type: 'magnet', identity: `btxx:${'a'.repeat(40)}` },
+    { kind: 'content', type: 'magnet' },
+    ethfsFile('d'.repeat(40)),
+    ethfsFile(`0x${'D'.repeat(40)}`),
+    ethfsFile(`0x${'d'.repeat(39)}`),
+    ethfsFile(`0x${'d'.repeat(41)}`),
+    { kind: 'content', type: 'ethfs' },
     { kind: 'web3', address: `0x${'D'.repeat(40)}`, chain: 'eth' },
     { kind: 'web3', address: `0x${'d'.repeat(39)}`, chain: 'eth' },
     { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'OETH' },
@@ -246,21 +256,52 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'a'.repeat(33) },
     { kind: 'web3', address: `0x${'d'.repeat(40)}` },
     { kind: 'web3', chain: 'eth' },
-    ...[5, null].map((pointer) => ({ kind: 'ethfs', pointer })),
+    ...[5, null].map((identity) => ({ kind: 'content', type: 'ethfs', identity })),
     { kind: 'ddoc-root', bundleHash: '' },
     { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
     { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(129)}` },
     { kind: 'link', url: 7 },
-    { kind: 'link' }
+    { kind: 'link' },
+    // The pointer kinds one network each had, which no longer exist.
+    { kind: 'ipfs', cid: CID },
+    { kind: 'swarm', cid: SWARM },
+    { kind: 'ipns-key', key: KEY },
+    { kind: 'arweave', id: 'a'.repeat(43) },
+    { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
+    { kind: 'ethfs', pointer: `0x${'d'.repeat(40)}` },
+    // Content is held to the forms its own record type fixes: another type's form, a type that names no content, a type nobody defines, a spelling the form refuses, a path.
+    { kind: 'content', type: 'ipfs', identity: `btih:${'a'.repeat(40)}` },
+    { kind: 'content', type: 'bzz', identity: `cid:${CID}` },
+    { kind: 'content', type: 'arw', identity: `cid:${CID}` },
+    { kind: 'content', type: 'https', identity: `cid:${CID}` },
+    { kind: 'content', type: 'nosuch', identity: `cid:${CID}` },
+    { kind: 'content', type: 7, identity: `cid:${CID}` },
+    { kind: 'content', type: 'ipfs', identity: `cid:${CID.toUpperCase()}` },
+    { kind: 'content', type: 'ipfs', identity: `cid:${CID}/index.html` },
+    { kind: 'content', type: 'ipfs', identity: 'cid:bafy' },
+    { kind: 'content', type: 'ipfs', identity: `cid:${'a'.repeat(200)}` },
+    { kind: 'content', type: 'ipfs', identity: CID },
+    // A key is the canonical key of a type that has keys.
+    { kind: 'key', type: 'ipfs', key: 'k51notakey' },
+    { kind: 'key', type: 'ipfs', key: KEY.toUpperCase() },
+    { kind: 'key', type: 'ipfs', key: `${KEY}/path` },
+    { kind: 'key', type: 'ipfs', key: 'docs.example' },
+    { kind: 'key', type: 'bzz', key: KEY },
+    { kind: 'key', type: 'ipfs', key: 7 },
+    { kind: 'key', key: KEY },
+    // A DNS name is of a type whose records may name one.
+    { kind: 'dnslink', type: 'bzz', domain: 'docs.example' },
+    { kind: 'dnslink', type: 'nosuch', domain: 'docs.example' },
+    { kind: 'dnslink', domain: 'docs.example' }
   ])('refuses the malformed or oversize pointer %j', (pointer) => {
     expect(mount({ pointers: [stepWith(pointer)] })).toBe(false)
   })
 
   it.each([
-    { kind: 'dnslink', domain: 'docs.example' },
-    { kind: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' },
-    { kind: 'dnslink', domain: 'docs.example', target: `/ipns/${'a'.repeat(2042)}` },
-    { kind: 'dnslink', domain: 'docs.example', target: '/arw/abc' }
+    dnslinkName('docs.example'),
+    dnslinkName('docs.example', '/ipfs/bafy'),
+    dnslinkName('docs.example', `/ipns/${'a'.repeat(2042)}`),
+    dnslinkName('docs.example', '/arw/abc')
   ])('accepts the DNSLink pointer %j', (pointer) => {
     expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
   })
@@ -273,28 +314,36 @@ describe('isHostReplyValue, for the widened record model', () => {
     ['with a bidi override', '/ipfs/a\u202eb'],
     ['not a string', 5]
   ])('refuses a DNSLink target %s', (_what, target) => {
-    expect(mount({ pointers: [stepWith({ kind: 'dnslink', domain: 'docs.example', target })] })).toBe(false)
+    expect(mount({ pointers: [stepWith({ ...dnslinkName('docs.example'), target })] })).toBe(false)
   })
 
-  it('accepts the name of the source that followed a mutable hop, and refuses one that cannot be shown or is not a string', () => {
-    const hop = { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy' }
-    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { ...hop, viaSource: 'Arweave example' }] })).toBe(true)
-    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { step: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy', viaSource: 'Arweave example' }] })).toBe(true)
+  it('accepts the name of the source that followed a DNSLink hop, and refuses one that cannot be shown or is not a string', () => {
+    const hop = { step: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' }
+    expect(mount({ pointers: [stepWith(ipfsContent(CID)), { ...hop, viaSource: 'Arweave example' }] })).toBe(true)
     for (const viaSource of ['', 5, 'a'.repeat(200), 'a\u202eb']) {
-      expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }), { ...hop, viaSource }] }), String(viaSource).slice(0, 8)).toBe(false)
+      expect(mount({ pointers: [stepWith(ipfsContent(CID)), { ...hop, viaSource }] }), String(viaSource).slice(0, 8)).toBe(false)
     }
   })
 
-  it('accepts a step that names its record type, and refuses an unknown one', () => {
-    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'ipfs' })] })).toBe(true)
-    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'torrent' })] })).toBe(false)
+  it('refuses a hop only one reader follows, a key\'s signed record or a feed\'s signed update, whoever says it', () => {
+    const first = stepWith(ipfsContent(CID))
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy', viaSource: 'Arweave example' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: 'bafy' }] })).toBe(false)
   })
 
-  it('accepts a DDOC bundle root and no root, and refuses a malformed root', () => {
+  it('accepts a step that names its record type, and refuses an unknown one', () => {
+    expect(mount({ pointers: [stepWith(ipfsContent(CID), { record: 'ipfs' })] })).toBe(true)
+    expect(mount({ pointers: [stepWith(ipfsContent(CID), { record: 'torrent' })] })).toBe(false)
+  })
+
+  it('accepts a DDOC bundle root and no root, and refuses a malformed root, and a root that names a CID, which only an identity does', () => {
     expect(mount({ root: { kind: 'ddoc', bundleHash: `sha256:${'d'.repeat(64)}` } })).toBe(true)
     expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
     expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
     expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
+    expect(mount({ root: { kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+    expect(mount({ root: { kind: 'swarm', cid: 'bafy' } })).toBe(false)
     const { root: _root, ...withoutRoot } = base
     expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
   })
@@ -356,7 +405,7 @@ describe('isHostReplyValue, for the widened record model', () => {
 })
 
 describe('isNameRecord', () => {
-  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
+  const record = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
 
   it('accepts a record with and without a key', () => {
     expect(isNameRecord(record)).toBe(true)
@@ -366,7 +415,7 @@ describe('isNameRecord', () => {
 
   it('accepts a DNSLink value record and the DDOC record of the domain itself', () => {
     const provenance = { via: 'address' }
-    expect(isNameRecord({ type: 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' }, provenance })).toBe(true)
+    expect(isNameRecord({ type: 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', '/ipfs/bafy'), provenance })).toBe(true)
     expect(isNameRecord({ type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` }, provenance: { via: 'dns', domain: 'docs.example' } })).toBe(true)
   })
 
@@ -411,19 +460,6 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
   })
 
-  it('accepts the typed entries of a folder and a file with none, and refuses entries past the limits or shaped wrong', () => {
-    const entry = { name: 'a.txt', kind: 'file', size: 3 }
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [entry, { name: 'docs', kind: 'folder', size: 0 }, { name: 'x', kind: 'other', size: 0 }], more: false })).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'file', entries: [], more: false })).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', failed)).toBe(true)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: Array.from({ length: 1001 }, () => entry), more: true })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, name: 'n'.repeat(1025) }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, kind: 'link' }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, size: -1 }], more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: 'all', more: false })).toBe(false)
-    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [] })).toBe(false)
-  })
-
   it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
     const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
     expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
@@ -451,11 +487,10 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-get', null)).toBe(false)
   })
 
-  it('accepts a pin with its counts and a list of pins, and refuses a malformed one', () => {
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: 3, bytes: 900 } })).toBe(true)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid } })).toBe(true)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: -1 } })).toBe(false)
-    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid: 'x' } })).toBe(false)
+  it('accepts a list of pins with their counts, and refuses a malformed one', () => {
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: 3, bytes: 900 }] })).toBe(true)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: -1 }] })).toBe(false)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid: 'x' }] })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid }, { cid, bytes: 5 }] })).toBe(true)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)
@@ -470,7 +505,7 @@ describe('isFromHost, for what the host no longer posts', () => {
 })
 
 describe('isNameRecord, for a record an installed resolver said', () => {
-  const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance })
+  const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: ipfsContent(CID), provenance })
 
   it('accepts the provenance of a resolver under its own name, proven or not as it said, and at a block that is a whole number', () => {
     for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }]) expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', ...proof }))).toBe(true)
@@ -493,7 +528,7 @@ describe('isNameRecord, for a record an installed resolver said', () => {
 })
 
 describe('isNameRecord, for a record the host says it read from an Ethereum node', () => {
-  const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
+  const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
 
   it.each([
     ['the light client under its own id, as having proved it', { id: 'helios', provider: 'Helios', proven: true }],
@@ -506,7 +541,7 @@ describe('isNameRecord, for a record the host says it read from an Ethereum node
 })
 
 describe('creditsUnknownResolver, for a site a host says an installed resolver answered', () => {
-  const site = (provider: string): unknown => ({ host: 'site.fixturens', resolver: 'name-resolver', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider, proven: false } }] })
+  const site = (provider: string): unknown => ({ host: 'site.fixturens', resolver: 'name-resolver', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider, proven: false } }] })
   const known = new Set(['Fixture names'])
 
   it('lets a resolver on the list through, and a site no resolver was credited for', () => {

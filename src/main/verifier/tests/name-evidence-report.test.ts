@@ -3,6 +3,8 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { buildSiteTrust, providerIdFor } from '../../browsing/site-trust.js'
 import { liveNameEvidence, loadedUnder } from '../name-evidence.js'
 import { IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { checkedByReader } from './reader-checked.test-helpers.js'
+import { arweaveContent, ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // What a source reports it loaded is read again here, as the host read it (`../../../standards/record-identity.ts`): the host is the process that
 // parses what sources send, so a page's evidence never rests on its word alone.
@@ -21,8 +23,8 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
   return {
     host: 'site.eth',
     resolver: 'ens',
-    root: { kind: 'ipfs', cid: CID },
-    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain() }],
+    root: { identity: `cid:${CID}` },
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: chain() }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,
     ...overrides
@@ -31,7 +33,7 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
 
 const arweave = (identity: string, extra: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
   root: { identity },
-  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'arweave', id: ARWEAVE_ID }, provenance: chain(), record: 'arw' }],
+  pointers: [{ step: 'contenthash', name: 'site.eth', pointer: arweaveContent(ARWEAVE_ID), provenance: chain(), record: 'arw' }],
   servedFrom: { source: ROW, record: 'arw', checks: 'verified' },
   ...extra
 })
@@ -59,7 +61,7 @@ describe('a source that reported the identity its record names', () => {
   })
 
   it('carries a node that cannot prove its answers on to the evidence, like a CID', () => {
-    const unprovenFirst = arweave(`arw:${ARWEAVE_ID}`, { pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'arweave', id: ARWEAVE_ID }, provenance: chain(unproven), record: 'arw' }] })
+    const unprovenFirst = arweave(`arw:${ARWEAVE_ID}`, { pointers: [{ step: 'contenthash', name: 'site.eth', pointer: arweaveContent(ARWEAVE_ID), provenance: chain(unproven), record: 'arw' }] })
     expect(liveNameEvidence(unprovenFirst, NOW).content).toMatchObject({ identity: `arw:${ARWEAVE_ID}`, pointersVerified: false, unprovenBy: 'dRPC' })
   })
 })
@@ -77,7 +79,7 @@ describe('a source that reported what its record does not allow', () => {
   })
 
   it('gives no content for a CID another site is rated under', () => {
-    expect(refused(provenance({ root: { kind: 'ipfs', cid: OTHER_CID } })).content).toBeUndefined()
+    expect(refused(provenance({ root: { identity: `cid:${OTHER_CID}` } })).content).toBeUndefined()
     expect(refused(arweave(`cid:${OTHER_CID}`)).content).toBeUndefined()
   })
 
@@ -97,7 +99,7 @@ describe('a source that reported what its record does not allow', () => {
 
   it('accepts what the record names, and says nothing', () => {
     expect(refused(provenance({})).row).toBeUndefined()
-    expect(refused(provenance({})).content).toMatchObject({ cid: CID })
+    expect(refused(provenance({ servedFrom: checkedByReader('ipfs') })).content).toMatchObject({ cid: CID })
   })
 })
 
@@ -114,13 +116,13 @@ describe('loadedUnder, whether a load was one Orivon checked', () => {
   })
 
   it('is unchecked when the name was answered by a node that cannot prove it, whatever the bytes check against', () => {
-    const viaNode = provenance({ pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(unproven) }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } })
+    const viaNode = provenance({ pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: chain(unproven) }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } })
     expect(loadedUnder(viaNode)).toBe('unchecked-https')
   })
 
   it('is checked for a name Helios proved, and for an address that names its own content', () => {
     expect(loadedUnder(provenance({ servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
-    expect(loadedUnder(provenance({ pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
+    expect(loadedUnder(provenance({ pointers: [{ step: 'contenthash', name: CID, pointer: ipfsContent(CID), provenance: { via: 'address' } }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import type { LoaderStorage } from '../../../loader/index.js'
@@ -18,7 +18,10 @@ import { createNodeHosting } from '../node-hosting.js'
 const HASH = 'sha256:' + 'b'.repeat(64)
 const STORAGE = {} as unknown as LoaderStorage
 const declaration: NetworkNodeIntegration = { type: 'network-node', id: 'node', name: 'Node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', uses: [{ code: 'WEB3_SCORE_0_1', optional: true, why: 'to rate the sites a name points at' }] }
-const principal = integrationPrincipal(ORIGIN, 'node') as Principal
+/** The installed node's principal, which no check starts, clears or ends. */
+const installed = integrationPrincipal(ORIGIN, 'node') as Principal
+/** What every check of the node runs under. */
+const principal = testPrincipal(ORIGIN, 'node') as Principal
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
 
 interface Rig {
@@ -78,9 +81,10 @@ describe('a component node started for the tests of an install', () => {
     const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
     expect(started.ok).toBe(true)
     expect(events).toEqual([
-      `expect ${integrationPrincipal(ORIGIN, 'wasm')} ${CALC} | `,
+      `expect ${testPrincipal(ORIGIN, 'wasm')} ${CALC} | `,
+      `end ${testPrincipal(ORIGIN, 'wasm')}`,
       `start install-check ${ORIGIN}/.orivon-integration/component.html egress=false`,
-      `channel ${integrationPrincipal(ORIGIN, 'wasm')}`
+      `channel ${testPrincipal(ORIGIN, 'wasm')}`
     ])
   })
 
@@ -125,6 +129,7 @@ describe('a page node started for the tests of an install', () => {
     expect(started.ok).toBe(true)
     expect(events).toEqual([
       `expect ${principal} ETH_NET_0_1_READONLY | WEB3_SCORE_0_1`,
+      `end ${principal}`,
       `start install-check ${ORIGIN}/node.html egress=false`,
       `channel ${principal}`
     ])
@@ -177,7 +182,9 @@ describe('a page node started for the tests of an install', () => {
   })
 
   it('withdraws what was expected even when the host does not leave, and says it did not', async () => {
-    const { hosting, events } = rig({ end: async () => { throw new Error('did not exit') } })
+    // The first end is the clearing before the host starts: it is the check's own end, after the vectors, that does not finish.
+    let ends = 0
+    const { hosting, events } = rig({ end: async () => { ends += 1; if (ends > 1) throw new Error('did not exit') } })
     const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
     if (!started.ok) throw new Error('not started')
     await expect(started.end()).rejects.toThrow('did not exit')
@@ -216,13 +223,14 @@ describe('a page node started for the tests of an install', () => {
 
 describe('a data source that runs as a page, started for the tests of an install', () => {
   const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
-  const sourcePrincipal = integrationPrincipal(ORIGIN, 'source') as Principal
+  const sourcePrincipal = testPrincipal(ORIGIN, 'source') as Principal
 
   it('is started the same way: expected before the fork, from the declared entry, with no network', async () => {
     const { hosting, events } = rig()
     expect((await hosting.start({ origin: ORIGIN, declaration: source, bundleHash: HASH })).ok).toBe(true)
     expect(events).toEqual([
       `expect ${sourcePrincipal} DATA_GATHERING_0_1 | `,
+      `end ${sourcePrincipal}`,
       `start install-check ${ORIGIN}/source.html egress=false`,
       `channel ${sourcePrincipal}`
     ])
@@ -237,16 +245,57 @@ describe('a data source that runs as a page, started for the tests of an install
   })
 })
 
-describe('a node started for the tests of an update', () => {
+describe('a node started for the tests of an install or an update', () => {
   it('runs and ends under an identity of its own, so the installed node\'s principal is never ended', async () => {
     const { hosting, events } = rig()
-    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
     expect(started.ok).toBe(true)
     if (started.ok) await started.end()
-    const own = integrationPrincipal(ORIGIN, 'node.under-test')
+    const own = testPrincipal(ORIGIN, 'node')
     expect(own).not.toBeNull()
+    expect(own).not.toBe(installed)
     expect(events).toContain(`end ${String(own)}`)
-    expect(events).not.toContain(`end ${principal}`)
+    expect(events).not.toContain(`end ${installed}`)
+  })
+})
+
+describe('a node started for the tests of an install, after a crash left its test session behind', () => {
+  const tested = testPrincipal(ORIGIN, 'node') ?? ''
+
+  it('finds the session of the test principal empty when its host starts, and leaves the installed integration\'s session alone', async () => {
+    // What each session holds: the installed integration's own, and what a check that crashed left in the test's.
+    const sessions = new Map<string, string>([[installed, 'the person\'s data'], [tested, 'left by a crash']])
+    const seen: Array<string | undefined> = []
+    const hosting = createNodeHosting({
+      host: () => ({
+        startUnderTest: async (spec: HostSpec) => { seen.push(sessions.get(spec.principal)); sessions.set(spec.principal, 'written by the check'); return { ok: true as const, adapter: {} as HostProcessAdapter } },
+        end: async (who) => { sessions.delete(who) }
+      }),
+      hub: () => ({ expecting: () => () => {}, channelFor: async () => ({}) as IntegrationChannel }),
+      storage: () => STORAGE,
+      registry,
+      now: () => 1_000
+    })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    expect(started.ok).toBe(true)
+    expect(seen).toEqual([undefined])
+    expect(sessions.get(installed)).toBe('the person\'s data')
+    if (started.ok) await started.end()
+    expect(sessions.has(tested)).toBe(false)
+    expect(sessions.get(installed)).toBe('the person\'s data')
+  })
+
+  it('ends the test principal before its host starts', async () => {
+    const test = rig()
+    await test.hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    expect(test.events.filter((event) => event.startsWith('end ') || event.startsWith('start '))).toEqual([`end ${tested}`, `start install-check ${ORIGIN}/node.html egress=false`])
+  })
+
+  it('refuses the check, starts no host and withdraws what was expected when the session cannot be cleared', async () => {
+    const { hosting, events } = rig({ end: async () => { throw new Error('did not exit') } })
+    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'did not exit' })
+    expect(events.some((event) => event.startsWith('start '))).toBe(false)
+    expect(events.at(-1)).toBe('withdraw')
   })
 })
 

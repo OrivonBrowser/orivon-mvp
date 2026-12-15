@@ -3,6 +3,7 @@
 // The offered files are read once for it, as the tree root the loader gives them, and compared with the root its record holds; a record that holds none counts as other files.
 // The update asks in the row a changed declaration asks in. The root is read for every integration that holds keys and runs from files, a changed declaration among them, so
 // that the files the person is asked about are the files that move. Generic by type (`holdsKeys`), never by id. Pure over the effects it is given: it writes and pins nothing.
+import { contentCid } from '../../broker/policy/pin.js'
 import { runFilesOf } from './install-plan.js'
 import type { InstallPlan } from './install-plan.js'
 import type { IntegrationBundles } from './integration-bundles.js'
@@ -36,7 +37,7 @@ export function createKeyFiles (deps: KeyFilesDeps): KeyFiles {
   const roots = new Map<string, { readonly cid: string, readonly root: string }>()
 
   async function rootOf (offered: InstallPlan, signal: AbortSignal | undefined): Promise<RootRead> {
-    const cid = offered.root?.cid
+    const cid = contentCid(offered.root)
     const known = roots.get(offered.origin)
     if (cid !== undefined && known?.cid === cid) return { root: known.root }
     const staged = await deps.bundles.stage(offered.read, offered.origin, signal)

@@ -6,17 +6,18 @@ import type { ContentPointer, NameRecord, Provenance, RecordType } from '../reco
 import { HELD_TRANSPORTS, heldTransportOf, isCheckedSource, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from '../walk.js'
 import type { WalkOptions } from '../walk.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const ALL_ROWS: WalkOptions = { gathered: new Set([IPFS_NODE, IPFS_GATEWAYS, 'https', 'http']), installed: IPFS_INSTALLED_ROWS }
 const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
 
-const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
+const ipfs = (cid = CID): ContentPointer => ipfsContent(cid)
 const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = CHAIN): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer, provenance })
 const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: CHAIN })
-const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
-const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
+const swarm: ContentPointer = swarmContent('bzzcid')
+const ethfs: ContentPointer = ethfsFile(`0x${'ab'.repeat(20)}`)
 const web3: ContentPointer = { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }
 /** The row of the Swarm package, an installed-style row, and the order a profile holds it in: among the first sources, after the IPFS node. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
@@ -38,13 +39,13 @@ function words (records: readonly NameRecord[], order: readonly LoadRow[] = DEFA
 describe('recordTypeOf', () => {
   it.each([
     [contenthash(ipfs()), 'ipfs'],
-    [contenthash({ kind: 'ipns-key', key: 'k51' }), 'ipfs'],
-    [contenthash({ kind: 'dnslink', domain: 'example.com' }), 'ipfs'],
+    [contenthash(ipnsKey('k51')), 'ipfs'],
+    [contenthash(dnslinkName('example.com')), 'ipfs'],
     [contenthash(swarm), 'bzz'],
-    [contenthash({ kind: 'arweave', id: 'abc' }), 'arw'],
+    [contenthash(arweaveContent('abc')), 'arw'],
     [contenthash(url('https')), 'https'],
     [contenthash(url('http')), 'http'],
-    [contenthash({ kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), 'magnet'],
+    [contenthash(magnetContent('a'.repeat(40), 1)), 'magnet'],
     [contenthash({ kind: 'unsupported', protocol: 'skynet' }), undefined],
     [record('ipfs', ipfs()), 'ipfs'],
     [record('bzz', swarm), 'bzz'],
@@ -63,17 +64,17 @@ describe('pointerKey', () => {
     expect(pointerKey(ipfs())).toBe(pointerKey(ipfs()))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(ipfs(OTHER_CID)))
     expect(pointerKey(ipfs())).not.toBe(pointerKey(swarm))
-    expect(pointerKey(ethfs)).toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }))
-    expect(pointerKey(ethfs)).not.toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'cd'.repeat(20)}` }))
+    expect(pointerKey(ethfs)).toBe(pointerKey(ethfsFile(`0x${'ab'.repeat(20)}`)))
+    expect(pointerKey(ethfs)).not.toBe(pointerKey(ethfsFile(`0x${'cd'.repeat(20)}`)))
     expect(pointerKey(web3)).toBe(pointerKey({ kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }))
     expect(pointerKey(web3)).not.toBe(pointerKey({ ...web3, chain: 'es-m' }))
     expect(pointerKey(web3)).not.toBe(pointerKey({ kind: 'web3', address: `0x${'cd'.repeat(20)}`, chain: 'eth' }))
   })
 
   it('keys a DNSLink pointer on its target when it has one', () => {
-    const withTarget = (target: string): ContentPointer => ({ kind: 'dnslink', domain: 'example.com', target } as ContentPointer)
+    const withTarget = (target: string): ContentPointer => (dnslinkName('example.com', target) as ContentPointer)
     expect(pointerKey(withTarget('/ipfs/a'))).not.toBe(pointerKey(withTarget('/ipfs/b')))
-    expect(pointerKey(withTarget('/ipfs/a'))).not.toBe(pointerKey({ kind: 'dnslink', domain: 'example.com' }))
+    expect(pointerKey(withTarget('/ipfs/a'))).not.toBe(pointerKey(dnslinkName('example.com')))
   })
 })
 
@@ -141,7 +142,7 @@ describe('planWalk', () => {
   })
 
   it('gives an empty plan with no candidates for records no row gathers', () => {
-    const plan = planWalk([record('arw', { kind: 'arweave', id: 'a' }), record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), record('link', { kind: 'link', url: 'https://x.example/' })], DEFAULT_WITH_IPFS, ALL_ROWS)
+    const plan = planWalk([record('arw', arweaveContent('a')), record('magnet', magnetContent('a'.repeat(40), 1)), record('link', { kind: 'link', url: 'https://x.example/' })], DEFAULT_WITH_IPFS, ALL_ROWS)
     expect(plan).toEqual({ steps: [], candidates: [] })
   })
 
@@ -160,15 +161,15 @@ describe('planWalk', () => {
   it('keeps only the first record of the type asked for', () => {
     const records = [record('ipfs', ipfs(OTHER_CID)), record('ipfs', ipfs()), record('bzz', swarm)]
     const plan = planWalk(records, DEFAULT_WITH_IPFS, { ...ALL_ROWS, only: 'ipfs' })
-    expect(plan.steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
+    expect(plan.steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')).toEqual([pointerKey(ipfs(OTHER_CID)), 'ask'])
     expect(planWalk([record('bzz', swarm)], DEFAULT_WITH_IPFS, { ...ALL_ROWS, only: 'ipfs' }).steps).toEqual([])
   })
 
   it('keeps the owner\'s contenthash for contenthash and the text record for its own type, whatever each names', () => {
     const records = [contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())]
     const keptBy = (only: RecordType): string[] => planWalk(records, DEFAULT_WITH_IPFS, { ...ALL_ROWS, only }).steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')
-    expect(keptBy('contenthash')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
-    expect(keptBy('ipfs')).toEqual([`ipfs:${CID}`, 'ask'])
+    expect(keptBy('contenthash')).toEqual([pointerKey(ipfs(OTHER_CID)), 'ask'])
+    expect(keptBy('ipfs')).toEqual([pointerKey(ipfs(CID)), 'ask'])
     expect(planWalk([record('ipfs', ipfs())], DEFAULT_WITH_IPFS, { ...ALL_ROWS, only: 'contenthash' }).steps).toEqual([])
   })
 
@@ -177,7 +178,7 @@ describe('planWalk', () => {
     const second: NameRecord = { type: 'ipfs', key: 'dnslink', pointer: ipfs(OTHER_CID), provenance: { via: 'address' } }
     const order = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'on')
     const triesOf = (rows: readonly LoadRow[]): string[] => planWalk([first, second], rows, ALL_ROWS).steps.map((step) => step.kind === 'try' ? `${step.row} ${pointerKey(step.record.pointer)}` : 'ask')
-    const expected = [`${IPFS_NODE} ipfs:${CID}`, `${IPFS_NODE} ipfs:${OTHER_CID}`, `${IPFS_GATEWAYS} ipfs:${CID}`, `${IPFS_GATEWAYS} ipfs:${OTHER_CID}`]
+    const expected = [`${IPFS_NODE} ${pointerKey(ipfs(CID))}`, `${IPFS_NODE} ${pointerKey(ipfs(OTHER_CID))}`, `${IPFS_GATEWAYS} ${pointerKey(ipfs(CID))}`, `${IPFS_GATEWAYS} ${pointerKey(ipfs(OTHER_CID))}`]
     expect(triesOf(order)).toEqual(expected)
     expect(triesOf(setMode(order, 'owner', 'off'))).toEqual(expected)
   })
@@ -242,7 +243,7 @@ describe('planWalk, with a source an installed integration brought', () => {
 })
 
 describe('planWalk, for the values of a DNS name\'s DNSLink', () => {
-  const dnslink = (type: RecordType, target: string): NameRecord => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target }, provenance: { via: 'address' } })
+  const dnslink = (type: RecordType, target: string): NameRecord => ({ type, key: 'dnslink', pointer: dnslinkName('docs.example', target), provenance: { via: 'address' } })
   const A = dnslink('contenthash', `/ipfs/${CID}`)
   const B = dnslink('ipfs', `/ipfs/${OTHER_CID}`)
   const ARW = dnslink('arw', `/arw/${'a'.repeat(43)}`)

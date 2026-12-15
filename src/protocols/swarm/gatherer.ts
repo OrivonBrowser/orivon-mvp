@@ -18,7 +18,7 @@ import type { ChunkDeps } from './chunk-fetch.js'
 import { CHECK_HERE, CheckTally, tallied } from './chunk-check.js'
 import type { ChunkChecker } from './chunk-check.js'
 import { feedOf, resolveFeed } from './feed.js'
-import type { FeedId, FeedIndexStore, KeptFeedUpdates, ResolvedFeed } from './feed.js'
+import type { FeedId, FeedIndexStore, KeptFeedUpdates, ResolvedFeed, SwarmFeedStep } from './feed.js'
 import { KeptFeeds } from './kept-feeds.js'
 import { openFile, readWhole } from './joiner.js'
 import { decodeNode, lookup } from './mantaray.js'
@@ -27,7 +27,7 @@ import { DEFAULT_LIMITS } from './limits.js'
 import type { SwarmLimits } from './limits.js'
 import { startNode } from './node-wait.js'
 import type { Held, NodeStart, StartNode } from './node-wait.js'
-import { referenceCid, referenceOfCid } from './reference.js'
+import { swarmCidOf, referenceCid, referenceOfCid } from './reference.js'
 import type { RoutePace } from '../route-pace.js'
 
 export interface SwarmGathererOptions {
@@ -129,11 +129,11 @@ function counted (memory: BlockMemory, tally: Tally): BlockMemory {
 }
 
 function swarmRecord (records: readonly NameRecord[]): NameRecord | undefined {
-  return records.find((r) => r.pointer.kind === 'swarm')
+  return records.find((r) => swarmCidOf(r.pointer) !== undefined)
 }
 
 function rootOf (record: NameRecord): string {
-  const cid = record.pointer.kind === 'swarm' ? record.pointer.cid : ''
+  const cid = swarmCidOf(record.pointer) ?? ''
   let reference: string | undefined
   try {
     reference = referenceOfCid(CID.parse(cid))
@@ -144,7 +144,19 @@ function rootOf (record: NameRecord): string {
   return reference
 }
 
-export function createSwarmGatherer (options: SwarmGathererOptions): DataGatherer {
+/** What a Swarm mount is rooted at: the root chunk's address as a CIDv1 of codec swarm-manifest over keccak-256, the CID form of its reference. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface SwarmRoot {
+  readonly kind: 'swarm'
+  readonly cid: string
+}
+
+/** What this gatherer mounts: a site rooted at the CID of the reference it was read from, with, besides the chain the host reports (`pointers`), the signed update of each feed it followed on the way, which only the Swarm package reads. */
+export type SwarmSite = Omit<MountedSite, 'root'> & { readonly root: SwarmRoot, readonly feeds: readonly SwarmFeedStep[] }
+
+/** What `createSwarmGatherer` makes: a gatherer whose mounts are rooted at the reference they read and report the feeds they followed. */
+export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<SwarmSite> }
+
+export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGatherer {
   const limits: SwarmLimits = { ...DEFAULT_LIMITS, ...options.limits }
   /** No pool without an endpoint: the host starts with none configured, and each mount then says why nothing loads. */
   const deps: ChunkDeps | undefined = options.endpoints.length === 0
@@ -158,7 +170,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<SwarmSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
@@ -230,6 +242,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
 
       let root = rootOf(record)
       const pointers: PointerStep[] = [firstStep(name, record)]
+      const feeds: SwarmFeedStep[] = []
       let indexDocument = DEFAULT_INDEX_DOCUMENT
       report?.(`Reading the site's index from ${sourceNamed}`)
       for (let hops = 0; ; hops++) {
@@ -241,12 +254,12 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         }
         if (hops >= limits.maxPointerHops) throw new ResolutionError('unverifiable', `more than ${String(limits.maxPointerHops)} feeds between a name and its content`)
         const resolved = await followFeed(feed)
-        pointers.push(resolved.step)
+        feeds.push(resolved.step)
         root = resolved.root
       }
       pieces?.flush()
       report = undefined
-      options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (${nodeNote(fromDisk)}, ${String(pointers.length - 1)} feeds followed${keptNote(fromKept)}${fromDisk.checks.describe()}${diskNote(fromDisk.chunks)})`)
+      options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (${nodeNote(fromDisk)}, ${String(feeds.length)} feeds followed${keptNote(fromKept)}${fromDisk.checks.describe()}${diskNote(fromDisk.chunks)})`)
       let failedResource: string | undefined
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
@@ -284,6 +297,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         gatherer: 'swarm',
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
+        feeds,
         hasNewer: () => newerKept,
         async open (path, range, openSignal = signal, openReport, _query, behind = false) {
           let file: GatheredFile

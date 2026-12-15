@@ -17,6 +17,7 @@ import { choiceUnder, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
 import { logReadReporter } from './log-read-report.js'
+import { createServerReporters } from './server-report.js'
 import { heliosTestFrom, offerRead, offerReading } from './test-seam.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
@@ -62,12 +63,14 @@ const serversOf = (chain: ServerChain, defaults: NetworkServers) => async () => 
   return effectiveServers(choiceUnder(held, chain, readSettings(storage, chain)), defaults)
 }
 
-const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS) })
+// Each light client tells its package which servers it started on and how its attempts at an execution server ended, for the bug report, under its own chain's name.
+const serverNotes = createServerReporters({ ownFetch: async (url, init) => await routed(url, init) })
+const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS), notes: serverNotes.ethereum })
 // Gnosis Chain's client is Orivon's own build of Helios, served beside this page; a test build may set the instant it reads as the time, so answers recorded from the chain are replayed.
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)
 // The age a checkpoint may be is measured against the same instant, so a checkpoint recorded at it is a recent one.
-const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
+const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), notes: serverNotes.gnosis, ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
 offerReading(window, test, ethereum.checkpointReading)
 offerRead(window, test, async ({ method, params }) => await answerEthRpc({ kind: 'eth-rpc', method, params, network: 'gnosis' }, gnosis))

@@ -8,7 +8,10 @@ import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { parseMarks } from '../../../trust/provider-marks.js'
 import type { ProviderMarks } from '../../../trust/provider-marks.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
+import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
+import { spellingOfThePackages } from './scheme-spelling.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
@@ -58,6 +61,7 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
     resolveNameContent: async (host) => host === 'scored.eth' ? ETH_CID : undefined,
+    canonicalName: spellingOfThePackages().spell,
     manifestAt: async () => ({ kind: 'website' }),
     marksFor: () => ({ marks: MARKS, pending: false }),
     ...over
@@ -143,5 +147,28 @@ describe('createPageScoreLookup.markFor', () => {
     const h = harness(provided(`cid:${CID}`, 3))
     await h.lookup.markFor(CALLER, `ipfs://${CID}`)
     expect(h.asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/${bucketOf(`cid:${CID}`, 2)}.json`])
+  })
+})
+
+describe('createPageScoreLookup.markFor -- a cid: subject stands for the content at the origin of the scheme that spells it', () => {
+  const reads: Array<{ origin: string, cid: string }> = []
+  const reading = { manifestAt: async (origin: string, cid: string) => { reads.push({ origin, cid }); return { kind: 'website' as const } } }
+  afterEach(() => { reads.length = 0 })
+
+  it('is an IPFS content id at its ipfs origin and a Swarm one at its bzz origin, where each is claimed', async () => {
+    release?.()
+    release = claimPackageSchemes(IPFS_DECLARATION, SWARM_PROTOCOL_DECLARATION)
+    const swarmCid = referenceCid('cd'.repeat(32))
+    const h = harness({ ...provided(`cid:${CID}`, 3), ...provided(`cid:${swarmCid}`, 4) }, reading)
+    expect(await h.lookup.markFor(CALLER, `cid:${CID}`)).toMatchObject({ why: 'judged', level: 3 })
+    expect(await h.lookup.markFor(CALLER, `cid:${swarmCid}`)).toMatchObject({ why: 'judged', level: 4 })
+    expect(reads).toEqual([{ origin: `https://${CID}.ipfs.orivon`, cid: CID }, { origin: `https://${swarmCid}.bzz.orivon`, cid: swarmCid }])
+  })
+
+  it('has no origin for a Swarm content id while no integration serves Swarm, and no manifest is read for it', async () => {
+    const swarmCid = referenceCid('cd'.repeat(32))
+    const h = harness(provided(`cid:${swarmCid}`, 4), reading)
+    expect(await h.lookup.markFor(CALLER, `cid:${swarmCid}`)).toMatchObject({ why: 'judged', level: 4 })
+    expect(reads).toEqual([])
   })
 })

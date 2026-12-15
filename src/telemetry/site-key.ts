@@ -7,10 +7,14 @@ import type { SiteKey } from './accounting.js'
 
 export const UNLISTED = '(unlisted)'
 
-/** Schemes whose pages are a site; anything else (the new tab page, Settings, a local file) is the browser's own. */
-const SITE_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'ipfs:', 'ipns:'])
+/** The web's schemes, whose pages are a site; so are the pages of a scheme an integration serves (`ServesScheme`). Anything else (the new tab page, Settings, a local file) is the browser's own. */
+const WEB_SCHEMES: ReadonlySet<string> = new Set(['http', 'https'])
 
-const PRIVATE_SUFFIXES: readonly string[] = ['.local', '.localhost', '.lan', '.home', '.home.arpa', '.internal', '.intranet', '.corp', '.test', '.invalid', '.example']
+/** Whether `scheme`, lower case and without its colon, is one an integration serves now: the caller answers it, since what is served changes while the browser runs and telemetry knows no scheme. */
+export type ServesScheme = (scheme: string) => boolean
+
+/** `.orivon` is where a page of a scheme an integration serves loads (`https://<label>.<scheme>.orivon/`): its label holds a content id or a key, which no one resolves by name, so the host is never public. */
+const PRIVATE_SUFFIXES: readonly string[] = ['.local', '.localhost', '.lan', '.home', '.home.arpa', '.internal', '.intranet', '.corp', '.test', '.invalid', '.example', '.orivon']
 
 /** A host anyone on the Internet could resolve: dotted labels, a non-numeric end, not a local-network suffix. */
 export function isPublicHostName (host: string): boolean {
@@ -25,7 +29,7 @@ export function isPublicHostName (host: string): boolean {
 function hostOf (url: string): { scheme: string, host: string } | null {
   try {
     const parsed = new URL(url)
-    return { scheme: parsed.protocol, host: parsed.hostname.toLowerCase() }
+    return { scheme: parsed.protocol.slice(0, -1), host: parsed.hostname.toLowerCase() }
   } catch {
     return null
   }
@@ -39,9 +43,10 @@ export interface SiteFacts {
   readonly judged: boolean
 }
 
-export function siteKeyFor (facts: SiteFacts): SiteKey {
+/** The key the seconds on `facts.url` count under. `serves` says which other schemes are a site's: with none given, only the web's are. */
+export function siteKeyFor (facts: SiteFacts, serves: ServesScheme = () => false): SiteKey {
   const where = hostOf(facts.url)
-  if (where === null || !SITE_SCHEMES.has(where.scheme)) return 'internal'
+  if (where === null || !(WEB_SCHEMES.has(where.scheme) || serves(where.scheme))) return 'internal'
   if (facts.siteClass === null || facts.siteClass === 'web2') return 'web2'
   const nameable = (isPublicHostName(where.host) || facts.judged) && /^[a-z0-9.-]{1,253}$/.test(where.host)
   return `${facts.siteClass}:${nameable ? where.host : ''}`

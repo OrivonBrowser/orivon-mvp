@@ -18,5 +18,5 @@ export function forgetRoutesOfGoneApps (broker: WatchedBroker, routes: Pick<Rout
     if (routes.hub.unreadable()) return
     if (broker.app.isRegisteredSync(origin) || broker.app.persistedAppsSync().some((app) => app.origin === origin)) return
     routes.forget(origin)
-  })
+  }, 'route-forget')
 }

@@ -7,6 +7,7 @@ import { createCodeCallAnswerer } from '../code-call-answerer.js'
 import { HostSupervisor } from '../host-supervisor.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders } from '../reader-claims.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The verifier host's word of the providers a name was proved through is held to what main replied with, on the way into main: the supervisor is where every reply of the host arrives.
 const CONFIG: HostConfig = { port: 1, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {} }
@@ -38,8 +39,8 @@ async function outcomeOf (setup: ReturnType<typeof harness>, said: NameOutcome):
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const mount = (provedBy: readonly string[], nameRow?: string): SiteProvenance => ({
-  host: HOST, resolver: 'name-resolver', ...(nameRow === undefined ? {} : { nameRow }), root: { kind: 'ipfs', cid: CID },
-  pointers: [{ step: 'contenthash', name: HOST, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Web2 names', proven: true, provedBy } }],
+  host: HOST, resolver: 'name-resolver', ...(nameRow === undefined ? {} : { nameRow }), root: { identity: `cid:${CID}` },
+  pointers: [{ step: 'contenthash', name: HOST, pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Web2 names', proven: true, provedBy } }],
   ddoc: { status: 'met', refusals: [] }, mountedAt: 1
 })
 

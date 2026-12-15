@@ -12,9 +12,9 @@ import { basename, join, relative } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
-import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { TEST_HOST_MARK, integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
-import { hostPartition } from '../../src/main/integration-host/host-partition.js'
+import { hostPartition, partitionOfKind } from '../../src/main/integration-host/host-partition.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../src/protocols/tests/package-schemes.test-helpers.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
@@ -65,7 +65,15 @@ function holdsMarker (directory: string, marker: string, locked: string[]): bool
 }
 /** Whether a file left unread, as a path below the partition, could have held what the page wrote to its stores: any but a store's empty `LOCK`. */
 const unreadStore = (path: string): boolean => /^(Local Storage|IndexedDB)[\\/]/.test(path) && basename(path) !== 'LOCK'
-const partitionDirectory = (userData: string, origin: string): string => join(userData, 'Partitions', (hostPartition(origin, 'node') ?? '').replace(/^persist:/, ''))
+/** The folder a persistent session named `partition` keeps its files in; a name that is no partition is an error, since `Partitions` itself always exists. */
+function partitionFolder (userData: string, partition: string | null): string {
+  if (partition === null) throw new Error('no session is named for this host')
+  return join(userData, 'Partitions', partition.replace(/^persist:/, ''))
+}
+/** The folder the host of the installed integration `id` of `origin` keeps its storage in. */
+const installedFolder = (userData: string, origin: string, id: string): string => partitionFolder(userData, hostPartition(origin, id))
+/** The folder the host that tests an install of `id` of `origin` keeps its storage in: the session the product names for an install check, by the declaration's id and the mark no declaration holds. */
+const checkFolder = (userData: string, origin: string, id: string): string => partitionFolder(userData, partitionOfKind('install-check', origin, `${id}${TEST_HOST_MARK}`))
 const codesHeld = (userData: string, origin: string): number => (codeGrantStorageFor(userData, false).read(principalOf(origin)) ?? []).length
 
 it('a file of a store that the browser holds open counts as unread, except the store\'s empty lock', () => {
@@ -144,11 +152,13 @@ it('[app:integration-node-tested-at-install] [app:integration-refusal-ends-the-w
       check('no host of it is left: only the node that passed has one', !(await seam<string[]>(app, 'live')).includes(principalOf(BAD_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
       check('the node that passed is as it was', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && rowIds(userData).includes(`${GOOD_ORIGIN}#node`))
       // The page wrote its marker to local storage and IndexedDB: a file of either that went unread would leave this check saying nothing.
-      const folder = partitionDirectory(userData, BAD_ORIGIN)
+      // Its tests ran in the session of the install check, so that is the folder the host kept its storage in; the installed integration's own folder is never made for a node that was turned away.
+      const folder = checkFolder(userData, BAD_ORIGIN, 'node')
       const locked: string[] = []
       const holds = holdsMarker(folder, 'bad-node-left-this-behind', locked)
       const unreadStores = locked.map((path) => relative(folder, path)).filter(unreadStore)
       check(`and the storage its host kept is gone (${locked.length} files the browser holds open were not read)`, existsSync(folder) && !holds && unreadStores.length === 0, JSON.stringify(unreadStores))
+      check('and nothing was ever kept under the session the installed node would have had', !existsSync(installedFolder(userData, BAD_ORIGIN, 'node')))
 
       // A node of Ethereum offered from a `.eth` name is turned away for what it is, before its tests and before anyone is asked.
       const kept = { rows: rowIds(userData), records: readStoredGrants(userData).length }

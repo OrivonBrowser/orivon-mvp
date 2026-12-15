@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { FORGOTTEN_NODE, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
+import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The Ethereum node whose answers a name was read from is named in the evidence by its registry row, so the page can be held to what that node is rated at.
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -14,8 +15,8 @@ function provenance (answeredBy: { id: string, provider: string, proven?: boolea
   return {
     host: 'site.eth',
     resolver: 'ens',
-    root: { kind: 'ipfs', cid: CID },
-    pointers: answeredBy.map((node) => ({ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipfs' as const, cid: CID }, provenance: chain(node.id, node.provider, node.proven) })),
+    root: { identity: `cid:${CID}` },
+    pointers: answeredBy.map((node) => ({ step: 'contenthash' as const, name: 'site.eth', pointer: ipfsContent(CID), provenance: chain(node.id, node.provider, node.proven) })),
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000
   }
@@ -47,26 +48,26 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
   })
 
   it('is none for a name no node answered', () => {
-    const none = { ...provenance([]), pointers: [{ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipfs' as const, cid: CID }, provenance: { via: 'address' as const } }] }
+    const none = { ...provenance([]), pointers: [{ step: 'contenthash' as const, name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'address' as const } }] }
     expect(liveNameEvidence(none, NOW, {}, false, {}, undefined, nodeRowOf)).not.toHaveProperty('provedBy')
   })
 
   it('is the node a pin recorded, and none for a pin that says the light client of the build proved it', () => {
-    const pinned = { cid: CID, pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
+    const pinned = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
     expect(pinnedNameEvidence(pinned, false, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
-    expect(pinnedNameEvidence({ cid: CID, pointersVerified: true, block: 5 } as never, false, nodeRowOf)).not.toHaveProperty('provedBy')
+    expect(pinnedNameEvidence({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5 } as never, false, nodeRowOf)).not.toHaveProperty('provedBy')
   })
 
   it('is carried by the evidence chosen from a live mount and from a pin', () => {
-    const pinned = { cid: CID, pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
+    const pinned = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
     expect(chooseNameEvidence(undefined, false, provenance([{ id: HANDLE, provider: 'Added node' }]), 'x', NOW, false, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
     expect(chooseNameEvidence(pinned, true, null, 'x', NOW, false, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
   })
 })
 
 // A name resolver that proves its answer through its own reads names the nodes those reads went through on the record it answers with.
-const resolverStep = (provedBy: readonly string[] | undefined, proven = true): SiteProvenance['pointers'][number] => ({ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'ENS', proven, ...(provedBy === undefined ? {} : { provedBy }) } })
-const throughResolver = (...steps: SiteProvenance['pointers']): SiteProvenance => ({ host: 'site.eth', resolver: 'name-resolver', nameRow: 'r1', root: { kind: 'ipfs', cid: CID }, pointers: steps, ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 60_000 })
+const resolverStep = (provedBy: readonly string[] | undefined, proven = true): SiteProvenance['pointers'][number] => ({ step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'ENS', proven, ...(provedBy === undefined ? {} : { provedBy }) } })
+const throughResolver = (...steps: SiteProvenance['pointers']): SiteProvenance => ({ host: 'site.eth', resolver: 'name-resolver', nameRow: 'r1', root: { identity: `cid:${CID}` }, pointers: steps, ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 60_000 })
 
 describe('the Ethereum node rows a resolver\'s record names', () => {
   it('is the row of each node the resolver\'s reads went through, beside the resolver\'s own row', () => {
@@ -86,7 +87,7 @@ describe('the Ethereum node rows a resolver\'s record names', () => {
   })
 
   it('names each node once across the steps of a chain, the chain\'s own reads among them', () => {
-    const live = throughResolver(resolverStep([HANDLE, 'nffffffffffff']), resolverStep([HANDLE]), { step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(HANDLE, 'Added node') })
+    const live = throughResolver(resolverStep([HANDLE, 'nffffffffffff']), resolverStep([HANDLE]), { step: 'contenthash', name: 'site.eth', pointer: ipfsContent(CID), provenance: chain(HANDLE, 'Added node') })
     expect(liveNameEvidence(live, NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }, { row: 'node:nffffffffffff', name: FORGOTTEN_NODE }])
   })
 

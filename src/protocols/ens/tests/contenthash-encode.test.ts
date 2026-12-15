@@ -5,7 +5,7 @@ import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
 import type { Hex } from 'viem'
-import { decodeContenthash } from '../../resolution/contenthash.js'
+import { readContenthash } from '../../../standards/record-reading.js'
 import { contenthashAddress, encodeContenthash } from '../contenthash-encode.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
 
@@ -70,7 +70,7 @@ describe('encodeContenthash', () => {
       if (!encoded.ok) continue
       expect(encoded.address).toBe(address)
       expect(contenthashAddress(encoded.bytes)).toBe(address)
-      expect(decodeContenthash(encoded.bytes)?.kind).not.toBe('unsupported')
+      expect(readContenthash(encoded.bytes)?.kind).not.toBe('unsupported')
     }
   })
 

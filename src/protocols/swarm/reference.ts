@@ -6,6 +6,7 @@
 import { CID } from 'multiformats/cid'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
+import type { ContentPointer } from '../resolution/records.js'
 
 const SWARM_MANIFEST = 0xfa
 const KECCAK_256 = 0x1b
@@ -20,6 +21,18 @@ export function isEncryptedReference (text: string): boolean {
 /** The CID of a reference given as lowercase hex: 61 characters in base32. */
 export function referenceCid (reference: string): string {
   return CID.createV1(SWARM_MANIFEST, Digest.create(KECCAK_256, hexToBytes(`0x${reference}`))).toString()
+}
+
+/** The record type whose pointers name Swarm content, and the form of the identity of its content. */
+const TYPE = 'bzz'
+const CID_FORM = 'cid:'
+
+/** The pointer for the content `cid` (a reference's CID) names, as its record type spells it. */
+export const swarmContentPointer = (cid: string): ContentPointer => ({ kind: 'content', type: TYPE, identity: `${CID_FORM}${cid}` })
+
+/** The CID a pointer names as Swarm content, or undefined for any other pointer. */
+export function swarmCidOf (pointer: ContentPointer): string | undefined {
+  return pointer.kind === 'content' && pointer.type === TYPE && pointer.identity.startsWith(CID_FORM) ? pointer.identity.slice(CID_FORM.length) : undefined
 }
 
 /** The reference a CID names, as lowercase hex, when it is a keccak-256 CID of any codec. */

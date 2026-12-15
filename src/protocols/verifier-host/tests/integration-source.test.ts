@@ -13,6 +13,7 @@ import { INTEGRATION_NOT_TUNNELLED, acceptedGatherSources, createIntegrationSour
 import { partitionStoreKey } from '../partition-key.js'
 import { MAX_GATHER_READ_BYTES } from '../protocol.js'
 import type { FetchRoute, GatherSource } from '../protocol.js'
+import { arweaveContent, ipfsContent, ipnsKey as ipnsKeyPointer, magnetContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const MIB = 1024 * 1024
 const ROW = 'https://arweave.example#arw-source'
@@ -22,8 +23,8 @@ const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' 
 const TEXT = new TextEncoder()
 
 /** A record of a kind no source of Arweave or torrent records is mounted with. */
-const ipnsKey = (key = 'k51qzi5uqu5dexample'): NameRecord => ({ type: 'ipfs', pointer: { kind: 'ipns-key', key }, provenance: { via: 'fixture' } })
-const arweave = (id = ARW): NameRecord => ({ type: 'arw', pointer: { kind: 'arweave', id }, provenance: { via: 'fixture' } })
+const ipnsKey = (key = 'k51qzi5uqu5dexample'): NameRecord => ({ type: 'ipfs', pointer: ipnsKeyPointer(key), provenance: { via: 'fixture' } })
+const arweave = (id = ARW): NameRecord => ({ type: 'arw', pointer: arweaveContent(id), provenance: { via: 'fixture' } })
 const anchor = (bundleHash: string): NameRecord => ({ type: 'ddoc', pointer: { kind: 'ddoc-root', bundleHash }, provenance: { via: 'fixture' } })
 
 interface Call { readonly ask: GatherAsk }
@@ -115,13 +116,13 @@ const reads = (test: Rig): Array<{ path: string, offset: number, length: number 
 
 describe('the value a source is mounted with', () => {
   it('is the one spelling each record type uses', () => {
-    expect(gatherValueOf('arw', { kind: 'arweave', id: ARW })).toBe(ARW)
-    expect(gatherValueOf('magnet', { kind: 'magnet', infohash: 'ab'.repeat(20), version: 1 })).toBe(`btih:${'ab'.repeat(20)}`)
-    expect(gatherValueOf('magnet', { kind: 'magnet', infohash: 'ab'.repeat(32), version: 2 })).toBe(`btmh:1220${'ab'.repeat(32)}`)
+    expect(gatherValueOf('arw', arweaveContent(ARW))).toBe(ARW)
+    expect(gatherValueOf('magnet', magnetContent('ab'.repeat(20), 1))).toBe(`btih:${'ab'.repeat(20)}`)
+    expect(gatherValueOf('magnet', magnetContent('ab'.repeat(32), 2))).toBe(`btmh:1220${'ab'.repeat(32)}`)
   })
 
   it('is none for a pointer of another kind, which the row then does not claim', () => {
-    expect(gatherValueOf('arw', { kind: 'ipfs', cid: 'bafy' })).toBeUndefined()
+    expect(gatherValueOf('arw', ipfsContent('bafy'))).toBeUndefined()
     const source = createIntegrationSource({ source: SOURCE, asker: rig(() => undefined).asker, salt: SALT })
     expect(source.supports([arweave()])).toBe(true)
     expect(source.supports([ipnsKey()])).toBe(false)
@@ -198,7 +199,7 @@ describe('mounting', () => {
 
   it('starts the chain with the hop the host built from the record, whatever the source says', async () => {
     const { site } = await mounted({ files: {}, mount: { pointers: [{ step: 'ipns-record', subject: 'k', target: 't', sequence: '3' }] } })
-    expect(site.pointers[0]).toMatchObject({ step: 'contenthash', name: 'site.eth', pointer: { kind: 'arweave', id: ARW }, record: 'arw' })
+    expect(site.pointers[0]).toMatchObject({ step: 'contenthash', name: 'site.eth', pointer: arweaveContent(ARW), record: 'arw' })
   })
 
   describe('the hops a source says it followed', () => {

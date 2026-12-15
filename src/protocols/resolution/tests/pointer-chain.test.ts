@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { pointerChainVerdict } from '../pointer-chain.js'
 import type { PointerStep } from '../records.js'
+import { dnslinkName, ipfsContent, ipnsKey } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dj8'
 
-const onChainIpfs: PointerStep = { step: 'contenthash', name: 'vitalik.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
-const onChainIpns: PointerStep = { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 20_000_000, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
-const ipnsRecord: PointerStep = { step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}` }
-const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: { kind: 'dnslink', domain: 'app.uniswap.org' }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+const onChainIpfs: PointerStep = { step: 'contenthash', name: 'vitalik.eth', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+const onChainIpns: PointerStep = { step: 'contenthash', name: 'app.ens.eth', pointer: ipnsKey(KEY), provenance: { via: 'chain', block: 20_000_000, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: dnslinkName('app.uniswap.org'), provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 const dnslink: PointerStep = { step: 'dnslink', domain: 'app.uniswap.org', target: `/ipfs/${CID}` }
 
 describe('pointerChainVerdict', () => {
@@ -16,27 +16,16 @@ describe('pointerChainVerdict', () => {
     expect(pointerChainVerdict([onChainIpfs])).toEqual({ verified: true })
   })
 
-  it('verified through a signed IPNS record, offchain resolver or not', () => {
-    expect(pointerChainVerdict([onChainIpns, ipnsRecord])).toEqual({ verified: true })
+  it('verified for a contenthash that names a key, proven on chain, offchain resolver or not', () => {
+    expect(pointerChainVerdict([onChainIpns])).toEqual({ verified: true })
   })
 
   it('verified for a test fixture name', () => {
     expect(pointerChainVerdict([{ ...onChainIpfs, provenance: { via: 'fixture' } }])).toEqual({ verified: true })
   })
 
-  it('verified through a signed Swarm feed update', () => {
-    const swarm: PointerStep = { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
-    const feed: PointerStep = { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 91n, target: CID }
-    expect(pointerChainVerdict([swarm, feed])).toEqual({ verified: true })
-  })
-
   it('not verified through a DNSLink, naming that hop, even behind a proven contenthash', () => {
     expect(pointerChainVerdict([onChainDnslink, dnslink])).toEqual({ verified: false, unverified: dnslink })
-  })
-
-  it('not verified through an IPNS record a source says it followed: the source\'s word is not a signature', () => {
-    const followed: PointerStep = { ...ipnsRecord, viaSource: 'Example source' }
-    expect(pointerChainVerdict([onChainIpns, followed])).toEqual({ verified: false, unverified: followed })
   })
 
   it('not verified through a DNSLink a source says it followed, as for any DNSLink', () => {
@@ -56,7 +45,7 @@ describe('pointerChainVerdict', () => {
 
   it('names the first unverified hop of several', () => {
     const dnsIpns: PointerStep = { step: 'dnslink', domain: 'a.example', target: `/ipns/${KEY}` }
-    expect(pointerChainVerdict([onChainDnslink, dnsIpns, ipnsRecord])).toEqual({ verified: false, unverified: dnsIpns })
+    expect(pointerChainVerdict([onChainDnslink, dnsIpns, dnslink])).toEqual({ verified: false, unverified: dnsIpns })
   })
 
   it('an empty chain proves nothing', () => {

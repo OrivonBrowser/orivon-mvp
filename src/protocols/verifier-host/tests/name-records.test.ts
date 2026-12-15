@@ -11,6 +11,7 @@ import type { NameResolver } from '../../resolution/providers.js'
 import { createFixtureResolver } from '../fixture-resolver.js'
 import { answerOfRecords, nameRecords } from '../name-records.js'
 import { MAX_NAME_RECORDS } from '../protocol.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()
 const REFERENCE = 'ab'.repeat(32)
@@ -30,12 +31,12 @@ const failing = (failure: ConstructorParameters<typeof ResolutionError>[0]): Nam
 describe('the records of a name, written as addresses', () => {
   it('lists the contenthash as the owner\'s default and every text record that names content, in the order they were read', () => {
     const answer = answerOfRecords(fixtureRecords([
-      ['contenthash', { kind: 'ipfs', cid }],
-      ['ipfs', { kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' }],
-      ['bzz', { kind: 'swarm', cid: referenceCid(REFERENCE) }],
-      ['arw', { kind: 'arweave', id: ARWEAVE }],
-      ['magnet', { kind: 'magnet', infohash: HASH, version: 1 }],
-      ['ethfs', { kind: 'ethfs', pointer: `0x${HASH}` }],
+      ['contenthash', ipfsContent(cid)],
+      ['ipfs', ipnsKey('k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8')],
+      ['bzz', swarmContent(referenceCid(REFERENCE))],
+      ['arw', arweaveContent(ARWEAVE)],
+      ['magnet', magnetContent(HASH, 1)],
+      ['ethfs', ethfsFile(`0x${HASH}`)],
       ['https', { kind: 'url', scheme: 'https', url: 'https://example.com/site' }],
       ['http', { kind: 'url', scheme: 'http', url: 'http://example.com/site' }],
       ['ddoc', { kind: 'ddoc-root', bundleHash: BUNDLE }]
@@ -54,7 +55,7 @@ describe('the records of a name, written as addresses', () => {
   })
 
   it('lists a name whose only record is the EthFS text record, and gives it no default', () => {
-    const answer = answerOfRecords(fixtureRecords([['ethfs', { kind: 'ethfs', pointer: `0x${HASH}` }]]))
+    const answer = answerOfRecords(fixtureRecords([['ethfs', ethfsFile(`0x${HASH}`)]]))
     expect(answer.ownerDefault).toBeNull()
     expect(answer.records).toEqual([{ type: 'ethfs', value: `eth://0x${HASH}` }])
   })
@@ -70,12 +71,12 @@ describe('the records of a name, written as addresses', () => {
 
   it('names the protocol of a contenthash by the address it is written as', () => {
     const typeOf = (pointer: NameRecord['pointer']): string | undefined => answerOfRecords(fixtureRecords([['contenthash', pointer]])).ownerDefault?.type
-    expect(typeOf({ kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' })).toBe('ipns')
-    expect(typeOf({ kind: 'dnslink', domain: 'example.org' })).toBe('ipns')
-    expect(typeOf({ kind: 'arweave', id: ARWEAVE })).toBe('arw')
-    expect(typeOf({ kind: 'ethfs', pointer: `0x${HASH}` })).toBe('eth')
-    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'ethfs', pointer: `0x${HASH}` }]])).ownerDefault).toEqual({ type: 'eth', value: `eth://0x${HASH}` })
-    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'dnslink', domain: 'example.org' }]])).ownerDefault?.value).toBe('ipns://example.org')
+    expect(typeOf(ipnsKey('k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'))).toBe('ipns')
+    expect(typeOf(dnslinkName('example.org'))).toBe('ipns')
+    expect(typeOf(arweaveContent(ARWEAVE))).toBe('arw')
+    expect(typeOf(ethfsFile(`0x${HASH}`))).toBe('eth')
+    expect(answerOfRecords(fixtureRecords([['contenthash', ethfsFile(`0x${HASH}`)]])).ownerDefault).toEqual({ type: 'eth', value: `eth://0x${HASH}` })
+    expect(answerOfRecords(fixtureRecords([['contenthash', dnslinkName('example.org')]])).ownerDefault?.value).toBe('ipns://example.org')
   })
 
   it('leaves out what this build cannot read and what is only a link, and answers no default for such a contenthash', () => {
@@ -98,33 +99,33 @@ describe('the records of a name, written as addresses', () => {
   })
 
   it('says a fixture answer is unproven, and a node\'s answer is proven only as far as the node proves', () => {
-    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'ipfs', cid }]])).provenance).toEqual({ by: 'fixture', proven: false })
-    const proven = answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(7))])
+    expect(answerOfRecords(fixtureRecords([['contenthash', ipfsContent(cid)]])).provenance).toEqual({ by: 'fixture', proven: false })
+    const proven = answerOfRecords([record('contenthash', ipfsContent(cid), chain(7))])
     expect(proven.provenance).toEqual({ by: 'Helios', proven: true, block: 7 })
-    const unproven = answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(7, { id: 'drpc', provider: 'dRPC', proven: false }))])
+    const unproven = answerOfRecords([record('contenthash', ipfsContent(cid), chain(7, { id: 'drpc', provider: 'dRPC', proven: false }))])
     expect(unproven.provenance).toEqual({ by: 'dRPC', proven: false, block: 7 })
   })
 
   it('carries an installed resolver\'s word on its proof, and its block, as it gave them', () => {
-    const said = (proof: { readonly proven: boolean, readonly block?: number }): NameRecord => record('contenthash', { kind: 'ipfs', cid }, { via: 'integration', provider: 'Fixture names', ...proof })
+    const said = (proof: { readonly proven: boolean, readonly block?: number }): NameRecord => record('contenthash', ipfsContent(cid), { via: 'integration', provider: 'Fixture names', ...proof })
     expect(answerOfRecords([said({ proven: false })]).provenance).toEqual({ by: 'Fixture names', proven: false })
     expect(answerOfRecords([said({ proven: true })]).provenance).toEqual({ by: 'Fixture names', proven: true })
     expect(answerOfRecords([said({ proven: true, block: 18_000_000 })]).provenance).toEqual({ by: 'Fixture names', proven: true, block: 18_000_000 })
-    expect(answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(9)), said({ proven: false, block: 8 })]).provenance).toEqual({ by: 'Helios', proven: false, block: 8 })
+    expect(answerOfRecords([record('contenthash', ipfsContent(cid), chain(9)), said({ proven: false, block: 8 })]).provenance).toEqual({ by: 'Helios', proven: false, block: 8 })
   })
 
   it('takes the weakest of mixed sources: unproven if any is, at the oldest block', () => {
     const mixed = answerOfRecords([
-      record('contenthash', { kind: 'ipfs', cid }, chain(9)),
+      record('contenthash', ipfsContent(cid), chain(9)),
       record('https', { kind: 'url', scheme: 'https', url: 'https://example.com/' }, chain(8, { id: 'drpc', provider: 'dRPC', proven: false }))
     ])
     expect(mixed.provenance).toEqual({ by: 'Helios', proven: false, block: 8 })
-    const withoutBlock = answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(9)), record('https', { kind: 'url', scheme: 'https', url: 'https://example.com/' }, fixture)])
+    const withoutBlock = answerOfRecords([record('contenthash', ipfsContent(cid), chain(9)), record('https', { kind: 'url', scheme: 'https', url: 'https://example.com/' }, fixture)])
     expect(withoutBlock.provenance).toEqual({ by: 'Helios', proven: false })
   })
 
   it('cuts the name of a node that names itself at length', () => {
-    const answer = answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(1, { id: 'x', provider: 'N'.repeat(200), proven: true }))])
+    const answer = answerOfRecords([record('contenthash', ipfsContent(cid), chain(1, { id: 'x', provider: 'N'.repeat(200), proven: true }))])
     expect(answer.provenance.by).toHaveLength(80)
   })
 })

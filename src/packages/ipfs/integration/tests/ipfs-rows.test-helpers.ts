@@ -30,6 +30,15 @@ export const IPFS_INSTALLED_ROWS: InstalledRows = { [NODE_ROW_ID]: installedOf(N
 /** `{ installed }` for a registry source registered under one of the package's rows, nothing for any other row: how a spec registers a source under a row id. */
 export const asIpfsRow = (row: string): { readonly installed?: InstalledRow } => IPFS_INSTALLED_ROWS[row] === undefined ? {} : { installed: IPFS_INSTALLED_ROWS[row] as InstalledRow }
 
+/**
+ * The two rows as the registry holds them when the reader behind each hashes every block of IPFS content itself (`checksIdentity`): the walk takes the identity such a reader reports as the check of
+ * the bytes, up to the reader's own level, and names that reader on the answer. A source that reports `cid:<cid>` through a row without that declaration is a word that checks nothing.
+ */
+export const IPFS_HASHING_ROWS: InstalledRows = { [NODE_ROW_ID]: { ...installedOf(NODE_ROW), checksIdentity: true }, [GATEWAYS_ROW_ID]: { ...installedOf(GATEWAYS_ROW), checksIdentity: true } }
+
+/** `asIpfsRow` for a source that stands for a reader that hashes every block of the content itself. */
+export const asHashingIpfsRow = (row: string): { readonly installed?: InstalledRow } => IPFS_HASHING_ROWS[row] === undefined ? {} : { installed: IPFS_HASHING_ROWS[row] as InstalledRow }
+
 const wordsOf = (id: string): RowWords => rowWordsOf(id, IPFS_INSTALLED_ROWS) as RowWords
 
 /** The words a row of the package goes by on every surface (its name, and the words of its offer), as the declaration gives them. */

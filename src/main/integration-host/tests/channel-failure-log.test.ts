@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import { MAX_FAILURE_DETAIL } from '../../../integrations/host-protocol.js'
 import { unpackedOrigin } from '../../../integrations/unpacked-origin.js'
-import { MAX_TEXT_RECORD_LENGTH } from '../../../protocols/resolution/text-records.js'
+import { MAX_TEXT_RECORD_LENGTH } from '../../../standards/record-reading.js'
 import type { InboundCall } from '../channel.js'
 import { HOST_CONSOLE_LINES_PER_MINUTE } from '../host-console.js'
 import { ETH, NET, NODE, SITE, callsOf, rig } from './channel-fakes.js'
@@ -148,6 +148,34 @@ describe('what the log says of the install\'s own check of an integration', () =
     await expect(settled).rejects.toMatchObject({ code: 'invalid' })
     expect(r.logged).toEqual([`[integration-host] ${FOLDER} (install check) ${NET}.getBlockHeight refused (invalid)`])
     expect(r.levels).toEqual(['log'])
+  })
+
+  it('writes the words of a folder\'s refusal for the host that tests its update, as a Reload of the folder does, and for no other origin\'s test host', async () => {
+    const tested = testPrincipal(unpackedOrigin('names-site-0a1b2c3d'), 'node') ?? ''
+    expect(tested).not.toBe('')
+    const r = rig({ principal: tested, installCheck: true, granted: false })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'not an address' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${tested} (install check) ${NET}.getBlockHeight refused (invalid): not an address`])
+    expect(r.levels).toEqual(['log'])
+    for (const origin of ['https://node.example', 'https://my-bank-secrets.unpacked.invalid', 'http://names-site-0a1b2c3d.unpacked.invalid']) {
+      const other = testPrincipal(origin, 'node') ?? ''
+      const o = rig({ principal: other, installCheck: true, granted: false })
+      const asked = await ask(o)
+      o.channel.receive({ type: 'reply', id: asked.id, ok: false, code: 'invalid', detail: 'alice.eth is not an address' })
+      await expect(asked.settled).rejects.toMatchObject({ code: 'invalid' })
+      expect(o.logged, origin).toEqual([`[integration-host] ${other} (install check) ${NET}.getBlockHeight refused (invalid)`])
+    }
+  })
+
+  it('gives the words of a folder\'s test host to nobody in a private session', async () => {
+    const tested = testPrincipal(unpackedOrigin('names-site-0a1b2c3d'), 'node') ?? ''
+    const r = rig({ principal: tested, installCheck: true, privateSession: true, granted: false })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'secret.example is not an address' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${tested} (install check) ${NET}.getBlockHeight refused (invalid)`])
   })
 
   it('gives the words of any other integration\'s refusal to nobody, as a call of an installed one does not', async () => {

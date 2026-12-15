@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ResolutionError, rootId } from '../../../resolution/records.js'
+import { ResolutionError, pinnedRootId } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import type { LoadRow } from '../../../resolution/load-order.js'
@@ -10,14 +10,15 @@ import { referenceCid } from '../../../swarm/reference.js'
 import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 import { DEFAULT_WITH_IPFS, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW, WITH_SWARM, rowOf, sitesOf, swarmRowOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent, swarmContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 /** A CID of each kind a source may report: the walk refuses a report of any other shape. */
 const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_B = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const SWARM_B = referenceCid('ab'.repeat(32))
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
-const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
+const site: MountedSite = { gatherer: 'stub', root: { identity: `cid:${CID_A}` }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 /** A registry whose resolve behaviour can be swapped mid-test, against the SAME name. */
 function switchableRegistry (): { registry: ProtocolRegistry, resolve: { current: () => Promise<NameRecord[]> }, calls: { n: number } } {
@@ -157,7 +158,7 @@ describe('Sites.proveNow: whether a name moved', () => {
 })
 
 describe('Sites.proveNow: a name that moves to other content', () => {
-  const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: SWARM_B }, provenance: { via: 'fixture' } }
+  const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent(SWARM_B), provenance: { via: 'fixture' } }
 
   /** A name with an IPFS record and a Swarm record, whose node row can stop answering. */
   function movable () {
@@ -165,7 +166,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const mounts = { node: true }
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
-    const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
+    const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${SWARM_B}` } }) }
     const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
     return { clock, mounts, sites: sitesOf(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
   }
@@ -202,14 +203,14 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const again = await sites.proveNow('a.eth', P, { crossCheck: false, only: 'contenthash' })
     expect(again).not.toBe(held)
     expect(await sites.get('a.eth', P)).toBe(page)
-    expect(await sites.held('a.eth', P, rootId(again.site.root!))).toBe(again)
+    expect(await sites.held('a.eth', P, pinnedRootId(again.site.root!))).toBe(again)
   })
 
   it('answers the reads of the root a check found the name moved to from what the check proved, which the page\'s mount does not lead to', async () => {
     const clock = { now: 0 }
     const current = { cid: CID_A }
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: current.cid } }] }
-    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: current.cid } }) }
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: ipfsContent(current.cid) }] }
+    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${current.cid}` } }) }
     const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), () => clock.now)
     const choice = { crossCheck: false, only: 'contenthash' } as const
     const before = await sites.proveNow('a.eth', P, choice)
@@ -218,7 +219,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     clock.now = 1
     current.cid = CID_B
     const moved = await sites.proveNow('a.eth', P, choice)
-    expect(moved.site.root).toEqual({ kind: 'ipfs', cid: CID_B })
+    expect(moved.site.root).toEqual({ identity: `cid:${CID_B}` })
     expect(await sites.held('a.eth', P, CID_B)).toBe(moved)
     expect(await sites.held('a.eth', P, CID_A)).toBe(before)
   })

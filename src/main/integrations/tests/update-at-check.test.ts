@@ -2,7 +2,7 @@
 // new files in a host, the files pinned, then the records), with no question. What asks still asks: an Account or a Crypto whose files moved. A version refused at its tests
 // leaves the earlier files pinned and is not fetched and tested again until other files are offered; a private session moves nothing.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { PublisherRead } from '../../../integrations/publisher.js'
@@ -10,10 +10,10 @@ import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import type { NodeHosting, StartedNode } from '../node-hosting.js'
 import { createIntegrationUpdates } from '../integration-updates.js'
 import { createTurns } from '../turns.js'
 import { createUpdateKept } from '../update-kept.js'
+import { recordedHosting } from './check-hosting-rig.js'
 import { ORIGIN, createRig } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { ALICE, BOB, ens, updatesRig } from './updates-rig.js'
@@ -36,8 +36,8 @@ const KEEP = 0
 /** The site with one page integration added, a host that starts and answers as the standard says, then the site serving the same declaration and the same files. */
 async function installed (declaration: Integration, file: string, publishes?: PublisherRead) {
   const made = start({ site: { integrations: [declaration], files: page(file, 'one') } })
-  const startNode = vi.fn(async (request: Parameters<NodeHosting['start']>[0]): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} }))
-  const nodes: NodeHosting = { start: startNode }
+  const nodes = recordedHosting((request, code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke)
+  const startNode = nodes.start
   const up = updatesRig(made, { nodes, skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
   if (publishes !== undefined) up.publishes(publishes)
   const result = await up.runner.install({ hintedUrl: ORIGIN })
@@ -45,14 +45,16 @@ async function installed (declaration: Integration, file: string, publishes?: Pu
   const first = await made.bundles.pinnedHash(ORIGIN)
   made.asked.length = 0
   startNode.mockClear()
-  return { made, up, startNode, first }
+  nodes.specs.length = 0
+  nodes.ended.length = 0
+  return { made, up, startNode, nodes, first }
 }
 
 const bundleOf = (made: Rig, id: string): string | undefined => made.integrations.grants.get(principalOf(id))?.bundleHash
 
 describe('a version that asks for nothing more, at the standing look', () => {
   it('moves the files of an added integration with no question: tested in a host over the new files, pinned, recorded, the host stopped and started again', async () => {
-    const { made, up, startNode, first } = await installed(resolver, 'resolver.html')
+    const { made, up, startNode, nodes, first } = await installed(resolver, 'resolver.html')
     made.serve({ version: '1.0.1', files: page('resolver.html', 'two') })
 
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated', ids: [`${ORIGIN}#sol`] })
@@ -63,7 +65,11 @@ describe('a version that asks for nothing more, at the standing look', () => {
     expect(bundleOf(made, 'sol')).toBe(moved)
     expect(made.integrations.grants.get(principalOf('sol'))?.version).toBe('1.0.1')
     expect(startNode).toHaveBeenCalledTimes(1)
-    expect(startNode.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved, underTest: true })
+    expect(startNode.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved })
+    // The host it starts and ends is the test principal's: the installed integration's principal is never started, cleared or ended by the check.
+    expect(nodes.specs.map((spec) => spec.principal)).toEqual([testPrincipal(ORIGIN, 'sol')])
+    expect(nodes.ended).toEqual([testPrincipal(ORIGIN, 'sol'), testPrincipal(ORIGIN, 'sol')])
+    expect(nodes.ended).not.toContain(principalOf('sol'))
     expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, 'resolver.html'))).toContain('two')
     expect(up.sleep).toHaveBeenCalledWith(principalOf('sol'))
     expect(up.relaunch).toHaveBeenCalled()

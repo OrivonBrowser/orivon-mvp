@@ -6,6 +6,7 @@ import type { DataGatherer, MountedSite, ServedFrom } from '../resolution/provid
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { arweaveContent, dnslinkName, ipfsContent, ipnsKey } from '../resolution/tests/content-pointers.test-helpers.js'
 
 // An identity an installed reader reports for IPFS or Swarm content is its own word: no hash of the host covers those bytes. The walk takes it as the check only for a reader that says it hashes
 // every block itself (`InstalledRow.checksIdentity`), and names that reader on the answer, so that what the reader is rated at limits the page and the read that rest on it.
@@ -15,7 +16,7 @@ const READER = 'https://reader.example#reader@ipfs'
 const MIRROR = 'https://arweave.example#mirror'
 const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
-const ipfsRecord = typed('ipfs', { kind: 'ipfs', cid: CID })
+const ipfsRecord = typed('ipfs', ipfsContent(CID))
 
 function reports (root: MountedSite['root'], servedFrom?: ServedFrom, pointers: readonly PointerStep[] = []): DataGatherer {
   return {
@@ -45,7 +46,7 @@ describe('an installed reader that says it hashes the content of IPFS records it
   })
 
   it('names the reader on a record of a type the host hashes no better, whose identity it also reports', async () => {
-    const record = typed('arw', { kind: 'arweave', id: ARWEAVE_ID })
+    const record = typed('arw', arweaveContent(ARWEAVE_ID))
     const walked = await walk(registryOf({ [MIRROR]: reports({ identity: `arw:${ARWEAVE_ID}` }) }, { [MIRROR]: { type: 'arw', name: 'Arweave mirror' } }), record, MIRROR)
     expect(walked.site.servedFrom).toMatchObject({ source: MIRROR, checks: 'verified', checkedBy: { id: MIRROR, name: expect.stringContaining('Arweave mirror') } })
   })
@@ -64,9 +65,9 @@ describe('an installed reader that says it hashes the content of IPFS records it
 
 describe('a record that names a DNS name, whose published value the browser read', () => {
   const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
-  const named = typed('ipfs', { kind: 'dnslink', domain: 'example.org' })
+  const named = typed('ipfs', dnslinkName('example.org'))
   const hop = (target: string, viaSource?: string): PointerStep => ({ step: 'dnslink', domain: 'example.org', target, ...(viaSource === undefined ? {} : { viaSource }) })
-  const first: PointerStep = { step: 'contenthash', name: 'a.eth', pointer: { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }, provenance: chain, record: 'ipfs' }
+  const first: PointerStep = { step: 'contenthash', name: 'a.eth', pointer: dnslinkName('example.org', `/ipfs/${CID}`), provenance: chain, record: 'ipfs' }
   const served = async (identity: string, hops: readonly PointerStep[]) => await walk(registryOf({ [READER]: reports({ identity }, undefined, [first, ...hops]) }, installed), named, READER)
 
   it('names the content that value names, so the reader is believed for the identity it reports, as for a record that names it', async () => {
@@ -99,7 +100,7 @@ describe('a record that names a DNS name, whose published value the browser read
 describe('a record that names a key, whose latest value only a reader could read', () => {
   const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
   const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
-  const keyed = typed('ipfs', { kind: 'ipns-key', key: KEY })
+  const keyed = typed('ipfs', ipnsKey(KEY))
 
   it('is no check of the bytes, whatever it says: the answer stays unchecked, and names the reader whose word the key\'s CID is', async () => {
     const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), keyed, READER)
@@ -129,7 +130,7 @@ describe('a record that names a key, whose latest value only a reader could read
   })
 
   it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s, and names the reader whose word it is', async () => {
-    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', { kind: 'dnslink', domain: 'example.org' }), READER)
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', dnslinkName('example.org')), READER)
     expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: READER } })
   })
 })
@@ -142,16 +143,17 @@ describe('an installed reader that does not say so', () => {
   })
 })
 
-describe('a source of the host\'s own', () => {
-  it('cannot name the reader whose word its answer rests on: only the walk does', async () => {
-    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }, { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }) }), ipfsRecord, IPFS_NODE)
+describe('a source that names the reader whose word its answer rests on', () => {
+  const claimed = { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }
+  const sources = { [READER]: reports({ identity: `cid:${CID}` }, claimed) }
+
+  it('is not believed: only the walk names a reader, and none for a row that does not say it hashes the content', async () => {
+    const walked = await walk(registryOf(sources, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), ipfsRecord, READER)
     expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
   })
 
-
-  it('is verified by the hashes the host made, and names no reader: its bytes are nobody\'s word', async () => {
-    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }) }), ipfsRecord, IPFS_NODE)
-    expect(walked.site.servedFrom).toMatchObject({ source: IPFS_NODE, checks: 'verified' })
-    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  it('is not believed for a row that says it hashes the content either: the walk names the row itself', async () => {
+    const walked = await walk(registryOf(sources, { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }), ipfsRecord, READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: READER } })
   })
 })

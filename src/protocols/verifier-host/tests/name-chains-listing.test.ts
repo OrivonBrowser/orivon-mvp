@@ -12,10 +12,11 @@ import type { NameResolver } from '../../resolution/providers.js'
 import { createIntegrationNames } from '../integration-names.js'
 import { HANDOFF_TTL_MS, createNameChains } from '../name-chains.js'
 import type { NameChains } from '../name-chains.js'
+import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ETH = describeProtocol({ id: 'eth-listing', schemes: [], topLevelDomains: ['eth'] })
-const RECORDS: NameRecord[] = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
+const RECORDS: NameRecord[] = [{ type: 'ipfs', key: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'fixture' } } as unknown as NameRecord]
 
 afterEach(() => { vi.useRealTimers() })
 

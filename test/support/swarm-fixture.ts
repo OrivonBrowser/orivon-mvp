@@ -1,4 +1,4 @@
-// A Swarm node for a spec, as the browser reaches one: the Swarm package's reader reads `localhost:1633` (the port the package's declaration lists for its node), so a spec starts the gateway fixture
+// A Swarm node for a spec, as the browser reaches one: the Swarm package's reader reads `localhost:` at `SWARM_API_PORT` (the port the package's declaration lists for its node, never Bee's default 1633), so a spec starts the gateway fixture
 // there and lists a fixture packet in place of the package. The fixture packet is the package as the build makes it, the declaration, the reader's page and its script and the package's own page and its script
 // included, with one difference: its node page runs no node (`swarm-fixture-node-host.ts`: the package's own verifying `get`, ready at once, and the package's own answers to its page). Every chunk the reader
 // checks is the real one's check, over the fixture's bytes.

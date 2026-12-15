@@ -99,7 +99,7 @@ describe('an update when who publishes the site cannot be proven', () => {
 })
 
 describe('an update of a name whose pointers could not be proven', () => {
-  const rootOf = (pointersVerified: boolean): ContentAddress => ({ cid: 'bafyroot', via: 'ipfs', pointersVerified })
+  const rootOf = (pointersVerified: boolean): ContentAddress => ({ identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified })
 
   function readAt (made: Rig, root: () => ContentAddress): void {
     const real = made.deps.loader.readManifest.bind(made.deps.loader)

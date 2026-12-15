@@ -1,8 +1,8 @@
 // What the node's page tells the package's main side of what it published, for the bug report: how many announces, withdrawals, lists, address makings, name publishes and puts there were and how each ended,
 // where the node stands in being reached, how many names sites keep put again, what the node holds (whether it is held awake, how its keys are kept, how many roots and names it keeps) and what the page still owes
-// the node (the ended sites and the retired spaces it has not let go of yet). Counts and closed words only: never an id, a content id, a label, a name, a key or a site. The page says them as flat scalars, as the
-// host's report door takes them (`MAX_REPORT_KEYS`): one report for each group (`pub.group` and `pub.<outcome>`), and one for the state (`pub.state`). A report of a group names the whole count of that group and
-// carries the stamp of this load of the page (`pub.page`), so a count that was lost is made up by the next, and the main side adds up the loads of the page, which each count from none. Apart from `main/` and `node/`
+// the node (the ended sites and the retired spaces it has not let go of yet), and how many reads of a block, of the providers of a content id and of the signed record of a name it started, answered and failed by closed word. Counts and closed words only: never an id, a content id, a label, a name, a key or a site. The page says them as flat scalars, as the
+// host's report door takes them (`MAX_REPORT_KEYS`): one report for each group (`pub.group` and `pub.<outcome>`), one for each kind of read (`read.group` and `read.<ending>`), and one for the state (`pub.state`). A report of a group names the whole count of that group and
+// carries the stamp of this load of the page (`pub.page`, `read.page`), so a count that was lost is made up by the next, and the main side adds up the loads of the page, which each count from none. Apart from `main/` and `node/`
 // because both read it, as `node-report.ts` is. Plain TypeScript for a Chromium page, and for plain vitest.
 
 /** What a call is counted under. */
@@ -24,6 +24,20 @@ export const KEY_WORDS = ['sealed', 'memory', 'locked', 'unknown'] as const
 export type KeyWord = typeof KEY_WORDS[number]
 export type ReachWord = typeof REACH_WORDS[number]
 export type ReasonWord = typeof REASON_WORDS[number]
+
+/** The reads of the node that are counted, each apart: a block, who provides a content id, and the signed record of a name. */
+export const READ_GROUPS = ['block', 'providers', 'nameRecord'] as const
+export type ReadGroup = typeof READ_GROUPS[number]
+
+/**
+ * How a read went: `started` for each read, then `answered`, or the way it failed in the host's own words (refused, not found, over a bound, the node sent what does not check, the node did not answer); `other` for a failure
+ * with any word but these.
+ */
+export const READ_ENDINGS = ['started', 'answered', 'refused', 'not-found', 'limit', 'unverifiable', 'unavailable', 'other'] as const
+export type ReadEnding = typeof READ_ENDINGS[number]
+
+/** The ending a failure's word counts under: its own when it is one of the closed words, else `other`. */
+export const readEndingOf = (failure: unknown): ReadEnding => READ_ENDINGS.find((ending) => ending === failure && ending !== 'started' && ending !== 'answered') ?? 'other'
 
 /** The counts of every group, above zero only. */
 export type PublishCounts = Readonly<Record<PublishGroup, Readonly<Partial<Record<PublishOutcome, number>>>>>
@@ -49,11 +63,14 @@ export type PublishReport = Record<string, string | number>
 
 export type PublishPart =
   | { readonly kind: 'group', readonly group: PublishGroup, readonly outcomes: Readonly<Partial<Record<PublishOutcome, number>>>, readonly page: number | undefined }
+  | { readonly kind: 'reads', readonly group: ReadGroup, readonly endings: Readonly<Partial<Record<ReadEnding, number>>>, readonly page: number | undefined }
   | { readonly kind: 'state', readonly state: PublishState }
 
 const GROUP = 'pub.group'
 const STATE = 'pub.state'
 const PAGE = 'pub.page'
+const READ_GROUP = 'read.group'
+const READ_PAGE = 'read.page'
 const REACH = 'pub.reach'
 const REASON = 'pub.reason'
 const KEPT = 'pub.kept'
@@ -81,6 +98,16 @@ export function groupReportOf (group: PublishGroup, outcomes: Readonly<Partial<R
   return Object.keys(report).length > 2 ? report : undefined
 }
 
+/** The report of one kind of read's counts, or none while nothing of it was started. */
+export function readReportOf (group: ReadGroup, endings: Readonly<Partial<Record<ReadEnding, number>>>, load: number): PublishReport | undefined {
+  const report: PublishReport = { [READ_GROUP]: group, [READ_PAGE]: load }
+  for (const ending of READ_ENDINGS) {
+    const count = endings[ending]
+    if (whole(count)) report[`read.${ending}`] = count
+  }
+  return Object.keys(report).length > 2 ? report : undefined
+}
+
 /** The report of the state. */
 export const stateReportOf = ({ reach, reason, kept, held, keys, roots, names, pendingSites, pendingSpaces }: PublishState): PublishReport => ({
   [STATE]: 'now', [REACH]: reach, [REASON]: reason, [KEPT]: kept, [HELD]: held ? 1 : 0, [KEYS]: keys, [ROOTS]: roots, [NAMES]: names,
@@ -90,6 +117,17 @@ export const stateReportOf = ({ reach, reason, kept, held, keys, roots, names, p
 
 /** What a report holds, or undefined when it is no report of publishing. A group, a reach word or an outcome that is not one of the closed words, and a count that is not a whole number above zero, leave the report unread. */
 export function partOfPublishReport (report: Readonly<Record<string, string | number | boolean>>): PublishPart | undefined {
+  if (report[READ_GROUP] !== undefined) {
+    const read = oneOf(report[READ_GROUP], READ_GROUPS)
+    if (read === undefined) return undefined
+    const endings: Partial<Record<ReadEnding, number>> = {}
+    for (const ending of READ_ENDINGS) {
+      const count = report[`read.${ending}`]
+      if (whole(count)) endings[ending] = count
+    }
+    const stamp = report[READ_PAGE]
+    return { kind: 'reads', group: read, endings, page: whole(stamp) ? stamp : undefined }
+  }
   if (report[STATE] !== undefined) {
     const reach = oneOf(report[REACH], REACH_WORDS)
     const reason = oneOf(report[REASON], REASON_WORDS)
@@ -113,7 +151,7 @@ export function partOfPublishReport (report: Readonly<Record<string, string | nu
 }
 
 /** Whether a report is of publishing, whether or not its words are the closed ones: it is not a report of the node's settings. */
-export const isPublishReport = (report: Readonly<Record<string, string | number | boolean>>): boolean => report[GROUP] !== undefined || report[STATE] !== undefined
+export const isPublishReport = (report: Readonly<Record<string, string | number | boolean>>): boolean => report[GROUP] !== undefined || report[STATE] !== undefined || report[READ_GROUP] !== undefined
 
 /** What a group's key in a report of its counts is, to keep each group's last report apart. */
-export const reportKeyOf = (report: PublishReport): string => String(report[GROUP] ?? report[STATE])
+export const reportKeyOf = (report: PublishReport): string => report[READ_GROUP] === undefined ? String(report[GROUP] ?? report[STATE]) : `read:${String(report[READ_GROUP])}`

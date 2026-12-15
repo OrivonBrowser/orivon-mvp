@@ -57,6 +57,7 @@ import { hostedForgetsOf, hostedProvidersOf } from '../standards/hosted-provider
 import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
+import { tellSiteDeleted } from '../web3site-data/site-deleted-hook.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import { forgetCodeFiles, hostedSiteIds, idleHost, verifierCodePartition, verifierSiteId, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
@@ -170,6 +171,8 @@ export const integrationInstallSubsystem: Subsystem = {
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
       // Once the row is unlisted: the id its own calls were handed ends, and the pages that kept something under it are told to let go of it.
       forgetIds: (principal: Principal) => { hostedSiteIds.endOwn(principal) },
+      // Once the row is unlisted: the packages' main sides hear the principal ended, as they do of one a Delete removed, so what they kept under it goes too. A private window keeps nothing under an earlier version's principals, and refuses every removal.
+      ...(ctx.privateSession ? {} : { tellEnded: (principal: Principal) => { tellSiteDeleted([principal]) } }),
       // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
       forgetOwed: (principal: Principal) => {
         hostedForgetsOf(standards)?.released(principal)
@@ -285,7 +288,7 @@ export const integrationInstallSubsystem: Subsystem = {
       })
     }
     installIntegrationInstallTestHook(install)
-    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
+    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards, turns)
     // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them. Then, after a wait, each site a pass left refused for a
     // reason that comes and goes (none of which counts as a try) is tried again, a few times; one after the other, so a single list of tries is written to at a time.
     packets.then(async (first) => {

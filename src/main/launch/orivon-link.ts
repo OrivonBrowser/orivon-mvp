@@ -4,7 +4,7 @@ import { MAX_ADDRESS_NAME, MAX_QUALIFIER_DIGITS } from '../../protocols/address.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 
 export interface OrivonLink {
-  /** What would be typed in the address bar: `name.eth/path` or `name.og/path`, `ipfs://<name>/path`, `ipns://<name>/path` or the address of a scheme an integration claims. */
+  /** What would be typed in the address bar: `name.eth/path` or `name.og/path`, or the address of a scheme an integration claims, `<scheme>://<name>/path`. */
   readonly target: string
   /** An id of the shape `FLAVOUR_ID`; absent when the link carries none, or one that is malformed or repeated. */
   readonly flavour?: string
@@ -22,8 +22,6 @@ const LINK_FORM = /^orivon:(?:\/\/open\/?|open)\?(.*)$/
 /** Whitespace, controls, bidirectional and invisible formatting, surrogates and unassigned or private-use code points, and the characters a path must not hold. */
 const FORBIDDEN_IN_TARGET = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Z}\\"<>]/u
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/
-/** The schemes a link has always read, whose names never carry a qualifier: a link names one only while a claim serves it, as for any claimed scheme. The other claimed schemes are read when the link is, since they come and go while the browser runs. */
-const ADDRESS_SCHEMES: ReadonlySet<string> = new Set(['ipfs', 'ipns'])
 const NAME_SHAPE = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}$`)
 /** What a claimed scheme's name may end in: a colon and digits, a qualifier the integration reads itself. */
 const QUALIFIED_NAME_SHAPE = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
@@ -54,18 +52,17 @@ function pathIsSafe (rest: string): boolean {
   return !path.split('/').some((segment) => DOT_SEGMENT.test(segment))
 }
 
-/** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`), an ipfs:// or ipns:// address, or the address of a scheme an installed or built-in integration claims now. */
+/** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`) or the address of a scheme an installed or built-in integration claims now: the claims are read when the link is, since they come and go while the browser runs. */
 function canonicalTarget (target: string): string | undefined {
   if (target === '' || FORBIDDEN_IN_TARGET.test(target)) return undefined
   const scheme = SCHEME.exec(target)?.[1]?.toLowerCase()
   if (scheme !== undefined) {
     // A claim limited to one site's tabs is that site's own address, not one another program may hand to the browser.
-    const claimed = !ADDRESS_SCHEMES.has(scheme) && BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
-    if (!ADDRESS_SCHEMES.has(scheme) && !claimed) return undefined
+    if (!BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)) return undefined
     const match = /^[^:]+:\/\/([^/?#]+)([/?#][^]*)?$/.exec(target)
     const name = match?.[1]
     const rest = match?.[2] ?? ''
-    if (name === undefined || !(NAME_SHAPE.test(name) || (claimed && QUALIFIED_NAME_SHAPE.test(name))) || !pathIsSafe(rest)) return undefined
+    if (name === undefined || !(NAME_SHAPE.test(name) || QUALIFIED_NAME_SHAPE.test(name)) || !pathIsSafe(rest)) return undefined
     const canonical = `${scheme}://${name}${rest}`
     return BUILTIN_ADDRESSES.servedUrl(canonical) === undefined ? undefined : canonical
   }
@@ -77,7 +74,7 @@ function canonicalTarget (target: string): string | undefined {
   return labels.length >= 2 && labels.every((label) => NAME_LABEL.test(label)) ? `${host}${rest}` : undefined
 }
 
-/** What the link names, or undefined when it is not an `orivon:open` link or names anything but a `.eth` or `.og` name or the address of a protocol: ipfs://, ipns:// or a scheme an integration claims now. */
+/** What the link names, or undefined when it is not an `orivon:open` link or names anything but a `.eth` or `.og` name or the address of a scheme an integration claims now. */
 export function parseOrivonLink (text: string): OrivonLink | undefined {
   if (typeof text !== 'string' || text.length > MAX_ORIVON_LINK || !LINK_ALPHABET.test(text)) return undefined
   // The scheme is read in any case, as every scheme is; the action after it is `open` and nothing else.

@@ -201,7 +201,7 @@ describe('a library module several sites declare is held once', () => {
     const context = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
     const cids = ['bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4']
     let current = cids[0]!
-    const named = createLoader({ fetch: loaded.fetchCounted, storage: loaded.storage, now: () => 1, resolve: PUBLIC_RESOLVER, libraries: loaded.store, updateCheckIntervalMs: 0, contentAddress: async () => ({ cid: current, via: 'ipfs', block: 1, pointersVerified: true }) })
+    const named = createLoader({ fetch: loaded.fetchCounted, storage: loaded.storage, now: () => 1, resolve: PUBLIC_RESOLVER, libraries: loaded.store, updateCheckIntervalMs: 0, contentAddress: async () => ({ identity: `cid:${current}`, type: 'ipfs', via: 'content', block: 1, pointersVerified: true }) })
     expect((await named.load(SITES.b, context)).outcome).toBe('installed')
     expect(requestsFor(loaded, SITES.b)).toHaveLength(1)
     expect(await loaded.store.keep(REF, SITES.a, { byteLength: MODULE.byteLength, chunks: (async function * () { yield MODULE })() })).toEqual({ ok: true, stored: true })

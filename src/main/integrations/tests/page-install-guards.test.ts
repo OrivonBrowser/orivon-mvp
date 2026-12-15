@@ -69,7 +69,7 @@ describe('the address is the files\' own', () => {
   })
 
   it('is refused when the root the manifest was read at is another one than the address itself, whatever the files hash to', async () => {
-    const made = rig({ ...site(), content: { ...PAGE_CONTENT, cid: `${PAGE_CID.slice(0, -1)}b`, via: 'ipns-key' } })
+    const made = rig({ ...site(), content: { ...PAGE_CONTENT, identity: `cid:${PAGE_CID.slice(0, -1)}b`, type: 'ipfs', via: 'key' } })
     const page = pageOf(await rootOf(made))
     expect(codes(await made.runner.install({ ...request, page }))).toEqual(['page-address-differs'])
   })

@@ -13,28 +13,28 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 
 `app-updates.ts` is what happens to an installed app whose name moved (`ADR-0056`): it judges an
 `update-available` verified or not (`../../trust/app-update-trust.ts`), asks through `../consent/`,
-applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab of the origin is covered at once
+applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab on it is covered at once
 (`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions, until the new page is ready or the update fails (Design notes).
 `update-watch.ts` looks again at each origin it is given: every 5 minutes at each origin with an open app tab, and, for the integrations a site offered, every 30 minutes at each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out what `watch-paused.ts` names (a tunnel-routed origin, an unpacked folder); and
 `dialog-caller.ts` is how a question finds the tab that raised it.
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
-installed integrations back into the live registry at each start, and adds the packages the build carries (`../preinstalled/`) before the first window. `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and their record. Its removal forgets the principal's grants, its files folder (`forgetPrincipalFiles`) and its node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+installed integrations back into the live registry at each start, and adds the packages the build carries (`../preinstalled/`) before the first window. `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
-others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only and needs just `WebContents`' events and methods, so a test fakes the tabs.
+others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only, needing just `WebContents`' events and methods.
 
 **What it depends on.** [`../../broker/`](../../broker/) (`broker-contracts.ts` type,
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
 `transport/token-bucket.ts`), [`../../loader/`](../../loader/) (`index.ts` type,
 `manifest/manifest.ts`, `electron/serve.ts`'s `liveCspHeaderFor` and
-`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../verifier/`](../verifier/) (`forgetCodeFiles`: the partitions of a removed integration; `recordedResolverName`, `provingNodeRowOf`: what an offer names; subsystem file only), [`../default-profile/`](../default-profile/) (`defaultProfileOn`, subsystem file only), [`../unpacked/`](../unpacked/) (the subsystem file only), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (`first-visit.ts` notes an app it could not set up), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`), [`../consent/`](../consent/) (`install-consent*`,
+`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type), [`../integrations/`](../integrations/) (the install and removal of integrations, wired by `integration-install-subsystem.ts`), [`../web3site-data/site-deleted-hook.ts`](../web3site-data/site-deleted-hook.ts) (`tellSiteDeleted`; subsystem file only), [`../verifier/`](../verifier/) (`forgetCodeFiles`: a removed integration's partitions; `recordedResolverName`, `provingNodeRowOf`: what an offer names; subsystem file only), [`../default-profile/`](../default-profile/) (`defaultProfileOn`, subsystem file only), [`../unpacked/`](../unpacked/) (subsystem file only), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (`first-visit.ts` notes a failed setup), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`), [`../consent/`](../consent/) (`install-consent*`,
 `update-outcomes*`), [`../dev/`](../dev/) (`dev-mode.ts`, `eth-resolver.ts`'s name pattern, `score-levels.ts`),
-[`../extensions/extensions-subsystem.ts`](../extensions/extensions-subsystem.ts)'s `ExtensionsApi` type (`site-extensions.ts` turns it into what the integrations' install is handed), [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
-`extensionNamesForOrigin` (the extensions disclosure, `docs/planning/extensions-exploration.md`, wired into
-the install-consent prompts here the same way `../consent/README.md` describes),
+[`../extensions/extensions-subsystem.ts`](../extensions/extensions-subsystem.ts)'s `ExtensionsApi` type (`site-extensions.ts` hands it to the integrations' install), [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
+`extensionNamesForOrigin` (the extensions disclosure of `docs/planning/extensions-exploration.md`, wired into
+the install-consent prompts as `../consent/README.md` describes),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts),
 [`../../contracts/`](../../contracts/), the top-level `channels.ts`/`registry.ts`,
 `node:async_hooks`.

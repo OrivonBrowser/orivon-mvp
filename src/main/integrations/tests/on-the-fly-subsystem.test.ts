@@ -9,7 +9,7 @@ import { pageTracker } from '../../children/children-subsystem.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { accountSpecificGrantsStep, deleteSiteData, onTheFlyStep } from '../../web3site-data/delete-site-data.js'
-import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishRoutes, publishStandards } from '../../registry.js'
+import { createSubsystemContext, publishBroker, publishIntegrationInstall, publishIntegrations, publishLoader, publishRoutes, publishStandards } from '../../registry.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -63,28 +63,34 @@ interface Started {
   readonly ctx: SubsystemContext
   readonly forgotten: string[]
   readonly accounts: AccountSpecificGrants
+  /** The principals the broker was told to forget the capability kinds of, and the passes the install was asked to run between its turns. */
+  readonly origins: string[]
+  readonly passes: Promise<unknown>[]
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean } = {}): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean, readonly held?: readonly string[], readonly install?: true, readonly file?: string } = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
-  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
+  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), seats.file ?? JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
   const before = createIntegrationsService({ userData, privateSession: false, log: quiet })
   for (const id of withInstalled) expect(before.install(installed(nodeDeclaration(id, ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1')).ok).toBe(true)
   const accepted = existsSync(join(userData, 'integrations', 'grants.json')) ? (JSON.parse(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')) as { grants: unknown[] }).grants.map((record) => JSON.stringify(record)) : []
   writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[${[...accepted, ...records].join(',')}]}`)
   const integrations = createIntegrationsService({ userData, privateSession: false, log: quiet })
   const forgotten: string[] = []
+  const origins: string[] = []
+  const passes: Promise<unknown>[] = []
   const accounts = createAccountSpecificGrants(null)
   wallet.services = { accountSpecific: accounts }
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, seats.privateSession ?? false)
   publishIntegrations(ctx, integrations)
-  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
+  publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } } } as never)
   publishStandards(ctx, (seats.standards ?? {}) as never)
   if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
-  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)
+  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet, integrationPrincipals: () => seats.held ?? [] }), forgetOrigin: async (principal: string) => { origins.push(principal) } }) as never)
+  if (seats.install === true) publishIntegrationInstall(ctx, { betweenInstalls: async (run: () => Promise<unknown>) => { const pass = run(); passes.push(pass); return await pass } } as never)
   await onTheFlySubsystem.afterReady?.(ctx)
-  return { ctx, forgotten, accounts }
+  return { ctx, forgotten, accounts, origins, passes }
 }
 
 const accountGrant = (principal: string) => ({ principal, origin: ORIGIN, declarationHash: HASH, account: { entryId: 'e', accountId: 'a', label: 'Main' }, duration: 'remembered' as const })
@@ -392,5 +398,49 @@ describe('a site\'s own integration, asked by a page in a tab the person tunnell
       pageTracker.recordPageClosed(ORIGIN)
       setTabTunnelSource(undefined)
     }
+  })
+})
+
+describe('the grants the broker holds for an integration no row lists, at the start of the subsystem', () => {
+  const GONE = `integration:${ORIGIN}#gone`
+  const LISTED = `integration:${ORIGIN}#listed`
+  const OTHER_SITE = 'integration:https://other.example#gone'
+
+  it('are taken back between installs, and never for an integration a row lists, one the site was chosen to run on the fly, or a site that is no integration', async () => {
+    const { forgotten, origins, passes } = await started([], ['price'], ['listed'], [], { held: [GONE, LISTED, PRICE, OTHER_SITE], install: true })
+    expect(passes).toHaveLength(1)
+    await Promise.all(passes)
+    expect(forgotten.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
+    expect(origins.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
+  })
+
+  it('wait for the install to be there: with none published, nothing is asked of the broker\'s list and nothing is forgotten', async () => {
+    const { forgotten, origins, passes } = await started([], ['price'], [], [], { held: [GONE] })
+    expect(passes).toEqual([])
+    expect(forgotten).toEqual([])
+    expect(origins).toEqual([])
+  })
+
+  it('leave an integration a record this build cannot read holds, whichever it names', async () => {
+    const { forgotten, passes } = await started([keptNaming('gone')], [], [], [], { held: [GONE, OTHER_SITE], install: true })
+    await Promise.all(passes)
+    expect(forgotten).toEqual([OTHER_SITE])
+  })
+
+  it('leave every principal when the file of the choices was written by a newer build and cannot be read at all', async () => {
+    const { forgotten, origins, passes } = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 99, sites: { [ORIGIN]: [choice('gone')] } }) })
+    await Promise.all(passes)
+    expect(forgotten).toEqual([])
+    expect(origins).toEqual([])
+  })
+
+  it('leave the principals of a site whose entry in the file of the choices, or an item of its list, this build cannot read, and take back those of any other site', async () => {
+    const entry = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 1, sites: { [ORIGIN]: { future: true } } }) })
+    await Promise.all(entry.passes)
+    expect(entry.forgotten).toEqual([OTHER_SITE])
+    const item = await started([], [], [], [], { held: [GONE, OTHER_SITE], install: true, file: JSON.stringify({ version: 1, sites: { [ORIGIN]: [choice('price'), 5] } }) })
+    await Promise.all(item.passes)
+    expect(item.forgotten).toEqual([OTHER_SITE])
+    expect(item.origins).toEqual([OTHER_SITE])
   })
 })

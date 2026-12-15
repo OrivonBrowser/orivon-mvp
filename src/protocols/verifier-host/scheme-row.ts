@@ -104,7 +104,8 @@ async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortS
   const domain = named.dns as string
   report?.(`Reading what ${domain} publishes`)
   const value = await dns(domain, signal)
-  const record: NameRecord = { ...named.record, pointer: { kind: 'dnslink', domain, target: value } }
+  const was = named.record.pointer
+  const record: NameRecord = { ...named.record, pointer: was.kind === 'dnslink' ? { ...was, target: value } : was }
   const address = recordAddressOf(record)
   if (address === undefined) throw new ResolutionError('unsupported', `${domain} publishes no value an integration can read`)
   return { record, address, hop: { step: 'dnslink', domain, target: value } }

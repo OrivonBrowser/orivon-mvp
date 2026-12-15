@@ -19,6 +19,7 @@ import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
+import { refusesOwnPort } from '../sessions/own-port-question.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { holdUntilSessionSet } from '../route/session-hold.js'
@@ -130,6 +131,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
   reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
+    // The local-node port gate never runs in a session that sets its own listener, so a shown page's request to a port Orivon holds is refused here, before anything waits or looks a host up.
+    if (refusesOwnPort(details.url)) { callback({ cancel: true }); return }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
     // A name under a found domain this session does not carry is cancelled once the session is pointed and before the guard, whatever the grant says.

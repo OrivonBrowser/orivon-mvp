@@ -53,7 +53,7 @@ One record type per kind of pointer lets each row say what it can load, so the o
 ## Consequences
 
 - `MountedSite.root` may be absent, and so may `SiteProvenance.root`. A page served with no root carries no ETag and is sent `cache-control: no-store`.
-- A root may be a DDOC bundle's hash. Only a CID root is content evidence for a pin or a score.
+- A root may be a DDOC bundle's hash. Only a CID identity a reader reported is content evidence for a pin or a score, counted up to that reader's own level.
 - `ServedFrom` names the row, the record and the checks behind the bytes; its `kind` stays until every consumer reads `source`.
 - A report of `unchecked` means nothing was checked, which is neither met nor failed.
 

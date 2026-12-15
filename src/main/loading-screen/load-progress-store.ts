@@ -28,7 +28,7 @@ export type ShippedRows = () => readonly Pick<IntegrationEntry, 'id' | 'type' | 
 export type ListedRowIds = ReadonlySet<string>
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
-const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
+const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...RESOLVER_TITLES, ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
 const INSTALLED = 'installed'
 
 /** The names every surface gives the load-order rows a shipped declaration brings, which are what a step of a load through one says it was done by. */
@@ -37,11 +37,17 @@ const loadRowNamesOf = (row: Pick<IntegrationEntry, 'declaration'>): string[] =>
   return declaration === undefined ? [] : declaredRowsOf(declaration).map((facts) => installedRowName({ type: facts.record as RecordType, name: declaration.name, source: facts.source }))
 }
 
-/** The words and namespaces a report may carry as the rows the browser ships hold them now: never an integration the person added, whatever it is called. */
+/**
+ * The words and namespaces a report may carry as the rows the browser ships hold them now: never an integration the person added, whatever it is called. A name a row the person added
+ * also goes by is no word of the browser's own, so a step of that row is told as `installed` even where the browser's own list holds the name.
+ */
 function reportable (rows: ShippedRows, listed: ListedRowIds): { readonly by: ReadonlySet<string>, readonly namespaces: ReadonlySet<string> } {
-  const shipped = rows().filter((row) => row.builtIn || listed.has(row.id))
+  const all = rows()
+  const isShipped = (row: ReturnType<ShippedRows>[number]): boolean => row.builtIn || listed.has(row.id)
+  const shipped = all.filter(isShipped)
+  const added = new Set(all.filter((row) => !isShipped(row)).flatMap((row) => [row.name, ...loadRowNamesOf(row)]))
   return {
-    by: new Set([...LOAD_ORDER_BY, ...shipped.flatMap((row) => [row.name, ...loadRowNamesOf(row)])]),
+    by: new Set([...LOAD_ORDER_BY, ...shipped.flatMap((row) => [row.name, ...loadRowNamesOf(row)])].filter((name) => !added.has(name))),
     namespaces: new Set([...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key), ...shipped.filter((row) => row.type === 'protocol').map((row) => `${row.key}:`)])
   }
 }

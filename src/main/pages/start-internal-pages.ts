@@ -159,7 +159,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
   const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
   const health = ctx.integrationHealth
-  registerSwarmPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData'), broker: () => ctx.broker, integrations, rowCarries: () => ctx.integrationInstall?.rowCarries ?? [], feedOwners: knownSiteOwners({ origins: () => [...ctx.broker?.app.persistedAppsSync().map((site) => site.origin) ?? [], ...ctx.broker?.app.registeredOriginsSync() ?? []], integrations }) })
+  registerSwarmPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData'), broker: () => ctx.broker, integrations, rowCarries: () => ctx.integrationInstall?.rowCarries ?? [], feedOwners: knownSiteOwners({ origins: () => ctx.broker?.app.grantedSitesSync() ?? [], integrations }) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
   const integrationMarks = integrationMarkFacts(startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged), services.scoreMarks.lookup)
@@ -438,7 +438,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // Origin-keyed, not session-keyed: fires the same way for a cache-served
   // app's own partition and a granted-without-install app sharing
   // session.defaultSession (see `appSessions` above for that split).
-  ctx.broker?.onGrantsChanged(() => { services.internalPages.publish('apps.changed', undefined, ['settings']) })
+  ctx.broker?.onGrantsChanged(() => { services.internalPages.publish('apps.changed', undefined, ['settings']) }, 'internal-pages')
   // The History page cares about every change, titles included; Settings'
   // Privacy section shows only a count, which a title update never changes
   // (history-service.ts's own `HistoryChange`) -- a retitling page (a tab's

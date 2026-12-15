@@ -5,6 +5,7 @@
 import type { InstallOutcome } from '../../contracts/index.js'
 import type { InstallBegin, InstallHost } from '../../broker/transport/install-host.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import type { SpellAddress } from '../browsing/scheme-content.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
 import type { PageSheetAsk } from '../integrations/page-install.js'
 import type { ShellWindow } from '../shell/window-registry.js'
@@ -36,6 +37,8 @@ export interface PageInstallDeps {
   readonly ask: (window: ShellWindow, tabId: string, view: SheetView, signal: AbortSignal) => Promise<SheetAnswer>
   /** Draws the bubble that says the package is in. */
   readonly tell: (window: ShellWindow, ask: BubbleAsk) => void
+  /** How the integration serving a scheme spells a name, for the page that asked: the address of a request is read as that integration spells it (`verifierCanonical`). */
+  readonly spell: SpellAddress
   readonly rules?: InstallRules
   readonly log?: (message: string) => void
 }
@@ -110,13 +113,18 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
       const giveBack = deps.spendInput(call.sender)
       const refuse = (why: string): InstallOutcome => { giveBack(); log(`[page-install] ${call.origin}'s request was refused: ${why}`); return 'refused' }
       const tab = deps.tabOf(call.sender)
-      const at = contentName(call.request.address)
       const install = deps.installer()
       if (deps.privateSession) return refuse('a private window')
       if (tab === undefined || install === undefined) return refuse('no tab or no installer')
-      if (at === undefined || !isBundleHash(call.request.sha256)) return refuse('the address or the hash is not well formed')
+      // The cheap refusals come first: a hash that is no hash, a tab with a sheet open and an origin turned away three times ask the integration nothing.
+      if (!isBundleHash(call.request.sha256)) return refuse('the address or the hash is not well formed')
       const started = rules.begin(call.sender as object, call.origin)
       if (!started.ok) return refuse(started.reason)
+      // The address is read as its integration spells it, which may take the integration's deadline; the tab holds its one ask while it is.
+      const at = await contentName(call.request.address, call.origin, deps.spell)
+      if (at === undefined) { started.end(false); return refuse('the address or the hash is not well formed') }
+      // The call ended while its address was read: nothing is shown for it, and the press it spent is given back.
+      if (call.abandoned.aborted) { started.end(false); giveBack(); return 'cancelled' }
       const done = await run(call, tab, install, at)
       started.end(done.dismissed)
       // A request that ended with nothing shown used no press: it may serve whatever else the person meant by it.

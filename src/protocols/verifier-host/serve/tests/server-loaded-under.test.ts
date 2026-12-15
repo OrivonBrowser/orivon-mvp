@@ -13,6 +13,7 @@ import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -22,7 +23,7 @@ const PAGE = Buffer.from('<h1>home</h1>')
 
 const mount = (over: Partial<MountedSite>): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { yield range === undefined ? PAGE : PAGE.subarray(range.start, range.end + 1) })() }),
   ddoc: () => ({ status: 'met', refusals: [] }),
@@ -48,7 +49,7 @@ const sites: ServedSites = {
   latest: async (host) => mounted[host] as SiteRecord
 }
 
-const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
 let server: Server

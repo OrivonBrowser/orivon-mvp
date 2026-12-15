@@ -110,7 +110,15 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       }
       // Port 0 is any port in the granted ranges, picked at random, so a caller that asks for it and closes the listener can go on until the pick lands on a held port. A listener
       // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
-      if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {
+      // A check that throws closes the listener too: it is bound, and nothing else holds it.
+      let landedHeld: boolean
+      try {
+        landedHeld = deps.ownLoopbackPort?.(listened.localPort, key) === true
+      } catch (error) {
+        await listened.destroy('failed')
+        throw error
+      }
+      if (landedHeld) {
         await listened.destroy('failed')
         throw heldPortRefusal()
       }

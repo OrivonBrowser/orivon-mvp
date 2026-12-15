@@ -11,7 +11,7 @@
 import { fail } from '../../broker/errors.js'
 import { principalKind } from '../../broker/policy/principal.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
-import { isStorageModule } from '../consent/code-grant-facts.js'
+import { isStorageModule } from '../../standards/storage-modules.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import { originOf, routeOriginOf } from './builtin-providers/environment.js'
 import type { ServedParties } from './router-types.js'

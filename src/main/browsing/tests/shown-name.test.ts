@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { shownAt } from '../shown-name.js'
+import { identifierOfName, shownAt } from '../shown-name.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { claimIpfsAndSwarm } from '../../../protocols/tests/package-schemes.test-helpers.js'
+import { claimIpfsAndSwarm, ipfsAndSwarmClaims } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
-import { canonicalCid, canonicalKey } from '../../../protocols/ipfs/names.js'
+import { canonicalKey } from '../../../protocols/ipfs/names.js'
+import { canonicalContentId } from '../../../standards/content-id.js'
 import { CID as Cid } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
-import { canonicalScoreName } from '../../../trust/name-binding.js'
+import { canonicalScoreName, nameBinding } from '../../../trust/name-binding.js'
 
 const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -30,12 +31,21 @@ describe('shownAt', () => {
     expect(shownAt('https://docs-ipfs-tech.ipns.orivon', undefined, false)).toEqual({ kind: 'name', name: 'ipns://docs.ipfs.tech' })
   })
 
-  it('names a key in the k51 form, and a key of another shape in a form no provider lists', () => {
+  it('names a key in the k51 form, and a key of another shape in no form a provider lists', () => {
     const rsa = Cid.createV1(0x72, Digest.create(0x12, new Uint8Array(32).fill(7))).toString(base36)
     expect(rsa.startsWith('k51')).toBe(false)
     const at = shownAt(`https://${rsa}.ipns.orivon`, undefined, false)
-    expect(at).toEqual({ kind: 'name', name: `ipns://${rsa}` })
-    expect(at.kind === 'name' ? canonicalScoreName(at.name) : 'x').toBeUndefined()
+    expect(at).toEqual({ kind: 'unnamed' })
+    expect(nameBinding([`ipns://${rsa}`], at)).toBe('unlisted')
+    const key = canonicalKey(PEER_ID)!
+    expect(nameBinding([`ipns://${key}`], shownAt(`https://${key}.ipns.orivon`, undefined, false))).toBe('listed')
+  })
+
+  it('names an ipns host as the lower case name an evaluation lists', () => {
+    const at = shownAt('https://docs-ipfs-tech.ipns.orivon', undefined, false)
+    expect(at.kind === 'name' ? canonicalScoreName(at.name) : undefined).toBe('ipns://docs.ipfs.tech')
+    expect(nameBinding(['ipns://docs.ipfs.tech'], at)).toBe('listed')
+    expect(nameBinding(['ipns://other.ipfs.tech'], at)).toBe('unlisted')
   })
 
   it('is unnamed for an ipns origin whose name is neither a key nor a host', () => {
@@ -53,7 +63,7 @@ describe('shownAt', () => {
   })
 
   it('compares a CIDv0 by its CIDv1 form', () => {
-    const v1 = canonicalCid(CID_V0)!
+    const v1 = canonicalContentId(CID_V0)!
     expect(shownAt(`https://${v1}.ipfs.orivon`, `cid:${v1}`, false)).toEqual({ kind: 'own-address' })
   })
 
@@ -61,6 +71,20 @@ describe('shownAt', () => {
     const cid = referenceCid(REFERENCE)
     expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${cid}`, false)).toEqual({ kind: 'own-address' })
     expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('is unnamed for a label the record type\'s form does not hold, whatever is judged: a canonical content id shorter than that form (an identity-hash one) and a cut one', () => {
+    const other = 'bafkqaaa'
+    expect(canonicalContentId(other)).toBe(other)
+    expect(shownAt(`https://${other}.ipfs.orivon`, `cid:${other}`, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt(`https://${CID.slice(0, -1)}.ipfs.orivon`, `cid:${CID.slice(0, -1)}`, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('names no web3 address, which a provider cannot list, and no address of a scheme nobody claims', () => {
+    BUILTIN_ADDRESSES.claimSchemes([...ipfsAndSwarmClaims(), { scheme: 'web3', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    expect(shownAt('https://bisq-eth.web3.orivon', undefined, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('https://bisq-eth.web3.orivon', 'address:web3://bisq.eth', false)).toEqual({ kind: 'own-address' })
+    expect(shownAt('https://bisq-eth.nobody.orivon', 'address:nobody://bisq.eth', false)).toEqual({ kind: 'unnamed' })
   })
 
   it('names a plain https host as itself', () => {
@@ -116,5 +140,28 @@ describe('shownAt, for a page an integration serves for a scheme it claims', () 
 
   it('is unnamed once the scheme is no longer claimed', () => {
     expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://hello', false)).toEqual({ kind: 'unnamed' })
+  })
+})
+
+describe('identifierOfName', () => {
+  const pointer = 'ab'.repeat(20)
+
+  it('is the cid: identifier of a name in the form its record type fixes for a content id', () => {
+    expect(identifierOfName('ipfs', CID)).toBe(`cid:${CID}`)
+    expect(identifierOfName('bzz', referenceCid(REFERENCE))).toBe(`cid:${referenceCid(REFERENCE)}`)
+  })
+
+  it('is the record type\'s own identifier for a name without its 0x, whichever way it is written', () => {
+    expect(identifierOfName('ethfs', `0x${pointer}`)).toBe(`ethfs:${pointer}`)
+    expect(identifierOfName('ethfs', pointer)).toBe(`ethfs:${pointer}`)
+  })
+
+  it('is undefined for a name that is no identifier of the record type, and for a record type that does not exist', () => {
+    expect(identifierOfName('ipfs', CID_V0)).toBeUndefined()
+    expect(identifierOfName('ipfs', CID.toUpperCase())).toBeUndefined()
+    expect(identifierOfName('ipfs', referenceCid(REFERENCE))).toBeUndefined()
+    expect(identifierOfName('bzz', CID)).toBeUndefined()
+    expect(identifierOfName('ethfs', `0x${pointer.slice(1)}`)).toBeUndefined()
+    expect(identifierOfName('nothing', CID)).toBeUndefined()
   })
 })

@@ -18,6 +18,7 @@ import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { rowOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -28,7 +29,7 @@ const PAGE = Buffer.alloc(3 * CHUNK, 0x61)
 
 const mount = (over: Partial<MountedSite> = {}): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { for (let at = range?.start ?? 0; at < (range === undefined ? PAGE.length : range.end + 1); at += CHUNK) yield PAGE.subarray(at, Math.min(at + CHUNK, range === undefined ? PAGE.length : range.end + 1)) })() }),
@@ -51,7 +52,7 @@ const sites: ServedSites = {
   get: async (host) => records.get(host) as SiteRecord,
   latest: async (host) => records.get(host) as SiteRecord
 }
-const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 /** The stub sites answer every read, so the node row's gatherer is never asked: its row is in the registry for the words the page step names the row by. */
 const node: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { throw new Error('unused') } }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callerKeyFromSenderFrame, isReservedPrincipalKey } from '../origin.js'
-import { INTERNAL_PRINCIPALS, extensionPrincipal, integrationPrincipal, isInternalPrincipal, isPersistableKey, parsePrincipal, principalKey, principalKind, siteOriginOf } from '../principal.js'
+import { INTERNAL_PRINCIPALS, TEST_HOST_MARK, extensionPrincipal, hostPrincipal, integrationPrincipal, isInternalPrincipal, isPersistableKey, parsePrincipal, parseTestPrincipal, principalKey, principalKind, siteOriginOf, testPrincipal } from '../principal.js'
 
 describe('parsePrincipal', () => {
   const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
@@ -190,5 +190,87 @@ describe('extensionPrincipal', () => {
       expect(extensionPrincipal(id)).toBeNull()
     }
     expect(extensionPrincipal(5 as unknown as string)).toBeNull()
+  })
+})
+
+describe('the principal of the host that tests an update', () => {
+  const ORIGIN = 'https://offer.example'
+  const LONG = 'a'.repeat(64)
+
+  it('is the principal of the declaration and the mark, which is spelled with a character no declaration id holds', () => {
+    expect(TEST_HOST_MARK).toBe('~test')
+    expect(testPrincipal(ORIGIN, 'node')).toBe('integration:https://offer.example#node~test')
+    expect(parseTestPrincipal(testPrincipal(ORIGIN, 'node') ?? '')).toEqual({ origin: ORIGIN, declarationId: 'node' })
+    expect(integrationPrincipal(ORIGIN, `node${TEST_HOST_MARK}`)).toBeNull()
+  })
+
+  it('is not an integration, a site or any principal parsePrincipal knows, and holds no key, so no ledger, table or door can hold it', () => {
+    for (const id of ['node', 'a.b_c-1', LONG]) {
+      const own = testPrincipal(ORIGIN, id) ?? ''
+      expect(own, id).not.toBe('')
+      expect(parsePrincipal(own), id).toBeNull()
+      expect(principalKind(own), id).toBeNull()
+      expect(principalKey(own), id).toBeNull()
+      expect(isPersistableKey(own), id).toBe(false)
+      expect(siteOriginOf(own), id).toBeNull()
+      expect(isInternalPrincipal(own), id).toBe(false)
+    }
+  })
+
+  it('is never what a frame is taken for: a frame that spells it has no caller key, as one that spells an installed integration has none', () => {
+    const spelled = testPrincipal(ORIGIN, 'node') ?? ''
+    expect(isReservedPrincipalKey(spelled)).toBe(true)
+    expect(callerKeyFromSenderFrame({ url: spelled, origin: spelled } as never)).toBeNull()
+  })
+
+  it('cannot be declared: no spelling of the mark after an id makes an integration principal, and an id that holds the old suffix is a different principal', () => {
+    for (const id of ['node~test', 'node~TEST', 'node~', '~test', 'node~test~test', 'node ~test', 'node-test~test']) {
+      expect(integrationPrincipal(ORIGIN, id), id).toBeNull()
+      expect(parsePrincipal(`integration:${ORIGIN}#${id}`), id).toBeNull()
+    }
+    const declared = integrationPrincipal(ORIGIN, 'node.under-test')
+    expect(declared).not.toBeNull()
+    expect(declared).not.toBe(testPrincipal(ORIGIN, 'node'))
+    expect(parseTestPrincipal(declared ?? '')).toBeNull()
+    expect(parseTestPrincipal(testPrincipal(ORIGIN, 'node.under-test') ?? '')).toEqual({ origin: ORIGIN, declarationId: 'node.under-test' })
+    expect(testPrincipal(ORIGIN, 'node.under-test')).not.toBe(testPrincipal(ORIGIN, 'node'))
+  })
+
+  it('keeps the whole id: two ids never share a test principal, however long, and one is never the principal of an installed integration', () => {
+    const first = `${'a'.repeat(53)}${'b'.repeat(11)}`
+    const second = `${'a'.repeat(53)}${'c'.repeat(11)}`
+    expect(first).toHaveLength(64)
+    expect(second).toHaveLength(64)
+    const tests = [first, second, LONG, 'a'.repeat(63)].map((id) => testPrincipal(ORIGIN, id))
+    expect(tests.every((own) => own !== null)).toBe(true)
+    expect(new Set(tests).size).toBe(4)
+    for (const own of tests) {
+      expect([first, second, LONG, 'a'.repeat(63)].map((id) => integrationPrincipal(ORIGIN, id))).not.toContain(own)
+    }
+    expect(testPrincipal(ORIGIN, 'node')).not.toBe(testPrincipal('https://other.example', 'node'))
+  })
+
+  it('is built only from a valid origin and id, and read back only exactly as built', () => {
+    for (const [origin, id] of [['not an origin', 'node'], [`${ORIGIN}/`, 'node'], [`${ORIGIN}#x`, 'node'], [ORIGIN, ''], [ORIGIN, 'Node'], [ORIGIN, 'a'.repeat(65)], [ORIGIN, 'node#x']] as const) {
+      expect(testPrincipal(origin, id), `${origin} ${id}`).toBeNull()
+    }
+    expect(testPrincipal(5 as unknown as string, 'node')).toBeNull()
+    for (const text of [
+      '', 'https://offer.example', 'integration:https://offer.example#node', 'integration:https://offer.example#node~test~test', 'integration:https://offer.example#node~test ', 'integration:https://offer.example#node~TEST',
+      'integration:https://offer.example#~test', 'integration:https://offer.example~test', 'integration:https://offer.example/#node~test', 'integration:https://offer.example:443#node~test', 'integration:https://offer.example#Node~test',
+      'internal:wallet~test', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop~test', 'integration:integration:https://a.eth#b~test#c~test', `integration:https://offer.example#${LONG}x~test`
+    ]) {
+      expect(parseTestPrincipal(text), text).toBeNull()
+    }
+    expect(parseTestPrincipal(5 as unknown as string)).toBeNull()
+  })
+
+  it('names a host by an id: a declaration\'s own, or the declaration\'s and the mark, and nothing else', () => {
+    expect(hostPrincipal(ORIGIN, 'node')).toBe(integrationPrincipal(ORIGIN, 'node'))
+    expect(hostPrincipal(ORIGIN, `node${TEST_HOST_MARK}`)).toBe(testPrincipal(ORIGIN, 'node'))
+    expect(hostPrincipal(ORIGIN, `${LONG}${TEST_HOST_MARK}`)).toBe(testPrincipal(ORIGIN, LONG))
+    for (const id of [TEST_HOST_MARK, `node${TEST_HOST_MARK}${TEST_HOST_MARK}`, 'node~', 'Node~test', '']) expect(hostPrincipal(ORIGIN, id), id).toBeNull()
+    expect(hostPrincipal('not an origin', `node${TEST_HOST_MARK}`)).toBeNull()
+    expect(hostPrincipal(ORIGIN, undefined as unknown as string)).toBeNull()
   })
 })

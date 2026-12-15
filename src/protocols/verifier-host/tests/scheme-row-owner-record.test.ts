@@ -9,6 +9,7 @@ import { ProtocolRegistry } from '../../registry.js'
 import { schemeRow } from '../scheme-row.js'
 import type { SchemeReads } from '../scheme-row.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
+import { ethfsFile } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const POINTER = `0x${'ab'.repeat(20)}`
 const SOURCE: SchemeRowSource = { row: 'https://files.example#eth@ethfs', record: 'ethfs', scheme: 'eth', handle: 'p0123456789ab', name: 'eth:// on Ethereum' }
@@ -29,7 +30,7 @@ function registryOf (asked: string[]): ProtocolRegistry {
 const request = (): Parameters<ProtocolRegistry['walk']>[2] => ({ order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, loading: () => {} })
 
 describe('a record that names an address of a scheme an integration claims', () => {
-  const pointer = { kind: 'ethfs', pointer: POINTER } as const
+  const pointer = ethfsFile(POINTER)
   const fixture = { via: 'fixture' } as const
   const owner: NameRecord = { type: 'contenthash', pointer, provenance: fixture }
   const text: NameRecord = { type: 'ethfs', key: 'content.ethfs', pointer, provenance: fixture }

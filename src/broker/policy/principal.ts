@@ -6,7 +6,7 @@
 import { isExtensionId } from './extension-id.js'
 import { isPersistableOrigin, isolationKeyFromUrl } from './origin.js'
 
-/** `https://site.example`, `integration:<origin>#<declarationId>`, `chrome-extension://<id>` or `internal:<name>`. */
+/** `https://site.example`, `integration:<origin>#<declarationId>`, `chrome-extension://<id>` or `internal:<name>`; and, for the host an install or an update tests, `integration:<origin>#<declarationId>~test`, which only `testPrincipal` makes and `parseTestPrincipal` reads. */
 export type Principal = string
 
 export type ParsedPrincipal =
@@ -27,6 +27,51 @@ export function integrationPrincipal (origin: string, declarationId: string): Pr
   if (!DECLARATION_ID.test(declarationId)) return null
   if (origin.includes('#') || isolationKeyFromUrl(origin) !== origin) return null
   return `${INTEGRATION_PREFIX}${origin}#${declarationId}`
+}
+
+/**
+ * What ends the principal of the host an install or an update tests, and the id its session and partition are named by. `~` is outside `DECLARATION_ID`'s letters, so no declaration id, however long, is
+ * ever spelled this way, and `integrationPrincipal` refuses a text that ends in it: no manifest, grant record or page can name this host's principal, and the test of one integration's
+ * update is never the principal of another, installed one.
+ */
+export const TEST_HOST_MARK = '~test'
+
+/**
+ * The principal of the host that tests an install or an update of the integration `declarationId` offers from `origin`: its own, so its storage, grants, secrets and right to run are never an installed
+ * integration's. The whole id is kept (never cut), so two ids never share one. It is no integration's principal: `parsePrincipal` reads it as nothing, so no table, ledger or door keyed
+ * by a principal's key holds it, and only `parseTestPrincipal` reads it back. Null when the origin or the id is not valid.
+ */
+export function testPrincipal (origin: string, declarationId: string): Principal | null {
+  const own = integrationPrincipal(origin, declarationId)
+  return own === null ? null : `${own}${TEST_HOST_MARK}`
+}
+
+/** The origin and the declaration id a test principal was made from, or null for anything `testPrincipal` does not build: an installed integration's principal, a site's, or the same text with anything after the mark. */
+export function parseTestPrincipal (text: string): { readonly origin: string, readonly declarationId: string } | null {
+  if (typeof text !== 'string' || !text.startsWith(INTEGRATION_PREFIX) || !text.endsWith(TEST_HOST_MARK)) return null
+  const parsed = parseIntegration(text.slice(INTEGRATION_PREFIX.length, -TEST_HOST_MARK.length))
+  return parsed?.kind === 'integration' && testPrincipal(parsed.origin, parsed.declarationId) === text ? { origin: parsed.origin, declarationId: parsed.declarationId } : null
+}
+
+/**
+ * The integration a host's principal is about: the one an installed or site-brought host runs (`testing` false), or the one whose install or update the host tests (`testing` true); null for a site, an
+ * extension, an internal caller and anything else. For what is written about how a host fared, which an installed host and an install or update check alike are owed (`orivon://report`). It is a reading
+ * and never a key or a grant: `parsePrincipal` and `principalKey` still read a test principal as nothing.
+ */
+export function integrationOfHost (principal: string): { readonly origin: string, readonly declarationId: string, readonly testing: boolean } | null {
+  const parsed = parsePrincipal(principal)
+  if (parsed?.kind === 'integration') return { origin: parsed.origin, declarationId: parsed.declarationId, testing: false }
+  const tested = parseTestPrincipal(principal)
+  return tested === null ? null : { ...tested, testing: true }
+}
+
+/**
+ * The principal of the host a session is named for: the integration's own when `hostId` is its declaration id, the test host's when it is that id and `TEST_HOST_MARK`. Null when the origin or the
+ * id is neither.
+ */
+export function hostPrincipal (origin: string, hostId: string): Principal | null {
+  if (typeof hostId === 'string' && hostId.endsWith(TEST_HOST_MARK)) return testPrincipal(origin, hostId.slice(0, -TEST_HOST_MARK.length))
+  return integrationPrincipal(origin, hostId)
 }
 
 /** The principal of an installed extension: its 32-letter id, which Chromium derives from the extension's key. Null for anything else. */

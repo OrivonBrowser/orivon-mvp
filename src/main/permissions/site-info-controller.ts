@@ -16,6 +16,7 @@ import { buildSiteInfo, emptySiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-info.js'
 import { nymSwitchedOff, proxyUsers, tunnelFor } from './site-info-tunnel.js'
+import { rowSourcesOf } from '../verifier/scheme-claims.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { NO_TABS } from './site-info-tab.js'
 import { createTabTunnelController } from './site-info-tab-controller.js'
@@ -131,7 +132,7 @@ export interface SiteInfoController {
   setTunnel: (origin: string, kind: SiteTunnelKind | null) => Promise<boolean>
   /** Sends the whole browser through the tunnel `kind`, or takes it off its tunnel (null): false when it could not be done (no address for that tunnel, Nym switched off, no installed tunnel active, the settings cannot be read, a window held to Nym). */
   setBrowserTunnel: (kind: SiteTunnelKind | null) => boolean
-  /** Whether the IPFS and Swarm nodes follow the tunnel too: false when it could not be done (the settings cannot be read, a window held to Nym). */
+  /** Whether the network nodes follow the tunnel too: false when it could not be done (the settings cannot be read, a window held to Nym). */
   setNodesTunnel: (on: boolean) => boolean
   /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
@@ -230,7 +231,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. `lit` is the tunnel the notices are for: the one the page goes through, which a tab's choice can make another than the website's own. */
   function tunnelOf (origin: string, lit?: SiteTunnelKind | null): SiteTunnel | undefined {
-    return ctx.routes === undefined ? undefined : tunnelFor({ routes: ctx.routes, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs }, origin, lit)
+    return ctx.routes === undefined ? undefined : tunnelFor({ routes: ctx.routes, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs, protocolRows: () => ctx.integrations === undefined ? [] : rowSourcesOf(ctx.integrations) }, origin, lit)
   }
 
   /** An app with a session of its own keeps its own route; one that runs where websites run has a website's. */

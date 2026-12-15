@@ -10,20 +10,21 @@ import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
 const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
-const ipfsRecord = (): NameRecord => typed('ipfs', { kind: 'ipfs', cid: CID })
+const ipfsRecord = (): NameRecord => typed('ipfs', ipfsContent(CID))
 
 const mounted = (row: string, root: MountedSite['root']): MountedSite =>
   ({ gatherer: row, root, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
 
 type Source = DataGatherer & { readonly calls: unknown[] }
 
-function source (row: string, behaviour: () => Promise<MountedSite> = async () => mounted(row, { kind: 'ipfs', cid: CID })): Source {
+function source (row: string, behaviour: () => Promise<MountedSite> = async () => mounted(row, { identity: `cid:${CID}` })): Source {
   const calls: unknown[] = []
   return { id: row, calls, supports: () => true, async mount () { calls.push(row); return await behaviour() } }
 }
@@ -35,7 +36,7 @@ const WEB3 = 'https://reader.example#reader@web3'
 const DECLARED = { type: 'web3', name: 'Reader', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', integration: 'Reader' } as const
 
 const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
-  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row), ...(row === WEB3 ? { installed: DECLARED } : {}) })) })])
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asHashingIpfsRow(row), ...(row === WEB3 ? { installed: DECLARED } : {}) })) })])
 
 /** The order a fresh profile has once the integration is installed: its row lands after the gateways. */
 const ORDER: readonly LoadRow[] = [...DEFAULT_WITH_IPFS.slice(0, 5), { id: WEB3, mode: 'on' }, ...DEFAULT_WITH_IPFS.slice(5)]

@@ -5,6 +5,7 @@
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { ResolutionError, followedVersion } from '../resolution/records.js'
 import { ProtocolRegistry } from '../registry.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
@@ -21,7 +22,7 @@ import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ANSWERED_ROUTES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
 import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -42,8 +43,8 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
-import { ipfsFolder, ipfsGet } from './code-reads.js'
-import { ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { ipfsGet } from './code-reads.js'
+import { ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { failingClosed } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
@@ -68,6 +69,7 @@ import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
 import { lookupRefusal, tunnelReadRefusal } from './tunnel-reads.js'
+import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
@@ -312,10 +314,29 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return claim === undefined ? undefined : schemeSourceOf(claim.by)
   }
 
-  const provenanceOf = (host: string, { site, resolver, nameRow, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
-    ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
+  const provenanceOf = (host: string, { site, resolver, nameRow, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance => {
+    const version = followedVersion(site.root, site.version)
+    return ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), ...(version !== undefined && { version }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
+  }
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
+
+  /** How the row of `request.scheme` spells `request.name`, asked as a load of an address asks it, so its refusals are the load's: no integration on, a name it is not asked about, a claim held for one site, a tunnel it may not be asked on. */
+  const spelled = async (request: Extract<HostRequest, { kind: 'canonical' }>, cancelled?: AbortSignal): Promise<HostReplies['canonical']> => {
+    if (typeof request.scheme !== 'string' || typeof request.name !== 'string' || typeof request.partition !== 'string' || request.partition === '' || request.partition.length > MAX_CANONICAL_PARTITION) throw new Error('not an address to spell')
+    try {
+      const name = await schemesIn(request.route).canonical(request.scheme, request.name, cancelled, undefined, request.partition)
+      // A spelling main would not take (a capital letter, a character no name has) is the integration's fault and answered as a refusal like any other: main's own check of this reply is left to catch a host that lies.
+      if (!PROTOCOL_CANONICAL_NAME.test(name)) {
+        const claim = schemeRows.claimOf(request.scheme)
+        return { ok: false, reason: clipMessage(`${claim === undefined ? `${request.scheme}://` : integrationLabel(claim.by)} gave a spelling that is no address`) }
+      }
+      return { ok: true, name }
+    } catch (error) {
+      if (!(error instanceof ResolutionError)) throw error
+      return { ok: false, reason: clipMessage(error.message), ...(error.said === undefined ? {} : { refusal: clipMessage(error.said) }) }
+    }
+  }
 
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
@@ -331,15 +352,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
+      case 'canonical': return await spelled(request, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
-      case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
-      case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)

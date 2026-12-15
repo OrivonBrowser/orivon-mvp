@@ -12,6 +12,7 @@ import { referenceCid } from '../reference.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedId, FeedIndexStore, KeptFeedUpdates, KeptUpdate } from '../feed.js'
 import { A, B, TEST_KEY, TOPIC, fakeSwarm, text } from './swarm.test-helpers.js'
+import { swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const PARTITION = 'https://one.example'
 const OWNER = ownerOf(TEST_KEY)
@@ -20,7 +21,7 @@ const FEED: FeedId = { owner: OWNER, topic: TOPIC }
 const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function memoryFeeds (initial: Record<string, bigint> = {}): FeedIndexStore & { saved: Map<string, bigint> } {
@@ -104,7 +105,7 @@ function gathererFor (setup: Setup) {
   return { swarm, feeds, kept, lines, gatherer }
 }
 
-async function read (site: MountedSite, path: string): Promise<string> {
+async function read (site: Pick<MountedSite, 'open'>, path: string): Promise<string> {
   const file = await site.open(path)
   const parts: Uint8Array[] = []
   for await (const part of file.body) parts.push(part)
@@ -138,8 +139,8 @@ describe('a Swarm mount through a feed that it kept the last update of', () => {
     const site = await again.gatherer.mount('swarm.eth', [recordFor(feedRoot)], undefined, PARTITION)
     expect(await read(site, '/')).toBe('update 2')
     expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(roots[2]!) })
-    expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash', 'swarm-feed'])
-    expect(site.pointers[1]).toEqual({ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) })
+    expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash'])
+    expect(site.feeds).toEqual([{ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: 2n, target: referenceCid(roots[2]!) }])
     expect(asks).toHaveLength(1)
     expect(again.swarm.requests).toEqual([])
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })

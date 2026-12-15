@@ -13,7 +13,7 @@ import { namesKey } from './content-address.js'
 /** The web server a mount's record named, when it is one. */
 export function serverOf (provenance: SiteProvenance): { host: string, scheme: 'https' | 'http' } | undefined {
   for (const step of provenance.pointers) {
-    if (step.step === 'contenthash' && step.pointer.kind === 'url' && URL.canParse(step.pointer.url)) return { host: new URL(step.pointer.url).host, scheme: step.pointer.scheme }
+    if (step.step === 'contenthash' && step.pointer.kind === 'url' && (step.pointer.scheme === 'https' || step.pointer.scheme === 'http') && URL.canParse(step.pointer.url)) return { host: new URL(step.pointer.url).host, scheme: step.pointer.scheme }
   }
   return undefined
 }
@@ -89,10 +89,8 @@ export function contentOf (provenance: SiteProvenance, pointersVerified: boolean
   if ('identity' in root && reader === undefined && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
   if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...said }
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
-  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
-  return root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
-    : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
+  if (provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
+  return { source: 'live', tree: root.bundleHash, pointersVerified, ...said }
 }
 
 /**

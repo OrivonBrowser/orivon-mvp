@@ -17,7 +17,7 @@ export const OTHER = 'https://holder.example'
 export const NO_HASH = `sha256:${'0'.repeat(64)}`
 /** The content identifier a page names the files by, and the address the rig reads the manifest at: the same, as the address of an immutable bundle is. */
 export const PAGE_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-export const PAGE_CONTENT: ContentAddress = { cid: PAGE_CID, via: 'ipfs', pointersVerified: true }
+export const PAGE_CONTENT: ContentAddress = { identity: `cid:${PAGE_CID}`, type: 'ipfs', via: 'content', pointersVerified: true }
 
 /** A site that offers `PACKAGE`, made of a score provider and a search engine, served at `PAGE_CONTENT`. */
 export const site = (over: Record<string, unknown> = {}): { site: { manifest: Record<string, unknown>, integrations: readonly Integration[] }, content: ContentAddress } =>

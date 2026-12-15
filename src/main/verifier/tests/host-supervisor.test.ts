@@ -175,8 +175,28 @@ describe('HostSupervisor', () => {
     const reply = supervisor.request(ASK)
     const sent = hosts[0]?.sent[1] as { id: number }
     // 'name-forget' promises a count of what was forgotten, never a SiteProvenance -- this looks like one, but for the wrong request.
-    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
+    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { identity: `cid:${'bafy'}` }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
     await expect(reply).rejects.toThrow(/name-forget.*not one/)
+  })
+
+  it('says which pointer a refused reply held, by its kind and record type and never its value', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const refused = async (pointer: unknown): Promise<void> => {
+      const reply = supervisor.request({ kind: 'provenance', host: 'a.eth', partition: 'https://a.eth' })
+      const sent = hosts[0]?.sent.at(-1) as { id: number }
+      const step = { step: 'contenthash', name: 'a.eth', pointer, provenance: { via: 'address' } }
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'a.eth', resolver: 'ens', pointers: [step], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
+      await expect(reply).rejects.toThrow(/not one/)
+    }
+    await refused({ kind: 'content', type: 'ipfs', identity: 'cid:not-a-real-identity' })
+    await refused({ kind: 'key\n', type: 'x'.repeat(40), key: 'k' })
+    expect(errors.mock.calls.map((call) => call[0])).toEqual([
+      '[verifier] dropped a malformed provenance reply from the host: its pointer of kind content, record type ipfs is not one a record type reads',
+      '[verifier] dropped a malformed provenance reply from the host: its pointer of kind unreadable, record type unreadable is not one a record type reads'
+    ])
+    errors.mockRestore()
   })
 
   it('matches replies to requests', async () => {

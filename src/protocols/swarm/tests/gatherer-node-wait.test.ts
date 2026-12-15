@@ -11,6 +11,7 @@ import { referenceCid } from '../reference.js'
 import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedIndexStore } from '../feed.js'
 import { A, B, TEST_KEY, TOPIC, fakeSwarm, text } from './swarm.test-helpers.js'
+import { swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const PARTITION = 'https://one.example'
 const SITE = { 'index.html': '<h1>home</h1>', 'style.css': 'body{}' }
@@ -18,7 +19,7 @@ const BIG = Uint8Array.from({ length: 4096 * 5 + 300 }, (_, i) => 97 + (i % 26))
 const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 const noFeeds: FeedIndexStore = { highest: () => undefined, record: () => {} }
@@ -57,14 +58,14 @@ function harness (store: Map<string, Uint8Array>, kept: ReadonlyMap<string, Uint
   return { swarm, gatherer }
 }
 
-async function readBytes (site: MountedSite, path: string, signal?: AbortSignal): Promise<Uint8Array> {
+async function readBytes (site: Pick<MountedSite, 'open'>, path: string, signal?: AbortSignal): Promise<Uint8Array> {
   const file = await site.open(path, undefined, signal)
   const parts: Uint8Array[] = []
   for await (const part of file.body) parts.push(part)
   return concat(parts)
 }
 
-const read = async (site: MountedSite, path: string): Promise<string> => text(await readBytes(site, path))
+const read = async (site: Pick<MountedSite, 'open'>, path: string): Promise<string> => text(await readBytes(site, path))
 
 /** The address of the chunk holding exactly `content`. */
 function addressOf (store: ReadonlyMap<string, Uint8Array>, content: string): string {
@@ -171,7 +172,8 @@ describe('a Swarm mount and the node it reads from', () => {
       expect(swarm.requests).toEqual([])
       node.resolve()
       const site = await mounting
-      expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash', 'swarm-feed'])
+      expect(site.pointers.map((pointer) => pointer.step)).toEqual(['contenthash'])
+      expect(site.feeds.map((feed) => feed.step)).toEqual(['swarm-feed'])
       expect(await read(site, '/')).toBe('update 1')
     })
   })

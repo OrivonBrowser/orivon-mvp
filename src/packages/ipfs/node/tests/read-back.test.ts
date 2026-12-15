@@ -5,6 +5,7 @@ import { LOCAL_NODE_BLOCK_RETRY } from '../../../../protocols/ipfs/gatherer.js'
 import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
 import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import { READ_BACK_LIMITS, createReadBackReader } from '../node-reader.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const NODE = 'http://localhost:24451'
 const SPACE = 'a'.repeat(43)
@@ -21,7 +22,7 @@ describe('the read-back of a keep', () => {
     }
     const reader = createReadBackReader(fetch, NODE)
     const started = Date.now()
-    const mounted = await reader.mount(missing.toString(), [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: missing.toString() }, provenance: { via: 'address' } }], new AbortController().signal, SPACE)
+    const mounted = await reader.mount(missing.toString(), [{ type: 'contenthash', pointer: ipfsContent(missing.toString()), provenance: { via: 'address' } }], new AbortController().signal, SPACE)
     await expect(mounted.open('/', undefined, new AbortController().signal)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(asked).toBe(1)
     expect(Date.now() - started).toBeLessThan(LOCAL_NODE_BLOCK_RETRY.waitMs / 2)

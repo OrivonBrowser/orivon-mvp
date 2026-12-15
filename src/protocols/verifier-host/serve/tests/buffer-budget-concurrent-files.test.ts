@@ -21,6 +21,7 @@ import { createVerifierServer } from '../server.js'
 import { RoutedSites } from '../routed-sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -97,12 +98,12 @@ function openFile (path: string, signal: AbortSignal | undefined): GatheredFile 
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, _range, signal) => openFile(path, signal),
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
 const registry = new ProtocolRegistry([

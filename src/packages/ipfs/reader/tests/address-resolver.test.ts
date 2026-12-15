@@ -5,6 +5,7 @@ import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createIpfsAddressResolvers } from './ipfs-protocol.test-helpers.js'
 import { DDOC_TXT_GRACE_MS } from '../../../../protocols/ipfs/dnslink.js'
 import type { ResolveTxt } from '../../../../protocols/ipfs/dnslink.js'
+import { dnslinkName, ipfsContent, ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const V0 = CID.parse(V1).toV0().toString()
@@ -21,7 +22,7 @@ describe('the ipfs:// resolver', () => {
   })
 
   it('resolves a canonical CID to itself, proven by the address, with nothing looked up', async () => {
-    expect(await ipfs.resolve(V1)).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: V1 }, provenance: { via: 'address' } }])
+    expect(await ipfs.resolve(V1)).toEqual([{ type: 'contenthash', pointer: ipfsContent(V1), provenance: { via: 'address' } }])
   })
 
   it('refuses a second spelling, and anything that is not a CID', async () => {
@@ -40,7 +41,7 @@ describe('the ipns:// resolver', () => {
   })
 
   it('resolves a key to a signed IPNS record to follow, with nothing looked up', async () => {
-    expect(await ipns.resolve(KEY)).toEqual([{ type: 'contenthash', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } }])
+    expect(await ipns.resolve(KEY)).toEqual([{ type: 'contenthash', pointer: ipnsKey(KEY), provenance: { via: 'address' } }])
   })
 
   it('refuses a name that is neither', async () => {
@@ -77,7 +78,7 @@ describe('the ipns:// resolver, for a DNS name', () => {
     const [, over] = createIpfsAddressResolvers({ resolveTxt: rig.resolveTxt })
     return over!.resolve
   }
-  const link = (value: string, type: string): unknown => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: value }, provenance: { via: 'address' } })
+  const link = (value: string, type: string): unknown => ({ type, key: 'dnslink', pointer: dnslinkName('docs.example', value), provenance: { via: 'address' } })
 
   afterEach(() => { vi.useRealTimers() })
 

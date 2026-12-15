@@ -11,6 +11,7 @@ import type { SubsystemContext } from '../../registry.js'
 import { liveNameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { ethfsFile } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // A page whose name an installed resolver pointed at EthFS content, or at a contract read through the integration that serves `web3://`, shows no more than the lowest of that
 // resolver, the load row that read the bytes and the integration that read them for the row. The evidence is the host's own (`liveNameEvidence`), so what the cap names is what a
@@ -38,7 +39,7 @@ function provenance (pointer: Parameters<typeof step>[0], source: string, via?: 
     resolver: 'name-resolver',
     nameRow: 'r1',
     pointers: [step(pointer)],
-    root: { kind: 'ipfs', cid: CID },
+    root: { identity: `cid:${CID}` },
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 60_000,
     servedFrom: { source, checks: 'verified', ...(via === undefined ? {} : { via }) }
@@ -62,7 +63,7 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4>>): SourceLevelFor 
 }
 const trustOf = async (mount: SiteProvenance, levels: Readonly<Record<string, 1 | 2 | 3 | 4>>) => await createSiteInfoController(ctx(), sourcesOf(rated(levels), mount)).siteTrustFor(ORIGIN, 7)
 
-const ETHFS = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` } as const
+const ETHFS = ethfsFile(`0x${'ab'.repeat(20)}`)
 const CONTRACT = { kind: 'web3', address: `0x${'cd'.repeat(20)}`, chain: '1' } as const
 
 describe('the level of an EthFS page whose pointer an installed name resolver chose', () => {

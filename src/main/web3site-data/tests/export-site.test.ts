@@ -167,7 +167,7 @@ describe('exporting a site', () => {
   })
 
   it('lists the offline copy of a site fetched through a name by its root', async () => {
-    const { deps, target } = rig({ pin: async () => ({ version: '2.0.0', bundleHash: 'h', pinnedAt: 3, content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } }) })
+    const { deps, target } = rig({ pin: async () => ({ version: '2.0.0', bundleHash: 'h', pinnedAt: 3, content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } }) })
     await createExporter(deps)(ORIGIN, null)
     expect(manifestOf(target).keptOffline).toEqual({ version: '2.0.0', root: 'cid:bafyroot', bundleHash: 'h', pinnedAt: 3 })
   })

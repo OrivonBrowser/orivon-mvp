@@ -16,7 +16,7 @@ const PAGE = 'feed.page'
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
-/** The report of the counts: `feed.<kind>.<outcome>` for each that is not none, with the stamp of this load of the page. At most 2 + 2 * 9 keys. */
+/** The report of the counts: `feed.<kind>.<outcome>` for each that is not none, with the stamp of this load of the page. At most 2 + 2 * `FEED_OUTCOMES.length` keys. */
 export function feedReportOf (creates: Readonly<Partial<Record<FeedOutcome, number>>>, updates: Readonly<Partial<Record<FeedOutcome, number>>>, load: number = pageLoad()): Record<string, number> {
   const out: Record<string, number> = { [MARK]: 1, [PAGE]: load }
   const put = (kind: FeedKind, counts: Readonly<Partial<Record<FeedOutcome, number>>>): void => { for (const outcome of FEED_OUTCOMES) { const count = counts[outcome]; if (whole(count)) out[`feed.${kind}.${outcome}`] = count } }

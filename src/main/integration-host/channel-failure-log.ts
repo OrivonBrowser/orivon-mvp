@@ -1,7 +1,7 @@
 // What the browser writes to its debugging log of the calls of one integration that failed. The asker of a call is told `unavailable` and nothing more, so these lines are where
 // the developer of the integration reads why: the grant that was not held, the deadline the browser enforced and, for a folder the developer loaded for testing, outside a private window, the words the function gave.
 import { fail } from '../../broker/errors.js'
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { integrationOfHost } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_FAILURE_DETAIL, failureDetailOf } from '../../integrations/host-protocol.js'
@@ -22,14 +22,14 @@ export const NOT_YET_PROVIDED_WORDS = 'the call\'s deadline came before the inte
 const DEADLINE_SLACK_MS = 50
 
 /**
- * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer): its developer is the one who reads the log, and the one place the integration's own text is
- * wanted in it (a private session's lines hold none: callers add that). The host must be exactly the one such a folder is served at, over https, which no site can be at.
+ * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer), or the host that tests an install or an update of one (a first Load and a Reload both go through the check): its developer is the one
+ * who reads the log, and the one place the integration's own text is wanted in it (a private session's lines hold none: callers add that). The host must be exactly the one such a folder is served at, over https, which no site can be at.
  */
 export function isLoadedForTesting (principal: Principal): boolean {
-  const parsed = parsePrincipal(principal)
-  if (parsed?.kind !== 'integration') return false
+  const hosted = integrationOfHost(principal)
+  if (hosted === null) return false
   try {
-    const origin = new URL(parsed.origin)
+    const origin = new URL(hosted.origin)
     return origin.protocol === 'https:' && isUnpackedHost(origin.hostname)
   } catch {
     return false

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { testPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ChannelAgentDoor } from '../channel-agent.js'
 import { createChannelHub } from '../channel-hub.js'
@@ -49,7 +50,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   const attached: { hub?: ChannelHub } = {}
   const pool = createHostPool({
     privateSession: false,
-    fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)),
+    fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec), spec.route, spec.kind),
     clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
     exitWaitMs: 50
   })
@@ -315,13 +316,73 @@ describe('the channel of a node an install is testing', () => {
       mayRun: () => false
     })
     const withdraw = hub.expecting(NODE, { provides: [NET], uses: [NET] })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'install-check')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
     expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true })
     withdraw()
     forks.ports[0]?.arrive({ type: 'use', id: 2, codes: [NET] })
     expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: false, code: 'denied' })
+  })
+})
+
+describe('the channel of the host that tests an update', () => {
+  /** A hub over the real use capability, which knows `NODE`'s declaration only: the host of a test has none of its own. */
+  const hubOver = (r: ReturnType<typeof rig>): ChannelHub => createChannelHub({
+    start: async () => ({ ok: false, reason: 'unknown' }),
+    principalOfPort: () => undefined,
+    routeOfPort: () => undefined,
+    broker: () => r.use,
+    router: () => r.router.forBroker,
+    declared: (principal) => principal === NODE ? { provides: [NET], uses: [NET] } : undefined,
+    registry: { functionsFor: () => [], groupsFor: () => [], lookup: () => null },
+    strike: () => {},
+    mayRun: (principal) => principal === NODE
+  })
+
+  it('is answered as a principal with nothing granted, and the broker is asked nothing of it, while the installed integration of the same id is asked as ever', async () => {
+    const r = rig()
+    const forks = forkRig()
+    const handles = vi.spyOn(r.use, 'handleForPrincipal')
+    const authorizes = vi.spyOn(r.use, 'authorizePrincipal')
+    const hub = hubOver(r)
+    const tested = testPrincipal(ORIGIN, 'node') ?? ''
+    expect(tested).not.toBe('')
+    hub.expecting(tested, { provides: [NET], uses: [NET] })
+    await hub.attach(tested, forks.fork(specOf(tested, { kind: 'install-check' })), undefined, 'install-check').opened
+    forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true, value: [null] })
+    forks.ports[0]?.arrive({ type: 'call-code', id: 2, code: NET, fn: 'getBlockHeight', args: [] })
+    await later()
+    await later()
+    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: false, code: 'denied' })
+    expect(handles).not.toHaveBeenCalled()
+    expect(authorizes).not.toHaveBeenCalled()
+
+    await hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed').opened
+    forks.ports[1]?.arrive({ type: 'use', id: 3, codes: [NET] })
+    expect(answerTo(forks, 3, 1)).toMatchObject({ id: 3, ok: true, value: [{ code: NET }] })
+    expect(handles).toHaveBeenCalledTimes(1)
+    expect(handles.mock.calls[0]?.[0]).toBe(NODE)
+  })
+
+  it('is still answered by the networks its test brought for the codes it uses, and the broker is asked nothing for them either', async () => {
+    const r = rig()
+    const forks = forkRig()
+    const handles = vi.spyOn(r.use, 'handleForPrincipal')
+    const authorizes = vi.spyOn(r.use, 'authorizePrincipal')
+    const hub = hubOver(r)
+    const tested = testPrincipal(ORIGIN, 'node') ?? ''
+    hub.expecting(tested, { provides: [NET], uses: [NET] }, (code) => code === NET ? ['getBlockHeight'] : [], { [NET]: async () => 7 })
+    await hub.attach(tested, forks.fork(specOf(tested, { kind: 'install-check' })), undefined, 'install-check').opened
+    forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true, value: [{ code: NET }] })
+    forks.ports[0]?.arrive({ type: 'call-code', id: 2, code: NET, fn: 'getBlockHeight', args: [] })
+    await later()
+    await later()
+    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: true, value: 7 })
+    expect(handles).not.toHaveBeenCalled()
+    expect(authorizes).not.toHaveBeenCalled()
   })
 })
 
@@ -382,7 +443,7 @@ describe('the door of an AI agent\'s host', () => {
       mayRun: () => true,
       agent: () => door
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [] })
     await later()
@@ -411,7 +472,7 @@ describe('the door of an AI agent\'s host', () => {
       mayRun: () => on,
       agent: () => door
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     forks.ports[0]?.arrive({ type: 'mode', id: 1 })
     chosen = 'manual'
@@ -445,7 +506,7 @@ describe('the Account\'s door of a site\'s own integration, through the hub', ()
       mayRun: () => true,
       accountDoor: () => ({ offers: () => ['accountGetKey'], call: async (call) => { reached.push(call.fn); return { ok: true, publicKey: key } } })
     })
-    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)), undefined, 'installed')
     await adapter.opened
     const ask = async (id: number, message: Record<string, unknown>): Promise<unknown> => {
       forks.ports[0]?.arrive({ id, ...message })

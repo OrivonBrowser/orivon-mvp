@@ -611,7 +611,7 @@ that tunnel.
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
   `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, which `limit` answers past it; the computer eight and three CARs' worth of declared bytes, which `unavailable` answers past it, so a site is never told what other sites hold open; an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. `previewOpen`, the one function of the `preview` group, takes the content id of what the site kept and opens a preview tab beside the site's own ([`src/main/preview/`](../../src/main/preview/README.md)). The group is `coreAnswered`: a core provider of the browser answers it, and no installed integration that declares `IPFS_0_2` is ever asked for it, since a preview is a tab of the browser's own and what it reads is the caller's space on this computer. A person allows it apart from `store`. `previewInspect`, the one function of the `inspect` group, takes the same content id and bounded options (the page inside the folder, the view's size, a whole-page picture, a wait after the load) and answers a record: `status`, `title`, the uncaught `errors`, the `console` warnings and errors, the `loads` that failed or that the preview turned away, the visible `text` read apart from the page's own scripts, and a `screenshot` of at most 256 KiB made smaller until it fits. `previewInspectFolder` takes the folder as a CAR of at most 960 KiB in place of the content id, with the same options and the same answer: the browser reads the CAR in memory, checks every block against its content id, the root and the links under it, and runs the folder from those blocks, so nothing is kept, pinned or written, no keeps check applies and the caller can run only bytes it supplied. It exists because every call of the `store` group is confirmed one by one when the caller is an AI agent, and keeping a folder only to look at it would ask the person at each look. It is a group of its own because it returns what the page showed to the caller, which showing a tab does not, and it is `coreAnswered` for the same reason `preview` is: the folder runs in a sealed session with no network, in a view drawn off screen and attached to no window ([`src/main/preview/`](../../src/main/preview/README.md)). `provide` and `namePublish` are the one place a folder leaves this computer, so the `publish` and `address` groups are `coreAnswered` too, and their calls go through the order of the checks of the node's page (`src/packages/ipfs/node/announce.ts`) after the confirm-each-call gate ([`src/main/standards/confirm-each-call/`](../../src/main/standards/confirm-each-call/README.md)): a relay is set, the folder (or the key) is the caller's own, the scan passes, the person says yes, and only then the node announces. The check's verdict is the function's value (`ok`, `exclude` with paths, `ask-agent` with kinds, `dismissed`, `declined`, `unscanned` with a reason), and `published` says whether a relay is set, because the words of an error are fixed by its code. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
-  `SWARM_0_2` is `SWARM_0_1` and a `publish` group the Swarm node's page answers, behind the gate's yes at every `feedUpdate`. Its `upload(cid)` takes no IPFS content id: it answers `unavailable` in words that name `SWARM_0_4`, where a site hands over the files themselves (`uploadBegin`, `uploadChunk`, `upload`) and the Swarm node's page, behind the gate's yes at every upload, checks them and computes the reference. `feedCreate(label)` and `feedUpdate(label, reference)` give a site a lasting address: the page makes the key for the site and the label, seals it at rest with the secrets its package holds, signs every update itself and hands the node only the signed chunk, so the node never holds a feed key; the site is the id its calls carry, which a Clear of its data keeps and a Delete ends. A feed write stamps the person's batch with no sheet of its own, so it is bounded: a caller has at most eight feeds and writes at most 48 times a day to one batch (past either, `unavailable` in words that name the bound, with nothing stamped), and the person says yes at the gate to every `feedUpdate`, by the reference it points at. `batches()` says whether there is storage to upload with, without a batch's number. A Delete of a site asks before it drops its feeds, which the page removes when the browser tells it the id ended, and Clear cached data never reaches them. The feeds an earlier version made are carried into the page once, each under the id its site now carries.
+  `SWARM_0_2` is `SWARM_0_1` and a `publish` group the Swarm node's page answers, behind the gate's yes at every `feedUpdate`. Its `upload(cid)` takes no IPFS content id: it answers `unavailable` in words that name `SWARM_0_4`, where a site hands over the files themselves (`uploadBegin`, `uploadChunk`, `upload`) and the Swarm node's page, behind the gate's yes at every upload, checks them and computes the reference. `feedCreate(label)` and `feedUpdate(label, reference)` give a site a lasting address: the page makes the key for the site and the label, seals it at rest with the secrets its package holds, signs every update itself and hands the node only the signed chunk, so the node never holds a feed key; the site is the id its calls carry, which a Clear of its data keeps and a Delete ends. A feed write stamps the person's batch with no sheet of its own, so it is bounded: a caller has at most eight feeds and writes at most 48 times a day to one batch (past either, `unavailable` in words that name the bound, with nothing stamped), and the person says yes at the gate to every `feedUpdate`, by the reference it points at. `batches()` says whether there is storage to upload with, without a batch's number. A Delete of a site asks before it drops its feeds, which the page removes when the browser tells it the id ended, and Clear cached data never reaches them. The feeds an earlier version made are carried into the page once, each under the id its site now carries; a Delete made before that carry drops the ones of the site it deleted.
   `IPFS_0_3` is `IPFS_0_2` and two reads of a name that changes. A page cannot read an IPNS key with `get`, which takes a content id, and a site that keeps its data behind a name has no other way in, since its page fetches nothing itself. `resolve(name)` answers `{ cid, sequence }` of the record the browser found and checked, and `nameGet(name, path?)` the bytes of a file of the content the name points at now: the name is mounted in a partition of the caller's own, proved again on each call (a mount kept for a page load is not reused, so a name republished a minute ago is read as it is now), and read by the same resolver, signature and validity checks and sequence floor that open `ipns://<key>` in the address bar, so a record that is forged, expired or lower than one the browser has seen is never read. Only a key in its canonical base36 spelling is a name here: a DNS name, which the address bar also opens through a DNSLink record, is `invalid`, because its record is signed by no one and the name would be a query to a DNS server of the page's choosing. A record that a source that runs as a page vouched for, with nothing the browser checked, is not taken. Several files of one state of the name are read by `resolve` and then `get` of the content id. The `read` group's words say that peers can see which names are looked up.
 
   `IPFS_0_3` also gives `namePublish(label, cid, options?)` an `options.lifetime`, the seconds the record stays valid: the node's own two days when it is left out, a year (365 days) at most, and a value above that, below one or not a whole number is `invalid` before anything is asked. A node that makes a record valid that long (it says so as `ipns-lifetime`) makes one a reader can resolve for that long; a node that does not answers `unavailable` and names nothing, and the browser refuses an answer whose record ends sooner than asked, so a page is never told a name lasts longer than it does. A long-lived record has a cost the `address` group's words state: a node that has not seen a newer record is served the older one until it ends, since a sequence number protects only a node that saw the newer. A node that can answer the publish before its walk has finished (`ipns-publish-background`) is asked to, and the answer then says `put` (`done`, or `pending` while the put goes on) with the peers it had when it answered; another node's answer has no `put`. `IPFS_0_2` keeps its two arguments. A name a page reads through `IPFS_0_3` is also kept findable: the node on this computer puts the signed record the read verified to the network again every twelve hours while it runs and the record is valid (at most eight names for one site and twenty-four in all, never signed again by the browser), and the switch and the count are on the IPFS package page.
@@ -645,28 +645,75 @@ One live vector follows a real offchain lookup.
 
 ## Record types
 
-A record type says which identifiers a source of that record type may report for the content it loaded. It is
-one JSON file of the format `orivon-record-type/1` in `src/standards/record-types/`:
+A record type says two things about the records of a name that name content of that type: which identifiers a source of it may
+report for the content it loaded, and how those records read (the contenthash codes, text forms and DNSLink namespaces that
+are the type's, the spelling of its content and keys, and the words a person reads it by). It is one JSON file of the format
+`orivon-record-type/2` in `src/standards/record-types/`, which only the browser defines: no app, site or integration writes one,
+and the developer kit leaves them out.
 
 ```jsonc
 {
-  "format": "orivon-record-type/1",
+  "format": "orivon-record-type/2",
   "recordType": "magnet",
+  "name": "Torrent",                       // what a person calls its records: the badge of a load order row, 1 to 24 characters
+  "textKey": "content.magnet",             // the text key of a name's records it is read from
   "identifierForms": [
     { "prefix": "btmh", "pattern": "^1220[0-9a-f]{64}$", "fixedByRecord": true },
     { "prefix": "btih", "pattern": "^[0-9a-f]{40}$", "fixedByRecord": true, "label": "older hash" }
-  ]
+  ],
+  "content": { "spelling": "info-hash", "hashes": [ { "prefix": "btih", "hex": 40, "base32": true, "bare": true }, { "prefix": "btmh", "hex": 64, "lead": "1220" } ] },
+  "text": [ { "protocol": "magnet", "prefixes": ["magnet:?"], "reads": "content" } ],
+  "dnslink": [ { "namespace": "/magnet/", "checked": true } ]
 }
 ```
 
-An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
+`format`, `recordType` and `identifierForms` are required; every other field is optional, and a file names no field this page does not.
+
+**Identifier forms.** An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
 characters and character classes with counted repeats only (no group, alternation or open-ended repeat), so
 the validator allows at most one ranged repeat (`{58,200}`), no count above 256, and an identifier of more than
 512 characters matches nothing, so no pattern takes long to match. `fixedByRecord` says the record's own value
 is this identity, so the core refuses a report naming anything else. It applies only where the record's value
-names content by hash (a CID, a transaction id, an infohash); under a pointer record (an IPNS key, a DNSLink, a
-Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
+names content by hash (a CID, a transaction id, an infohash); under a pointer record (a key, a DNSLink, a
+feed, a name service entry) the source chooses the identity, which the form's pattern checks and the name binds.
 It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
+
+**The fields that say how records read.** Each list holds at most 4 entries, a prefix is 1 to 16 visible ASCII characters, a code
+is a whole number below 2^32, and every word is bounded text:
+
+| Field | What it says |
+|---|---|
+| `name` | What a person calls the records of this type; a type with none is shown in capitals. |
+| `textKey` | The key of a name's text records the type is read from. The keys of the two records that are no type's (a DDOC bundle, a link a name offers) stay beside their readers. |
+| `readerChecks` | Only a reader that hashes every block itself checks a record of this type: a source's word that it checked the bytes is not the check, unless its protocol declares the type its identity. |
+| `content` | How an id of the type's content is spelled, one of the five spellings below. The identifier form its record fixes (or each hash's) is the form its identities are written in. |
+| `key` | `{ "spelling": "key", "codec", "base", "name" }`: a CID of the key's codec in `base32` or `base36`, or a bare base58 multihash, read as that key; `name` is what a person calls it. A CID of the key's codec is never content when it is written as text or typed. |
+| `contenthash` | The codes that are this type's, each `{ "code", "reads": "content" \| "key-or-dns", "word" }`, and a contenthash that is the UTF-8 text of an address, `{ "textForm": <the protocol of a text form>, "word" }`. `word` says the record when it does not read ("`x (malformed)`"). A key's contenthash may also hold a DNS name in identity-hash form. |
+| `text` | The forms of a name's text records and of a resolver's default: `{ "protocol", "prefixes", "reads", "bare"?, "asDefault"?, "chains"? }`. `protocol` is the word the names standard's `ownerDefault.type` and records use; `reads` is `content`, `key-or-dns`, `contract` (a contract and its chain, written by short name or number as `chains` lists them) or `web-address` (an absolute URL with no credentials, query or fragment, whose one prefix is `<protocol>://`); `bare` lets a value be written with no prefix (one form of a type); `asDefault` lets a resolver write a name's default in the form (its first prefix required). |
+| `dnslink` | The namespaces whose DNSLink values are this type's records; `checked` also needs the rest to read as the type's content, otherwise the namespace alone tells the type. |
+
+**Spellings of content.** `cid`: a multiformats CID in any base, written as a CIDv1 in base32. `digest`: a digest of one hash code
+and length, written in records as hex and in identities as the CID of one codec (`hash`, `bytes`, `codec`; a hex of a length in
+`withheld` is named by its word and never read). `base64url`: `bytes` bytes as unpadded base64url. `info-hash`: the hash of a
+file-sharing link, `xt=urn:<prefix>:<hash>` parameters, a bare hash or a hash after `urn:`, in the forms `hashes` lists (`hex` characters
+after an optional `lead` that identities carry, optionally also 32 base32 characters). `file-pointer`: `0x` and `bytes` bytes in hex,
+written in lower case in the identity. A spelling gives its type the readings it has: a contenthash value (`cid`, `digest`,
+`base64url`), a text value (all), a bare value a typed address holds (all but `file-pointer`) and a DNSLink value (`base64url`,
+`info-hash`).
+
+**One list.** `validateRecordTypes` refuses a contenthash code, a text prefix, a protocol word, a text key, a name or a record type that two
+types share, a DNSLink namespace or contenthash text prefix that starts with another's, and a contenthash code whose bytes begin with a contenthash text prefix (a
+contenthash is read as that text before any code), so no record can read as another type's; the
+index of the folder (`record-types/index.ts`) validates every file and the list when it loads and throws. The contenthash codes no
+type reads are named in `unread-codes.json` (format `orivon-unread-codes/1`), read only to word an unsupported record; a code a type reads is
+refused there.
+
+**The codec.** The records of a name are read through the record types: the host's resolvers, the ENS package, the IPFS and Swarm readers and the typed addresses of a claimed scheme call the codec, and outside the `.og` package no other code says which code, prefix or namespace means which network. The `.og` package reads its counted records by its own table (its README) and writes through `writtenOf`. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data too. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
+two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
+value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
+pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A
+pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
+`ddoc-root`, `link` and `unsupported`.
 
 The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a
 form its record type lists, and where a form is `fixedByRecord` and the record names the content by hash, it must be that
@@ -674,16 +721,19 @@ identity. The registry applies it as soon as a source has mounted, so a refused 
 and the walk moves on, and the shell applies it again to the provenance the host returns. A DDOC bundle is accepted only from
 a web server row, whose files the name's DDOC record checks.
 
-| Record type | Identifier forms |
-|---|---|
-| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
-| `bzz` | `cid:` the CIDv1 of a Swarm manifest |
-| `arw` | `arw:` 43 base64url characters |
-| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" |
-| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity |
+| Record type | Identifier forms | Content | Read from |
+|---|---|---|---|
+| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) | `cid`; an IPNS key in base36 | contenthash codes of its content and its keys, `ipfs://` and `/ipfs/` (bare allowed), `ipns://` and `/ipns/`, the DNSLink namespaces `/ipfs/` and `/ipns/` |
+| `bzz` | `cid:` the CIDv1 of a Swarm manifest | `digest` | one contenthash code, `bzz://` (bare allowed), no DNSLink namespace |
+| `arw` | `arw:` 43 base64url characters | `base64url`, 32 bytes | one contenthash code, `ar://` (bare allowed), `/arw/` |
+| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" | `info-hash` | `magnet:?`, `/magnet/` |
+| `ethfs` | `ethfs:` 40 hexadecimal digits in lower case | `file-pointer`, 20 bytes | a contenthash that is the text of an `eth://` address, `eth://` |
+| `web3` | `eip155:` a contract on Ethereum and the block a page was read at | none (a contract) | `web3://` (bare allowed), with the chains it names |
+| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity | none (a web address) | `https://`, `http://` |
 
-The ENS text key a record is read from is not repeated in these files: it is one constant beside the
-resolver (`RECORD_KEYS` in `src/protocols/resolution/record-keys.ts`); a test pins that every record type has a key there, and runs once that file exists.
+The text key and the name of each type are in its file, and the browser reads them there: `RECORD_KEYS` (`src/protocols/resolution/record-keys.ts`) gathers the keys, the badge of a load order row and the noun of a question
+(`record-type-words.ts`) are the names, and no installed resolver may take a name (or the name of a type's key, "IPNS") as its title (`RESOLVER_TITLES` in `records.ts`). A test pins the whole table (each code, prefix, namespace and protocol word to its type) and every record the codec reads against the readers in
+`src/protocols/resolution/`, so a file with a mistyped word fails when it loads or when the tests run, never as a record that reads differently.
 
 ## Decoder ids
 

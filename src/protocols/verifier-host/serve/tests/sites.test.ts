@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GatewaysOffered, ResolutionError, SourceOffered } from '../../../resolution/records.js'
+import { ResolutionError, SourceOffered } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { setMode } from '../../../resolution/load-order.js'
@@ -18,6 +18,7 @@ const OTHER_CODE_MOUNTS = MAX_CONCURRENT_CODE_MOUNTS - PAGE_MOUNT_ROOM
 import { mustRemount } from '../site-facts.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW, WITH_SWARM, rowOf, sitesOf, swarmRowOf } from './ipfs-row.test-helpers.js'
+import { NOT_CONTENT, cidOf, ipfsContent, swarmContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const P = 'https://top.example'
 /** Two CIDs of each kind that a source of that kind may report: the walk refuses a report of any other shape. */
@@ -25,9 +26,9 @@ const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_B = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const SWARM_A = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e')
 const SWARM_B = referenceCid('ab'.repeat(32))
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
 const GATEWAYS_ON = setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on')
-const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+const site: MountedSite = { gatherer: 'stub', root: { identity: `cid:${CID_A}` }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function registry (resolve: () => Promise<NameRecord[]>): { registry: ProtocolRegistry, calls: { n: number } } {
   const calls = { n: 0 }
@@ -279,7 +280,7 @@ describe('Sites -- stale-while-revalidate', () => {
   })
 
   describe('a revalidation that lands somewhere else than the open document came from', () => {
-    const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: SWARM_B }, provenance: { via: 'fixture' } }
+    const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent(SWARM_B), provenance: { via: 'fixture' } }
     const NODE_FIRST = { from: NODE_ROW_ID, crossCheck: false }
 
     function movable () {
@@ -287,7 +288,7 @@ describe('Sites -- stale-while-revalidate', () => {
       const mounts = { node: true }
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
       const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
-      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
+      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${SWARM_B}` } }) }
       const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
       return { clock, mounts, sites: sitesOf(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
     }
@@ -422,16 +423,9 @@ describe('Sites -- stale-while-revalidate', () => {
     expect(await sites.current('a.eth', P)).toBeUndefined()
   })
 
-  it('keeps an offer of gateways when the deadline ends a mount, since the walk says so the moment the abort reaches it', async () => {
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
-    const searching: DataGatherer = { id: 'ipfs', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('the node did not find it in time')) }) }) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(searching)] })])
-    await expect(sitesOf(r, Date.now, 50).get('a.eth', P)).rejects.toBeInstanceOf(GatewaysOffered)
-  })
-
   it('answers for the offer of any row when the deadline ends a mount, not only the gateways', async () => {
-    const swarmRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_A }, provenance: { via: 'fixture' } }
-    const ipfsRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+    const swarmRecord: NameRecord = { type: 'contenthash', pointer: swarmContent(SWARM_A), provenance: { via: 'fixture' } }
+    const ipfsRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [swarmRecord, ipfsRecord] }
     const searching: DataGatherer = { id: 'swarm', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) }) }
     const never: DataGatherer = { id: 'ipfs', supports: () => true, mount: async () => { throw new Error('asked before the person said so') } }
@@ -544,10 +538,10 @@ describe('Sites -- stale-while-revalidate', () => {
     })
 
     it('holds a mount to the record asked for, and keeps it apart from the same site mounted without it', async () => {
-      const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
-      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
+      const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: ipfsContent(CID_B) }, textRecord] }
       const asked: string[] = []
-      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: records[0]?.pointer.kind === 'ipfs' ? { kind: 'ipfs', cid: records[0].pointer.cid } : site.root } } }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') !== undefined ? { identity: `cid:${cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs')}` } : site.root } } }
       const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
       await sites.get('a.eth', P)
       await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
@@ -558,11 +552,11 @@ describe('Sites -- stale-while-revalidate', () => {
     })
 
     describe('found by the root it serves', () => {
-      const mounted = (cid: string): MountedSite => ({ ...site, root: { kind: 'ipfs', cid } })
+      const mounted = (cid: string): MountedSite => ({ ...site, root: { identity: `cid:${cid}` } })
       function held () {
-        const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
-        const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
-        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : '') }
+        const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID_A), provenance: { via: 'fixture' } }
+        const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: ipfsContent(CID_B) }, textRecord] }
+        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') ?? '') }
         const clock = { now: 0 }
         return { sites: sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), () => clock.now, 50), clock }
       }
@@ -571,7 +565,7 @@ describe('Sites -- stale-while-revalidate', () => {
         const { sites } = held()
         await sites.get('a.eth', P)
         await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
-        expect((await sites.held('a.eth', P, CID_A))?.site.root).toEqual({ kind: 'ipfs', cid: CID_A })
+        expect((await sites.held('a.eth', P, CID_A))?.site.root).toEqual({ identity: `cid:${CID_A}` })
         expect(await sites.held('a.eth', P, CID_B)).toBeUndefined()
         expect(await sites.held('a.eth', 'https://other.example', CID_A)).toBeUndefined()
         expect(await sites.held('b.eth', P, CID_A)).toBeUndefined()

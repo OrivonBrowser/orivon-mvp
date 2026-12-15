@@ -12,6 +12,7 @@ import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selec
 import { lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
 import { SWARM_ETH } from '../../../../protocols/swarm/tests/live-vectors.js'
+import { arweaveContent, ipfsContent, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const universalResolverAbi = parseAbi([
   'function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)',
@@ -142,7 +143,7 @@ describe('the ENS resolver', () => {
   it('asks the Universal Resolver for the contenthash at the newest verified block, and decodes it', async () => {
     const p = provider(answering(IPFS_CONTENTHASH))
     const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
-    expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: HELIOS_CHAIN }])
+    expect(records).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: HELIOS_CHAIN }])
     expect(p.calls).toHaveLength(1)
     expect(p.calls[0]?.to.toLowerCase()).toBe(UNIVERSAL_RESOLVER)
     expect(p.calls[0]?.block).toBe(toHex(PROVEN))
@@ -290,7 +291,7 @@ describe('the ENS resolver', () => {
     expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
 
     const swarm = await resolverOf({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
-    expect(swarm[0]?.pointer).toEqual({ kind: 'swarm', cid: referenceCid(SWARM_ETH.feedManifestRoot) })
+    expect(swarm[0]?.pointer).toEqual(swarmContent(referenceCid(SWARM_ETH.feedManifestRoot)))
   })
 
   describe('text records', () => {
@@ -302,9 +303,9 @@ describe('the ENS resolver', () => {
       const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
       const provenance = HELIOS_CHAIN
       expect(records).toEqual([
-        { type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
-        { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
-        { type: 'arw', key: 'content.arw', pointer: { kind: 'arweave', id: ARWEAVE }, provenance },
+        { type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance },
+        { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(cid.toString()), provenance },
+        { type: 'arw', key: 'content.arw', pointer: arweaveContent(ARWEAVE), provenance },
         { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://example.com/app' }, provenance },
         { type: 'link', key: 'url', pointer: { kind: 'link', url: 'https://example.com/about?x=1' }, provenance }
       ])

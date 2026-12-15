@@ -169,7 +169,7 @@ export const ownedByPublisher = (...names: readonly string[]): Record<string, st
 /** The address the bar shows for `url` once a page the rig serves has loaded: the rig's content store is read as IPFS, so a name shows under `ipfs://`. */
 export const shownOnRig = (url: string): string => shownOnIpfs(url)
 
-/** What a pin's `via` holds for a site the rig serves: `launchPhase` points each of its names at `ipfs://<root>`, so the record names the content identifier itself. */
+/** What a pin's `type` holds for a site the rig serves (and its `via` is `content`): `launchPhase` points each of its names at `ipfs://<root>`, so the record names the content identifier itself. */
 export const RIG_READ_KIND = 'ipfs'
 
 /** One run of the shell on the rig, with the verifier host listening. */
@@ -213,10 +213,13 @@ export const profileOf = (app: ElectronApplication): string => {
   return dir
 }
 
-/** What the pin of `origin` records, or undefined while there is none. */
-export function pinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } | undefined {
+/** What the pin of `origin` records (its content as the file holds it, and `cid`, the value of its `cid` form), or undefined while there is none. */
+export function pinOf (app: ElectronApplication, origin: string): { content?: { identity: string, cid: string, type: string, via: string, record?: string, pointersVerified: boolean }, version: string } | undefined {
   const file = join(profileOf(app), 'apps', originHash(origin), 'pin.json')
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } : undefined
+  if (!existsSync(file)) return undefined
+  const raw = JSON.parse(readFileSync(file, 'utf8')) as { content?: { identity: string, type: string, via: string, record?: string, pointersVerified: boolean }, version: string }
+  const { content, ...rest } = raw
+  return content === undefined ? rest : { ...rest, content: { ...content, cid: content.identity.replace(/^cid:/, '') } }
 }
 
 /** When the last update check of `origin` finished (its record's `checkedAt`), or undefined while none is saved. */

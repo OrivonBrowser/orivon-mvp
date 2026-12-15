@@ -120,6 +120,23 @@ describe('a listener that asks for any port is not left on a port an integration
   })
 })
 
+// The check of a port is asked after a listener is bound on a port the system gave: a check that fails is no reason to leave that listener open, registered nowhere.
+describe('a listener that asks for any port is closed when the check of the port it landed on fails', () => {
+  it('closes the plain and the secure listener and tells the caller the failure', async () => {
+    const destroy = vi.fn()
+    const secureDestroy = vi.fn()
+    const broker = await holders({
+      listen: landing(destroy),
+      listenSecure: vi.fn(async () => okListenedSecureServer({ localPort: DECLARED, destroy: secureDestroy })),
+      ownLoopbackPort: () => { throw new Error('the check failed') }
+    })
+    await expect(broker.net.listen(APP, { port: 0, scope: 'local' })).rejects.toThrow('the check failed')
+    await expect(broker.net.listenSecure(APP, { port: 0, scope: 'local', ...TLS })).rejects.toThrow('the check failed')
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(secureDestroy).toHaveBeenCalledTimes(1)
+  })
+})
+
 // A caller that holds a range can learn from a denied bind inside it only that the port is held, so a held port is answered as an operating system answers a port
 // something else listens on: the code, the words and the platform code of the real answer, which no refusal of a grant shares. A caller then cannot tell the
 // ports installed integrations declare from ports another program holds.
@@ -221,9 +238,12 @@ describe('a port Orivon listens on itself is neither listened on nor dialled', (
     expect(listenSecure).not.toHaveBeenCalled()
   })
 
-  it('refuses a connection to one as denied before it dials, and lets the ports around it listen', async () => {
+  it('refuses a connection to one as a connection to a closed port is refused, before it dials, and lets the ports around it listen', async () => {
     const { broker, listen, dial } = await world()
-    for (const port of OWN) expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port }))).code, String(port)).toBe('denied')
+    for (const port of OWN) {
+      const refused = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port }))
+      expect([refused.code, refused.platformCode], String(port)).toEqual(['unreachable', 'ECONNREFUSED'])
+    }
     expect(dial).not.toHaveBeenCalled()
     for (const port of OWN) await broker.net.listen(APP, { port: port + 1, scope: 'local' })
     expect(listen).toHaveBeenCalledTimes(OWN.length)

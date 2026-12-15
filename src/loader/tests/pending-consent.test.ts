@@ -10,7 +10,7 @@ function readOf (): FirstManifestApp {
   const bytes = utf8(manifestJson({ assets: ['app.js'] }))
   const parsed = parseManifest(new TextDecoder().decode(bytes))
   if (!parsed.ok) throw new Error(parsed.reason)
-  return { kind: 'app', canonicalOrigin: ORIGIN, manifest: parsed.manifest, bytes, content: { cid: 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', via: 'ipns-key', pointersVerified: true } }
+  return { kind: 'app', canonicalOrigin: ORIGIN, manifest: parsed.manifest, bytes, content: { identity: 'cid:bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', type: 'ipfs', via: 'key', pointersVerified: true } }
 }
 
 const tree = { bundleHash: `sha256:${'a'.repeat(64)}`, leaves: [{ path: '/index.html', leaf: `sha256:${'b'.repeat(64)}` }] }
@@ -39,11 +39,53 @@ describe('pending consent records', () => {
       { ...good, origin: 'https://app.example.com/path' },
       { ...good, manifestBytes: Buffer.from('{"nope":1}').toString('base64') },
       { ...good, manifestBytes: 7 },
-      { ...good, content: { cid: 'x', via: 'ipfs', pointersVerified: true } },
+      { ...good, content: { identity: 'cid:x', type: 'ipfs', via: 'content', pointersVerified: true } },
       { ...good, declaration: { bundleHash: 'nope', leaves: {} } },
       null,
       [],
       'text'
     ]) expect(parsePending(broken)).toBeUndefined()
+  })
+})
+
+describe('pending consent records and the schema of the content they hold', () => {
+  const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+  const written = (): Record<string, unknown> => JSON.parse(JSON.stringify(pendingRecord(readOf(), tree, 5))) as Record<string, unknown>
+  const before = { cid: CID, via: 'ipns-key', pointersVerified: true }
+
+  it('is written in the current schema, with the content in the generic shape', () => {
+    expect(written()).toMatchObject({ schema: 2, content: { identity: `cid:${CID}`, type: 'ipfs', via: 'key', pointersVerified: true } })
+  })
+
+  it('reads a record written before, with a schema of 1 or none, through the words it was written in', () => {
+    for (const schema of [{ schema: 1 }, {}]) {
+      const { schema: _current, ...rest } = written()
+      const back = parsePending({ ...rest, ...schema, content: before })
+      expect(back?.read.content, JSON.stringify(schema)).toEqual({ identity: `cid:${CID}`, type: 'ipfs', via: 'key', pointersVerified: true })
+    }
+  })
+
+  it('reads the content by the record\'s schema and never by the words the content holds', () => {
+    const current = written()
+    expect(parsePending({ ...current, schema: 1 })).toBeUndefined()
+    expect(parsePending({ ...current, schema: undefined })).toBeUndefined()
+    expect(parsePending({ ...current, schema: 3 })).toBeUndefined()
+    expect(parsePending({ ...current, schema: 2, content: before })).toBeUndefined()
+    expect(parsePending({ ...current, schema: 2, content: { ...(current['content'] as object), type: 'nope' } })).toBeUndefined()
+    expect(parsePending({ ...current, schema: 2, content: { ...(current['content'] as object), identity: 'cid:x' } })).toBeUndefined()
+  })
+
+  it('is no consent when its schema is neither 1, 2 nor absent, whatever content it holds (a later build\'s record is never read as an earlier one)', () => {
+    const { content: _none, ...bare } = written()
+    for (const schema of [0, 3, 1.5, -1, '2', '1', null, true, {}]) {
+      expect(parsePending({ ...bare, schema }), JSON.stringify(schema)).toBeUndefined()
+      expect(parsePending({ ...bare, schema, content: before }), JSON.stringify(schema)).toBeUndefined()
+    }
+  })
+
+  it('reads a record that holds no content in either schema, as it always did', () => {
+    const { content: _none, ...bare } = written()
+    expect(parsePending(bare)?.read.content).toBeUndefined()
+    expect(parsePending({ ...bare, schema: 1 })?.read.content).toBeUndefined()
   })
 })

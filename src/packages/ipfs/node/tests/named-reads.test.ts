@@ -3,14 +3,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { memorySequenceStore } from '../../../../protocols/ipfs/ipns.js'
 import type { KeepDeps } from '../keep.js'
 import { createNamedReads } from '../named-reads.js'
+import { ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const SPACE = 'a'.repeat(43)
 const CID = 'bafybeihcf4aj4uxd2b4jbficn5muluuhxsnrdx7dmc4lapadwzygbwtqky'
 const KEY = 'k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s'
+/** The chain a mount of a key reports: the address the page typed, and then the DNSLink hops the gatherer followed from it; the signed records of the keys it followed are `records`. */
+const typed = { step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } } as const
+const record = (target: string) => ({ step: 'ipns-record', key: KEY, sequence: 7n, target }) as const
 
 function reads (send: KeepDeps['send'] = vi.fn(async () => new Response('', { status: 200 }))) {
   const mount = vi.fn()
-  const node = { endpoint: 'http://localhost:1', send, readBack: { mount: vi.fn() }, pinTurns: {} } as unknown as KeepDeps
+  const node = { endpoint: 'http://localhost:1', send, readBack: { mount: vi.fn() } } as unknown as KeepDeps
   return { named: createNamedReads({ node, reader: { mount } as never, sequences: memorySequenceStore() }), mount, send }
 }
 
@@ -43,15 +47,28 @@ describe('the reads of names, blocks and providers', () => {
   })
 
   it('does not follow a name whose record points through another name', async () => {
-    const { named, mount } = reads()
-    mount.mockResolvedValue({ pointers: [{ step: 'ipns-record', key: KEY, sequence: 1n, target: '/ipns/other' }], root: undefined })
-    expect(await named.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unavailable' })
+    const { named: reader, mount } = reads()
+    mount.mockResolvedValue({ pointers: [typed], records: [record('/ipns/other')], root: undefined })
+    expect(await reader.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unavailable' })
+  })
+
+  it('does not answer a name whose mount followed no signed record of the key', async () => {
+    const { named: reader, mount } = reads()
+    mount.mockResolvedValue({ pointers: [typed], records: [], root: { kind: 'ipfs', cid: CID } })
+    expect(await reader.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unverifiable' })
+    expect(await reader.nameGet(SPACE, KEY, undefined, 1024)).toMatchObject({ ok: false, failure: 'unverifiable' })
+  })
+
+  it('does not answer a name whose chain went through DNS, which anyone on the network path could forge', async () => {
+    const { named: reader, mount } = reads()
+    mount.mockResolvedValue({ pointers: [typed, { step: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }], records: [record(`/ipfs/${CID}`)], root: { kind: 'ipfs', cid: CID } })
+    expect(await reader.resolve(SPACE, KEY)).toMatchObject({ ok: false, failure: 'unavailable' })
   })
 
   it('answers the content id and the sequence of a record that names content, mounted in the site\'s space', async () => {
-    const { named, mount } = reads()
-    mount.mockResolvedValue({ pointers: [{ step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}` }], root: { kind: 'ipfs', cid: CID } })
-    expect(await named.resolve(SPACE, KEY)).toEqual({ ok: true, cid: CID, sequence: 7 })
+    const { named: reader, mount } = reads()
+    mount.mockResolvedValue({ pointers: [typed], records: [record(`/ipfs/${CID}`)], root: { kind: 'ipfs', cid: CID } })
+    expect(await reader.resolve(SPACE, KEY)).toEqual({ ok: true, cid: CID, sequence: 7 })
     expect((mount.mock.calls[0] as unknown[])[3]).toBe(SPACE)
   })
 })

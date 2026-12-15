@@ -17,6 +17,7 @@ import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -34,7 +35,7 @@ const sites: ServedSites = {
   get: async (host) => records.get(host) as SiteRecord,
   latest: async (host) => records.get(host) as SiteRecord
 }
-const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
 let server: Server
@@ -83,7 +84,7 @@ async function ended (progress: LoadProgress): Promise<void> {
 /** A site that streams a page of 192 KB in three chunks, and hands what `open` is given to `seen`. */
 const streaming = (open: (path: string, report: StepReport | undefined) => void): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: 'ipfs-node', checks: 'verified' },
   open: async (path, _range, _signal, report) => {
@@ -99,8 +100,8 @@ describe('what a gatherer says while the document is read, on the page step', ()
     const gateways = fakeGateways(dag.blocks)
     // The clock never moves: the first block is said at once and the rest as the document's read ends.
     const gatherer = createIpfsGatherer({ fetch: gateways.fetch, gateways: ['https://a.gateway'], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), now: () => 1_000 })
-    const mounted = await gatherer.mount('doc.eth', [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'fixture' } }], undefined, 'site')
-    const { record, progress, pageLines } = loaded({ ...mounted, servedFrom: { source: 'ipfs-node', checks: 'verified' } })
+    const mounted = await gatherer.mount('doc.eth', [{ type: 'contenthash', pointer: ipfsContent(dag.root.toString()), provenance: { via: 'fixture' } }], undefined, 'site')
+    const { record, progress, pageLines } = loaded({ ...mounted, root: { identity: `cid:${mounted.root.cid}` }, servedFrom: { source: 'ipfs-node', checks: 'verified' } })
     records.set('blocks.eth', record)
     expect(await get('blocks.eth', DOCUMENT)).toBe(200)
     await ended(progress)

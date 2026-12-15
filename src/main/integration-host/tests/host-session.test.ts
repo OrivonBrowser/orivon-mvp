@@ -10,8 +10,9 @@ import { bindIntegrationCamera } from '../../sessions/integration-camera.js'
 import { bindIntegrationHid } from '../../sessions/integration-hid.js'
 import type { IntegrationHid } from '../../sessions/integration-hid.js'
 import { servePanel } from '../hid-panel-route.js'
-import { clearHostPartition, clearHostStorage, confineHostSession, openHostSession, SEAL_ORDER } from '../host-session.js'
-import { hostPartition } from '../host-partition.js'
+import { TEST_HOST_MARK } from '../../../broker/policy/principal.js'
+import { clearHostPartition, clearHostStorage, confineHostSession, openHostSession, openSealedSession, SEAL_ORDER } from '../host-session.js'
+import { hostPartition, partitionOfKind } from '../host-partition.js'
 import { INDEX, pinInto, pinned } from './pinned-bundle.js'
 
 const electron = vi.hoisted(() => ({ fromPartition: vi.fn() }))
@@ -117,6 +118,22 @@ describe('openHostSession', () => {
   it('makes no session for a declaration that is not valid', async () => {
     const { storage, bundleHash } = await pinned(ORIGIN)
     await expect(openHostSession({ origin: ORIGIN, declarationId: 'Not Valid', source: { storage, bundleHash }, tunnelOf: held })).rejects.toThrow()
+    expect(electron.fromPartition).not.toHaveBeenCalled()
+  })
+
+  it('makes the session of the host that tests an update for an install check only, in a partition of its own, and for no other kind of host and no other opener', async () => {
+    const { storage, bundleHash } = await pinned(ORIGIN)
+    const id = `node${TEST_HOST_MARK}`
+    const spec = { origin: ORIGIN, declarationId: id, source: { storage, bundleHash }, tunnelOf: held }
+    electron.fromPartition.mockReturnValue(fakeSession().session)
+    await openHostSession({ ...spec, kind: 'install-check' })
+    expect(electron.fromPartition).toHaveBeenCalledWith(partitionOfKind('install-check', ORIGIN, id), { cache: false })
+    expect(partitionOfKind('install-check', ORIGIN, id)).not.toBe(hostPartition(ORIGIN, 'node'))
+    electron.fromPartition.mockClear()
+    await expect(openHostSession(spec)).rejects.toThrow()
+    await expect(openHostSession({ ...spec, kind: 'installed' })).rejects.toThrow()
+    await expect(openHostSession({ ...spec, kind: 'on-the-fly' })).rejects.toThrow()
+    for (const partition of [partitionOfKind('install-check', ORIGIN, id) ?? '', hostPartition(ORIGIN, 'node') ?? '']) await expect(openSealedSession(partition, spec)).rejects.toThrow()
     expect(electron.fromPartition).not.toHaveBeenCalled()
   })
 

@@ -75,4 +75,11 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
     expect(outside.code).toBe('denied')
     expect(held).toMatchObject({ code: 'limit', message: 'no free port in the granted range', platformCode: 'EADDRINUSE' })
   })
+
+  it('closes a socket that landed on a port when the check of that port fails, and tells the caller the failure', async () => {
+    const destroy = vi.fn()
+    const failing = await brokerWith({ bind: async () => okUdpSocket({ destroy }), ownLoopbackPort: () => { throw new Error('the check failed') } })
+    await expect(failing.net.udpBind(APP, { port: 0, scope: 'local' })).rejects.toThrow('the check failed')
+    expect(destroy).toHaveBeenCalledTimes(1)
+  })
 })

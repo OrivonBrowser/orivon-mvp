@@ -2,38 +2,17 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import type { RecordPointer } from '../../standards/record-reading.js'
+import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-types/index.js'
 import { lookalikeKey } from './lookalike.js'
 import { MAX_STEP_BY } from './progress.js'
 
 /**
- * A contenthash, decoded (ENSIP-7). CIDs and keys stay strings here so this
- * directory needs no IPFS library; the gatherer parses them and refuses what
- * does not parse.
+ * What a record names, read by the record types' codec (`standards/record-reading.ts`): content by its identifier and the record type that spells it, a key whose latest value a reader
+ * of a type reads, or a DNS name whose published value is the record (`target`, once read). CIDs and keys stay strings here so this directory needs no IPFS library; the reader that
+ * follows one parses it and refuses what does not parse.
  */
-export type ContentPointer =
-  | { readonly kind: 'ipfs', readonly cid: string }
-  /** Swarm content: the root chunk's address as a CIDv1 of codec swarm-manifest over keccak-256. */
-  | { readonly kind: 'swarm', readonly cid: string }
-  /** An IPNS name that is a public key, as a libp2p-key CID string. Its record is signed. */
-  | { readonly kind: 'ipns-key', readonly key: string }
-  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. `target` is the one DNSLink value this record stands for, when the name's values were read already. */
-  | { readonly kind: 'dnslink', readonly domain: string, readonly target?: string }
-  /** A web server named by a record: `https` is checked against the site's own certificate and nothing else, `http` is not checked at all. */
-  | { readonly kind: 'url', readonly scheme: 'https' | 'http', readonly url: string }
-  /** An Arweave transaction id, in base64url. */
-  | { readonly kind: 'arweave', readonly id: string }
-  /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
-  | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
-  /** An EthFS file, named by the pointer of its File: `0x` and 40 hexadecimal digits, in lower case. */
-  | { readonly kind: 'ethfs', readonly pointer: string }
-  /** A contract that serves the name's website through web3://: its address in lower case, and the chain it is on (`eth`, `es-m` when it keeps its files in EthStorage, any other ERC-3770 name or id as written, which no row here reads). */
-  | { readonly kind: 'web3', readonly address: string, readonly chain: string }
-  /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
-  | { readonly kind: 'ddoc-root', readonly bundleHash: string }
-  /** A link a name offers a person to follow. It never loads. */
-  | { readonly kind: 'link', readonly url: string }
-  /** A codec this build does not know: shown as unsupported, never guessed at. */
-  | { readonly kind: 'unsupported', readonly protocol: string }
+export type ContentPointer = RecordPointer
 
 /**
  * The Ethereum node that answered a read, and whether it proves its answers. `provider` is the name the person sees ("Helios", "dRPC"),
@@ -90,10 +69,10 @@ export function isBuiltinSourceName (name: string): boolean {
   return readsAs(name, BUILTIN_SOURCES)
 }
 
-/** The names the built-in resolvers' steps go by on the loading screen. */
-export const RESOLVER_TITLES = { ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
+/** The names the built-in resolvers' steps go by on the loading screen, and so the ones no installed resolver may be shown by: the name of every record type and of every key of one, as the record types' data gives them. */
+export const RESOLVER_TITLES: readonly string[] = [...new Set(RECORD_TYPE_DEFINITIONS.flatMap((definition) => [definition.name, definition.key?.name].filter((name): name is string => name !== undefined)))]
 
-const BUILTIN_RESOLVER_TITLES = readingsOfAll(Object.values(RESOLVER_TITLES))
+const BUILTIN_RESOLVER_TITLES = readingsOfAll(RESOLVER_TITLES)
 
 /** What follows the name of an installed resolver that would read as one of Orivon's own. */
 const RESOLVER_QUALIFIER = ' (installed resolver)'
@@ -196,33 +175,22 @@ export interface NameRecord {
   readonly provenance: Provenance
 }
 
-/** One hop from a name to the content's root, as evidence. */
+/** One hop from a name to the content's root, as evidence: the record the name gave, and a DNS name it led through. A hop only one reader follows (a key's record, a feed's update) stays in that reader's own site type and is never reported. */
 export type PointerStep =
   /** `record`: the type of the record the pointer came from; absent means the contenthash. */
   | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
-  /**
-   * A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. `viaSource`: an installed source
-   * that runs as a page said it followed this hop, and nothing was checked; the name is the source's.
-   */
-  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string, readonly viaSource?: string }
+  /** `viaSource`: an installed source that runs as a page said it followed this hop, and nothing was checked; the name is the source's. */
   | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
-  /** A signed feed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. */
-  | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 
-/** The identifier a Web3 Score provider would assess for this content. */
-export type ContentRoot =
-  | {
-    readonly kind: 'ipfs' | 'swarm'
-    /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
-    readonly cid: string
-  }
-  /** A DDOC bundle's hash (ADR-0029). */
-  | { readonly kind: 'ddoc', readonly bundleHash: string }
+/** A DDOC bundle's hash (ADR-0029): the root a source reports when it checked the files against the tree a name's DDOC record anchors. */
+export interface ContentRoot {
+  readonly kind: 'ddoc'
+  readonly bundleHash: string
+}
 
 /**
- * What a source that is neither IPFS, Swarm nor DDOC says its bytes are: a score identifier, `<type>:<value>`
- * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: a
- * later check parses it and refuses what does not fit its type.
+ * What a source says its bytes are: a score identifier, `<type>:<value>` (`cid:<cid>`, `arw:<transaction id>`, `btmh:<multihash>`,
+ * `btih:<info-hash>`). Unchecked text here: a later check parses it and refuses what does not fit the record type's forms.
  */
 export interface ContentIdentity {
   readonly identity: string
@@ -231,18 +199,27 @@ export interface ContentIdentity {
 /** The form of `ContentIdentity.identity` a message from the verifier host may carry: printable ASCII with no whitespace, at most 128 characters (the longest form is 73). */
 export const IDENTITY_TEXT = /^[\x21-\x7e]{1,128}$/
 
-/** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
+/** The one string that stands for a root: its bundle hash, or the identity a source reported. */
 export function rootId (root: ContentRoot | ContentIdentity): string {
-  if ('identity' in root) return root.identity
-  return root.kind === 'ddoc' ? root.bundleHash : root.cid
+  return 'identity' in root ? root.identity : root.bundleHash
 }
 
 /**
- * `rootId`, as a pin and the loader's requests name a root: the bare CID. A reader that read a CID reports it as the identity `cid:<cid>`, and a root of that shape is the same content as the
- * `{ kind, cid }` root a gatherer of the host reports, which the pin of an install records.
+ * `rootId`, as a pin and the loader's requests name a root: the bare CID. A reader that read a CID reports it as the identity `cid:<cid>`.
  */
 export function pinnedRootId (root: ContentRoot | ContentIdentity): string {
   return 'identity' in root && root.identity.startsWith('cid:') ? root.identity.slice('cid:'.length) : rootId(root)
+}
+
+/**
+ * The version a source named for a mount (`MountedSite.version`) when it is not the content the identity of `root` names: an identity that stays the same while the content moves (a feed) is followed to the
+ * latest update its reader found, which the version names, so what the address names is never the content's own hash. Undefined when no version was named, when `root` names no identity, and when the version is the identity's own content
+ * (the identity itself, or its value without the form's prefix: the bare CID of a `cid:` identity).
+ */
+export function followedVersion (root: ContentRoot | ContentIdentity | undefined, version: string | undefined): string | undefined {
+  if (version === undefined || root === undefined || !('identity' in root)) return undefined
+  const own = root.identity.slice(root.identity.indexOf(':') + 1)
+  return version === root.identity || version === own ? undefined : version
 }
 
 /**
@@ -322,14 +299,6 @@ export class SourceHeld extends ResolutionError {
 export interface HeldThrough {
   readonly row?: string
   readonly nodes: readonly string[]
-}
-
-/** `SourceOffered` for public gateways. Nothing builds one now: a row that is asked about is a row of an integration, offered as any row is. */
-export class GatewaysOffered extends SourceOffered {
-  readonly offersGateways = true
-  constructor (message: string) {
-    super('ipfs-gateways', message)
-  }
 }
 
 /** The offer for `row`. */

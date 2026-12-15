@@ -18,13 +18,16 @@ import type { NameRelayStatus } from '../route/name-relay/relay-status.js'
 import type { StartupRecord } from '../startup/startup-marks.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
-import type { OwnServers } from './light-client-facts.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
 import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
+import { confirmCallsStated } from './confirm-each-call-hook.js'
+import { forgetOwedStated } from './forget-owed-hook.js'
+import type { ForgetOwedReading } from './forget-owed-hook.js'
+import type { ConfirmCallCounts } from './confirm-each-call-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
 import type { NameRouterReading } from './name-router-hook.js'
 import type { NameLookups } from './name-lookup-hook.js'
@@ -123,6 +126,8 @@ export interface IntegrationHostsReading {
   readonly hosts: ReadonlyArray<{ readonly kind: string, readonly background: boolean, readonly source: string, readonly state: string, readonly route: string }>
   /** The last host put to sleep because the machine was short of memory; absent when none was. */
   readonly lastSlept?: HostSleepReading
+  /** What the browser still owes the hosts when it retires what it kept for a site (a Delete, a clear): the hosts that have not heard a retirement and the retired spaces owed to them one by one, as counts. */
+  readonly owes: ForgetOwedReading
 }
 
 /** A host put to sleep for want of memory: its kind, the machine's free memory and the line it counts as short under, in MB, at that moment. */
@@ -134,12 +139,11 @@ export interface HostSleepReading {
 
 /**
  * How many requests each hosted road refused for where its server is, by reason (fixed words) and above zero only: `models` (a model provider), `sign-in` (the
- * service a plan signs in to) and `pinning` (the pinning service and its gateway). Counts, never a name, an address or what was sent.
+ * service a plan signs in to). Counts, never a name, an address or what was sent.
  */
 export interface HostedRoadsReading {
   readonly models: Readonly<Record<string, number>>
   readonly 'sign-in': Readonly<Record<string, number>>
-  readonly pinning: Readonly<Record<string, number>>
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -256,12 +260,12 @@ export interface DiagnosticsFacts {
     readonly budgetChanges: readonly BudgetChangeReading[]
     /** What became of the question a site's spent daily limit puts to the person: counts for each fixed ending, never a site, a code or a number. */
     readonly siteLimits: SiteLimitCounts
+    /** How the calls of a "confirm each call" group ended, by the standard's code and group (the ones asked about most): counts for each of four fixed words, never a site, an address or an answer's sheet. */
+    readonly confirmCalls: readonly ConfirmCallCounts[]
     readonly aiAgent: AgentReading
     /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
     readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
-    /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
-    readonly ownServers: OwnServers
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
     /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
@@ -333,15 +337,15 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-export { reportedOwnServers } from './light-client-facts.js'
-export type { OwnServerCount, OwnServers } from './light-client-facts.js'
+/** The earlier version's switches of the light clients: nothing writes them now (the package's row is the live switch, and the report's `networks` block states it), so each reads its default, or the switch as it stood when the carry read it. The `Carried` flags beside them stay stated. */
+const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient', 'web3.nodeLightClient']
 
-/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section; and not the earlier version's two switches of the light clients, which nothing writes now, so the package's section states whether its light client has started and the `networks` block whether its row is on. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
-  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
+  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]
 
 export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {
@@ -370,7 +374,8 @@ function integrationHostsStated (reading: IntegrationHostsReading): IntegrationH
   const { lastSlept } = reading
   return {
     hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route })),
-    ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } })
+    ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } }),
+    owes: forgetOwedStated(reading.owes)
   }
 }
 
@@ -392,13 +397,13 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
     models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
-    hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
+    hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']) },
     packages: statedSections(facts.packages),
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     startup: facts.startup,

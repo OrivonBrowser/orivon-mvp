@@ -14,6 +14,7 @@ import { IPNS_SETTLE_GRACE_MS, IpnsLookupFailed, memorySequenceStore, resolveIpn
 import { canonicalKey, parseContentPath } from '../names.js'
 import { followPointer } from '../pointers.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { arweaveContent, dnslinkName, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const A = 'https://a.gateway'
 const B = 'https://b.gateway'
@@ -485,14 +486,14 @@ describe('followPointer', () => {
   })
 
   it('takes an IPFS contenthash to its root in no hops', async () => {
-    const result = await followPointer({ kind: 'ipfs', cid: dag.root.toString() }, resolvers(fakeGateways(new Map())), signal, () => {})
+    const result = await followPointer(ipfsContent(dag.root.toString()), resolvers(fakeGateways(new Map())), signal, () => {})
     expect(result.root.equals(dag.root)).toBe(true)
     expect(result.steps).toEqual([])
   })
 
   it('ends at a CIDv1 root when a DNSLink names a CIDv0', async () => {
     const v0 = CID.createV0(dag.root.multihash as Parameters<typeof CID.createV0>[0]).toString()
-    const result = await followPointer({ kind: 'dnslink', domain: 'app.example' }, resolvers(fakeGateways(new Map()), { '_dnslink.app.example': `/ipfs/${v0}` }), signal, () => {})
+    const result = await followPointer(dnslinkName('app.example'), resolvers(fakeGateways(new Map()), { '_dnslink.app.example': `/ipfs/${v0}` }), signal, () => {})
     expect(result.root.toString()).toBe(dag.root.toString())
   })
 
@@ -500,7 +501,7 @@ describe('followPointer', () => {
     const { key, name } = await ipnsKey()
     const gw = fakeGateways(new Map())
     gw.ipns(name, await signed(key, `/ipfs/${dag.root.toString()}`, 1n))
-    const result = await followPointer({ kind: 'dnslink', domain: 'app.example' }, resolvers(gw, { '_dnslink.app.example': `/ipns/${name}` }), signal, () => {})
+    const result = await followPointer(dnslinkName('app.example'), resolvers(gw, { '_dnslink.app.example': `/ipns/${name}` }), signal, () => {})
     expect(result.root.equals(dag.root)).toBe(true)
     expect(result.steps).toEqual([
       { step: 'dnslink', domain: 'app.example', target: `/ipns/${name}` },
@@ -511,7 +512,7 @@ describe('followPointer', () => {
   it('follows a DNSLink pointer that carries its target with no lookup, recording the same step', async () => {
     const txt: string[] = []
     const base = resolvers(fakeGateways(new Map()))
-    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: `/ipfs/${dag.root.toString()}` }, { ...base, resolveTxt: async (name) => { txt.push(name); return [] } }, signal, () => {})
+    const result = await followPointer(dnslinkName('app.example', `/ipfs/${dag.root.toString()}`), { ...base, resolveTxt: async (name) => { txt.push(name); return [] } }, signal, () => {})
     expect(result.root.equals(dag.root)).toBe(true)
     expect(result.steps).toEqual([{ step: 'dnslink', domain: 'app.example', target: `/ipfs/${dag.root.toString()}` }])
     expect(txt).toEqual([])
@@ -521,7 +522,7 @@ describe('followPointer', () => {
     const { key, name } = await ipnsKey()
     const gw = fakeGateways(new Map())
     gw.ipns(name, await signed(key, `/ipfs/${dag.root.toString()}`, 1n))
-    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: `/ipns/${name}` }, resolvers(gw), signal, () => {})
+    const result = await followPointer(dnslinkName('app.example', `/ipns/${name}`), resolvers(gw), signal, () => {})
     expect(result.steps.map((step) => step.step)).toEqual(['dnslink', 'ipns-record'])
   })
 
@@ -531,7 +532,7 @@ describe('followPointer', () => {
       asked.push(name)
       return name === '_dnslink.other.example' ? [['dnslink=/arw/' + 'a'.repeat(43)], ['dnslink=/ipfs/' + dag.root.toString()], ['dnslink=/ipfs/zzz']] : []
     }
-    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: '/ipns/other.example' }, { ...resolvers(fakeGateways(new Map())), resolveTxt }, signal, () => {})
+    const result = await followPointer(dnslinkName('app.example', '/ipns/other.example'), { ...resolvers(fakeGateways(new Map())), resolveTxt }, signal, () => {})
     expect(result.steps).toEqual([
       { step: 'dnslink', domain: 'app.example', target: '/ipns/other.example' },
       { step: 'dnslink', domain: 'other.example', target: `/ipfs/${dag.root.toString()}` }
@@ -541,20 +542,20 @@ describe('followPointer', () => {
 
   it('counts a pre-read target as one hop of the budget', async () => {
     const target = `/ipfs/${dag.root.toString()}`
-    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target }, resolvers(fakeGateways(new Map()), {}, 0), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
-    expect((await followPointer({ kind: 'dnslink', domain: 'a.example', target }, resolvers(fakeGateways(new Map()), {}, 1), signal, () => {})).steps).toHaveLength(1)
+    await expect(followPointer(dnslinkName('a.example', target), resolvers(fakeGateways(new Map()), {}, 0), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect((await followPointer(dnslinkName('a.example', target), resolvers(fakeGateways(new Map()), {}, 1), signal, () => {})).steps).toHaveLength(1)
     const chain = { '_dnslink.b.example': `/ipfs/${dag.root.toString()}` }
-    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target: '/ipns/b.example' }, resolvers(fakeGateways(new Map()), chain, 1), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
-    expect((await followPointer({ kind: 'dnslink', domain: 'a.example', target: '/ipns/b.example' }, resolvers(fakeGateways(new Map()), chain, 2), signal, () => {})).steps).toHaveLength(2)
+    await expect(followPointer(dnslinkName('a.example', '/ipns/b.example'), resolvers(fakeGateways(new Map()), chain, 1), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect((await followPointer(dnslinkName('a.example', '/ipns/b.example'), resolvers(fakeGateways(new Map()), chain, 2), signal, () => {})).steps).toHaveLength(2)
   })
 
   it('refuses a target this build cannot load as unsupported', async () => {
-    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target: `/arw/${'a'.repeat(43)}` }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported' })
+    await expect(followPointer(dnslinkName('a.example', `/arw/${'a'.repeat(43)}`), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported' })
   })
 
   it('stops a chain longer than the hop limit', async () => {
     const txt = { '_dnslink.a.example': '/ipns/b.example', '_dnslink.b.example': '/ipns/a.example' }
-    await expect(followPointer({ kind: 'dnslink', domain: 'a.example' }, resolvers(fakeGateways(new Map()), txt, 3), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    await expect(followPointer(dnslinkName('a.example'), resolvers(fakeGateways(new Map()), txt, 3), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
   })
 
   it('refuses an unsupported contenthash', async () => {
@@ -562,10 +563,10 @@ describe('followPointer', () => {
   })
 
   it('refuses a malformed contenthash in the old words', async () => {
-    await expect(followPointer({ kind: 'ipfs', cid: 'not-a-cid' }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'malformed contenthash' })
+    await expect(followPointer(ipfsContent('not-a-cid'), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'malformed contenthash' })
   })
 
   it('refuses a record that is not IPFS content, saying its kind', async () => {
-    await expect(followPointer({ kind: 'arweave', id: 'a'.repeat(43) }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arweave is not IPFS content' })
+    await expect(followPointer(arweaveContent('a'.repeat(43)), resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arw is not IPFS content' })
   })
 })

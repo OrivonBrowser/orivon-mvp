@@ -20,9 +20,9 @@ import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
 import { PieceTally, hostOf } from '../resolution/piece-tally.js'
-import { followPointer } from './pointers.js'
+import { followable, followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
-import type { PointerResolvers } from './pointers.js'
+import type { FollowedStep, IpnsRecordStep, PointerResolvers } from './pointers.js'
 import { holdingBlock, probeRoot } from './root-probe.js'
 import { folderEntries } from './folder-entries.js'
 import { statPath } from './stat-path.js'
@@ -104,14 +104,21 @@ export const LOCAL_NODE_BLOCK_RETRY: PatientRetry = { waitMs: LOCAL_NODE_MISS_ME
 export const LOCAL_NODE_RECORD_TIMEOUT_MS = 15_000
 
 const DNSLINK_LABEL = /^_dnslink\./i
-const LOADABLE = new Set(['ipfs', 'ipns-key', 'dnslink'])
-
 function loadable (records: readonly NameRecord[]): NameRecord | undefined {
-  return records.find((r) => LOADABLE.has(r.pointer.kind))
+  return records.find((r) => followable(r.pointer))
 }
 
+/** What an IPFS mount is rooted at: the CIDv1 in base32 whose blocks every served byte was checked against. The package that reads the mount tells the host the identity `cid:<cid>`; no root of this shape crosses to the host. */
+export interface IpfsRoot {
+  readonly kind: 'ipfs'
+  readonly cid: string
+}
+
+/** What this gatherer mounts: a site rooted at the CID it was read from, with, besides the chain the host reports (`pointers`), the signed record of each IPNS key it followed on the way, which only the IPFS package reads. */
+export type IpfsSite = Omit<MountedSite, 'root'> & { readonly root: IpfsRoot, readonly records: readonly IpnsRecordStep[] }
+
 /** A mounted site that can also be read with more patience: `within` is the same site (its blocks, memory and verdicts) waiting `patienceMs` for a block's first byte when that is longer than the gatherer waits (`lengthened`). */
-export type PatientSite = MountedSite & { readonly within: (patienceMs: number) => MountedSite }
+export type PatientSite = IpfsSite & { readonly within: (patienceMs: number) => IpfsSite }
 
 /** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition, or for every one. */
 export type IpfsGatherer = Omit<DataGatherer, 'mount'> & {
@@ -197,7 +204,8 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
         tally?.flush()
         if (partition === undefined) source = new BlockSource(fetch, pool, waits, holdingBlock(root.toString(), held), UNKEPT, tally)
       }
-      const pointers: PointerStep[] = [firstStep(name, record), ...steps]
+      const pointers: PointerStep[] = [firstStep(name, record), ...steps.filter((step): step is Extract<FollowedStep, { step: 'dnslink' }> => step.step === 'dnslink')]
+      const keyRecords = steps.filter((step): step is IpnsRecordStep => step.step === 'ipns-record')
       let failedResource: string | undefined
       // The mount's step ends with the mount: a read handed no report counts nowhere, and nothing the site keeps holds the load's step alive.
       const counted = source.counting(undefined)
@@ -208,10 +216,11 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
         throw error
       }
 
-      const siteOver = (reading: BlockSource): MountedSite => ({
+      const siteOver = (reading: BlockSource): IpfsSite => ({
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
+        records: keyRecords,
         async open (path, range, openSignal = signal, openReport, _query, behind = false) {
           // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
           const own = openReport === undefined ? undefined : new PieceTally(openReport, BLOCKS, sourceNamed, options.now)
@@ -262,7 +271,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
           return { status: 'met', refusals: seen }
         }
       })
-      return Object.assign(siteOver(counted), { within: (patienceMs: number): MountedSite => siteOver(counted.within(patienceMs)) })
+      return Object.assign(siteOver(counted), { within: (patienceMs: number): IpfsSite => siteOver(counted.within(patienceMs)) })
     }
   }
 }

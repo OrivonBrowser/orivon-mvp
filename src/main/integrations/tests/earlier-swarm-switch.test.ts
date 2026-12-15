@@ -19,6 +19,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateCarriedSettings } from '../migrate-carried-settings.js'
 import { builtIn, installed, profile } from './support.js'
+import { swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const ORIGIN = originOf(SWARM_PACKET)
 const CARRIES = rowCarriesOf([SWARM_PACKET])
@@ -115,14 +116,14 @@ describe('the switch of an earlier build, carried into the Swarm package\'s row'
 
 describe('a bzz:// load for a person whose Swarm switch was off', () => {
   const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
-  const record: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: chain }
+  const record: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent(SWARM_CID), provenance: chain }
   const calls: unknown[] = []
   const reader: DataGatherer = {
     id: SWARM,
     supports: () => true,
     async mount () {
       calls.push('asked')
-      return { gatherer: SWARM, root: { kind: 'swarm', cid: SWARM_CID }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) } satisfies MountedSite
+      return { gatherer: SWARM, root: { identity: `cid:${SWARM_CID}` }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) } satisfies MountedSite
     }
   }
   const walk = async (order: WalkRequest['order']): Promise<unknown> => await new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: SWARM, gatherer: reader, installed: { type: 'bzz', name: 'Swarm' } }] })])

@@ -6,11 +6,12 @@ import { createGatherAsker } from '../gather-asker.js'
 import type { GatherAsk, GatherAsker } from '../gather-asker.js'
 import { createIntegrationSource } from '../integration-source.js'
 import type { FetchRoute, FromHost, GatherSource } from '../protocol.js'
+import { arweaveContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROW = 'https://arweave.example#arw-source'
 const ARW = 'a'.repeat(43)
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
-const RECORD: NameRecord = { type: 'arw', pointer: { kind: 'arweave', id: ARW }, provenance: { via: 'fixture' } }
+const RECORD: NameRecord = { type: 'arw', pointer: arweaveContent(ARW), provenance: { via: 'fixture' } }
 
 function asking (): { asked: GatherAsk[], asker: GatherAsker } {
   const asked: GatherAsk[] = []

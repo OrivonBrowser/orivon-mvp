@@ -21,7 +21,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
-import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
@@ -31,6 +31,7 @@ import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
 import { siteLimitReading } from './site-limit-hook.js'
+import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
@@ -147,10 +148,10 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       metered: readMetered(broker),
       budgetChanges: readBudgetChanges(broker),
       siteLimits: siteLimitReading(),
+      confirmCalls: confirmCallsReading(),
       aiAgent: agentReading(),
       tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
-      ownServers: reportedOwnServers((key) => services.settings.get(key)),
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),

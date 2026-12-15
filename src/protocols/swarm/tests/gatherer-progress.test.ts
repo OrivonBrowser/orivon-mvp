@@ -7,11 +7,12 @@ import { referenceCid } from '../reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedIndexStore } from '../feed.js'
 import { A, fakeSwarm } from './swarm.test-helpers.js'
+import { swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const SITE = { 'index.html': '<h1>home</h1>', 'style.css': 'body{}', 'app.js': 'run()' }
 const noFeeds: FeedIndexStore = { highest: () => undefined, record: () => {} }
 
-const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
+const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
 /** A file of twelve chunks, each a byte of its own, so that none is stored once for two. */
 const LONG = Uint8Array.from({ length: 12 * 4096 }, (_, at) => 1 + Math.floor(at / 4096))
@@ -30,7 +31,7 @@ function stage (options: { readonly beforeMount?: () => Promise<void>, readonly 
 }
 
 /** Opens `path` with the report a page step would hand the document, and reads it to the end. */
-async function drained (site: MountedSite, path: string, onPage?: (line: string) => void, advance?: () => void): Promise<void> {
+async function drained (site: Pick<MountedSite, 'open'>, path: string, onPage?: (line: string) => void, advance?: () => void): Promise<void> {
   const file = await site.open(path, undefined, undefined, onPage)
   for await (const _ of file.body) advance?.()
 }

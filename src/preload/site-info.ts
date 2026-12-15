@@ -100,7 +100,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setBrowserTunnel', kind } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
-    /** Whether the IPFS and Swarm nodes follow the tunnel too. Main decides what it can do and answers the info after. */
+    /** Whether the network nodes follow the tunnel too. Main decides what it can do and answers the info after. */
     setNodesTunnel: async (on: boolean): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setNodesTunnel', on } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null

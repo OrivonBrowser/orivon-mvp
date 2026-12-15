@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_YES, ROW_WORDS, setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
+import { RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import { referenceCid } from '../swarm/reference.js'
 import type { WalkRequest } from '../registry.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE, asHashingIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { NOT_CONTENT, arweaveContent, cidOf, dnslinkName, ipfsContent, swarmContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
@@ -16,7 +17,7 @@ const SWARM_CID = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f
 const TOTAL_MS = 10_000
 /** The row of the Swarm package: the Swarm reader is an installed-style row, and no row of the build's own. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
-const SWARM_INSTALLED = { type: 'bzz', name: 'Swarm node' } as const
+const SWARM_INSTALLED = { type: 'bzz', name: 'Swarm node', checksIdentity: true } as const
 /** The default order with the Swarm row, On, after the IPFS node. */
 const WITH_SWARM: readonly LoadRow[] = DEFAULT_WITH_IPFS.flatMap((row) => row.id === IPFS_NODE ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
@@ -24,13 +25,13 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
-const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: chain })
+const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: ipfsContent(cid), provenance: chain })
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
-const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', { kind: 'ipfs', cid })
+const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', ipfsContent(cid))
 const server = (type: 'https' | 'http'): NameRecord => typed(type, { kind: 'url', scheme: type, url: `${type}://example.com/` })
 
 /** `root: null` is a source that vouches for no identity. */
-function mounted (row: string, root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }): MountedSite {
+function mounted (row: string, root: MountedSite['root'] | null = { identity: `cid:${CID}` }): MountedSite {
   return { gatherer: row, root: root ?? undefined, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 }
 
@@ -43,7 +44,7 @@ const events: string[] = []
 /** What a source loading `record` reports by default: the identity the record names, as an honest source does. */
 function reportOf (record: NameRecord | undefined): MountedSite['root'] {
   const pointer = record?.pointer
-  return pointer?.kind === 'ipfs' || pointer?.kind === 'swarm' ? { kind: pointer.kind, cid: pointer.cid } : { kind: 'ipfs', cid: CID }
+  return { identity: `cid:${(pointer === undefined ? undefined : cidOf(pointer)) ?? CID}` }
 }
 
 function source (row: string, behaviour: Behaviour = async (records) => mounted(row, reportOf(records[0]))): Source {
@@ -65,7 +66,7 @@ const hangs: Behaviour = async () => await new Promise<never>(() => {})
 const waitsForAbort: Behaviour = async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
 
 function registryOf (sources: Record<string, Source>): ProtocolRegistry {
-  return new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row), ...(row === SWARM_ROW && { installed: SWARM_INSTALLED }) })) })])
+  return new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asHashingIpfsRow(row), ...(row === SWARM_ROW && { installed: SWARM_INSTALLED }) })) })])
 }
 
 const GATEWAYS_ON = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'on')
@@ -107,7 +108,7 @@ describe('ProtocolRegistry.walk', () => {
 
   it('offers the gateways for a record the node never proved absent, though it proved another absent', async () => {
     const node = source(IPFS_NODE, async (records) => {
-      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      if (cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') === CID) throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
     })
     const gateways = source(IPFS_GATEWAYS)
@@ -224,12 +225,12 @@ describe('ProtocolRegistry.walk', () => {
 
   it('skips the same record on other rows after a not-found, and tries another record', async () => {
     const node = source(IPFS_NODE, async (records) => {
-      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      if (cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') === CID) throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
     })
     const gateways = source(IPFS_GATEWAYS)
     const walked = await registryOf({ [IPFS_NODE]: node, [IPFS_GATEWAYS]: gateways }).walk('a.eth', [contenthash(), ipfsRecord(OTHER_CID)], request({ order: GATEWAYS_ON }))
-    expect(gateways.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+    expect(gateways.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(OTHER_CID)])
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.failure)).toEqual(['not-found', 'unavailable'])
   })
 
@@ -281,15 +282,6 @@ describe('ProtocolRegistry.walk', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('keeps the offer of gateways a source made when the load runs out of time', async () => {
-    const controller = new AbortController()
-    const node = source(IPFS_NODE, async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('node too slow')) }) }))
-    const walking = registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], request({ order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off'), signal: controller.signal })).catch((e: unknown) => e)
-    await vi.advanceTimersByTimeAsync(10)
-    controller.abort()
-    expect(await walking).toBeInstanceOf(GatewaysOffered)
-  })
-
   it('tells loading() of each row just before it is tried', async () => {
     await registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
     expect(events).toEqual([`loading ${IPFS_NODE}`, `mount ${IPFS_NODE}`, `loading ${IPFS_GATEWAYS}`, `mount ${IPFS_GATEWAYS}`])
@@ -307,7 +299,7 @@ describe('ProtocolRegistry.walk', () => {
   it('walks only the first record of the type asked for', async () => {
     const node = source(IPFS_NODE, fails('unavailable'))
     await registryOf({ [IPFS_NODE]: node }).walk('a.eth', [ipfsRecord(OTHER_CID), ipfsRecord(CID)], request({ order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off'), only: 'ipfs' })).catch(() => {})
-    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(OTHER_CID)])
   })
 
   it('holds the walk to the record asked for: the owner\'s contenthash is never swapped for a text record, and a record that is gone is not-found', async () => {
@@ -315,7 +307,7 @@ describe('ProtocolRegistry.walk', () => {
     const order = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'off')
     const registry = registryOf({ [IPFS_NODE]: node })
     await registry.walk('a.eth', [contenthash(OTHER_CID), ipfsRecord(CID)], request({ order, only: 'ipfs' }))
-    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: CID }])
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([ipfsContent(CID)])
     const gone = await registry.walk('a.eth', [ipfsRecord(CID)], request({ order, only: 'contenthash' })).catch((e: unknown) => e)
     expect(gone).toBeInstanceOf(RecordsNotLoaded)
     expect(gone).toMatchObject({ failure: 'not-found' })
@@ -326,8 +318,8 @@ describe('ProtocolRegistry.walk', () => {
       const order = setMode(WITH_SWARM, row, 'on')
       return (await registryOf({ [row]: source(row, async () => mounted(row, root)) }).walk('a.eth', [record], request({ order }))).site.servedFrom?.checks
     }
-    expect(await checksOf(IPFS_NODE, ipfsRecord(), { kind: 'ipfs', cid: CID })).toBe('verified')
-    expect(await checksOf(SWARM_ROW, typed('bzz', { kind: 'swarm', cid: SWARM_CID }), { kind: 'swarm', cid: SWARM_CID })).toBe('verified')
+    expect(await checksOf(IPFS_NODE, ipfsRecord(), { identity: `cid:${CID}` })).toBe('verified')
+    expect(await checksOf(SWARM_ROW, typed('bzz', swarmContent(SWARM_CID)), { identity: `cid:${SWARM_CID}` })).toBe('verified')
     expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
     expect(await checksOf('https', server('https'), { identity: `sha256:${'0a'.repeat(32)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
@@ -348,7 +340,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
-    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: chain }
+    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: swarmContent(SWARM_CID), provenance: chain }
     const records = [ipfsRecord(OTHER_CID), swarmContenthash]
     const swarm = source(SWARM_ROW)
     const node = source(IPFS_NODE)
@@ -378,7 +370,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('says unsupported when no row can load any record, carrying the records so the page can say what they are', async () => {
-    const arweave = typed('arw', { kind: 'arweave', id: 'a' })
+    const arweave = typed('arw', arweaveContent('a'))
     const error = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [arweave], request()).catch((e: unknown) => e)
     expect((error as ResolutionError).failure).toBe('unsupported')
     expect(error).toBeInstanceOf(RecordsNotLoaded)
@@ -387,8 +379,8 @@ describe('ProtocolRegistry.walk', () => {
 
   it('says unsupported for a DNS name whose DNSLink values are all Arweave or torrent, naming them to the page', async () => {
     const values = [
-      typed('arw', { kind: 'dnslink', domain: 'docs.example', target: `/arw/${'a'.repeat(43)}` }),
-      typed('magnet', { kind: 'dnslink', domain: 'docs.example', target: `/magnet/urn:btih:${'0a'.repeat(20)}` })
+      typed('arw', dnslinkName('docs.example', `/arw/${'a'.repeat(43)}`)),
+      typed('magnet', dnslinkName('docs.example', `/magnet/urn:btih:${'0a'.repeat(20)}`))
     ]
     const node = source(IPFS_NODE)
     const error = await registryOf({ [IPFS_NODE]: node }).walk('docs.example', values, request()).catch((e: unknown) => e)
@@ -398,7 +390,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('tries each value of a DNS name in turn until one loads, the second after the first cannot serve', async () => {
-    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', dnslinkName('docs.example', `/ipfs/${cid}`)))
     const node = source(IPFS_NODE, async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('unavailable', 'nobody has it')
       return mounted(IPFS_NODE)
@@ -412,7 +404,7 @@ describe('ProtocolRegistry.walk', () => {
     ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:true'], ['a:true', 'b:false']],
     ['only the same value follows, on another row, which the first row is told and the last is not', ['a'], ['a:true'], ['a:false']]
   ] as const)('tells a source that another row or a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
-    const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const node = source(IPFS_NODE, fails('unavailable'))
     const gateways = source(IPFS_GATEWAYS, fails('unavailable'))
     await registryOf({ [IPFS_NODE]: node, [IPFS_GATEWAYS]: gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
@@ -422,7 +414,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('still tells a row that another row follows with the same value, once the first value is proved absent', async () => {
-    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const node = source(IPFS_NODE, async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
@@ -434,7 +426,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('tells a row the person said yes to that a different value follows, as it does any row', async () => {
-    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', `/ipfs/${cid}`), provenance: { via: 'address' } } as NameRecord))
     const gateways = source(IPFS_GATEWAYS, fails('unavailable'))
     await registryOf({ [IPFS_GATEWAYS]: gateways }).walk('docs.example', values, request({ consent: () => true, order: setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'ask') })).catch(() => undefined)
     expect(gateways.calls.map((call) => call.hints?.fallback)).toEqual([true, false])
@@ -546,7 +538,7 @@ describe('ProtocolRegistry.walk', () => {
     it('mounts the candidate record by itself, in the partition given, and no other row', async () => {
       const node = source(IPFS_NODE)
       const swarm = source(SWARM_ROW)
-      const record = typed('bzz', { kind: 'swarm', cid: OTHER_CID })
+      const record = typed('bzz', swarmContent(OTHER_CID))
       const site = await registryOf({ [IPFS_NODE]: node, [SWARM_ROW]: swarm }).mountCandidate('a.eth', { row: SWARM_ROW, record }, [contenthash(), record], { signal: signal(), partition: 'https://top.example' })
       expect(site.gatherer).toBe(SWARM_ROW)
       expect(swarm.calls.map((call) => call.records)).toEqual([[record]])
@@ -686,10 +678,10 @@ describe('ProtocolRegistry.walk', () => {
 
 describe('ProtocolRegistry.walk, through a source an installed integration brought', () => {
   const FAST = 'https://fast.example#gateway'
-  const installed = { type: 'ipfs', name: 'Fast gateway' } as const
+  const installed = { type: 'ipfs', name: 'Fast gateway', checksIdentity: true } as const
   const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: IPFS_NODE, mode: 'on' }, { id: IPFS_GATEWAYS, mode: 'off' }, { id: FAST, mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
   const registryWith = (node: Source, fast: Source): ProtocolRegistry => new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
-    sources: [{ row: IPFS_NODE, gatherer: node, ...asIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: fast, installed }]
+    sources: [{ row: IPFS_NODE, gatherer: node, ...asHashingIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: fast, installed }]
   })])
 
   it('takes over when the row above it fails, and the load names it and what it replaced', async () => {
@@ -730,7 +722,7 @@ describe('ProtocolRegistry.walk, through a source an installed integration broug
   it('gives the reason of a row the person said yes to as the integration\'s words, named and quoted, never as the browser\'s', async () => {
     const worded = { type: 'ipfs', name: "Orivon's IPFS node", site: 'fast.example', source: "Orivon's IPFS node", note: 'verified', yes: 'you asked for it' } as const
     const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
-      sources: [{ row: IPFS_NODE, gatherer: source(IPFS_NODE), ...asIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: source(FAST), installed: worded }]
+      sources: [{ row: IPFS_NODE, gatherer: source(IPFS_NODE), ...asHashingIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: source(FAST), installed: worded }]
     })])
     const walked = await registry.walk('a.eth', [contenthash()], request({ order: asking, consent: (row) => row === FAST }))
     expect(walked.site.servedFrom).toMatchObject({ source: FAST, reason: `Orivon's IPFS node from fast.example says: "you asked for it"` })
@@ -739,7 +731,7 @@ describe('ProtocolRegistry.walk, through a source an installed integration broug
   it('gives the browser\'s own line as the reason of a row the integration did not word a yes for', async () => {
     const worded = { type: 'ipfs', name: 'Fast gateway', note: 'verified' } as const
     const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
-      sources: [{ row: IPFS_NODE, gatherer: source(IPFS_NODE), ...asIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: source(FAST), installed: worded }]
+      sources: [{ row: IPFS_NODE, gatherer: source(IPFS_NODE), ...asHashingIpfsRow(IPFS_NODE) }, { row: FAST, gatherer: source(FAST), installed: worded }]
     })])
     const walked = await registry.walk('a.eth', [contenthash()], request({ order: asking, consent: (row) => row === FAST }))
     expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)

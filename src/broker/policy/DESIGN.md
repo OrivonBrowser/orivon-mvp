@@ -13,3 +13,15 @@ connect. Provisional: A88.
 It is the request itself and nothing wider: the host the page named and its one port, never a wildcard, a range or a reserved port, decided with no lookup for an address literal or
 `localhost` and only when no held pattern could name a name. `restoredConnectPatterns` is the one place a restored `tcp.connect` grant of an integration may exceed its declaration (the
 addresses added at use, bounded); `decideGrantRequest` stays strict, so `app.requestGrant` of a site never offers a pattern outside `connect`.
+
+**[`pin.ts`](pin.ts) reads two schemas of one pin file, and writes one.** Schema 2 (what `fromBundleTree` writes) names the content an app came from
+generically: `identity` in a form of its record type that the record fixes (`cid:<id>`: the one form this build takes), the `type`, how the name led
+there (`via`: `content`, `key`, `dnslink`), and, when the name was read from a text record, that record, which is the type of the content; a pin is read strictly against the record types' data. Schema 1
+(every pin written before) is read with exactly the checks it was written under, and its words are translated by [`pin-format-1.json`](pin-format-1.json),
+which no pin written since needs. The held record is one shape either way, so a reader asks `contentCid(content)` and `content.type` and never the
+words of a schema. A pin is read from its own file alone: nothing one app's pin holds reaches what another site pins or loads.
+
+**[`principal.ts`](principal.ts) makes the principal of the host that tests an install or an update, and nothing else reads it as a principal.** `testPrincipal` ends an integration's principal in `~test`; `~` is outside `DECLARATION_ID`,
+so `integrationPrincipal` refuses any id spelled that way and a manifest, a grant record or a registry row cannot name it, and the id is kept whole, so two ids never share one. `parsePrincipal` reads it as null
+(and so `principalKey`, `isPersistableKey` and every door that asks for an integration's principal): no grant, handle table, secrets key or stored record is filed under it. Only `parseTestPrincipal` takes it apart, for main's host pool and its session names,
+`hostPrincipal` names the principal of a host by its session's id, an id alone or an id and `TEST_HOST_MARK`, and `integrationOfHost` reads it, as an installed host's principal, for the lines written of how a host fared, which an install's or an update's check is owed as an installed host is.

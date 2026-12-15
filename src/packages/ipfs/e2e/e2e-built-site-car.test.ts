@@ -150,7 +150,7 @@ test(title, async () => {
         const pin = await recordedPin(shell.app, origin)
         check(`(a) the profile holds a pin record for ${origin} (${JSON.stringify(pin === null ? null : { version: pin.version, assets: pin.assets.length })})`, pin !== null)
         check(`(b) the bundle hash the browser recorded for the site is the one the build printed (recorded ${String(pin?.bundleHash)}, build ${expected.bundleHash})`, pin?.bundleHash === expected.bundleHash)
-        check(`(c) the content address the browser recorded names the CID pack printed and says it came by ipfs (recorded ${JSON.stringify(pin?.content)}, pack printed ${expected.cid})`, pin?.content?.cid === expected.cid && pin.content.via === 'ipfs')
+        check(`(c) the content address the browser recorded names the CID pack printed and says it is IPFS content (recorded ${JSON.stringify(pin?.content)}, pack printed ${expected.cid})`, pin?.content?.identity === `cid:${expected.cid}` && pin.content.type === 'ipfs')
       })
 
       await opened('the visitor page stays out of the way in Orivon', async (check) => {

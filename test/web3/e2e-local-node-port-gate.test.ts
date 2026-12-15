@@ -1,4 +1,4 @@
-// A page can never reach a port a local node holds. The node keeps what it fetched, so a page that could time
+// A page can never reach a port a local node holds, or one of the route fronts' (the name front's here). The node keeps what it fetched, so a page that could time
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
 // is the one its declaration lists, and the install grants the node that listener: a fixture node is listed whose page holds the port its declaration lists and relays each connection to a
 // stand-in server on another port, the install's grant serves the node's host that port and refuses it the next one, and a page in a tab asks the node's port, and asks a control server
@@ -12,7 +12,8 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants, readsAlike } from '../integrations/node-port-listing.js'
+import { nameFrontPort } from './system-proxy-support.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
 const AS_PAGE_SCRIPT = '__as-page-script.js'
@@ -108,12 +109,17 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const idleUrl = `http://127.0.0.1:${String(await freeLoopbackPort())}/publish`
       const routes = { upload: await attempt(routeUrls.upload, 'POST'), record: await attempt(routeUrls.record, 'POST'), feed: await attempt(routeUrls.feed, 'POST'), byName: await attempt(routeUrls.byName, 'POST') }
       const toIdle = await attempt(idleUrl, 'POST')
-      await waitFor(() => [...Object.values(routeUrls), idleUrl].every((url) => failures.has(url)), 8_000)
+      // The name front is one of Orivon's route fronts: the broker's own-port check holds its port, so the gate cancels a page's request to it as well, by address and by name. A load through a front names the site, never the front's port.
+      const frontPort = await nameFrontPort(app)
+      const frontUrls = [`http://127.0.0.1:${String(frontPort)}/`, `http://localhost:${String(frontPort)}/`]
+      const toFront = [await attempt(frontUrls[0]!), await attempt(frontUrls[1]!)]
+      await waitFor(() => [...Object.values(routeUrls), idleUrl, ...frontUrls].every((url) => failures.has(url)), 8_000)
       await cdp.detach()
       const cancelled = (url: string): boolean => /ERR_BLOCKED_BY_CLIENT/.test(failures.get(url) ?? '')
       check(`no route of the node's port answered a POST (${JSON.stringify(routes)})`, Object.values(routes).every((answer) => answer === 'failed'))
       check(`every request to the node's port was cancelled by the browser before it connected (${JSON.stringify([...failures])})`, Object.values(routeUrls).every(cancelled))
       check(`a request to a port nothing holds is refused by the network and not cancelled (${toIdle}, ${failures.get(idleUrl) ?? 'no failure'}), so the check tells the two apart`, toIdle === 'failed' && failures.has(idleUrl) && !cancelled(idleUrl))
+      check(`every request to the name front's port was cancelled by the browser before it connected, by address and by name (${JSON.stringify(toFront)}, ${JSON.stringify(frontUrls.map((url) => failures.get(url)))})`, toFront.every((answer) => answer === 'failed') && frontUrls.every(cancelled))
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in saw nothing from the page (${JSON.stringify(standInSeen)}), and the control saw the page (${JSON.stringify(controlSeen)})`, standInSeen.length === 0 && controlSeen.length > 0)
 
@@ -125,11 +131,17 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const viaControl = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', controlPort)
       const viaNode = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', nodePort)
       const viaNodeByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', nodePort)
-      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)})`,
-        viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok)
+      // The refusal is a closed port's: the same grant, asked a port nothing holds, by the same spelling, answers in every field a page reads of it (the code, the words and the system's word), so
+      // the refusal tells the page nothing of which ports are held. The time a refusal takes is not compared: a port held answers with no dial.
+      const idlePort = await freeLoopbackPort()
+      const viaIdle = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', idlePort)
+      const viaIdleByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', idlePort)
+      const alike = readsAlike(viaNode, viaIdle) && readsAlike(viaNodeByName, viaIdleByName)
+      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and by name (${JSON.stringify(viaNodeByName)}), as a port nothing holds is (${JSON.stringify(viaIdle)} by address, ${JSON.stringify(viaIdleByName)} by name)`,
+        viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike)
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
-      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
+      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && toFront.every((answer) => answer === 'failed') && frontUrls.every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       listing?.dispose()

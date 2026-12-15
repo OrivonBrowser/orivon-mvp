@@ -243,7 +243,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
   const shown = view.pending === undefined ? tunnel.via : view.pending
   const fixed = held || tunnel.unreadable || tunnel.fixed !== undefined
   const rows = tunnelRows({ via: tunnel.via, blocked: tunnel.blocked, proxy: tunnel.proxy, held, fixed, inUse: inUseLine(info.route, info.nym, lineSubject(tunnel)), ...(tunnel.integration === undefined ? {} : { integration: tunnel.integration }) }, view)
-  const hintText = tunnelHint(tunnel)
+  const hintText = tunnelHint(tunnel, info.browserTunnel)
   const forTab = tunnel.subject === 'tab' ? tabNotes(tunnel, fixed) : []
   const reach = tunnel.subject === 'site' || tunnel.always !== undefined ? extensionsHint(info.extensionsOnSite, tunnel.profile) : undefined
   const notes: TunnelLine[] = [

@@ -55,6 +55,8 @@ import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.j
 import { loadsInFlight } from './loads-in-flight.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
+import { skipDeclaredPorts } from './loopback-port.js'
+import { declaredListensOf } from './page-node.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
@@ -249,7 +251,7 @@ export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
 export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
 
-const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierCanonical, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -265,7 +267,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
   loads: loadsInFlight
 })
-export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierCanonical, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsPins, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** The id of the site a call serves, named for the profile its page runs in and recorded for `host` (the integration's host, by `hostIdOf`) in one step (`SiteIds.hand`). */
 export function verifierSiteId (space: { readonly principal: string, readonly through?: string, readonly origin?: string | undefined, readonly webContentsId?: number | undefined }, host: string): string {
@@ -336,6 +338,8 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    // Before the host starts and takes its ports: a port chosen from here on is one no installed integration's declaration holds for its page, while the quiet band has one (`ctx.broker` is read when a port is chosen, never here).
+    skipDeclaredPorts(() => declaredListensOf(ctx))
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))

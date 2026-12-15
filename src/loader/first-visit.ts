@@ -9,6 +9,7 @@ import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { originFromUrl } from '../broker/policy/origin.js'
+import { contentCid } from '../broker/policy/pin.js'
 import type { ContentAddress } from '../broker/policy/pin.js'
 import { MAX_DDOC_BYTES, fetchDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
@@ -154,7 +155,7 @@ export function createFirstVisit (
     if (content !== undefined && 'outcome' in content) return { kind: 'unread', reason: content.reason }
     const asked = content === undefined
       ? fetchManifestAtRoot(options.fetch, options.resolve, origin, undefined)
-      : manifestAt(origin, content.cid)
+      : manifestAt(origin, contentCid(content))
     const read = boundMs === undefined ? await asked : await withinBound(asked, boundMs)
     if (read.kind !== 'app') return read
     return { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content }
@@ -178,7 +179,7 @@ export function createFirstVisit (
     const besidePage = servedByVerifier(origin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(origin).quiet } } : {}
     const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
     const libraries: LibrarySource | undefined = answered ? options.libraries : undefined
-    const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, read.content?.cid)), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
+    const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, contentCid(read.content))), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched
       const moved = servedByVerifier(read.canonicalOrigin) && kind.status === 409
@@ -207,7 +208,7 @@ export function createFirstVisit (
     signal?.addEventListener('abort', forwardLeft, { once: true })
     const timer = setTimeout(() => { controller.abort() }, BUNDLE_TIMEOUT_MS)
     try {
-      const fetchFn = pinnedToRoot(options.fetch, read.content?.cid)
+      const fetchFn = pinnedToRoot(options.fetch, contentCid(read.content))
       const fetched = await retryTransient(async () => await fetchDdocDeclaration(fetchFn, origin, guard.addresses, new ByteBudget(MAX_DDOC_BYTES), controller.signal, true), retryBackoffFor(origin), controller.signal)
       if (fetched !== undefined && 'ok' in fetched) return { kind: 'failed', reason: fetched.reason, ...(fetched.integrity === true ? { integrity: true as const } : {}) }
       if (fetched === undefined) return { kind: 'none' }
@@ -239,7 +240,7 @@ export function createFirstVisit (
     // Marked before the handler is in place, so a download that starts while it is being set up already waits for the page.
     if (fetchNetwork === undefined) servedToPage.add(origin)
     try {
-      await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
+      await options.serveLive({ origin, manifest: read.manifest, declaration, content: contentCid(read.content), ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
     } catch (error) {
       servedToPage.delete(origin)
       throw error

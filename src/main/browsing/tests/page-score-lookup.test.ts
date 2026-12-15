@@ -10,6 +10,10 @@ import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
+import { spellingOfThePackages } from './scheme-spelling.test-helpers.js'
+import type { Spelling } from './scheme-spelling.test-helpers.js'
 
 const BASE = 'http://127.0.0.1:7860/score'
 // The packages that serve ipfs:// and bzz:// have their rows in the registry, as in a running browser.
@@ -35,6 +39,8 @@ interface Harness {
   readonly resolved: Array<{ host: string, partition: string }>
   readonly clock: { t: number }
   readonly manifestReads: Array<{ origin: string, cid: string }>
+  /** What the integrations were asked to spell, in order. */
+  readonly spelled: Spelling['asked']
 }
 
 const appNaming = (domain: string | undefined): ManifestAtRoot => ({ kind: 'app', manifest: { domain } as never, bytes: new Uint8Array() })
@@ -44,17 +50,19 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
   const resolved: Array<{ host: string, partition: string }> = []
   const clock = { t: 0 }
   const manifestReads: Array<{ origin: string, cid: string }> = []
+  const spelling = spellingOfThePackages()
   const lookup = createPageScoreLookup({
     sources: () => setting === '' ? [] : [{ id: 'builtin:test', name: 'Test', address: setting }],
     mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
     resolveNameContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
+    canonicalName: spelling.spell,
     manifestAt: async (origin, cid) => { manifestReads.push({ origin, cid }); return { kind: 'website' } },
     now: () => clock.t,
     ...over
   })
-  return { lookup, asked, resolved, clock, manifestReads }
+  return { lookup, asked, resolved, clock, manifestReads, spelled: spelling.asked }
 }
 
 const provided = (id: string, level: number, names?: readonly string[]): Record<string, FetchedJson> => ({
@@ -121,6 +129,85 @@ describe('createPageScoreLookup', () => {
     const h = harness(provided(`cid:${swarmCid}`, 3))
     expect(await h.lookup.websiteScore(CALLER_A, `bzz://${reference.toUpperCase()}/index.html`)).toEqual({ provider: 'Test provider', level: 3 })
     expect(h.manifestReads).toEqual([{ origin: `https://${swarmCid}.bzz.orivon`, cid: swarmCid }])
+  })
+
+  describe('an address that is not the content id\'s own spelling', () => {
+    it('asks the integration once for ipfs://Qm... and for bzz://<64 hex>, and files each under what it answers', async () => {
+      const swarmCid = referenceCid('ab'.repeat(32))
+      const v1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
+      const h = harness({ ...provided(`cid:${v1}`, 2), ...provided(`cid:${swarmCid}`, 3) })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID_V0}`)).toEqual({ provider: 'Test provider', level: 2 })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${'ab'.repeat(32)}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(h.spelled).toEqual([{ scheme: 'ipfs', name: CID_V0, partition: CALLER_A }, { scheme: 'bzz', name: 'ab'.repeat(32), partition: CALLER_A }])
+    })
+
+    it('asks nobody for a canonical spelling, whatever follows it', async () => {
+      const swarmCid = referenceCid('ab'.repeat(32))
+      const h = harness({ ...provided(`cid:${CID}`, 2), ...provided(`cid:${swarmCid}`, 3) })
+      expect((await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}/index.html?x=1#y`)).level).toBe(2)
+      expect((await h.lookup.websiteScore(CALLER_A, `BZZ://${swarmCid}`)).level).toBe(3)
+      expect(h.spelled).toEqual([])
+    })
+
+    it('answers level null, and asks the provider nothing, when the integration does not give a spelling', async () => {
+      const h = harness(provided(`cid:${CID}`, 3), { canonicalName: async () => undefined })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID.toUpperCase()}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${'ab'.repeat(32)}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(h.asked.filter((url) => url.includes('/website/'))).toEqual([])
+    })
+
+    it('reads a spelling the integration gives only as a content id of the kind the scheme serves', async () => {
+      const h = harness(provided(`cid:${CID}`, 3), { canonicalName: async () => CID.replace('bafy', 'bahy') })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID_V0}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('gives a routed app the answer of a canonical spelling and asks for a non-canonical one for the app\'s own page', async () => {
+      const h = harness(provided(`cid:${CID}`, 3, ['someone.eth']), { routedCaller: () => true })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(h.spelled).toEqual([])
+      await h.lookup.websiteScore(CALLER_A, `ipfs://${CID_V0}`)
+      expect(h.spelled).toEqual([{ scheme: 'ipfs', name: CID_V0, partition: CALLER_A }])
+    })
+  })
+
+  describe('an address of a scheme a claim holds for one site, or that names no identity', () => {
+    const SCOPED: SchemeClaim = { scheme: 'scoped', followsNames: false, identity: 'ipfs', onlyFrom: 'site.example', by: { row: 'ptscoped1', name: 'Scoped' } }
+    const OPEN: SchemeClaim = { scheme: 'open', followsNames: false, by: { row: 'ptopen001', name: 'Open' } }
+
+    it('answers level null for each, and asks the integration nothing', async () => {
+      BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes(), SCOPED, OPEN])
+      const h = harness(provided(`cid:${CID}`, 3))
+      for (const address of [`scoped://${CID}`, `scoped://${CID_V0}`, `open://${CID}`, `OPEN://${CID}`]) expect(await h.lookup.websiteScore(CALLER_A, address), address).toEqual({ provider: 'Test provider', level: null })
+      expect(h.spelled).toEqual([])
+      expect(h.asked.filter((url) => url.includes('/website/'))).toEqual([])
+    })
+  })
+
+  describe('an eth:// address', () => {
+    const POINTER = `0x${'0a1b2c3d4e'.repeat(4)}`
+    const ETH: SchemeClaim = { scheme: 'eth', followsNames: false, identity: 'ethfs', by: { row: 'ptetheth1', name: 'EthFS' } }
+    beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes(), ETH]) })
+
+    it('is filed under the file\'s ethfs: identifier, counted at its own address, and reads no manifest', async () => {
+      const h = harness({ ...provided(`ethfs:${POINTER.slice(2)}`, 3, ['someone.eth']) })
+      expect(await h.lookup.websiteScore(CALLER_A, `eth://${POINTER}/index.html`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(await h.lookup.websiteScore(CALLER_A, `eth://${POINTER.toUpperCase().replace('0X', '0x')}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(h.manifestReads).toEqual([])
+      expect(h.spelled.map((asked) => asked.scheme)).toEqual(['eth', 'eth'])
+    })
+
+    it('counts an evaluation that lists no names, since no name can borrow an identifier that is no content id', async () => {
+      const h = harness(provided(`ethfs:${POINTER.slice(2)}`, 4))
+      expect(await h.lookup.websiteScore(CALLER_A, `eth://${POINTER}`)).toEqual({ provider: 'Test provider', level: 4 })
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('answers level null for a pointer the integration does not accept, and for a name', async () => {
+      const h = harness(provided(`ethfs:${POINTER.slice(2)}`, 4))
+      expect(await h.lookup.websiteScore(CALLER_A, `eth://${POINTER.slice(2)}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, 'eth://vitalik.eth')).toEqual({ provider: 'Test provider', level: null })
+    })
   })
 
   it('answers an ipfs:// address with the level the provider judged, filed under its canonical cid', async () => {

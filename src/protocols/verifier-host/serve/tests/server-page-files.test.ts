@@ -19,6 +19,7 @@ import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -34,7 +35,7 @@ const signals = new Map<string, AbortSignal>()
 const LARGE = Buffer.alloc(MAX_BUFFERED_BYTES, 0x62)
 const mount = (): MountedSite => ({
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, _range, signal) => {
@@ -48,7 +49,7 @@ const mount = (): MountedSite => ({
   ddoc: () => ({ status: 'met', refusals: [] })
 })
 
-const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => mount() }
 const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])

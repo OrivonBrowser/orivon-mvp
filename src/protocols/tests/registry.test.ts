@@ -6,11 +6,12 @@ import { PLAIN_ORIGIN } from '../address.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
 function record (cid = CID): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: ipfsContent(cid), provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function resolver (id: string, namespaces: Namespace[], answer: () => Promise<NameRecord[]>, canonicalName?: (name: string) => string): NameResolver & { calls: string[] } {

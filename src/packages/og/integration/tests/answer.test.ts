@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { HELIOS } from '../../../../protocols/resolution/records.js'
+import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
 import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
+import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -14,32 +16,32 @@ const MAGNET = `magnet:?xt=urn:btih:${'1'.repeat(40)}`
 
 describe('pointerOf', () => {
   it('reads a CID of the ipfs key in any of the forms an address takes, as a CIDv1 in base32', () => {
-    const expected = { kind: 'ipfs', cid: CID_V1 }
+    const expected = ipfsContent(CID_V1)
     expect(pointerOf('ipfs', `ipfs://${CID_V1}`)).toEqual(expected)
     expect(pointerOf('ipfs', `/ipfs/${CID_V1}`)).toEqual(expected)
     expect(pointerOf('ipfs', CID_V1)).toEqual(expected)
-    expect(pointerOf('ipfs', `ipfs://${CID_V0}`)).toEqual({ kind: 'ipfs', cid: CID.parse(CID_V0).toV1().toString() })
+    expect(pointerOf('ipfs', `ipfs://${CID_V0}`)).toEqual(ipfsContent(CID.parse(CID_V0).toV1().toString()))
   })
 
   it('reads an IPNS key or a DNSLink name of the ipfs key', () => {
-    expect(pointerOf('ipfs', `ipns://${IPNS_KEY}`)).toEqual({ kind: 'ipns-key', key: IPNS_KEY })
-    expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}`)).toEqual({ kind: 'ipns-key', key: IPNS_KEY })
-    expect(pointerOf('ipfs', 'ipns://example.org')).toEqual({ kind: 'dnslink', domain: 'example.org' })
-    expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual({ kind: 'dnslink', domain: 'example.org' })
+    expect(pointerOf('ipfs', `ipns://${IPNS_KEY}`)).toEqual(ipnsKey(IPNS_KEY))
+    expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}`)).toEqual(ipnsKey(IPNS_KEY))
+    expect(pointerOf('ipfs', 'ipns://example.org')).toEqual(dnslinkName('example.org'))
+    expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual(dnslinkName('example.org'))
   })
 
   it('reads a Swarm reference of the bzz key as the CID of its root chunk, in either case', () => {
-    expect(pointerOf('bzz', `bzz://${REFERENCE.toUpperCase()}`)).toEqual({ kind: 'swarm', cid: referenceCid(REFERENCE) })
-    expect(pointerOf('bzz', REFERENCE)).toEqual({ kind: 'swarm', cid: referenceCid(REFERENCE) })
+    expect(pointerOf('bzz', `bzz://${REFERENCE.toUpperCase()}`)).toEqual(swarmContent(referenceCid(REFERENCE)))
+    expect(pointerOf('bzz', REFERENCE)).toEqual(swarmContent(referenceCid(REFERENCE)))
   })
 
   it('reads exactly one trailing slash after the address as the same address, and nothing after it', () => {
-    expect(pointerOf('ipfs', `ipfs://${CID_V1}/`)).toEqual({ kind: 'ipfs', cid: CID_V1 })
-    expect(pointerOf('ipfs', `/ipfs/${CID_V1}/`)).toEqual({ kind: 'ipfs', cid: CID_V1 })
-    expect(pointerOf('ipfs', `ipns://${IPNS_KEY}/`)).toEqual({ kind: 'ipns-key', key: IPNS_KEY })
-    expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}/`)).toEqual({ kind: 'ipns-key', key: IPNS_KEY })
-    expect(pointerOf('ipfs', 'ipns://example.org/')).toEqual({ kind: 'dnslink', domain: 'example.org' })
-    expect(pointerOf('bzz', `bzz://${REFERENCE}/`)).toEqual({ kind: 'swarm', cid: referenceCid(REFERENCE) })
+    expect(pointerOf('ipfs', `ipfs://${CID_V1}/`)).toEqual(ipfsContent(CID_V1))
+    expect(pointerOf('ipfs', `/ipfs/${CID_V1}/`)).toEqual(ipfsContent(CID_V1))
+    expect(pointerOf('ipfs', `ipns://${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
+    expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
+    expect(pointerOf('ipfs', 'ipns://example.org/')).toEqual(dnslinkName('example.org'))
+    expect(pointerOf('bzz', `bzz://${REFERENCE}/`)).toEqual(swarmContent(referenceCid(REFERENCE)))
     for (const value of [`ipfs://${CID_V1}//`, `ipfs://${CID_V1}/ `, `ipfs://${CID_V1}/?x=1`, `ipfs://${CID_V1}/#x`, `/ipfs/${CID_V1}//`, `ipns://${IPNS_KEY}//`, `ipfs:///`, 'ipfs://', '/ipfs//', `/ipfs/${CID_V1}/index.html`]) {
       expect(pointerOf('ipfs', value), value).toBeNull()
     }
@@ -95,7 +97,7 @@ describe('slotPointer', () => {
   const JSUNBLAZE = '0xc452c1d588b1e9f01a272fee57ff9d29b22d163fbbb4fd8733f6e25a7dcbef34'
 
   it("turns the 32 bytes of the registry's slot into the CID of the file whose sha2-256 digest they are", () => {
-    expect(slotPointer(JSUNBLAZE)).toEqual({ kind: 'ipfs', cid: 'bafybeigekla5lcfr5hybujzp5zl77hjjwiwrmp53wt6yom7w4jnh3s7pgq' })
+    expect(slotPointer(JSUNBLAZE)).toEqual(ipfsContent('bafybeigekla5lcfr5hybujzp5zl77hjjwiwrmp53wt6yom7w4jnh3s7pgq'))
     expect(slotPointer(`0x${JSUNBLAZE.slice(2).toUpperCase()}`)).toEqual(slotPointer(JSUNBLAZE))
   })
 
@@ -106,21 +108,21 @@ describe('slotPointer', () => {
 
 describe('recordsOf', () => {
   const SLOT = `0x${'12'.repeat(32)}`
-  const FROM_SLOT = { kind: 'ipfs', cid: slotPointer(SLOT)?.cid }
+  const FROM_SLOT = slotPointer(SLOT)
   const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: HELIOS }
 
   it('lists the records that counted in the fixed order of the keys, each a contenthash record proven at the block', () => {
     const records = recordsOf({ 'content.https': 'https://example.com/', 'content.ipfs': `ipfs://${CID_V1}`, 'content.bzz': `bzz://${REFERENCE}` }, 26_000_000)
     expect(records).toEqual([
-      { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_V1 }, provenance },
-      { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(REFERENCE) }, provenance },
+      { type: 'contenthash', pointer: ipfsContent(CID_V1), provenance },
+      { type: 'contenthash', pointer: swarmContent(referenceCid(REFERENCE)), provenance },
       { type: 'contenthash', pointer: { kind: 'unsupported', protocol: 'https' }, provenance }
     ])
   })
 
   it('puts an IPFS record before an Arweave one, so a name with both opens the IPFS content', () => {
     const records = recordsOf({ 'content.arw': `ar://${ARWEAVE}`, 'content.ipfs': `ipfs://${CID_V1}` }, 1)
-    expect(records.map((record) => record.pointer.kind)).toEqual(['ipfs', 'unsupported'])
+    expect(records.map((record) => wordOf(record.pointer))).toEqual(['ipfs', 'unsupported'])
   })
 
   it('answers a name with only an Arweave record as one record this build cannot load, and the contract of a web3:// site the same way', () => {
@@ -135,15 +137,15 @@ describe('recordsOf', () => {
   it("answers the slot as one ipfs record, after the text records and the contract's, with nothing else when no key counted", () => {
     expect(recordsOf({ [REGISTRY_CONTENT]: SLOT }, 26_000_000)).toEqual([{ type: 'contenthash', pointer: FROM_SLOT, provenance }])
     const records = recordsOf({ [REGISTRY_CONTENT]: SLOT, 'content.https': 'https://example.com/', 'content.ipfs': `ipfs://${CID_V1}`, [CONTRACT_KEY]: `0x${'ab'.repeat(20)}` }, 1)
-    expect(records.map((record) => record.pointer)).toEqual([{ kind: 'ipfs', cid: CID_V1 }, { kind: 'unsupported', protocol: 'https' }, { kind: 'unsupported', protocol: 'web3' }, FROM_SLOT])
+    expect(records.map((record) => record.pointer)).toEqual([ipfsContent(CID_V1), { kind: 'unsupported', protocol: 'https' }, { kind: 'unsupported', protocol: 'web3' }, FROM_SLOT])
   })
 
   it('answers one record, not two, when a text record names the same file as the slot', () => {
-    expect(recordsOf({ [REGISTRY_CONTENT]: SLOT, 'content.ipfs': `ipfs://${FROM_SLOT.cid ?? ''}` }, 1)).toHaveLength(1)
+    expect(recordsOf({ [REGISTRY_CONTENT]: SLOT, 'content.ipfs': `ipfs://${cidOf(FROM_SLOT as ContentPointer) ?? ''}` }, 1)).toHaveLength(1)
   })
 
   it('leaves out a slot that is not 32 bytes, and keeps every other record', () => {
-    expect(recordsOf({ [REGISTRY_CONTENT]: '0x1234', 'content.ipfs': `ipfs://${CID_V1}` }, 1).map((record) => record.pointer)).toEqual([{ kind: 'ipfs', cid: CID_V1 }])
+    expect(recordsOf({ [REGISTRY_CONTENT]: '0x1234', 'content.ipfs': `ipfs://${CID_V1}` }, 1).map((record) => record.pointer)).toEqual([ipfsContent(CID_V1)])
   })
 
   it('has a record for every key a name can have and the slot after them', () => {

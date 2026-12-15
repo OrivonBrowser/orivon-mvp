@@ -1,4 +1,4 @@
-import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BrowserTunnel, BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { createSwitch } from '../pages/shared/grant-rows.js'
 import { backIcon, tunnelIcon } from './icons.js'
 import { ALWAYS_FAILED, TAB_TUNNEL_FAILED } from './tab-words.js'
@@ -17,7 +17,11 @@ import type { PanelNames } from './browser-wide-view.js'
 
 export const TUNNEL_PAGE_TITLE = 'Tunnels'
 
-export const SWARM_HINT = 'Swarm content loads only from the Swarm node Orivon runs on this computer, which cannot go through your tunnel, so this address does not open while the tunnel is on for it.'
+/** What the hint says of an address that only a program on this computer reads, in the words of the integration that serves its scheme. */
+export const nodeOnlyHint = (integration: string): string => `${integration} loads this address only from a program on this computer, which does not go through your tunnel, so it does not open while the tunnel is on for it.`
+
+/** Whom the hint names when main handed the flag without a name. */
+const UNNAMED_INTEGRATION = 'The integration that serves it'
 
 /** What a profile is called to the person: every tunnel's profile is "the tunnel profile", whichever tunnel it is. */
 const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', integration: 'tunnel', direct: 'direct' }
@@ -30,10 +34,22 @@ export function storageNotice (profile: SiteTunnelProfile, signInsShared = false
 
 export const UNREADABLE_HINT = 'Orivon could not read your tunnel settings, so every site goes through your default tunnel, or through Nym when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
 
-/** Why the switch is fixed, or what it leaves outside the tunnel; one sentence, or undefined when there is nothing to add. */
-export function tunnelHint (tunnel: SiteTunnel): string | undefined {
+/**
+ * Whether the network nodes serve this site through the tunnel it is on: the whole browser is on a tunnel, the nodes follow it, and the site is on that tunnel. A site with no tunnel of its own yet is not: the hint
+ * stays until the switch is turned on, so a person who then picks another tunnel than the nodes' was told.
+ * The browser's panel says so only while the popup carries it; without it nothing is known and the nodes are taken not to.
+ */
+function nodesServe (tunnel: SiteTunnel, browser: BrowserTunnel | undefined): boolean {
+  return browser !== undefined && browser.via !== null && browser.nodes && tunnel.via === tunnel.defaultKind
+}
+
+/**
+ * Why the switch is fixed, or what it leaves outside the tunnel; one sentence, or undefined when there is nothing to add. An address only a node reads has none while the nodes follow
+ * the tunnel the site is on, since the node then reads it through that tunnel.
+ */
+export function tunnelHint (tunnel: SiteTunnel, browser?: BrowserTunnel): string | undefined {
   if (tunnel.unreadable) return UNREADABLE_HINT
-  if (tunnel.swarm) return SWARM_HINT
+  if (tunnel.nodeOnly && !nodesServe(tunnel, browser)) return nodeOnlyHint(tunnel.nodeOnlyBy ?? UNNAMED_INTEGRATION)
   return undefined
 }
 

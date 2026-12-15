@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME, VERSION_TEXT } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -23,7 +23,7 @@ import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
-import { isFolder, isPin } from './ipfs-keep-reply-shapes.js'
+import { isPin } from './ipfs-keep-reply-shapes.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
 import { ethTestSeam } from './test-seam.js'
@@ -65,8 +65,7 @@ function isProvenance (value: unknown): value is Provenance {
 function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity {
   if (!isRecord(value)) return false
   if ('identity' in value) return value.kind === undefined && typeof value['identity'] === 'string' && IDENTITY_TEXT.test(value['identity'])
-  if (value.kind === 'ddoc') return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
-  return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
+  return value.kind === 'ddoc' && typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
 }
 
 /** The name of the installed source that said it followed a hop: absent, or a short string the person can be shown. */
@@ -79,9 +78,7 @@ function isPointerStep (value: unknown): value is PointerStep {
   if (!isRecord(value)) return false
   switch (value.step) {
     case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance']) && (value['record'] === undefined || isRecordType(value['record']))
-    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
     case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
-    case 'swarm-feed': return typeof value['owner'] === 'string' && typeof value['topic'] === 'string' && typeof value['index'] === 'bigint' && typeof value['target'] === 'string'
     default: return false
   }
 }
@@ -160,6 +157,7 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['nameRow'] === undefined || (typeof value['nameRow'] === 'string' && NAME_HANDLE_PATTERN.test(value['nameRow']))) &&
     (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
+    (value['version'] === undefined || (typeof value['version'] === 'string' && VERSION_TEXT.test(value['version']))) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&
@@ -206,6 +204,13 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
 function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
   const { values } = reply
   return Array.isArray(values) && values.length <= MAX_DNSLINK_VALUES && values.every((value) => typeof value === 'string' && DNSLINK_VALUE_TEXT.test(value))
+}
+
+/** A spelling an integration gave, in the form a host label of its origin is made from, or the words it refused with: a host that lies is believed no more than the shapes allow. */
+function isCanonicalAnswer (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value['ok'] === true) return typeof value['name'] === 'string' && PROTOCOL_CANONICAL_NAME.test(value['name'])
+  return value['ok'] === false && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE && (value['refusal'] === undefined || (typeof value['refusal'] === 'string' && value['refusal'].length <= MAX_SOURCE_MESSAGE))
 }
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
@@ -347,13 +352,12 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'mount': return isSiteProvenance(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'record-fetch': return isCodeReply(value, isFetched)
-    case 'ipfs-folder': return isCodeReply(value, isFolder)
-    case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-outcome': return isNameOutcome(value)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
+    case 'canonical': return isCanonicalAnswer(value)
     default: return false
   }
 }

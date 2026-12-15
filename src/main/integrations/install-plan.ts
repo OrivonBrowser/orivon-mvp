@@ -25,6 +25,7 @@ import { hasReservedSchemePrefix } from '../../protocols/reserved-names.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { MAX_PROTOCOL_SCHEMES } from '../../standards/risk-table.js'
+import { readerChecks } from '../../standards/record-reading.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
@@ -164,10 +165,10 @@ function agentPanelRefusal (declaration: Integration, origin: string): Refusal |
   return entryCanonicalPath(origin, panel) === null ? agentPanelOutside(declaration.name, panel) : null
 }
 
-/** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
+/** A page cannot gather the content of a record type only a block-hashing reader checks (`readerChecks`): its bytes would reach the site unchecked, so only a source that asks a server may, and its report is no check of its own. */
 function pageContentRefusal (declaration: Integration): Refusal | null {
   if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
-  return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
+  return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && readerChecks(record)) ? pageHostedContentRecords(declaration.name) : null
 }
 
 /** A server named for a record type whose reader reads it from this computer alone: no row of the source would load anything. */
