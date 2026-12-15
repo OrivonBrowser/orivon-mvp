@@ -68,6 +68,49 @@ export function readsAlike (first: Attempt, second: Attempt): boolean {
 }
 
 /**
+ * The median time, in milliseconds, of `rounds` connects that the page showing `view` makes to `host:first` and to `host:second`, one after the other and in the other order each round, each timed in
+ * the page with `performance.now()` around the call (a socket that opened is closed again). A port that is held and a port that is closed are told apart by a page that can read this, unless both
+ * take the time a closed port takes.
+ */
+export async function medianConnectTimes (view: Page, serve: (js: string) => void, scriptUrl: string, host: string, first: number, second: number, rounds: number = 12): Promise<{ readonly first: number, readonly second: number }> {
+  return await asPage(view, serve, scriptUrl, async (target: string, one: number, two: number, count: number): Promise<{ first: number, second: number }> => {
+    const orivon = (window as unknown as { orivon: { net: { connect: (options: { host: string, port: number }) => Promise<{ close?: () => Promise<void> }> } } }).orivon
+    const take = async (port: number): Promise<number> => {
+      const began = performance.now()
+      try {
+        const socket = await orivon.net.connect({ host: target, port })
+        await socket.close?.()
+      } catch {
+        // A refusal is what is timed.
+      }
+      return performance.now() - began
+    }
+    const firsts: number[] = []
+    const seconds: number[] = []
+    for (let round = 0; round < count; round += 1) {
+      if (round % 2 === 0) {
+        firsts.push(await take(one))
+        seconds.push(await take(two))
+      } else {
+        seconds.push(await take(two))
+        firsts.push(await take(one))
+      }
+    }
+    const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
+    return { first: median(firsts), second: median(seconds) }
+  }, host, first, second, rounds)
+}
+
+/**
+ * Whether two median times are as close as two closed ports' are: within a quarter of the closed one's, and never under 5 ms. On Linux and macOS a refusal takes microseconds, far under that
+ * floor, through the page's own round trip, so this cannot fail there for a held port answered at once; it has its teeth where a refusal takes about a second (Windows). The Kolmogorov-Smirnov
+ * unit (`src/broker/tests/net-held-port-timing.test.ts`) is what sees a gap of microseconds, so a green run of this on Linux or macOS is no proof of the time claim.
+ */
+export function timesAlike (held: number, closed: number): boolean {
+  return Math.abs(held - closed) <= Math.max(0.25 * closed, 5)
+}
+
+/**
  * A loopback listener on `port` that counts the connections it is made and answers nothing, for a spec that must show a refusal kept every connection from a port: a refusal that is
  * gone shows as a count above zero. It listens on the IPv6 loopback as well when this computer has one, so a name that resolves to either address is counted.
  */
