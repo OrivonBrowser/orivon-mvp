@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { allowedTabChoice, ensureSiteSession, mustLeaveSession, keepSiteApart, sessionRoutesLike, setSiteRoutes, setSiteSessionEnsurer, siteProfileOf, sitePartitionForOrigin, sitePartitionForTab } from '../site-routes.js'
+import { allowedTabChoice, ensureSiteSession, mainFrameGuardAnswer, mustLeaveSession, keepSiteApart, sessionRoutesLike, setSiteRoutes, setSiteSessionEnsurer, siteProfileOf, sitePartitionForOrigin, sitePartitionForTab } from '../site-routes.js'
 import type { Profile } from '../site-partition.js'
 
 const SITE = 'https://news.example'
@@ -260,5 +260,20 @@ describe('whether a session sends a page as its own would', () => {
     setSiteRoutes({ profileFor: () => undefined, sentLikeItsOwn: like })
     expect(sessionRoutesLike('persist:direct-profile', `${SITE}/page`)).toBe(false)
     expect(like).toHaveBeenCalledWith('persist:direct-profile', SITE)
+  })
+})
+
+describe('the answer of a session\'s main-frame guard', () => {
+  it('passes what belongs in the session and cancels what must leave it', () => {
+    const current = { redirectURL: undefined }
+    expect(mainFrameGuardAnswer(() => false, current)).toBe(current)
+    expect(mainFrameGuardAnswer(() => true, current)).toEqual({ cancel: true })
+  })
+
+  it('cancels, and says so, a load it cannot judge', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(mainFrameGuardAnswer(() => { throw new Error('the tunnel is unread') }, {})).toEqual({ cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
   })
 })

@@ -7,20 +7,25 @@ import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { hostIsUnder } from '../scheme-mount.js'
-import type { SchemeMounter } from '../scheme-mount.js'
+import type { SchemeMounter, WordCounts } from '../scheme-mount.js'
 import { Sites } from '../sites.js'
 
 const CLAIM: SchemeClaim = { scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture Protocol' } }
 const site = (): MountedSite => ({ gatherer: 'p0123456789ab', root: { identity: 'fixproto:hello' }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })
 
-function harness (mount?: SchemeMounter['mount'], claim: SchemeClaim = CLAIM) {
+function harness (mount?: SchemeMounter['mount'], claim: SchemeClaim = CLAIM, readerCounts?: WordCounts, through?: SchemeMounter['through']) {
   const mounted: string[] = []
   const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [] })])
   registry.addresses.claimSchemes([claim])
-  const mounter: SchemeMounter = { mount: mount ?? (async (scheme, name) => { mounted.push(`${scheme}:${name}`); return site() }) }
-  const sites = new Sites(registry, Date.now, 5_000, undefined, undefined, undefined, undefined, undefined, undefined, undefined, mounter)
+  const mounter: SchemeMounter = { mount: mount ?? (async (scheme, name) => { mounted.push(`${scheme}:${name}`); return site() }), ...(through === undefined ? {} : { through }) }
+  const sites = new Sites(registry, Date.now, 5_000, undefined, undefined, undefined, undefined, undefined, undefined, undefined, mounter, undefined, undefined, readerCounts)
   return { sites, mounted, registry }
 }
+
+/** A page the row `READER` checked against the address the name is, as the walk of a typed address says it: the reader that hashes every block of its content. */
+const READER = 'p0123456789ab'
+const checkedSite = (): MountedSite => ({ ...site(), servedFrom: { source: 'ignored', checks: 'verified', checkedBy: { id: READER, name: 'Fixture Protocol' } } })
+const HOLD = { crossCheck: false, holdUnchecked: ['https'] } as const
 
 describe('a host under a scheme an integration claims', () => {
   it('is mounted through the row of the scheme, as unchecked content its row served, and not resolved as a name', async () => {
@@ -103,6 +108,51 @@ describe('a host under a scheme an integration claims, held for a broad grant no
     await expect(sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false, holdUnchecked: ['https'] })).rejects.toBeInstanceOf(SourceHeld)
     await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false })
     expect(mounted).toEqual(['fixproto:hello'])
+  })
+})
+
+describe('a host under a scheme an integration claims, whose page a row checked, held for a broad grant not confirmed', () => {
+  /** The scheme is read through its protocol's rows (`through`), whose walk says a row checked the page against its address. */
+  const checkedThrough = (mounted: string[] = []): SchemeMounter['through'] => async (scheme, name) => { mounted.push(`${scheme}:${name}`); return checkedSite() }
+
+  it('is mounted when main says the word of the row that checked it counts', async () => {
+    const asked: string[] = []
+    const { sites } = harness(undefined, CLAIM, async (row) => { asked.push(row); return true }, checkedThrough())
+    const record = await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, HOLD)
+    expect(record.site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: READER } })
+    expect(asked).toEqual([READER])
+  })
+
+  it('stays held, saying why, when main says the word of the row that checked it does not count', async () => {
+    const mounted: string[] = []
+    const { sites } = harness(undefined, CLAIM, async () => false, checkedThrough(mounted))
+    const held = await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, HOLD).catch((error: unknown) => error)
+    expect(held).toBeInstanceOf(SourceHeld)
+    expect(held).toMatchObject({ row: 'p0123456789ab', server: 'Fixture Protocol' })
+    expect((held as Error).message).toContain('rated too low to count')
+    expect(mounted).toEqual(['fixproto:hello'])
+  })
+
+  it('stays held when the table has no way to ask main', async () => {
+    const { sites } = harness(undefined, CLAIM, undefined, checkedThrough())
+    await expect(sites.get('hello.fixproto.orivon', 'https://a.example', false, false, HOLD)).rejects.toBeInstanceOf(SourceHeld)
+  })
+
+  it('asks main nothing when no hold is on, and mounts the page whatever its reader is rated', async () => {
+    const asked: string[] = []
+    const { sites } = harness(undefined, CLAIM, async (row) => { asked.push(row); return false }, checkedThrough())
+    const record = await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false })
+    expect(record.site.servedFrom).toMatchObject({ checks: 'verified' })
+    expect(asked).toEqual([])
+  })
+
+  it('asks main once for the mount the hold is made for, and not for the mount of the same page with no hold', async () => {
+    const asked: string[] = []
+    const { sites } = harness(undefined, CLAIM, async (row) => { asked.push(row); return true }, checkedThrough())
+    await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false })
+    await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, HOLD)
+    await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, HOLD)
+    expect(asked).toEqual([READER])
   })
 })
 

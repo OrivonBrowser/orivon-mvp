@@ -42,8 +42,8 @@ export interface NodeCall {
   /** Whom the call serves: "load of bisq.eth". */
   readonly onBehalfOf: string
   readonly deadlineMs: number
-  /** `'page'`: the call serves a page the person asked to open, and main keeps room for it beside the other calls. Absent: any other call. */
-  readonly lane?: Extract<FromHost, { type: 'code-call' }>['lane']
+  /** `'page'`: the call serves a page the person asked to open, and main keeps room for it beside the other calls. `'background'`: it serves a read main made for no tab, which the message says by `background`. Absent: any other call. */
+  readonly lane?: NonNullable<Extract<FromHost, { type: 'code-call' }>['lane']> | 'background'
   /** The tunnel whose profile the website this call is made for lives in. Absent: the website is in no tunnel's profile. */
   readonly route?: TunnelRoute
   /** Told the handles of the providers a name resolver's own reads went through (`code-reply` `provedBy`, absent when main named none): once, before the call resolves. */
@@ -120,7 +120,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
         function start (): void {
           waiting = false
           pending.set(id, { place, until: askedAt + deadlineMs, report: call.report, proof: call.proof, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
-          post({ type: 'code-call', id, code: call.code, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
+          post({ type: 'code-call', id, code: call.code, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.lane === 'background' ? { background: true as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
         }
         timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })

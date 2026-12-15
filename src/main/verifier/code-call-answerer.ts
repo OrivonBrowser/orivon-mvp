@@ -136,7 +136,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
         if (reply.ok) deps.replied?.(name, call.provider, reply.provedBy ?? [])
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, readThrough, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, readThrough, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.background === true ? { background: true as const } : {}), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
         (answer) => { finish(replyTo(id, answer, readers())) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )

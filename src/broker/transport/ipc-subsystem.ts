@@ -12,6 +12,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { createClosedPort } from '../adapters/closed-port.js'
 import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
@@ -20,7 +21,7 @@ import { foundNameJudge } from '../../main/route/found-domain-reading.js'
 import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
-import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
+import { QUIET_PORTS, heldNodePorts, keepClear, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { declaredListensOf } from '../../main/verifier/page-node.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationTestServers } from '../../main/route/integration-test-seam.js'
@@ -99,6 +100,11 @@ export const brokerIpcSubsystem: Subsystem = {
     const resolvers = chromiumResolvers(async (host) => await net.resolveHost(host))
     const foundNames = foundNameJudge(routes)
     const testServers = integrationTestServers(process.env)
+    // The loopback port a connection to a held port is dialled at, so the system answers it as it answers a closed port. It never lands where a listener is or may be: a port the browser or an installed integration's declaration holds.
+    const routeFront = (port: number): boolean => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
+    // Drawn from the quiet band the browser's own pickers draw from, which the system gives no outgoing connection and no `listen(0)` on its defaults, and those pickers skip it (`keepClear`): a route front or a listener of the browser's never lands on it.
+    const closedPort = createClosedPort((port) => verifierPorts().has(port) || heldNodePorts().has(port) || routeFront(port) || declaredListensOf(ctx).some((range) => port >= range.lo && port <= range.hi), { band: QUIET_PORTS })
+    keepClear(() => closedPort.current())
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
@@ -131,8 +137,10 @@ export const brokerIpcSubsystem: Subsystem = {
         verifier: verifierPorts,
         nodes: heldNodePorts,
         declared: () => declaredListensOf(ctx),
-        routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
+        routeFront,
+        closed: () => closedPort.current()
       }),
+      closedPort,
       now: realNow,
       fs: nodeFs(ctx.app.getPath('userData')),
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),

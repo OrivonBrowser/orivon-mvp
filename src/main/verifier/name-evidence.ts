@@ -362,7 +362,8 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
 
 /**
  * `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. A pin that records a name resolver holds the page to that row's rating, read now through `heldRowOf`
- * (`resolvedBy`), as the live mount of the name does.
+ * (`resolvedBy`), as the live mount of the name does. A pin of content its reader followed to a version of its own (`ContentAddress.followed`) records the address's id, which names no content, so the evidence says
+ * so (`CidEvidence.followed`) and the page is known by the hash of the bundle the pin kept.
  */
 export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined, heldRowOf: HeldRowOf = () => undefined, installed: InstalledRows = {}): NameEvidence {
   const term = address ? 'Address' : 'Name'
@@ -382,7 +383,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
         ? content.via === 'key' ? 'A key whose signed record named the content when it was kept offline' : content.followed === true ? `The address ${FOLLOWED_WORDS} when it was kept offline` : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
-    content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
+    content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(content.followed === true ? { followed: true as const } : {}) },
     loadedFrom: undefined,
     ...(content.resolver === undefined ? {} : { resolvedBy: pinnedResolverRow(content.resolver, held) }),
     ...(content.reader === undefined ? {} : { readBy: pinnedReaderRow(content.reader, installed) }),

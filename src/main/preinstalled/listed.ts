@@ -12,6 +12,7 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { SCORE_KEY } from '../integrations/builtins/scores.js'
 import { listenClaimsOf } from '../integrations/listen-claims.js'
 import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
@@ -124,6 +125,8 @@ export interface ListedReading {
   readonly look: ShippedLook
   /** The `package` block of each read packet's manifest, with the package name and origin the list pairs it with: none for a packet whose files were not read or whose manifest has no block. */
   readonly blocks: readonly CarriedBlock[]
+  /** The origins of the packets whose listed integrations include a Web3 Score provider: a score lookup made while a try of one of them is in hand waits for it (`joining.ts`). */
+  readonly providers: readonly string[]
 }
 
 /** What the build's own manifest says of a package it carries (`Manifest.package`), under the name and origin its list pairs. */
@@ -141,6 +144,8 @@ interface PacketReading {
   readonly look: PacketLook
   /** The manifest's `package` block, when the files were read and the manifest has one. */
   readonly info?: PackageInfo
+  /** The listed integrations include a Web3 Score provider. */
+  readonly providers?: true
   /** `read` when the files checked and were read; `unread` when they did not (the packet is still one the build ships); `absent` when the build embedded none for it. */
   readonly state: 'read' | 'unread' | 'absent'
 }
@@ -163,7 +168,8 @@ async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<
       return { ...without, origin, state: 'unread' }
     }
     const { manifest, listed } = found
-    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), state: 'read' }
+    const declarations = (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id))
+    return { origin, declarations, look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), ...(declarations.some((declaration) => declaration.type === SCORE_KEY) ? { providers: true as const } : {}), state: 'read' }
   } catch (error) {
     unreadPacket(site.folder, String(error), say)
     return { ...without, origin, state: 'unread' }
@@ -181,7 +187,8 @@ export async function readListed (packets: readonly ListedSite[], say: Say = toL
     const { origin, info } = each[at] ?? {}
     return origin === undefined || info === undefined ? [] : [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin, info }]
   })
-  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) }, blocks }
+  const providers = each.flatMap((one) => one.providers === true && one.origin !== undefined ? [one.origin] : [])
+  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) }, blocks, providers }
 }
 
 /** The declarations of the integrations the packets' listings name by id, read from the checked files. */

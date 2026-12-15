@@ -11,9 +11,9 @@ import { connect as netConnect, createServer } from 'node:net'
 import type { AddressInfo, Server, ServerOpts, Socket } from 'node:net'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
-import type { PortRange } from '../policy/bind.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
 import { bindAddressFor } from '../policy/bind-scope.js'
-import { countPorts, portAt, randomStart } from './port-pick.js'
+import { countPorts, portAt, randomStart, takenPortError } from './port-pick.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
 import { fail, isOrivonErrorLike, noFreePort } from '../errors.js'
@@ -274,6 +274,9 @@ function listenOne (server: Server, port: number, address: string): Promise<void
  * ./tls-listen-adapter.ts's secure listener, which differ only in what they
  * do with each connection.
  *
+ * A port `taken` names is tried as no other: it counts as an attempt and fails as a port
+ * another program holds does, so a named one answers `EADDRINUSE` and a random pick moves on.
+ *
  * IPv4 ONLY IN v0, matching `bindUdp`'s own scope note: nothing in the
  * corpus specifies dual-stack for a listening socket either, and IPv4
  * keeps this half of `net.*` consistent with the other.
@@ -282,7 +285,8 @@ export async function bindTcpServer (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
-  serverOptions: ServerOpts = {}
+  serverOptions: ServerOpts = {},
+  taken?: TakenPort
 ): Promise<{ readonly server: Server, readonly address: AddressInfo }> {
   if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
   const total = countPorts(ranges)
@@ -294,9 +298,15 @@ export async function bindTcpServer (
   const start = randomStart(total)
   const attempts = Math.min(LISTEN_BIND_ATTEMPTS, total)
   for (let attempt = 0; attempt < attempts && !signal.aborted; attempt += 1) {
+    const port = portAt(ranges, (start + attempt) % total)
+    // Asked outside the attempt's catch: a check that throws ends the bind, and nothing is open yet to close.
+    if (taken?.(port) === true) {
+      lastError = takenPortError()
+      continue
+    }
     const candidate = createServer(serverOptions)
     try {
-      await listenOne(candidate, portAt(ranges, (start + attempt) % total), bindAddress)
+      await listenOne(candidate, port, bindAddress)
       server = candidate
       lastError = undefined
       break
@@ -364,8 +374,8 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
  * queued raw for the app's next read.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope) => {
-  const { server: bound, address } = await bindTcpServer(ranges, signal, scope)
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, taken) => {
+  const { server: bound, address } = await bindTcpServer(ranges, signal, scope, {}, taken)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
   bound.on('connection', (socket) => {

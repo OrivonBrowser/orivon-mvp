@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { OWN_READ_HEADER } from '../content-root.js'
+import { BACKGROUND_READ_HEADER, OWN_READ_HEADER } from '../content-root.js'
 import { asOwnRead, ownReadToken } from '../own-read.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -48,6 +48,46 @@ describe('the mark on the main process\'s own reads of a host a protocol serves'
     const given = { accept: '*/*' }
     asOwnRead('https://kept.eth/', given)
     expect(given).toEqual({ accept: '*/*' })
+  })
+})
+
+describe('the mark on a read made for no tab', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is added beside the own-read mark, on a read of a name a front decided content, only when the read is about no website', () => {
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
+    expect(asOwnRead('https://kept.eth/provider.json', { accept: '*/*' }, { background: true })).toEqual({ accept: '*/*', [OWN_READ_HEADER]: ownReadToken(), [BACKGROUND_READ_HEADER]: '1' })
+    expect(asOwnRead('https://kept.eth/provider.json', { accept: '*/*' })).toEqual({ accept: '*/*', [OWN_READ_HEADER]: ownReadToken() })
+    expect(asOwnRead('https://kept.eth/provider.json', {}, {})).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
+  })
+
+  it('is added to a read of an address under the suffix, with no decision', () => {
+    expect(asOwnRead('https://ipfs.orivon/', {}, { background: true })).toEqual({ [OWN_READ_HEADER]: ownReadToken(), [BACKGROUND_READ_HEADER]: '1' })
+  })
+
+  it.each([
+    ['a name nobody has decided yet', 'https://undecided.eth/provider.json'],
+    ['an ordinary site', 'https://example.com/provider.json'],
+    ['a plain http address', 'http://kept.eth/provider.json'],
+    ['a text that is no address', 'not a url']
+  ])('is never added alone: a read of %s carries neither mark', (_what, url) => {
+    expect(asOwnRead(url, { accept: '*/*' }, { background: true })).toEqual({ accept: '*/*' })
+  })
+
+  it('is never added to a host the chain answered with an address or the engine', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    for (const decision of ['address', 'engine'] as const) {
+      NAME_ROUTER.record('third.eth', decision, undefined)
+      expect(asOwnRead('https://third.eth/provider.json', {}, { background: true }), decision).toEqual({})
+    }
+  })
+
+  it('is dropped from the headers given when the read does not ask for it, whatever its spelling, so a copy never travels alone or outlives the choice', () => {
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
+    const given = { 'X-Orivon-Background-Read': '1', accept: '*/*' }
+    expect(asOwnRead('https://kept.eth/provider.json', given)).toEqual({ accept: '*/*', [OWN_READ_HEADER]: ownReadToken() })
+    expect(asOwnRead('https://undecided.eth/provider.json', given, { background: true })).toEqual({ accept: '*/*' })
+    expect(given).toEqual({ 'X-Orivon-Background-Read': '1', accept: '*/*' })
   })
 })
 
