@@ -5,6 +5,7 @@
 // SOCKS port and the SOCKS port of a tunnel integration are held node ports.
 
 import { parsePrincipal } from '../policy/principal.js'
+import type { OwnLoopbackPort } from '../broker-options.js'
 
 /** A range of loopback ports an installed integration's declaration says its page holds, and the principal that holds it (`declaredListens` narrows what a declaration says to what it must hold). */
 export interface DeclaredListenRange {
@@ -22,6 +23,8 @@ export interface OwnLoopbackSources {
   readonly declared: () => readonly DeclaredListenRange[]
   /** Whether a route front (an app's, a website's or a temporary tab's) listens on `port`. */
   readonly routeFront: (port: number) => boolean
+  /** The loopback port the broker keeps free of every listener, which a held port is dialled as (`CreateBrokerOptions.closedPort`), or none while none is picked. */
+  readonly closed?: () => number | undefined
 }
 
 /**
@@ -39,10 +42,22 @@ function ofSamePackage (declarer: string, caller: string): boolean {
  * Whether `caller` may not dial or bind `port` on this machine. Orivon's own listeners are refused to every caller. A port an installed integration's
  * declaration holds is refused to every caller but the integrations whose ranges cover it and the other integrations of their packages (same origin), whatever grant the caller holds: a
  * caller that names no principal is refused it too. A port two declarations hold is open to both, so neither is kept off its own listener. That a caller's own `tcp.connect` pattern
- * names the port opens nothing here: the broker checks that grant separately, for any port.
+ * names the port opens nothing here: the broker checks that grant separately, for any port. The closed port is held for every caller, the integration whose range covers it
+ * included (its pick avoids every declared range), so nobody can listen on it and watch the dials to it arrive.
+ *
+ * `snapshot(caller)` reads the verifier's ports, the nodes' and the declarations once and answers for any number of ports from that read (a route front and the closed port are asked per
+ * port, a lookup and no walk): a bind that tries up to 64 ports asks it once per call, where the check above rebuilds the declarations at each ask. Both answer for the same sources, the
+ * closed port among them, so a bind loop finds the closed port taken as a dial to it is told it is held.
  */
-export function ownLoopbackPortCheck (sources: OwnLoopbackSources): (port: number, caller: string) => boolean {
-  return (port, caller) => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || heldAgainst(sources.declared(), port, caller)
+export function ownLoopbackPortCheck (sources: OwnLoopbackSources): OwnLoopbackPort {
+  const check = (port: number, caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(sources.declared(), port, caller)
+  const snapshot = (caller: string): ((port: number) => boolean) => {
+    const verifier = sources.verifier()
+    const nodes = sources.nodes()
+    const declared = sources.declared()
+    return (port) => verifier.has(port) || nodes.has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(declared, port, caller)
+  }
+  return Object.assign(check, { snapshot })
 }
 
 /** Whether a range covers `port` and none of the ranges that do is `caller`'s, or its package's. */
