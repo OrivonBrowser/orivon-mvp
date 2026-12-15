@@ -26,6 +26,8 @@ describe('the address a feed is read by', () => {
     ['an ENS name', 'catalogue.eth', 'name'],
     ['a name under another top-level domain', 'catalogue.fixturens', 'name'],
     ['an ipfs:// name', 'ipfs://catalogue.orivonstack.eth', 'name'],
+    ['a name under a top-level domain the browser keeps for itself', 'catalogue.example', 'invalid'],
+    ['a name a URL parser refuses', 'xn--a.fixturens', 'invalid'],
     ['a CID with a path', `ipfs://${CID}/list.json`, 'invalid'],
     ['a short CID', 'ipfs://bafy', 'invalid'],
     ['nothing', '', 'invalid']
@@ -38,12 +40,12 @@ describe('the address a site is added from', () => {
   it('is the https origin of a name, and none for a content address', () => {
     expect(addableUrl('node.orivonstack.eth')).toBe('https://node.orivonstack.eth/')
     expect(addableUrl(`ipfs://${CID}`)).toBeUndefined()
-    expect(addableUrl('https://node.example')).toBeUndefined()
+    expect(addableUrl('https://node.fixturens')).toBeUndefined()
   })
 
   it('is the https origin of a name under any top-level domain, by its shape alone', () => {
     expect(addableUrl('node.fixturens')).toBe('https://node.fixturens/')
-    expect(addableUrl('deep.node.example')).toBe('https://deep.node.example/')
+    expect(addableUrl('deep.node.fixturens')).toBe('https://deep.node.fixturens/')
     expect(addableUrl('node.xn--p1ai')).toBe('https://node.xn--p1ai/')
   })
 
@@ -53,6 +55,12 @@ describe('the address a site is added from', () => {
     ['a name with a port', 'node.fixturens:8080'],
     ['a name with a path', 'node.fixturens/app'],
     ['a name with a hyphen at the end of a label', 'node-.fixturens'],
+    ['a name with a hyphen at the start of a label', '-node.fixturens'],
+    ['a label a URL parser refuses (invalid punycode)', 'xn--a.fixturens'],
+    ['a name under a top-level domain the browser keeps for itself', 'node.example'],
+    ['a name under localhost', 'node.localhost'],
+    ['a name under a home-network domain', 'node.local'],
+    ['a name of ten labels', 'a.b.c.d.e.f.g.h.i.fixturens'],
     ['a top-level domain that starts with a digit', 'node.1fixturens'],
     ['upper case', 'Node.fixturens'],
     ['a name past 253 characters', `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.${'e'.repeat(20)}.fixturens`],
@@ -167,10 +175,12 @@ describe('parsing a feed', () => {
 
   it('leaves out an entry it cannot read and keeps the rest', () => {
     const parsed = parseCatalogueFeed(feedOf(
-      { address: 'https://node.example/app', name: 'A web address with a path' },
-      { address: 'http://node.example/', name: 'A plain http address' },
-      { address: 'https://node.example:8443/', name: 'A web address with a port' },
+      { address: 'https://node.fixturens/app', name: 'A web address with a path' },
+      { address: 'http://node.fixturens/', name: 'A plain http address' },
+      { address: 'https://node.fixturens:8443/', name: 'A web address with a port' },
       { address: `ipfs://${CID}/path`, name: 'A path' },
+      { address: 'node.example', name: 'A name under a top-level domain the browser keeps for itself' },
+      { address: 'https://xn--a.fixturens/', name: 'A name a URL parser refuses' },
       { address: `ipfs://${CID}` },
       { address: `ipfs://${CID}`, name: 'x'.repeat(81) },
       { address: `ipfs://${CID}`, name: 'Too much', summary: 's'.repeat(281) },
@@ -195,10 +205,10 @@ describe('parsing a feed', () => {
     const parsed = parseCatalogueFeed(feedOf(
       { address: 'node.fixturens', name: 'Bare' },
       { address: 'ipfs://other.fixturens', name: 'As ipfs' },
-      { address: 'https://third.example/', name: 'Over https' },
+      { address: 'https://third.fixturens/', name: 'Over https' },
       { address: 'fourth.eth', name: 'Dot eth' }
     ))
-    expect(parsed.ok && parsed.feed.entries.map((item) => item.address)).toEqual(['node.fixturens', 'other.fixturens', 'third.example', 'fourth.eth'])
+    expect(parsed.ok && parsed.feed.entries.map((item) => item.address)).toEqual(['node.fixturens', 'other.fixturens', 'third.fixturens', 'fourth.eth'])
   })
 
   it('keeps the first of two entries at one address', () => {
