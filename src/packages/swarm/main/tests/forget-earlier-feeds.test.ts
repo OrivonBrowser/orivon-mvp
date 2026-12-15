@@ -14,11 +14,11 @@ import { createFakeKeyring } from '../../../../main/passwords/dev-password-stora
 import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { clearReportSections } from '../../../../main/diagnostics/package-sections.js'
 import { lendSiteDeleted, tellSiteDeleted } from '../../../../main/web3site-data/site-deleted-hook.js'
-import { FEED_CARRY_PATH, FEED_RECORDS_FILE, SWARM_NODE_ID } from '../../integration/declaration.js'
+import { FEED_CARRY_PATH, FEED_OWED_FILE, FEED_RECORDS_FILE, SWARM_NODE_ID } from '../../integration/declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { callerHash } from '../../publisher/feed-limits.js'
 import { createFeedKeys, feedIdOf } from '../../publisher/feed-keys.js'
-import { feedCarryOffer, forgetEarlierFeeds } from '../feed-carry.js'
+import { feedCarryOffer, forgetEarlierFeeds, forgetFeedsOfHashes } from '../feed-carry.js'
 import type { FeedCarryDeps } from '../feed-carry.js'
 import { registerSwarmPackage } from '../index.js'
 import { lendFeedCarry, lendFeedForget } from '../lend-feed-carry.js'
@@ -31,7 +31,7 @@ vi.mock('../../../../main/diagnostics/problem-hook.js', () => ({ noteProblem: (p
 // The real drop, until a test makes it fail.
 vi.mock('../feed-carry.js', async (original) => {
   const actual = await original<typeof import('../feed-carry.js')>()
-  return { ...actual, forgetEarlierFeeds: vi.fn(actual.forgetEarlierFeeds) }
+  return { ...actual, forgetEarlierFeeds: vi.fn(actual.forgetEarlierFeeds), forgetFeedsOfHashes: vi.fn(actual.forgetFeedsOfHashes) }
 })
 
 const GARDEN = 'https://garden.example'
@@ -243,6 +243,7 @@ describe('the package\'s door for a Delete', () => {
     clearHostOffers()
     clearReportSections()
     vi.mocked(forgetEarlierFeeds).mockClear()
+    vi.mocked(forgetFeedsOfHashes).mockClear()
   })
 
   it('drops the records of the principals a Delete tells it ended, and counts them in the report', async () => {
@@ -278,6 +279,105 @@ describe('the package\'s door for a Delete', () => {
     expect(notes.map((note) => note.code)).toEqual(['feeds-not-forgotten'])
     expect(JSON.stringify(notes)).not.toContain('garden')
     expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+  })
+
+  describe('a drop that failed', () => {
+    const owedOf = (folder: string): unknown => existsSync(join(folder, FEED_OWED_FILE)) ? JSON.parse(readFileSync(join(folder, FEED_OWED_FILE), 'utf8')) : undefined
+    const moveOf = (folder: string, known: readonly string[]): ReturnType<typeof feedCarryOffer> => feedCarryOffer({
+      folder, principals: async () => known, siteIdOf: (principal) => `id:${principal}`, vault: () => openVault(folder),
+      seal: async (plain) => plain, open: async (sealed) => sealed, notReady: () => false, note: () => {}, say: () => {}, refuse: () => {}
+    })
+    const offeredIds = async (offer: Awaited<ReturnType<ReturnType<typeof feedCarryOffer>>>): Promise<string[]> => {
+      if (offer === undefined || offer === OFFER_NOT_READY || 'failed' in offer) return []
+      const body = await new Response(await offer.read(offer.offered.files[0]?.path ?? '')).text()
+      return Object.keys((JSON.parse(body) as { entries: Record<string, string> }).entries).sort()
+    }
+    const shopsRecords = (): string[] => ['main', 'blog'].map((label) => feedIdOf('id:' + SHOP, label)).concat(`fb-${callerHash('id:' + SHOP)}`).sort()
+
+    it('is written down by the hash of the principal and by nothing else, and the move offers no record of it while it is owed', async () => {
+      const folder = await earlierProfile([GARDEN, SHOP])
+      vi.mocked(forgetEarlierFeeds).mockRejectedValueOnce(new Error(`disk, for ${GARDEN}`))
+      const { section } = lent(folder)
+      tellSiteDeleted([GARDEN])
+      await vi.waitFor(() => { expect(section()['earlierFeeds']).toEqual({ failed: 1 }) })
+      await vi.waitFor(() => { expect(owedOf(folder)).toEqual({ owed: [callerHash(GARDEN)] }) })
+      expect(readFileSync(join(folder, FEED_OWED_FILE), 'utf8')).not.toContain('garden')
+      // The site is added again: the browser knows its principal once more, and its leftover record is not handed to the id the new one is given.
+      expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+      expect(await offeredIds(await moveOf(folder, [GARDEN, SHOP])())).toEqual(shopsRecords())
+    })
+
+    it('keeps the move from offering any record of a principal the owed list names, and offers every other', async () => {
+      const folder = await earlierProfile([GARDEN, SHOP])
+      writeFileSync(join(folder, FEED_OWED_FILE), JSON.stringify({ owed: [callerHash(GARDEN)] }))
+      expect(await offeredIds(await moveOf(folder, [GARDEN, SHOP])())).toEqual(shopsRecords())
+      expect(await moveOf(folder, [GARDEN])()).toBeUndefined()
+      rmSync(join(folder, FEED_OWED_FILE))
+      expect(await offeredIds(await moveOf(folder, [GARDEN, SHOP])())).toHaveLength(6)
+    })
+
+    it('is tried again when the package registers, and the entry goes once the records do', async () => {
+      const folder = await earlierProfile([GARDEN, SHOP])
+      vi.mocked(forgetEarlierFeeds).mockRejectedValueOnce(new Error('disk'))
+      const first = lent(folder)
+      tellSiteDeleted([GARDEN])
+      await vi.waitFor(() => { expect(owedOf(folder)).toEqual({ owed: [callerHash(GARDEN)] }) })
+      expect(first.section()['earlierFeeds']).toEqual({ failed: 1 })
+      // The next start.
+      lendSiteDeleted(NODE, () => {})()
+      const second = lent(folder)
+      await vi.waitFor(() => { expect(recordsOf(folder, GARDEN)).toEqual([]) })
+      await vi.waitFor(() => { expect(owedOf(folder)).toBeUndefined() })
+      expect(recordsOf(folder, SHOP)).toHaveLength(3)
+      expect(second.section()['earlierFeeds']).toEqual({ dropped: 3 })
+      expect(vi.mocked(forgetFeedsOfHashes)).toHaveBeenCalledWith(expect.anything(), folder, [callerHash(GARDEN)])
+    })
+
+    it('stays owed when the retry fails too, and is counted and noted again, with no principal in either', async () => {
+      const folder = await earlierProfile([GARDEN])
+      writeFileSync(join(folder, FEED_OWED_FILE), JSON.stringify({ owed: [callerHash(GARDEN)] }))
+      vi.mocked(forgetFeedsOfHashes).mockRejectedValueOnce(new Error(`disk, for ${GARDEN}`))
+      const { section } = lent(folder)
+      await vi.waitFor(() => { expect(section()['earlierFeeds']).toEqual({ failed: 1 }) })
+      expect(owedOf(folder)).toEqual({ owed: [callerHash(GARDEN)] })
+      expect(recordsOf(folder, GARDEN)).toHaveLength(3)
+      expect(notes.map((note) => note.code)).toEqual(['feeds-not-forgotten'])
+      expect(JSON.stringify([section(), notes])).not.toContain('garden')
+    })
+
+    it('is cleared by a later drop that succeeds for the same principal, and no other entry goes with it', async () => {
+      const folder = await earlierProfile([GARDEN, SHOP])
+      lent(folder)
+      // The retry at registration finds nothing owed; the entries are written after it.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      writeFileSync(join(folder, FEED_OWED_FILE), JSON.stringify({ owed: [callerHash(GARDEN), callerHash(SHOP)] }))
+      tellSiteDeleted([GARDEN])
+      await vi.waitFor(() => { expect(recordsOf(folder, GARDEN)).toEqual([]) })
+      await vi.waitFor(() => { expect(owedOf(folder)).toEqual({ owed: [callerHash(SHOP)] }) })
+      expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    })
+
+    it('is cleared at registration when the earlier file is no longer there, without opening anything', async () => {
+      const folder = mkdtempSync(join(tmpdir(), 'orivon-swarm-forget-'))
+      folders.push(folder)
+      writeFileSync(join(folder, FEED_OWED_FILE), JSON.stringify({ owed: [callerHash(GARDEN)] }))
+      lent(folder)
+      await vi.waitFor(() => { expect(owedOf(folder)).toBeUndefined() })
+      expect(vi.mocked(forgetFeedsOfHashes)).not.toHaveBeenCalled()
+    })
+
+    it('stops the move when the owed list cannot be read, is counted at registration, and is never replaced by a Delete that fails', async () => {
+      const folder = await earlierProfile([GARDEN, SHOP])
+      writeFileSync(join(folder, FEED_OWED_FILE), 'not json')
+      const { section } = lent(folder)
+      await vi.waitFor(() => { expect(section()['earlierFeeds']).toEqual({ failed: 1 }) })
+      expect(await moveOf(folder, [GARDEN, SHOP])()).toBeUndefined()
+      vi.mocked(forgetEarlierFeeds).mockRejectedValueOnce(new Error('disk'))
+      tellSiteDeleted([SHOP])
+      await vi.waitFor(() => { expect(section()['earlierFeeds']).toEqual({ failed: 2 }) })
+      expect(readFileSync(join(folder, FEED_OWED_FILE), 'utf8')).toBe('not json')
+      expect(recordsOf(folder, SHOP)).toHaveLength(3)
+    })
   })
 
   describe('once the package is registered', () => {
