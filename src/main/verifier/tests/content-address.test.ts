@@ -183,8 +183,14 @@ describe('contentAddressOf', () => {
       const swarm = { ...verified, record: 'bzz' as const }
       const feed = (version: string | undefined): SiteProvenance => ({ ...typed(hop(swarmContent(reference)), swarm, `cid:${reference}`), ...(version === undefined ? {} : { version }) })
 
-      it('keeps the address as followed content, and as the same CID the address names, never as the content\'s own hash', () => {
-        expect(contentAddressOf(feed(update))).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true })
+      it('keeps the address as followed content, and as the same CID the address names, never as the content\'s own hash, with the version it was followed to', () => {
+        expect(contentAddressOf(feed(update))).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true, version: update })
+      })
+
+      it('keeps the version of each update the feed stands at, so a later read of the same address says whether it moved', () => {
+        const other = `bah5acgza${'c'.repeat(52)}`
+        expect(contentAddressOf(feed(update))).not.toEqual(contentAddressOf(feed(other)))
+        expect(contentAddressOf(feed(other))).toMatchObject({ identity: `cid:${reference}`, followed: true, version: other })
       })
 
       it('keeps an address whose version is its own content, or that names none, as the fixed content it was', () => {
@@ -192,6 +198,7 @@ describe('contentAddressOf', () => {
           const address = contentAddressOf(feed(version))
           expect(address, String(version)).toEqual({ identity: `cid:${reference}`, type: 'bzz', via: 'content', pointersVerified: true })
           expect(address, String(version)).not.toHaveProperty('followed')
+          expect(address, String(version)).not.toHaveProperty('version')
         }
       })
 

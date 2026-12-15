@@ -115,6 +115,11 @@ export interface ContentAddress {
    * shown as followed content, never as fixed. Absent: the identity is the content's own hash, as a record names it. Never beside a key, whose content is the reader's word already, and only in the shape of schema 2.
    */
   readonly followed?: true
+  /**
+   * With `followed`: the state of the content its reader found when the bundle was read (a feed's update, as the reader names it), which is what the content was at then. The identity stays the same while the content moves, so
+   * an update check holds it against the one the name gives now, and a moved feed is an update as a moved name is. Absent for a followed pin written before it was kept: such a pin cannot be told from a moved feed, and the check reads it once.
+   */
+  readonly version?: string
 }
 
 /** The content id of a pin's content: the value of its `cid` form; none for no content. */
@@ -164,7 +169,9 @@ export function parseContentAddress (raw: unknown, schema: 1 | 2 = PIN_SCHEMA_VE
   if (reader === null || (reader !== undefined && pointersVerified)) return null
   const followed = ownProperty(raw, 'followed', (v): v is true => v === true)
   if (Object.hasOwn(raw, 'followed') && (followed === undefined || schema === 1 || named.via === 'key')) return null
-  return { identity: named.identity, type: named.type, via: named.via, pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(followed === undefined ? {} : { followed }), ...(named.record === undefined ? {} : { record: named.record }) }
+  const version = ownProperty(raw, 'version', isString)
+  if (Object.hasOwn(raw, 'version') && (version === undefined || followed === undefined || !IDENTITY_TEXT.test(version))) return null
+  return { identity: named.identity, type: named.type, via: named.via, pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(followed === undefined ? {} : { followed }), ...(version === undefined ? {} : { version }), ...(named.record === undefined ? {} : { record: named.record }) }
 }
 
 interface Named { readonly identity: ContentAddress['identity'], readonly type: string, readonly via: ContentAddress['via'], readonly record?: TextRecordType }
