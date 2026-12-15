@@ -6,6 +6,7 @@
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { contentCid } from '../../broker/policy/pin.js'
+import type { ContentAddress, PinRecord } from '../../broker/policy/pin.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import type { LoadResult, LoadUpdateAvailable } from '../../loader/index.js'
 import type { QuietOffer, UpdateOfferRecord } from '../../loader/update-offer.js'
@@ -113,6 +114,13 @@ const cidId = (cid: string): string | undefined => {
   return value === undefined ? undefined : scoreIdOf({ kind: 'cid', value })
 }
 
+/**
+ * The identifier the Web3 Score providers file an installed app's pinned content under: its content id, or, when its address follows content to versions of its own (`ContentAddress.followed`, a feed), the hash of
+ * the bundle the pin kept, since the address's own id names a pointer and a verdict on one update is none on the next.
+ */
+const pinnedIdOf = (pin: Pick<PinRecord, 'bundleHash'>, content: ContentAddress): string | undefined =>
+  content.followed === true ? scoreIdOf({ kind: 'bundle-hash', value: pin.bundleHash }) : cidId(contentCid(content))
+
 export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
   const { loader, broker } = deps.outcome
   const offers = new Map<string, UpdateOffer>()
@@ -127,7 +135,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
   async function judge (result: LoadUpdateAvailable): Promise<UpdateOffer> {
     const origin = result.canonicalOrigin
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
-    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(contentCid(pin.content)))
+    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(pinnedIdOf(pin, pin.content))
     const at = shownAt(origin, cidId(result.toCid), false)
     const unproven = unprovenByOf(result, deps.resolverWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({

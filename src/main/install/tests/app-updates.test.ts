@@ -52,11 +52,15 @@ function rig (options: {
   applying?: Promise<void>
   nodeRowOf?: NodeRowOf
   heldRowOf?: HeldRowOf
+  /** The pin the loader holds for the app; the default is a pin of an address that is the content's own hash. */
+  pin?: PinRecord
+  /** Filled with every identifier a verdict is asked under, in order. */
+  asked?: (string | undefined)[]
 } = {}): Rig {
   const events: string[] = []
   const manifest = { ...manifestWith('1.0.1'), domain: HOST }
   const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, {
-    pinFor: async () => PIN,
+    pinFor: async () => options.pin ?? PIN,
     applyUpdate: async () => { events.push('apply'); await options.applying; return options.applied ?? { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: { root: 'sha256:' + 'b'.repeat(64), assets: [] }, entries: [], declaration: undefined, content: { identity: `cid:${TO}`, type: 'ipfs', via: 'content', pointersVerified: true } } },
     installFetched: async () => installedResult(manifest) as never,
     quietOffers: async () => ({ quiet: options.quiet ?? [] })
@@ -74,7 +78,7 @@ function rig (options: {
   const capabilityPrompt = vi.fn(async () => true)
   const deps: AppUpdatesDeps = {
     outcome: { broker: fakeBroker({ versionFloor: options.floor ?? '1.0.0', grants: [grant()] }), loader, capabilityPrompt },
-    verdictFor: async () => options.verdict ?? judged(3),
+    verdictFor: async (id) => { options.asked?.push(id); return options.verdict ?? judged(3) },
     prompts,
     coverTabs: (origin, offer) => {
       events.push('cover')
@@ -92,6 +96,23 @@ function rig (options: {
   updates.onChange(() => { changes.push(changes.length) })
   return { updates, prompts, loader, reloaded, events, covered, changes, capabilityPrompt }
 }
+
+describe('the verdict on the version in use', () => {
+  const FOLLOWED_PIN: PinRecord = { ...PIN, content: { identity: `cid:${FROM}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true } }
+
+  it('is asked under the pin\'s content id when its address is the content\'s own hash', async () => {
+    const asked: (string | undefined)[] = []
+    await rig({ asked }).updates.offered(available())
+    expect(asked).toEqual([`cid:${TO}`, `cid:${FROM}`])
+  })
+
+  it('is asked under the hash of the bundle the pin kept when its address follows content to versions of its own, never under the address\'s id', async () => {
+    const asked: (string | undefined)[] = []
+    await rig({ asked, pin: FOLLOWED_PIN }).updates.offered(available())
+    expect(asked).toEqual([`cid:${TO}`, FOLLOWED_PIN.bundleHash])
+    expect(asked).not.toContain(`cid:${FROM}`)
+  })
+})
 
 describe('a verified update', () => {
   it('asks, and Yes installs it, reloads every tab on the origin and clears the offer', async () => {

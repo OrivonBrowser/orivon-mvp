@@ -1,8 +1,9 @@
-import { CID_PATTERN, identityOfCid } from '../../broker/policy/pin.js'
+import { CID_PATTERN, contentCid, identityOfCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { readPointerOf } from '../../protocols/resolution/record-address.js'
 import { HELIOS, followedVersion, pinnedRootId } from '../../protocols/resolution/records.js'
 import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
+import { canonicalContentId } from '../../standards/content-id.js'
 import { checkReport } from '../../standards/record-identity.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -83,4 +84,14 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
     ...(kept.followed === undefined ? {} : { followed: kept.followed }),
     pointersVerified: kept.keyedByReader === undefined && pointerChainVerdict(provenance.pointers).verified
   }
+}
+
+/**
+ * The content id a Web3 score of what `address` records is filed under: the content id the address records, or, for an address its reader followed to a version of its own (`ContentAddress.followed`: a feed, whose
+ * identity names a pointer that stays the same while the content moves), the version the mount read, the hash of the content now. Undefined when that version is no content id, which names nothing a provider could be asked about.
+ */
+export function scoredCidOf (provenance: Pick<SiteProvenance, 'root' | 'version'>, address: ContentAddress): string | undefined {
+  if (address.followed !== true) return contentCid(address)
+  const version = followedVersion(provenance.root, provenance.version)
+  return version === undefined ? undefined : canonicalContentId(version)
 }

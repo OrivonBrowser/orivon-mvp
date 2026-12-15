@@ -10,7 +10,8 @@ import { createSiteEvidence } from '../site-evidence.js'
 // A typed address of a scheme an integration claims, with no pin, is worded by `protocolNameEvidence`. When the mount followed the content to a version of its own (a feed: `SiteProvenance.version`) the
 // address names content its reader followed to the latest version it found, never the content's own hash, in the words a kept copy of a typed address uses, and the check is worded as one of the version it found, never of the address. Only the words change: never what the page is judged by.
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
+const SWARM = 'bah5acgza3ujh6kocl5rkvfvb2xsdbnf5izjsempqppvos36heebtnky2iqnq'
+const UPDATE = 'bah5acgzak4cqwouzzalomy7vbw7stlnngd4gq4tuzag7giqm5ht67mffvv2q'
 const NOW = 1_790_000_000_000
 const CLAIM = 'pclaim000001'
 const READER = { id: 'https://reader.example#reader@bzz', name: 'Swarm reader' }
@@ -61,6 +62,16 @@ describe('the evidence of a typed address whose mount followed the content to a 
     expect(plain.rows.find((row) => row.term === 'Checked')?.value).toBe('1 minute ago: the shape and bounds of each answer, and every byte against the address by the word of Swarm reader')
     expect(followed.loadedFrom).toMatchObject({ row: CLAIM, tone: 'ok', text: 'Swarm reader · verified', checkedBy: { row: READER.id, name: READER.name }, protocol: { scheme: 'bzz', address: ADDRESS } })
     expect(followed.rows.filter((row) => !['Mount reads', 'Checked'].includes(row.term))).toEqual(plain.rows.filter((row) => !['Mount reads', 'Checked'].includes(row.term)))
+  })
+
+  it('knows a page a reader checked by the version it found when the address is a Swarm reference, and by the address as before when it is not followed', () => {
+    const swarm = (overrides: Partial<SiteProvenance>): SiteProvenance => feed({ root: { identity: `cid:${SWARM}` }, pointers: [{ step: 'contenthash', name: SWARM, pointer: swarmContent(SWARM), provenance: { via: 'address' } }], ...overrides })
+    const followed = protocolNameEvidence(swarm({ version: UPDATE }), { ...page, name: SWARM }, NOW, false)
+    expect(followed.content).toEqual({ source: 'live', cid: UPDATE, pointersVerified: true })
+    expect(mountReads(followed)).toBe(`cid:${SWARM}; the address ${FOLLOWED}`)
+    expect(protocolNameEvidence(swarm({}), { ...page, name: SWARM }, NOW, false).content).toEqual({ source: 'live', cid: SWARM, pointersVerified: true })
+    // A reader whose word does not count checked nothing: the page is known by its address, which no update changes.
+    expect(protocolNameEvidence(swarm({ version: UPDATE }), { ...page, name: SWARM }, NOW, false, false).content).toMatchObject({ address: `bzz://${SWARM}` })
   })
 
   it('says nothing of it for a document another row served, which takes nothing of the mount, its version included', () => {

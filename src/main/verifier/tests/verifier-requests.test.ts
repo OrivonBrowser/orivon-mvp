@@ -6,6 +6,10 @@ import type { Profile } from '../../route/site-partition.js'
 import { ListeningGate } from '../listening-gate.js'
 import { IDLE_RETRIES, codePartition, createVerifierRequests } from '../verifier-requests.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { useReaderWordRule } from '../reader-word.js'
+import { checkedByReader } from './reader-checked.test-helpers.js'
 
 /** A CID written the one way a read of content by id spells it. */
 const READ_CID = `b${'a'.repeat(58)}`
@@ -140,6 +144,46 @@ describe('verifierContentAddress', () => {
     const { request, requests } = setup()
     expect(await requests.verifierContentAddress('https://example.com')).toBeUndefined()
     expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('verifierNameContentCid', () => {
+  const FEED = 'bah5acgza3ujh6kocl5rkvfvb2xsdbnf5izjsempqppvos36heebtnky2iqnq'
+  const UPDATE = 'bah5acgzak4cqwouzzalomy7vbw7stlnngd4gq4tuzag7giqm5ht67mffvv2q'
+  /** A name that leads to a Swarm feed, mounted by a reader that hashes every block. */
+  const mounted = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => ({
+    host: 'feed.eth', resolver: 'ens', root: { identity: `cid:${FEED}` },
+    pointers: [{ step: 'contenthash', name: 'feed.eth', pointer: swarmContent(FEED), provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
+    ddoc: { status: 'met', refusals: [] }, mountedAt: 0, servedFrom: checkedByReader('bzz'), ...overrides
+  })
+  const cidOf = async (reply: SiteProvenance): Promise<string | undefined> => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async (): Promise<unknown> => reply)
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    return await requests.verifierNameContentCid('feed.eth', 'https://page.example')
+  }
+  afterEach(() => { useReaderWordRule(async () => false) })
+
+  it('is the content id the name records when it is the content\'s own hash', async () => {
+    useReaderWordRule(async () => true)
+    expect(await cidOf(mounted())).toBe(FEED)
+    expect(await cidOf(mounted({ version: FEED }))).toBe(FEED)
+  })
+
+  it('is the version the reader found when the name leads to a feed, so a score asked for the name is the update\'s and never the feed\'s', async () => {
+    useReaderWordRule(async () => true)
+    expect(await cidOf(mounted({ version: UPDATE }))).toBe(UPDATE)
+  })
+
+  it('names nothing for a version that is no content id, or whose reader\'s word does not count', async () => {
+    useReaderWordRule(async () => true)
+    expect(await cidOf(mounted({ version: 'update-2' }))).toBeUndefined()
+    useReaderWordRule(async () => false)
+    expect(await cidOf(mounted({ version: UPDATE }))).toBeUndefined()
+    // A name that is the content's own hash does not rest on the version, so the reader's rating changes nothing there.
+    expect(await cidOf(mounted())).toBe(FEED)
   })
 })
 

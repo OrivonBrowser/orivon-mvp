@@ -662,6 +662,12 @@ What follows bounds this build of Orivon, not the standard.
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
   in the tree that origin serves stands in, and the page says it is developer mode.
+- **A score is the content's, never a pointer's.** A site whose address follows content to versions of its own, as a Swarm feed does, is looked up under the hash of the content its
+  reader found now (the version the reader reports), never under the address's own identity, which names a pointer that stays the same through every update: a verdict on one update
+  is none on the next, and a new update reads as not judged until a provider judges its hash. The version is the reader's word, so it counts only where the reader's word does (a reader a
+  provider rates Level 1 files nothing), and a version that is no content id files nothing. An installed app of such an address is filed under the hash of the bundle it kept, since its pin
+  records the pointer and no version. A level a provider judged for content counts at the page only where the provider lists the page's name or the page is the content's own address, so a
+  typed feed address, which is neither, shows the observed level and a judgement made elsewhere.
 - **A source's report is checked.** An installed source of content, and the EthFS source Orivon ships, says what it loaded (for a site loaded through
   one, `arw:`, `btmh:`, `btih:` or `ethfs:` identity, beside the CID and the bundle hash above), and the lookup is
   made for that identity only when it passes `src/standards/record-identity.ts`: it has a form the record type

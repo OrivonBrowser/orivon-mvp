@@ -3,7 +3,7 @@ import { fromBundleTree, parsePinRecord } from '../../../broker/policy/pin.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { contentAddressOf, namesKey } from '../content-address.js'
+import { contentAddressOf, namesKey, scoredCidOf } from '../content-address.js'
 import { checkedByReader } from './reader-checked.test-helpers.js'
 import { arweaveContent, cidOf, dnslinkName, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
@@ -202,6 +202,20 @@ describe('contentAddressOf', () => {
         const leaf = `sha256:${'ab'.repeat(32)}`
         const pin = fromBundleTree('https://site.eth', leaf, [{ path: MANIFEST_PATH, leaf }], '1.0.0', 1, address)
         expect(parsePinRecord(JSON.parse(JSON.stringify(pin)) as unknown)?.content).toEqual(address)
+      })
+
+      it('files a score of it under the version the mount read, never under the address, and a fixed address under its own id', () => {
+        const content = 'bah5acgzak4cqwouzzalomy7vbw7stlnngd4gq4tuzag7giqm5ht67mffvv2q'
+        const followed = feed(content)
+        expect(scoredCidOf(followed, contentAddressOf(followed)!)).toBe(content)
+        expect(scoredCidOf(followed, contentAddressOf(followed)!)).not.toBe(reference)
+        for (const version of [undefined, reference, `cid:${reference}`]) expect(scoredCidOf(feed(version), contentAddressOf(feed(version))!), String(version)).toBe(reference)
+      })
+
+      it('files a score of it under nothing when the version names no content id', () => {
+        const moved = feed('update-2')
+        expect(contentAddressOf(moved)).toMatchObject({ followed: true })
+        expect(scoredCidOf(moved, contentAddressOf(moved)!)).toBeUndefined()
       })
 
       it('still records nothing when the walk did not mark the page verified, whatever the version', () => {

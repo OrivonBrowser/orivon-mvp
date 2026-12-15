@@ -98,6 +98,7 @@ export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | Se
 /** A `.eth` site's content, as the verifier served it now or as an installed app's pin recorded it. */
 export interface CidEvidence {
   readonly source: 'live' | 'pinned'
+  /** The content id of what was checked: the content's own hash. For an address that follows content to versions of its own (`followed`), the version the reader found when the evidence is live, and the address's own id when it is a pin's, which holds no version. */
   readonly cid: string
   /** Whether every pointer from the name to the CID was proven: false through a DNSLink, or when a node or name resolver that did not prove its answer said where the name points. */
   readonly pointersVerified: boolean
@@ -109,6 +110,11 @@ export interface CidEvidence {
   readonly failedResource?: string
   /** The installed reader, by the name the person sees, whose word is the CID a key the name points to names: the key's own record was not checked here, so the pointers are not verified. */
   readonly keyedBy?: string
+  /**
+   * `cid` is the id of an address whose content moves (a feed's), not a hash of content: no provider is asked about it, since the address stays the same through every update. A pin's followed content is known
+   * by the hash of the bundle it kept (`websiteLevel`'s `bundleHash`); a live read whose version is no content id is known by nothing a provider could be asked about. Absent: `cid` is the content's own hash.
+   */
+  readonly followed?: true
 }
 
 /** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`); a reader's `cid:` that nothing marked verified stays here, unfiled. */
@@ -119,6 +125,8 @@ export interface IdentityEvidence {
   readonly unprovenBy?: string
   readonly provenBy?: string
   readonly failedResource?: string
+  /** `identity` names an address whose content moves (a feed's) and the source followed it to a version of its own: nothing that stays the same through every update is a hash of content, so no provider is asked about it. */
+  readonly followed?: true
 }
 
 /** Files checked against the hash tree the name's DDOC record names, whatever source sent them. */
@@ -180,7 +188,7 @@ export interface WebsiteLevel {
   readonly level: ObservedLevel
   /** Why this level, in one sentence a person can read. */
   readonly because: string
-  /** What a Web3 Score provider would assess: the CID of IPFS content, a hash-pinned app's bundle hash, or another source's identity. */
+  /** What a Web3 Score provider would assess: the CID of IPFS content, a hash-pinned app's bundle hash, or another source's identity. Always the hash of the content, never of an address that stays the same while its content moves. */
   readonly assessable: Assessable | undefined
 }
 
@@ -249,8 +257,18 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
   }
   if ('server' in content) return { ...serverLevel(content), assessable: undefined }
   if ('address' in content) return { ...servedLevel(content), assessable: { kind: 'address', value: content.address } }
-  if ('identity' in content) return { ...contentLevel(content), assessable: assessableOf(content.identity) }
-  return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
+  if ('identity' in content) return { ...contentLevel(content), assessable: content.followed === true ? undefined : assessableOf(content.identity) }
+  if ('tree' in content) return { ...contentLevel(content), assessable: { kind: 'bundle-hash', value: content.tree } }
+  return { ...contentLevel(content), assessable: assessableOfCid(content, bundleHash) }
+}
+
+/**
+ * What a provider files a CID's evidence under: the CID, which is the content's own hash. Content an address followed to versions of its own (`CidEvidence.followed`) is filed under the hash of the bundle a pin kept, and
+ * under nothing for any other, so that the score of one update is never read as the score of the next.
+ */
+function assessableOfCid (content: CidEvidence, bundleHash: string | undefined): Assessable | undefined {
+  if (content.followed !== true) return { kind: 'cid', value: content.cid }
+  return content.source === 'pinned' && bundleHash !== undefined ? { kind: 'bundle-hash', value: bundleHash } : undefined
 }
 
 const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih', 'ethfs'])
