@@ -14,7 +14,7 @@ import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../../../../test/support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { openWeb3site } from '../../../../test/support/web3sites-support.js'
-import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 import { GRANTS_NEW as GRANTS, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
@@ -54,8 +54,7 @@ beforeAll(async () => {
     const opened = await openSite(app, chrome, id, GRANTS)
     servers.push(opened.site)
     shown = { origin: opened.site.origin, view: opened.view }
-    // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-    expect(await useAnswers(opened.site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
     if (id === 'swarm-feed-a') siteA = opened.site
     else siteB = opened.site
   }
@@ -167,7 +166,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] drops the feeds of a site that i
   // The same site registered and granted again is another site to the page: it holds no feed of the label it made before, and a feed it makes now has a key of its own.
   await registerBareSite(app, siteA.origin, 'swarm-feed-a')
   for (const { code, groups } of GRANTS) await grantCode(app, siteA.origin, code, groups)
-  expect(await useAnswers(siteA, await show(siteA), UPLOADS, ['publish'], 60_000)).toBe(true)
+  expect(await useAnswersOnce(siteA, await show(siteA), UPLOADS, ['publish'])).toBe(true)
   const manifests = node.posts('/feeds').length
   const gone = await callGated(app, siteA, await show(siteA), FEEDS, 'feedUpdate', ['main', SECOND], 'Allow')
   expect(gone.outcome).toEqual({ ok: false, code: 'invalid' })

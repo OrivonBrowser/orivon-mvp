@@ -7,7 +7,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
@@ -35,8 +35,7 @@ beforeAll(async () => {
   const opened = await openSite(app, chrome, 'swarm-old-code', GRANTED)
   site = opened.site
   view = opened.view
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-  for (const { code, groups } of GRANTED) expect(await useAnswers(site, view, code, groups, 60_000), code).toBe(true)
+  for (const { code, groups } of GRANTED) expect(await useAnswersOnce(site, view, code, groups), code).toBe(true)
 }, 180_000)
 
 afterAll(async () => {

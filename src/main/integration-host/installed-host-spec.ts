@@ -191,7 +191,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
 }
 
 /**
- * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
+ * The spec of the host an install or an update starts to test a network node or a data source before anything of it is written, always under the test principal: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
  * A page is given `net` when its declaration declares a socket kind, as the host of the installed integration is, so a page that holds the network to run starts; the net it is answered by refuses
  * every socket it opens and every question it asks the network (`netForHost`), whatever the broker holds for its principal, and the net bridge refuses each open again while no row of it is on (`hostMayOpen`). It has no reach of its own.
@@ -199,10 +199,10 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
  * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
  * can serve or provides a code the browser knows no function of.
  */
-export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES, underTest = false): HostSpec | null {
-  // The test of an install or an update (`underTest`, which every check sets) runs as a principal no declared id can equal (`testPrincipal`), in a session named by the declaration's id and the mark of it, so it shares nothing with the installed integration of that id or of any other, nor with the site's own copy of it.
-  const declarationId = underTest ? `${declaration.id}${TEST_HOST_MARK}` : declaration.id
-  const principal = underTest ? testPrincipal(origin, declaration.id) : integrationPrincipal(origin, declaration.id)
+export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES): HostSpec | null {
+  // Every check of an install or an update runs as a principal no declared id can equal (`testPrincipal`), in a session named by the declaration's id and the mark of it, so it shares nothing with the installed integration of that id or of any other, nor with the site's own copy of it. There is no way to ask for the installed one: the host of an installed integration is `installedHostSpec`'s.
+  const declarationId = `${declaration.id}${TEST_HOST_MARK}`
+  const principal = testPrincipal(origin, declaration.id)
   if (principal === null) return null
   const common = {
     principal,

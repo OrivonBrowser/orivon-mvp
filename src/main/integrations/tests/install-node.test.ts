@@ -17,6 +17,7 @@ import { componentLogicFiles } from '../../../../test/apps/integrations/componen
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import type { NodeHosting, NodeStart, StartedNode } from '../node-hosting.js'
+import { recordedHosting } from './check-hosting-rig.js'
 import { ORIGIN, TRADE, createRig, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
@@ -336,11 +337,14 @@ describe('adding a node that runs as a component', () => {
 })
 
 describe('the host an install starts to test a node', () => {
-  it('is asked to run under the test principal for a first install, whatever the number of nodes', async () => {
+  it('runs every node of a first install under that node\'s own test principal, whatever the number of nodes, and starts, clears and ends no installed principal', async () => {
     const made = rig({ site: { integrations: [node('a'), node('b')], files } })
-    const fake = fakeNodes(made)
-    expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-    expect(fake.started.map((start) => [start.declaration.id, start.underTest])).toEqual([['a', true], ['b', true]])
+    const recorded = recordedHosting((_request, code) => async (fn) => await correct(code, fn))
+    expect(await createInstallRunner({ ...made.deps, nodes: recorded }).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(recorded.specs.map((spec) => [spec.principal, spec.kind])).toEqual([[testPrincipal(ORIGIN, 'a'), 'install-check'], [testPrincipal(ORIGIN, 'b'), 'install-check']])
+    expect(recorded.ended).toEqual([testPrincipal(ORIGIN, 'a'), testPrincipal(ORIGIN, 'a'), testPrincipal(ORIGIN, 'b'), testPrincipal(ORIGIN, 'b')])
+    expect(recorded.ended).not.toContain(principalOf('a'))
+    expect(recorded.ended).not.toContain(principalOf('b'))
   })
 
   it('runs the check under the test principal alone: the site\'s own copy stays running and is never closed, only the test\'s own storage is cleared, and the first install is written', async () => {

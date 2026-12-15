@@ -15,7 +15,7 @@ import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
 import { mainOutput } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { bucketOf } from '../web3/score-provider-support.js'
-import { openSite, runCode, useAnswers } from './code-support.js'
+import { openSite, runCode, useAnswersOnce } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import type { Provider } from './score-providers-support.js'
 
@@ -129,12 +129,9 @@ async function drawn (app: ElectronApplication, opened: { readonly site: AppServ
   return { ...read, dangers }
 }
 
-/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
-const ANSWERING_MS = 60_000
-
-/** Waits until the wallet answers `ETH_0_1` to the site's page, so the first call of a spec is no `null` the browser gave before its Account's lists were read. */
+/** Asks for `ETH_0_1` once: a page that asks while the browser reads its Accounts' first lists waits for that read and is given its handle, so the first call of a spec is no `null`. */
 async function walletAnswers (opened: { readonly site: AppServer, readonly view: Page }, groups: readonly string[]): Promise<void> {
-  expect(await useAnswers(opened.site, opened.view, 'ETH_0_1', groups, ANSWERING_MS), 'the wallet answers ETH_0_1').toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, 'ETH_0_1', groups), 'the wallet answers ETH_0_1').toBe(true)
 }
 
 /** The file of a provider's `operation` subject that answers for `contract`. */

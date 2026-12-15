@@ -21,7 +21,7 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
 import { findViewShowing, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
-import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
@@ -106,8 +106,7 @@ async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-  expect(await useAnswers(opened.site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
   return opened
 }
 

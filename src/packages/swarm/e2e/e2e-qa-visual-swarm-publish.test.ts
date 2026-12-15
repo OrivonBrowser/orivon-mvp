@@ -10,7 +10,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { GRANTS_NEW, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
-import { runCode, openSite, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { runCode, openSite, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
@@ -72,8 +72,7 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of publishing to Swarm', async (check) => {
         const { site, view } = await openSite(app, chrome, 'qa-publish', GRANTS_NEW)
         servers.push(site)
-        // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
-        expect(await useAnswers(site, view, 'SWARM_0_4', ['publish'], 60_000)).toBe(true)
+        expect(await useAnswersOnce(site, view, 'SWARM_0_4', ['publish'])).toBe(true)
         const staged = await stageFolder(site, view, GOOD)
         await prepareWindow(app, TALL)
 

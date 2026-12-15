@@ -1,6 +1,7 @@
 // The person names their own Ethereum server and beacon server on the Helios package's page (`orivon://integrations/GUI/orivon.helios`), and they are asked in place of Orivon's:
 // the light client's first requests reach loopback fixtures at paths that hold a key, the key shows nowhere (the page's own saved line, the main log, the process output, a bug report's
 // preview), a beacon server that will not give the bootstrap is not replaced by Orivon's, and choosing Orivon's servers again gives the client back, so the fixtures are asked nothing more.
+// The report the person would send states Ethereum's servers as theirs (the kind, one execution server of their own, a beacon server of their own) and Gnosis Chain's apart, as not started.
 // Hermetic: HERMETIC_RESOLVER makes every name Orivon's servers would be reached by unresolvable, so nothing leaves the machine; the fixtures are plain http at a loopback literal, which is the
 // one reach the package's declaration allows for a server of the person's. The failure's words live in `src/packages/helios/integration/tests/chain-source.test.ts` and `servers.test.ts`: the
 // Networks card and Settings > Web3 that showed them are gone.
@@ -14,6 +15,7 @@ import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } f
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { readReportPreview } from '../../../../test/support/report-preview.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -92,13 +94,37 @@ async function logText (app: ElectronApplication): Promise<string> {
   return await readFile(join(profile, 'diagnostics', 'logs', 'current.log'), 'utf8').catch(() => '')
 }
 
-async function reportPreview (app: ElectronApplication): Promise<{ page: Page, text: () => Promise<string> }> {
+/** What the Helios section of a report states of one chain's servers. */
+interface ServersReported { readonly choice: string, readonly own: number, readonly beacon: number, readonly tried: number, readonly failed: number, readonly last: string }
+interface HeliosReport { readonly description?: string, readonly diagnostics?: { readonly packages?: { readonly helios?: { readonly ethereumServers?: ServersReported, readonly gnosisServers?: ServersReported } } } }
+
+/** The report page, opened anew from the chrome: a report is the browser as it stands when its page opens, so each look at it begins by closing the page that was open. */
+async function openReportPage (app: ElectronApplication): Promise<Page> {
+  const open = (): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed())
+  for (let stale = open(); stale !== undefined; stale = open()) await stale.close()
   await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
-  let page: Page | undefined
-  await waitFor(() => { page = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()); return page !== undefined })
+  await waitFor(() => open() !== undefined)
+  const page = open()
   if (page === undefined) throw new Error('the report page did not open')
   await page.waitForSelector('#report-what')
-  return { page, text: async () => (await page?.locator('#report-preview').textContent()) ?? '' }
+  return page
+}
+
+/**
+ * The report the person would send now and the text of its preview, looked at again until its Helios section says Ethereum's client has been started on some servers: the page tells its package
+ * what changed at most once a second, so a report opened in the same moment as the start is made before the first word of it arrives.
+ */
+async function reportOfServers (app: ElectronApplication, what: string): Promise<{ started: boolean, text: string, ethereum: ServersReported | undefined, gnosis: ServersReported | undefined }> {
+  let read: { text: string, report: HeliosReport | undefined } = { text: '', report: undefined }
+  const started = await waitFor(async () => {
+    const page = await openReportPage(app)
+    await page.fill('#report-what', what)
+    if (!await waitFor(async () => { read = await readReportPreview<HeliosReport>(page); return read.report?.description === what }, 15_000)) return false
+    const choice = read.report?.diagnostics?.packages?.helios?.ethereumServers?.choice
+    return choice !== undefined && choice !== 'unknown'
+  }, 60_000)
+  const helios = read.report?.diagnostics?.packages?.helios
+  return { started, text: read.text, ethereum: helios?.ethereumServers, gnosis: helios?.gnosisServers }
 }
 
 it('asks the server the person named in place of Orivon\'s, hides its key everywhere, never falls back to Orivon\'s, and gives the client back on a choice of Orivon\'s', async () => {
@@ -136,11 +162,13 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       const log = await logText(app)
       check('current.log holds no key and no address of the servers', !log.includes(KEY) && !log.includes(fixture.address) && !log.includes(beacon.address))
       check('the main process output holds no key', !mainOutput(app).includes(KEY))
-      const { page: report, text } = await reportPreview(app)
-      await report.fill('#report-what', 'The light client does not start with my own server')
-      let preview = ''
-      const previewed = await waitFor(async () => { preview = await text(); return preview.length > 0 }, 20_000)
-      check('the report preview holds no key and no address of the servers', previewed && !preview.includes(KEY) && !preview.includes(fixture.address) && !preview.includes(beacon.address))
+      const { started: previewed, text: preview, ethereum, gnosis } = await reportOfServers(app, 'The light client does not start with my own server')
+      check('the report preview holds no key and no address of the servers', previewed && !preview.includes(KEY) && !preview.includes(fixture.address) && !preview.includes(beacon.address) && !preview.includes(`127.0.0.1:${String(fixture.port)}`) && !preview.includes(`127.0.0.1:${String(beacon.port)}`))
+      // The report states Ethereum's servers as the person's own (one execution server and a beacon server), in counts and closed words, and Gnosis Chain's apart from them: no client of it has started.
+      check(`the report states Ethereum's servers as the person's own (${JSON.stringify(ethereum)})`, ethereum !== undefined && ethereum.choice === 'custom' && ethereum.own === 1 && ethereum.beacon === 1 && ethereum.failed <= ethereum.tried)
+      check(`the report states Gnosis Chain's servers as not started, none of Ethereum's attempts counted there (${JSON.stringify(gnosis)})`, gnosis !== undefined && gnosis.choice === 'unknown' && gnosis.own === 0 && gnosis.beacon === 0 && gnosis.tried === 0 && gnosis.failed === 0 && gnosis.last === 'none')
+      expect(ethereum, 'the section states Ethereum\'s servers as the person\'s own').toMatchObject({ choice: 'custom', own: 1, beacon: 1 })
+      expect(gnosis, 'the section states Gnosis Chain\'s servers apart from Ethereum\'s').toEqual({ choice: 'unknown', own: 0, beacon: 0, tried: 0, failed: 0, last: 'none' })
 
       // Back to Orivon's servers on the package's page: the client is given back, and the fixtures are asked nothing more.
       const before = fixture.paths.length

@@ -22,7 +22,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { BTC_CRYPTO_READ_BY, BTC_RECEIVE_PATH, FIXTURE_BTC_ADDRESS, FIXTURE_BTC_CHANGE, OUTSIDE_SCRIPT, btcAsked, btcDeviceSignsOne, btcPayment, inputIsSignedByKey } from './btc-crypto-support.js'
-import { bytesOf, hexOf, openSite, runCode, useAnswers } from './code-support.js'
+import { bytesOf, hexOf, openSite, runCode, useAnswersOnce } from './code-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { ETH_CRYPTO_READ_BY } from './eth-crypto-support.js'
 import { FIXTURE_ACCOUNT_PRINCIPAL, FIXTURE_ADDRESS, launchFixtureWallet } from './fixture-wallet-support.js'
@@ -53,17 +53,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
-const ANSWERING_MS = 60_000
-
 /**
- * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. It is opened once the wallet answers the code
- * (`useAnswers`), so what a spec asks of it is read from the installed Account and not from a start that has not reached it.
+ * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. Its first ask is the wallet's answer (`useAnswersOnce`):
+ * a page that asks while the browser reads its installed Accounts' first lists waits for that read and is given its handle.
  */
 async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page, groups: readonly string[] }> {
   const opened = await openSite(app, chrome, id, [{ code, groups }])
   servers.push(opened.site)
-  expect(await useAnswers(opened.site, opened.view, code, groups, ANSWERING_MS), `the wallet answers ${code}`).toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, code, groups), `the wallet answers ${code}`).toBe(true)
   return { origin: opened.site.origin, server: opened.site, view: opened.view, groups }
 }
 

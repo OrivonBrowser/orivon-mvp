@@ -17,7 +17,7 @@ import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/que
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { devGrant, grantRequest, manifestOf } from '../../../../test/support/web3sites-kept-support.js'
-import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import { BATCH, closeKeeping, GRANTS_NEW as GRANTS, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
@@ -98,7 +98,7 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the feeds an earlier vers
     await registerBareSite(second.app, origin, 'swarm-carry')
     for (const { code, groups } of GRANTS) await grantCode(second.app, origin, code, groups)
     const view = await visit(second.app, second.chrome, `${origin}/`)
-    expect(await useAnswers(site as AppServer, view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(site as AppServer, view, UPLOADS, ['publish'])).toBe(true)
 
     // The page answers for the feeds the earlier version made: owner, topic and manifest as they were, sealed in the page now, and nothing posted to the node to make them.
     const asked = async (label: string): Promise<StepOutcome> => (await runCode(site as AppServer, view, FEEDS, [{ fn: 'feedCreate', args: [label] }])).steps[0] as StepOutcome
@@ -148,12 +148,12 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a sit
     // Another site that publishes starts the node's page, which is lent the feeds as it starts: the carry is done before anything registers the site.
     const starter = await openSite(second.app, second.chrome, 'swarm-carry-starter', GRANTS)
     servers.push(starter.site)
-    expect(await useAnswers(starter.site, starter.view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(starter.site, starter.view, UPLOADS, ['publish'])).toBe(true)
     expect(await waitFor(() => existsSync(join(profile, FEED_CARRY_STATE)), 60_000), 'the carry ran with no registration of the site').toBe(true)
     // Only a tab that carries `window.orivon` needs the site registered.
     await registerBareSite(second.app, origin, 'swarm-carry-grants')
     const view = await visit(second.app, second.chrome, `${origin}/`)
-    expect(await useAnswers(held, view, UPLOADS, ['publish'], 60_000)).toBe(true)
+    expect(await useAnswersOnce(held, view, UPLOADS, ['publish'])).toBe(true)
 
     const seenBefore = world.node.seen.length
     const asked = (await runCode(held, view, FEEDS, [{ fn: 'feedCreate', args: ['main'] }])).steps[0] as StepOutcome

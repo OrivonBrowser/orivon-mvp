@@ -21,7 +21,7 @@ import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../../../../test/web3/score-provider-support.js'
-import { askUseTracked, bytesOf, hexOf, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
+import { askUseTracked, bytesOf, grantCode, hexOf, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import { asked as accountAsked } from '../../../../test/integrations/wallet-package-support.js'
 import type { AppServer, CodeRun, CodeStep } from '../../../../test/integrations/code-support.js'
 import { leaveBitcoinUnprovided, registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
@@ -76,17 +76,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
-const ANSWERING_MS = 60_000
-
 /**
- * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. It is opened once the wallet answers the code
- * (`useAnswers`), so what a spec asks of it is read from the browser's Account and not from a start that has not reached it.
+ * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. Its first ask is the wallet's answer (`useAnswersOnce`):
+ * a page that asks while the browser reads its Accounts' first lists waits for that read and is given its handle.
  */
 async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page, groups: readonly string[] }> {
   const opened = await openSite(app, chrome, id, [{ code, groups }])
   servers.push(opened.site)
-  expect(await useAnswers(opened.site, opened.view, code, groups, ANSWERING_MS), `the wallet answers ${code}`).toBe(true)
+  expect(await useAnswersOnce(opened.site, opened.view, code, groups), `the wallet answers ${code}`).toBe(true)
   return { origin: opened.site.origin, server: opened.site, view: opened.view, groups }
 }
 
@@ -276,4 +273,42 @@ async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShel
 
 it('[app:wallet-code-null-without-an-account] a browser with no Account answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
   await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' }}, 'wallet-null')
+}, QA_TEST_TIMEOUT_MS * 2)
+
+/** What a page that asks for the three wallet codes as its own script loads is given, each as the names on its handle, or `null`, kept in `__askedAtLoad` for the spec to read. */
+const ASKS_AT_LOAD = `(async () => {
+  const asked = [['ETH_0_1', ['addresses']], ['BTC_0_1', ['addresses']], ['NOSTR_0_1', ['public-key']]]
+  window.__askedAtLoad = await Promise.all(asked.map(async ([code, groups]) => {
+    try {
+      const handle = await window.orivon.use(code, { groups })
+      return handle === null ? null : Object.keys(handle).filter((name) => name !== 'code')
+    } catch (error) {
+      return { error: String(error && error.code ? error.code : error) }
+    }
+  }))
+})()`
+
+it('[app:wallet-code-asked-at-start-waits-for-the-first-read] hands a page that asks for each wallet code as its script loads, right after the browser started, its handle and not null, with no second ask', async () => {
+  await closeElectron(app).catch(() => {})
+  const fresh = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
+  app = fresh.app
+  chrome = fresh.chrome
+  await stubNativeDialogs(app)
+  const server = await startAppServer({
+    '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>asks at load</title><script src="/asks-at-load.js"></script>' },
+    '/asks-at-load.js': { type: 'text/javascript', body: ASKS_AT_LOAD }
+  })
+  servers.push(server)
+  await registerBareSite(app, server.origin, 'wallet-at-start')
+  await grantCode(app, server.origin, 'ETH_0_1', ['addresses'])
+  await grantCode(app, server.origin, 'BTC_0_1', ['addresses'])
+  await grantCode(app, server.origin, 'NOSTR_0_1', ['public-key'])
+  const view = await visit(app, chrome, `${server.origin}/`)
+  await view.waitForFunction(() => (window as unknown as Record<string, unknown>)['__askedAtLoad'] !== undefined, undefined, { timeout: 60_000, polling: 50 })
+  const [eth, btc, nostr] = await view.evaluate(() => (window as unknown as Record<string, unknown>)['__askedAtLoad']) as Array<readonly string[] | null | { readonly error: string }>
+  expect(eth, 'ETH_0_1 asked at load').toEqual(expect.arrayContaining(['getAddresses']))
+  expect(btc, 'BTC_0_1 asked at load').toEqual(expect.arrayContaining(['getAddresses']))
+  expect(nostr, 'NOSTR_0_1 asked at load').toEqual(expect.arrayContaining(['getPublicKey']))
+  expect(await confirmGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
