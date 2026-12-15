@@ -106,7 +106,7 @@ async function proveCase ({ label, kind, updatesOnLoad }: (typeof CASES)[number]
   await runPhase(`eth-app-update-worker-${label}`, async (check) => {
     const rig = await startRig({
       a: workerApp({ kind, version: '1.0.0', build: 'A', net: true, updatesOnLoad }),
-      b: workerApp({ kind, version: '1.0.1', build: 'B', net: true, domain: 'home.example', updatesOnLoad })
+      b: workerApp({ kind, version: '1.0.1', build: 'B', net: true, domain: 'home.fixturens', updatesOnLoad })
     }, { a: 3, b: 3 }, { b: ['app.eth'] })
     const rootA = rig.gateway.roots['a']!
     const rootB = rig.gateway.roots['b']!
@@ -196,7 +196,7 @@ async function proveHostile (label: string, hostile: Hostile): Promise<void> {
   await runPhase(`eth-app-update-worker-${label}`, async (check) => {
     const rig = await startRig({
       a: workerApp({ kind: 'same-file-cache', version: '1.0.0', build: 'A', net: true, writes: true, shared: true, earlier: hostile }),
-      b: workerApp({ kind: 'same-file-cache', version: '1.0.1', build: 'B', net: true, domain: 'home.example', shared: true })
+      b: workerApp({ kind: 'same-file-cache', version: '1.0.1', build: 'B', net: true, domain: 'home.fixturens', shared: true })
     }, { a: 3, b: 3 }, { b: ['app.eth'] })
     const rootA = rig.gateway.roots['a']!
     const rootB = rig.gateway.roots['b']!
