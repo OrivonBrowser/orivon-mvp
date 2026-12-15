@@ -5,6 +5,8 @@
 // them. Every key and word the section may hold is declared, so one that is not is left out whole by the report (`src/main/diagnostics/package-sections.ts`). Not tied to Electron.
 import { registerReportSection, SECTION_LIMITS } from '../../../main/diagnostics/package-sections.js'
 import type { ReportSection } from '../../../main/diagnostics/package-sections.js'
+import { API_PORT_WORDS } from '../../../main/verifier/page-node.js'
+import type { ApiPortWord } from '../../../main/verifier/page-node.js'
 import type { BatchState } from '../node-protocol/storage-plan.js'
 import { CHAIN_NAMES, CHAIN_OUTCOMES, NODE_KEY_STATES, partOfReport } from '../integration/chain-report.js'
 import type { NodeKeyState } from '../integration/chain-report.js'
@@ -27,7 +29,7 @@ const OWN_NODE_GROUPS = ['checks', 'uploads', 'ownUploads', 'readBacks', 'verdic
 
 /** Every key and every word the section may hold. */
 export const SECTION_WORDS: readonly string[] = [...new Set([
-  'earlierFeeds', 'dropped', 'failed', 'key', 'plainLeft', 'chainCalls', 'broadcasts', 'allowed', 'refused', 'storage', 'batch', 'feedCreates', 'feedUpdates', 'chosen', 'lastCheck', 'builtin', 'own', 'never', ...OWN_NODE_GROUPS,
+  'earlierFeeds', 'dropped', 'failed', 'key', 'plainLeft', 'chainCalls', 'broadcasts', 'allowed', 'refused', 'storage', 'batch', 'feedCreates', 'feedUpdates', 'chosen', 'lastCheck', 'builtin', 'own', 'never', 'apiPort', ...API_PORT_WORDS, ...OWN_NODE_GROUPS,
   ...KEY_STATES, ...CHECK_OUTCOMES, ...UPLOAD_OUTCOMES, ...READ_BACKS, ...VERDICT_KINDS, ...Object.keys(BATCH_STATES), ...CHAIN_NAMES, ...CHAIN_OUTCOMES, ...REFUSALS, ...FEED_OUTCOMES
 ])]
 
@@ -44,6 +46,17 @@ export interface SectionSources {
   readonly chosen?: () => string
   /** What the Deletes and removals of this run did to the records an earlier version kept for a principal they ended: how many they dropped, and how many could not drop them all. */
   readonly earlierFeeds?: () => { readonly dropped: number, readonly failed: number }
+  /** Where the node's API port stands at the broker: the node's page holds it, another integration's page does (so the node cannot start), or no integration does. None while the broker is not up. */
+  readonly apiPort?: () => ApiPortWord | undefined
+}
+
+/** What `read` says, or none when it is not given or throws: a report is made all the same. */
+function readOrNone<T> (read: (() => T) | undefined): T | undefined {
+  try {
+    return read?.()
+  } catch {
+    return undefined
+  }
 }
 
 /** The functions the node's page counts that fitting never drops: a transaction sent, and a call the node was refused, are the rarest and the ones a report is read for. */
@@ -156,8 +169,10 @@ export function createSwarmSection (sources: SectionSources): SwarmSection {
     }
     const earlier = sources.earlierFeeds?.()
     const forgotten = earlier === undefined ? [] : Object.entries(earlier).filter(([, count]) => count > 0)
+    const apiPort = readOrNone(sources.apiPort)
     const build = (calls: Calls, kept: Record<string, Counted>): ReportSection => ({
       key,
+      ...(apiPort === undefined ? {} : { apiPort }),
       plainLeft: sources.plainLeft(),
       chainCalls: calls,
       broadcasts: { allowed: counts.allowed, refused: counts.refused },

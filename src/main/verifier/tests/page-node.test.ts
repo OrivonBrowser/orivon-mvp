@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredListensOf, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
+import { API_PORT_WORDS, HELD_RANGE_PORTS, apiPortWordOf, createPageNode, declaredListens, declaredListensOf, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
 import type { PortHolder } from '../page-node.js'
 
 const CODE = 'SOME_NET_0_1'
@@ -248,5 +248,23 @@ describe('a node that runs as an integration\'s page is ready only on a port its
   it('carries the principal of the row it found', () => {
     const rows = [{ ...row({ id: 'a' }), principal: 'integration:https://nodes.example#a' }]
     expect(declaredNodeOf(rows, CODE)).toEqual({ name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#a' })
+  })
+})
+
+describe('where a node\'s API port stands, in the words the bug report states', () => {
+  it('says held while the node\'s own page holds the port, taken while another program or integration does, and free while nobody does', () => {
+    expect(apiPortWordOf('page')).toBe('held')
+    expect(apiPortWordOf('other')).toBe('taken')
+    expect(apiPortWordOf('nobody')).toBe('free')
+  })
+
+  it('says nothing while the broker is not up, and has no word beyond those three', () => {
+    expect(apiPortWordOf(undefined)).toBeUndefined()
+    expect([...API_PORT_WORDS]).toEqual(['held', 'taken', 'free'])
+  })
+
+  it('names the port a node cannot take, in the words its state fails with, while another principal holds it', () => {
+    const node = createPageNode({ node: () => ({ name: 'A node', port: 24_451, on: true, principal: 'p' }), missing: 'none', holder: () => 'other' })
+    expect(node.state()).toEqual({ state: 'failed', reason: 'port 24451 is held by another program, so A node cannot take it' })
   })
 })

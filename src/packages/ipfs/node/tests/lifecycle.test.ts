@@ -159,7 +159,7 @@ describe('when the node runs', () => {
   })
 
   it('reports why when the API port cannot be listened on, and starts nothing', async () => {
-    for (const [refuse, words] of [['taken', /taken by another program/], ['denied', /did not give it/]] as const) {
+    for (const [refuse, words] of [['taken', new RegExp(`its API port ${String(API_PORT)} is taken by another program or integration$`, 'u')], ['denied', new RegExp(`did not give it its API port ${String(API_PORT)}$`, 'u')]] as const) {
       const said: Array<[string, string | undefined]> = []
       const start = vi.fn(async () => node())
       const lifecycle = createNodeLifecycle({ net: rig({ refuse }).net, apiPort: API_PORT, start, idleMs: 1_000, condition: (id, text) => { said.push([id, text]) } })

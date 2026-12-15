@@ -34,11 +34,42 @@ describe('the Swarm node\'s API port, held by the page', () => {
     expect(parts.condition).toHaveBeenCalledWith('port')
   })
 
-  it.each([[{ code: 'denied' }, 'the browser did not give it its API port'], [new Error('in use'), 'is taken by another program']])('reports why it cannot take the port (%j)', async (error, words) => {
+  it.each([[{ code: 'denied' }, `the browser did not give it its API port ${String(SWARM_API_PORT)}`], [new Error('in use'), `its API port ${String(SWARM_API_PORT)} is taken by another program or integration`]])('reports why it cannot take the port, and names the port (%j)', async (error, words) => {
     const parts = rig()
     parts.listen.mockRejectedValueOnce(error)
     expect(await parts.port.hold()).toBe(false)
-    expect(parts.condition).toHaveBeenCalledWith('port', expect.stringContaining(words))
+    expect(parts.condition).toHaveBeenCalledWith('port', words)
+  })
+
+  it('takes the port at a start that finds it free after the program that held it let go, and clears the words', async () => {
+    const parts = rig()
+    parts.listen.mockRejectedValueOnce(new Error('in use'))
+    expect(await parts.port.hold()).toBe(false)
+    await parts.port.ensure()
+    expect(parts.listen).toHaveBeenCalledTimes(2)
+    expect(parts.condition).toHaveBeenLastCalledWith('port')
+    const first = socket('first')
+    parts.push(first)
+    await tick()
+    expect((await parts.port.listener().connections.getReader().read()).value).toBe(first)
+  })
+
+  it('fails a start that finds the port still taken with the words that name the port, so the node never starts without it', async () => {
+    const parts = rig()
+    parts.listen.mockRejectedValue(new Error('in use'))
+    await expect(parts.port.ensure()).rejects.toThrow(`its API port ${String(SWARM_API_PORT)} is taken by another program or integration`)
+    expect(parts.condition).toHaveBeenLastCalledWith('port', expect.stringContaining(String(SWARM_API_PORT)))
+    parts.listen.mockRejectedValue(Object.assign(new Error('refused'), { code: 'denied' }))
+    await expect(parts.port.ensure()).rejects.toThrow(`the browser did not give it its API port ${String(SWARM_API_PORT)}`)
+  })
+
+  it('asks for the port once when a start comes while the page\'s own first try is not settled, and not at all when it holds it', async () => {
+    const parts = rig()
+    const first = parts.port.hold()
+    await Promise.all([parts.port.ensure(), parts.port.ensure(), first])
+    expect(parts.listen).toHaveBeenCalledTimes(1)
+    await parts.port.ensure()
+    expect(parts.listen).toHaveBeenCalledTimes(1)
   })
 
   it('wakes the node at a connection, and hands the node that connection, the first one included, in the order they came', async () => {

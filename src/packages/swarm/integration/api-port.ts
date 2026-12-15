@@ -22,6 +22,8 @@ export interface ApiPortDeps {
 export interface ApiPort {
   /** Takes the port. False, with the reason reported, when it cannot be listened on. */
   readonly hold: () => Promise<boolean>
+  /** Holds the port unless the page does already: a node started after the program that held the port let go takes it. Rejects, with the words the condition carries, while it cannot be taken. */
+  readonly ensure: () => Promise<void>
   /** The port as the node's own listener: it hands out what the page took, and closing it leaves the port held. */
   readonly listener: () => TcpServer
   /** The node that was handed a listener has ended: that listener gives out nothing more, and the connections that waited for it are closed. */
@@ -29,6 +31,9 @@ export interface ApiPort {
   /** Gives the port back. */
   readonly close: () => Promise<void>
 }
+
+/** What the person reads when the node cannot have its API port: the port is named, and whether the browser refused it or another program or integration holds it. */
+export const portRefusal = (port: number, denied: boolean): string => denied ? `the browser did not give it its API port ${String(port)}` : `its API port ${String(port)} is taken by another program or integration`
 
 const quietly = async (handle: Handle): Promise<void> => { await handle.close().catch(() => {}) }
 
@@ -40,6 +45,8 @@ export function createApiPort (deps: ApiPortDeps): ApiPort {
   let generation = 0
   let blockedUntil = 0
   let ended = false
+  /** The words of the last refusal, which a start that finds the port not held fails with. */
+  let refusal = ''
 
   const closeWaiting = (): void => { for (const connection of queue.splice(0)) void quietly(connection) }
 
@@ -71,18 +78,27 @@ export function createApiPort (deps: ApiPortDeps): ApiPort {
     }
   }
 
+  /** The attempt under way: a start that comes while the page's first one is not settled waits for it, so the page never asks for a port it holds itself. */
+  let holding: Promise<boolean> | undefined
+  async function attempt (): Promise<boolean> {
+    try {
+      server = await deps.listen({ port: deps.port, scope: 'local' })
+    } catch (error) {
+      const denied = (error as { code?: unknown } | null)?.code === 'denied'
+      refusal = portRefusal(deps.port, denied)
+      deps.condition('port', refusal)
+      return false
+    }
+    deps.condition('port')
+    void pump(server.connections.getReader())
+    return true
+  }
+  const hold = async (): Promise<boolean> => await (holding ??= attempt().finally(() => { holding = undefined }))
+
   return {
-    hold: async () => {
-      try {
-        server = await deps.listen({ port: deps.port, scope: 'local' })
-      } catch (error) {
-        const denied = (error as { code?: unknown } | null)?.code === 'denied'
-        deps.condition('port', denied ? 'the browser did not give it its API port' : `its API port ${String(deps.port)} is taken by another program`)
-        return false
-      }
-      deps.condition('port')
-      void pump(server.connections.getReader())
-      return true
+    hold,
+    ensure: async () => {
+      if (server === undefined && !await hold()) throw new Error(refusal)
     },
     listener: () => {
       const held = server

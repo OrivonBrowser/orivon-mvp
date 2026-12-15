@@ -129,6 +129,15 @@ export function portHolderOf (broker: { readonly listenPortsSync: (principal: st
   return broker.listenedPortsSync().has(port) ? 'other' : 'nobody'
 }
 
+/** Where a node's API port stands, in the closed words a package's section of the bug report states it with: the node's own page holds it, another integration's page holds it (the node cannot start), or no integration does (the page was not given it, has not taken it yet, or a program outside the browser holds it, which the broker does not see: the page's condition says so). */
+export const API_PORT_WORDS = ['held', 'taken', 'free'] as const
+export type ApiPortWord = typeof API_PORT_WORDS[number]
+
+/** `holder` as the word the report states, or none while the broker is not up. */
+export function apiPortWordOf (holder: PortHolder | undefined): ApiPortWord | undefined {
+  return holder === 'page' ? 'held' : holder === 'other' ? 'taken' : holder === 'nobody' ? 'free' : undefined
+}
+
 export interface PageNodeSpec {
   /** The installed node now, read at every ask. */
   readonly node: () => DeclaredNode | undefined

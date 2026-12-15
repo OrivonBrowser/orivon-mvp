@@ -225,7 +225,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
         server = await deps.net.listen({ port: deps.apiPort, scope: 'local' })
       } catch (error) {
         const denied = (error as { code?: unknown } | null)?.code === 'denied'
-        deps.condition('port', denied ? 'the browser did not give it its API port' : `its API port ${String(deps.apiPort)} is taken by another program`)
+        deps.condition('port', denied ? `the browser did not give it its API port ${String(deps.apiPort)}` : `its API port ${String(deps.apiPort)} is taken by another program or integration`)
         return false
       }
       deps.condition('port')
