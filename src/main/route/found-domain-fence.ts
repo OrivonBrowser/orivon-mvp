@@ -215,9 +215,18 @@ export function createFoundDomainFence<Target extends object> (options: FoundDom
       if (attached.has(target)) return
       attached.add(target)
       options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => judge.mayRefuse(target, url), (details, current) => {
-        const refused = judge.refuses(target, details)
-        if (typeof refused === 'boolean') return refused ? { cancel: true } : current
-        return refused.then((cancel) => cancel ? { cancel: true } : current)
+        // The composer takes a failing handler for "no opinion", which is a pass: a fence that cannot tell cancels.
+        const cannotTell = (error: unknown): { cancel: true } => {
+          console.error('[route] a request under a found domain could not be judged, so it was cancelled', error)
+          return { cancel: true }
+        }
+        try {
+          const refused = judge.refuses(target, details)
+          if (typeof refused === 'boolean') return refused ? { cancel: true } : current
+          return refused.then((cancel) => cancel ? { cancel: true } : current, cannotTell)
+        } catch (error) {
+          return cannotTell(error)
+        }
       })
     }
   }

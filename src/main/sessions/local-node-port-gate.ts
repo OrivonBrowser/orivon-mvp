@@ -28,8 +28,15 @@ const NONE: ReadonlySet<number> = new Set()
 export function installLocalNodePortGate (target: Session, ports: () => ReadonlySet<number> = gatedPorts, front: FrontPortTest = gatedFrontPort): void {
   if (gated.has(target)) return
   gated.add(target)
-  webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports(), front), async (details, current) =>
-    reachesLocalNode(details.url, ports(), front) ? { ...current, cancel: true } : current)
+  webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports(), front), async (details, current) => {
+    try {
+      return reachesLocalNode(details.url, ports(), front) ? { ...current, cancel: true } : current
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
+      console.error('[local-node-port-gate] a request could not be judged, so it was cancelled', error)
+      return { ...current, cancel: true }
+    }
+  })
 }
 
 export const localNodePortGateSubsystem: Subsystem = {

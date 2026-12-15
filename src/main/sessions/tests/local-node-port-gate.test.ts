@@ -366,3 +366,24 @@ describe('the ports of every kind of Orivon listener', () => {
     }
   })
 })
+
+describe('a request the local node port gate cannot judge', () => {
+  it('is cancelled and said, where the ports cannot be read, and the composed chain cancels it though the predicate throws', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const { composeWebRequest } = await import('../web-request-compose.js')
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installLocalNodePortGate({} as never, () => { throw new Error('ports unread') })
+    const { matches, run } = registered.runs.at(-1)!
+    expect(() => matches('http://127.0.0.1:20123/')).toThrow('ports unread')
+    expect(await run({ url: 'http://127.0.0.1:20123/' }, { marker: 1 })).toEqual({ marker: 1, cancel: true })
+    expect(await run({ url: 'https://example.com/' }, { marker: 2 })).toEqual({ marker: 2, cancel: true })
+    expect(said).toHaveBeenCalledTimes(2)
+    said.mockClear()
+    const url = 'http://127.0.0.1:20123/ipfs/x'
+    const reported = vi.fn()
+    const composed = await composeWebRequest([{ order: 0, matches, run }], { url }, url, {}, (result) => (result as { cancel?: boolean }).cancel === true, reported)
+    expect(composed).toEqual({ cancel: true })
+    expect(reported).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+})

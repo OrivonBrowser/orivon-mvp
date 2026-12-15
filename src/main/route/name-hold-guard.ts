@@ -69,10 +69,16 @@ export function createNameHoldGuard<Target extends object> (holds: (target: Targ
       if (attached.has(target)) return
       attached.add(target)
       ownerOf(target).onBeforeRequest(HOLD_GUARD_ORDER, { urls: [...HOLD_FILTER_URLS] }, (url) => heldIn(target, url) !== undefined, (details, current) => {
-        const hold = heldIn(target, details.url)
-        if (hold === undefined) return current
-        if (details.resourceType === 'mainFrame') note(hold, details.webContentsId, details.url)
-        return { cancel: true }
+        try {
+          const hold = heldIn(target, details.url)
+          if (hold === undefined) return current
+          if (details.resourceType === 'mainFrame') note(hold, details.webContentsId, details.url)
+          return { cancel: true }
+        } catch (error) {
+          // The composer takes a failing handler for "no opinion", which is a pass: a guard that cannot tell cancels.
+          console.error('[route] a request for a name that may be held could not be judged, so it was cancelled', error)
+          return { cancel: true }
+        }
       })
     }
   }

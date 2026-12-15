@@ -86,6 +86,19 @@ export function mustLeaveSession (url: string, session: LoadingSession, servedFr
   return wanted !== undefined && session.via !== 'held' && session.via !== wanted
 }
 
+/**
+ * The answer of a session's main-frame guard: a cancel when `mustLeave` says the load belongs to another session, and when it cannot
+ * say. The composer takes a handler that fails for "no opinion", which is a pass, so a guard that cannot tell cancels itself.
+ */
+export function mainFrameGuardAnswer<Current> (mustLeave: () => boolean, current: Current): Current | { readonly cancel: true } {
+  try {
+    return mustLeave() ? { cancel: true } : current
+  } catch (error) {
+    console.error('[route] a main-frame load could not be judged against its session, so it was cancelled', error)
+    return { cancel: true }
+  }
+}
+
 /** `kind` as the profile that carries it is pointed now: the installed tunnel reads as the built-in tunnel that carries it while none is active, as a website's own pick of it does (`kindOf`). */
 export function carriedNow (kind: TunnelKind | undefined, kindOf: (origin: string) => TunnelKind | undefined): TunnelKind | undefined {
   return kind === 'integration' ? kindOf(THIRD_PARTY_PROFILE_ORIGIN) : kind

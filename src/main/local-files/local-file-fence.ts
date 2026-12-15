@@ -26,6 +26,14 @@ export function installLocalFileFence (owner: Pick<WebRequestOwner, 'onBeforeReq
     0,
     { urls: ['file:///*'], types: ['mainFrame', 'subFrame', 'object'] },
     (url) => url.startsWith('file:'),
-    (details, current) => !DOCUMENT_TYPES.has(details.resourceType) || fenceAllows(details.url, partition) ? current : { cancel: true }
+    (details, current) => {
+      try {
+        return !DOCUMENT_TYPES.has(details.resourceType) || fenceAllows(details.url, partition) ? current : { cancel: true }
+      } catch (error) {
+        // The composer takes a failing handler for "no opinion", which is a pass: a fence that cannot tell cancels.
+        console.error('[local-files] a file load could not be judged against its session, so it was cancelled', error)
+        return { cancel: true }
+      }
+    }
   )
 }

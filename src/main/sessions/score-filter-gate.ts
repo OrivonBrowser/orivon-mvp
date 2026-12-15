@@ -25,11 +25,17 @@ export const installScoreFilterGate: ShellInstaller = {
     forEachWebsiteSession((target) => {
       const owner = webRequestOwnerFor(target)
       const gate = handlerWhileNeeded(() => lists.inUse(), () => owner.onBeforeRequest(SCORE_FILTER_ORDER, { urls: WEB }, WEB_ADDRESS, (details, current) => {
-        const page = details.webContents
-        const request = { url: details.url, resourceType: details.resourceType, initiatorOrigin: details.initiatorOrigin, fromPage: page !== undefined }
-        if (!blockedByLists(request, lists.matcher())) return current
-        if (page !== undefined) scoreFilterBlocks.add(page)
-        return { ...current, cancel: true }
+        try {
+          const page = details.webContents
+          const request = { url: details.url, resourceType: details.resourceType, initiatorOrigin: details.initiatorOrigin, fromPage: page !== undefined }
+          if (!blockedByLists(request, lists.matcher())) return current
+          if (page !== undefined) scoreFilterBlocks.add(page)
+          return { ...current, cancel: true }
+        } catch (error) {
+          // The composer takes a failing handler for "no opinion", which is a pass: a block list that cannot be read cancels.
+          console.error('[score-filter-gate] a request could not be judged against the block lists, so it was cancelled', error)
+          return { ...current, cancel: true }
+        }
       }))
       gate.sync()
       lists.onChange(gate.sync)

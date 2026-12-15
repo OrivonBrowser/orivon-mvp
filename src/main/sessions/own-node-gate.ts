@@ -35,8 +35,15 @@ function apply (target: Session): void {
   handles.delete(target)
   const place = ownNodePlace()
   if (place === undefined) return
-  handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) =>
-    reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current))
+  handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) => {
+    try {
+      return reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
+      console.error('[own-node-gate] a request could not be judged, so it was cancelled', error)
+      return { ...current, cancel: true }
+    }
+  }))
 }
 
 /** Covers `target` with the gate, once, and for as long as it lives. */

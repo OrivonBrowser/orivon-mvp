@@ -74,7 +74,13 @@ export const installContentSettings: ShellInstaller = {
           return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
         })),
         handlerWhileNeeded(() => canBlock('images'), () => owner.onBeforeRequest(CONTENT_ORDER, { urls: WEB, types: ['image'] }, WEB_ADDRESS, (details, current) => {
-          return details.resourceType === 'image' && rules.imagesBlocked(pageOf(details)) ? { cancel: true } : current
+          try {
+            return details.resourceType === 'image' && rules.imagesBlocked(pageOf(details)) ? { cancel: true } : current
+          } catch (error) {
+            // The composer takes a failing handler for "no opinion", which is a pass: a block that cannot be judged holds.
+            console.error('[content-settings] an image could not be judged against the site\'s rule, so it was cancelled', error)
+            return { cancel: true }
+          }
         }))
       ]
       const syncHandlers = (): void => { for (const handler of wanted) handler.sync() }

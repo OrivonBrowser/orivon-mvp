@@ -231,6 +231,15 @@ describe('the content-settings installer', () => {
       expect(requestHandler()({ resourceType: 'image', url: 'https://cdn.example/a.png', webContents: { getURL: () => `${SITE}/` } }, {})).toEqual({ cancel: true })
     })
 
+    it('cancels an image it cannot judge, and says so, where the site\'s rule is blocked from being read', () => {
+      const { store } = rig()
+      store.set(SITE, 'images', 'block')
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(requestHandler()({ resourceType: 'image', get url (): string { throw new Error('url unreadable') } }, {})).toEqual({ cancel: true })
+      expect(said).toHaveBeenCalledTimes(1)
+      said.mockRestore()
+    })
+
     it('lets an image through when the page cannot be placed', () => {
       rig({ 'sites.images': 'block' })
       const current = {}
