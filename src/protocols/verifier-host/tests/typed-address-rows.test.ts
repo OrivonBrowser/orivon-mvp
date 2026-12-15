@@ -202,6 +202,35 @@ describe('the hold on a typed address\'s page, for a site that holds a broad gra
     expect(heldNotices(posted)).toMatchObject([{ type: 'source-held', host: TYPED, navigation: true }])
   })
 
+  it('holds the next document when the rating of the reader that lifted it falls, whatever the mount kept, and lifts again when it rises', async () => {
+    const posted: FromHost[] = []
+    let rated = true
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => rated, posted)
+    expect(await get(host, undefined, HELD_DOCUMENT)).toMatchObject(SERVED)
+    // The mount that lifted the hold is still fresh: nothing is mounted again, the document asks main afresh.
+    rated = false
+    const held = await get(host, undefined, HELD_DOCUMENT)
+    expect(held.status).toBe(503)
+    expect(held.body).not.toContain(SERVED.body)
+    expect(heldNotices(posted)).toMatchObject([{ type: 'source-held', host: TYPED, navigation: true }])
+    rated = true
+    expect(await get(host, undefined, HELD_DOCUMENT)).toMatchObject(SERVED)
+  })
+
+  it('holds a document and no file of the page whose reader\'s rating fell: a file takes the answer main gave a few seconds ago and says it was not checked', async () => {
+    const posted: FromHost[] = []
+    let rated = true
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => rated, posted)
+    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(200)
+    rated = false
+    const file = { 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image', 'sec-fetch-site': 'same-origin', 'x-orivon-hold-unchecked': 'https' }
+    expect(await get(host, undefined, file, '/index.html')).toMatchObject({ status: 200, body: SERVED.body })
+    expect(await loadedUnder(host, file)).toBe('unchecked-https')
+    expect(heldNotices(posted)).toEqual([])
+    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(503)
+    expect(heldNotices(posted)).toHaveLength(1)
+  })
+
   it('is not lifted when main gives no answer about the reader', async () => {
     const posted: FromHost[] = []
     const { host } = await started(ipfsOrder('off', 'on'), {}, true, null, posted)

@@ -5,7 +5,7 @@ import { NO_PROGRESS } from '../../../resolution/progress.js'
 import type { MountedSite } from '../../../resolution/providers.js'
 import { SourceHeld } from '../../../resolution/records.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
-import { schemeHold, schemeRecord, wordLiftsHold } from '../scheme-mount.js'
+import { reheldOnWord, schemeHold, schemeRecord, wordLiftsHold } from '../scheme-mount.js'
 import type { SchemeHost } from '../scheme-mount.js'
 
 const claim: SchemeClaim = { scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789abcdef', name: 'A protocol integration' } } as SchemeClaim
@@ -35,7 +35,7 @@ describe('the hold on a claimed scheme\'s page', () => {
       const thrown = (() => { try { schemeRecord(checked, at, 1, NO_PROGRESS, held, word) } catch (error) { return error } })()
       expect(thrown).toBeInstanceOf(SourceHeld)
       expect(thrown).toMatchObject({ row: held.row, server: held.server })
-      expect((thrown as Error).message).toContain('rated too low to count')
+      expect((thrown as Error).message).toContain('the check the node made of the page is rated too low to count')
     }
     // The same page with no hold on is mounted whatever its reader is rated: the word only decides whether a hold is lifted.
     expect(schemeRecord(checked, at, 1, NO_PROGRESS, undefined, false).site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: 'ipfs.node' } })
@@ -63,5 +63,33 @@ describe('whether the word of the row that checked a claimed scheme\'s page lift
     expect(await wordLiftsHold(held, siteOf({ source: 'x', checks: 'verified' } as MountedSite['servedFrom']), counts, signal)).toBe(false)
     expect(counts).not.toHaveBeenCalled()
     expect(await wordLiftsHold(held, checked, undefined, signal)).toBe(false)
+  })
+})
+
+describe('the hold a document of a claimed host is thrown again when the word of the row that checked its page stops counting', () => {
+  const addresses = { integrationHost: (host: string) => host === 'hello.fixproto.orivon' ? { scheme: 'fixproto', name: 'hello', claim } : undefined }
+  const checkedBy = { id: 'ipfs.node', name: 'the node' }
+  const mounted = siteOf({ source: claim.by.row, checks: 'verified', checkedBy } as MountedSite['servedFrom'])
+
+  it('names the row that checked the page, which is not the integration that claims the scheme, and keeps the integration for the question', () => {
+    const held = reheldOnWord(addresses, 'hello.fixproto.orivon', mounted, ['https'])
+    expect(held).toBeInstanceOf(SourceHeld)
+    expect(held).toMatchObject({ row: claim.by.row, server: 'A protocol integration' })
+    expect(held?.message).toContain('the check the node made of the page is rated too low to count')
+    expect(held?.message).not.toContain('the check A protocol integration made')
+  })
+
+  it('is none when no hold is on, whatever checked the page', () => {
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', mounted, undefined)).toBeUndefined()
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', mounted, [])).toBeUndefined()
+  })
+
+  it('is none for a host no integration claims, a page nothing checked, and a page the scheme\'s own mount did not make', () => {
+    expect(reheldOnWord(addresses, 'other.example', mounted, ['https'])).toBeUndefined()
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf(), ['https'])).toBeUndefined()
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'unchecked', keyedBy: checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: 'another.row', checks: 'verified', checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
+    // A name's record read through a row (`via`) is held where the name's walk holds it, not here.
+    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'verified', checkedBy, via: { id: 'ipfs.node', name: 'the node' } } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
   })
 })
