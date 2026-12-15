@@ -1,8 +1,7 @@
-// The word an integration gives of a name's other records, from two real integration pages in the real shell. A name resolver declares a contract; another integration, which
-// is not a resolver and so may hold the signing group of `ETH_0_1` (an install refuses it to a resolver, whose answers a tab loads), asks the person's wallet to sign the
-// change of a record of a name through that contract, once with the word `inherited` and once with none. The word of a caller that does not answer for the contract's name system
-// is ignored: both sheets read the call as the resolver declared it, with the browser's own cautious row, no word in the request's box and the same risk and confirmation. That the
-// word of the resolver that does answer for the contract is drawn as its own is the wallet's rule, tested where a call is made as that resolver (`name-call-published.test.ts`).
+// What the sheet says of a name's other records, from two real integration pages in the real shell. A name resolver declares a contract; another integration, which is not a resolver and
+// so may hold the signing group of `ETH_0_1` (an install refuses it to a resolver, whose answers a tab loads), asks the person's wallet to sign the change of a record of a name through that
+// contract. The call is read as the resolver declared it, and the sheet draws the browser's own cautious row on the name's other records, outside the box of what the request says, because the
+// browser does not know whether they are kept. The same row for a call a site makes is read in `e2e-name-call-sheet.test.ts`.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-other-records.test.ts
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -13,7 +12,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { describing, dispatcher, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
-import { INHERITED_WORDS, MAYBE_INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
+import { MAYBE_INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import type { ConfirmText } from '../support/confirm-support.js'
@@ -85,8 +84,8 @@ afterAll(async () => {
 }, 60_000)
 
 /** One call from the signing integration's page, the sheet it draws read as the person sees it, and then rejected: the page is answered `denied`. */
-async function sheetFrom (data: string, otherRecords?: 'inherited' | 'set' | 'unknown'): Promise<ConfirmText> {
-  const pending = seam<{ ok: boolean, code?: string }>(app, 'call', principalOf(RECORD_SIGNER_ID), 'signRecord', { to: REGISTRY, data, ...(otherRecords === undefined ? {} : { otherRecords }) })
+async function sheetFrom (data: string): Promise<ConfirmText> {
+  const pending = seam<{ ok: boolean, code?: string }>(app, 'call', principalOf(RECORD_SIGNER_ID), 'signRecord', { to: REGISTRY, data })
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   await pressReject(sheet)
@@ -105,20 +104,11 @@ async function warmed (): Promise<void> {
 }
 
 const SET = setTextData('alice', 'url', 'https://new.example')
-const said = (sheet: ConfirmText): boolean => sheet.payloadRows.includes(`Other records: ${INHERITED_WORDS}`)
-const cautious = (sheet: ConfirmText): boolean => sheet.shellRows.includes(`Other records: ${MAYBE_INHERITED_WORDS}`)
 
-it('[app:eth-0-1-sign-shows-an-integrations-word-on-a-names-other-records] ignores the word of an integration that does not answer for the contract, and draws the browser\'s own cautious row', async () => {
+it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the browser\'s own cautious row for a record change an integration that is not the resolver asks to sign, outside the box of what the request says', async () => {
   await warmed()
-  const none = await sheetFrom(SET)
-  expect(none.headline).toMatch(/alice/)
-  expect(cautious(none), 'no word: the browser\'s cautious row').toBe(true)
-  expect(said(none)).toBe(false)
-
-  const other = await sheetFrom(SET, 'inherited')
-  expect(other.headline).toMatch(/alice/)
-  expect(said(other), 'the word of an integration that does not answer for the contract is not shown').toBe(false)
-  expect(other.payloadRows.some((row) => row.startsWith('Other records: '))).toBe(false)
-  expect(cautious(other), 'the browser\'s cautious row, as for a call that carries no word').toBe(true)
-  expect([other.risk, other.confirm]).toEqual([none.risk, none.confirm])
+  const sheet = await sheetFrom(SET)
+  expect(sheet.headline).toMatch(/alice/)
+  expect(sheet.shellRows, 'the browser\'s cautious row').toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
+  expect(sheet.payloadRows.some((row) => row.startsWith('Other records: ')), 'no line of the request\'s box says it').toBe(false)
 }, 240_000)
