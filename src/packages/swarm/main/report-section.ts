@@ -46,7 +46,7 @@ export interface SectionSources {
   readonly chosen?: () => string
   /** What the Deletes and removals of this run did to the records an earlier version kept for a principal they ended: how many they dropped, and how many could not drop them all. */
   readonly earlierFeeds?: () => { readonly dropped: number, readonly failed: number }
-  /** Where the node's API port stands at the broker: the node's page holds it, another integration's page does (so the node cannot start), or no integration does. None while the broker is not up. */
+  /** Where the node's API port stands at the broker: the node's page holds it, another integration's page does (so the node cannot start), or no integration's page does (`not-held`, which leaves a program outside the browser possible). None while the broker is not up. */
   readonly apiPort?: () => ApiPortWord | undefined
 }
 

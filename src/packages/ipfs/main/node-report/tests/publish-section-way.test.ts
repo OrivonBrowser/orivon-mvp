@@ -109,13 +109,13 @@ describe('the way to reach this computer, in the package\'s section of the repor
     const section = createPublishSection()
     section.install('ipfs')
     expect(packageSections().ipfs).not.toHaveProperty('apiPort')
-    let word: 'held' | 'taken' | 'free' | undefined = 'taken'
+    let word: 'held' | 'taken' | 'not-held' | undefined = 'taken'
     section.follow({ relaySet: () => false, portOpens: () => false, apiPort: () => word })
     expect(packageSections().ipfs?.['apiPort']).toBe('taken')
     word = 'held'
     expect(packageSections().ipfs?.['apiPort']).toBe('held')
-    word = 'free'
-    expect(packageSections().ipfs?.['apiPort']).toBe('free')
+    word = 'not-held'
+    expect(packageSections().ipfs?.['apiPort']).toBe('not-held')
     word = undefined
     expect(packageSections().ipfs).not.toHaveProperty('apiPort')
     section.follow({ relaySet: () => false, portOpens: () => false, apiPort: () => { throw new Error('no broker') } })
@@ -124,6 +124,6 @@ describe('the way to reach this computer, in the package\'s section of the repor
   })
 
   it('declares the key and the three words, so the section is not left out whole for stating them', () => {
-    expect(SECTION_WORDS).toEqual(expect.arrayContaining(['apiPort', 'held', 'taken', 'free']))
+    expect(SECTION_WORDS).toEqual(expect.arrayContaining(['apiPort', 'held', 'taken', 'not-held']))
   })
 })

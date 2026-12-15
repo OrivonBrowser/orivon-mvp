@@ -66,31 +66,40 @@ export function createApiPort (deps: ApiPortDeps): ApiPort {
     wake()
   }
 
-  async function pump (reader: ReadableStreamDefaultReader<TcpSocket>): Promise<void> {
+  async function pump (held: TcpServer): Promise<void> {
+    const reader = held.connections.getReader()
     try {
       for (;;) {
         const next = await reader.read()
-        if (next.done) return
+        if (next.done) break
         accepted(next.value)
       }
     } catch {
       // The port is gone: nothing more arrives, and the connections that waited are closed by `close`.
+    }
+    // The listener ended while the page was open (the browser ends a page's listener when another integration's declaration names its port): the next start asks for the port again, and says why when it cannot have it.
+    if (!ended && server === held) {
+      server = undefined
+      refusal = portRefusal(deps.port, false)
+      deps.condition('port', refusal)
     }
   }
 
   /** The attempt under way: a start that comes while the page's first one is not settled waits for it, so the page never asks for a port it holds itself. */
   let holding: Promise<boolean> | undefined
   async function attempt (): Promise<boolean> {
+    let held: TcpServer
     try {
-      server = await deps.listen({ port: deps.port, scope: 'local' })
+      held = await deps.listen({ port: deps.port, scope: 'local' })
     } catch (error) {
       const denied = (error as { code?: unknown } | null)?.code === 'denied'
       refusal = portRefusal(deps.port, denied)
       deps.condition('port', refusal)
       return false
     }
+    server = held
     deps.condition('port')
-    void pump(server.connections.getReader())
+    void pump(held)
     return true
   }
   const hold = async (): Promise<boolean> => await (holding ??= attempt().finally(() => { holding = undefined }))

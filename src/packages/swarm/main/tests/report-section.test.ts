@@ -191,15 +191,15 @@ describe('the section across loads of the node\'s page', () => {
   it('states where the node\'s API port stands at the broker in the closed words, and nothing while the broker says nothing or what it reads from throws', () => {
     section().install('swarm')
     expect(packageSections()['swarm']).not.toHaveProperty('apiPort')
-    let word: 'held' | 'taken' | 'free' | undefined = 'taken'
+    let word: 'held' | 'taken' | 'not-held' | undefined = 'taken'
     sources = { plainLeft: () => false, batch: () => 'none', apiPort: () => word }
     clearReportSections()
     section().install('swarm')
     expect(packageSections()['swarm']).toMatchObject({ apiPort: 'taken' })
     word = 'held'
     expect(packageSections()['swarm']).toMatchObject({ apiPort: 'held' })
-    word = 'free'
-    expect(packageSections()['swarm']).toMatchObject({ apiPort: 'free' })
+    word = 'not-held'
+    expect(packageSections()['swarm']).toMatchObject({ apiPort: 'not-held' })
     word = undefined
     expect(packageSections()['swarm']).not.toHaveProperty('apiPort')
     sources = { plainLeft: () => false, batch: () => 'none', apiPort: () => { throw new Error('no broker') } }
@@ -207,6 +207,6 @@ describe('the section across loads of the node\'s page', () => {
     section().install('swarm')
     expect(packageSections()['swarm']).toMatchObject({ key: 'unused' })
     expect(packageSections()['swarm']).not.toHaveProperty('apiPort')
-    expect(SECTION_WORDS).toEqual(expect.arrayContaining(['apiPort', 'held', 'taken', 'free']))
+    expect(SECTION_WORDS).toEqual(expect.arrayContaining(['apiPort', 'held', 'taken', 'not-held']))
   })
 })

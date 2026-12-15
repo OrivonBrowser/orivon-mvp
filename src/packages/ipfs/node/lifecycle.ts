@@ -15,6 +15,9 @@ const RESTART_BACKOFF_MS = 5_000
 /** A stopped component is given this long to end before what it still holds is taken from it. */
 const END_WAIT_MS = 10_000
 
+/** What the person reads when the node cannot have its API port: the port is named, and whether the browser refused it or another program or integration holds it. */
+const portRefusal = (port: number, denied: boolean): string => denied ? `the browser did not give it its API port ${String(port)}` : `its API port ${String(port)} is taken by another program or integration`
+
 export interface NodeRun {
   readonly finished: Promise<number>
   readonly stop: () => void
@@ -117,7 +120,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
     try {
       for (;;) {
         const next = await reader.read()
-        if (next.done) { ended = true; break }
+        if (next.done) { lost(); break }
         const waiter = waiters.shift()
         if (waiter !== undefined) waiter(next.value)
         else queue.push(next.value)
@@ -125,11 +128,17 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
         if (queue.length >= QUEUE_MAX) break
       }
     } catch {
-      ended = true
+      lost()
     } finally {
       pumping = false
     }
     if (ended) for (const waiter of waiters.splice(0)) waiter(undefined)
+  }
+
+  /** The port's listener ended while the page was open (the browser ends a page's listener when another integration's declaration names its port): nothing more arrives, and the person reads why the node is without its port. */
+  function lost (): void {
+    if (!ended) deps.condition('port', portRefusal(deps.apiPort, false))
+    ended = true
   }
 
   /** The port as the node's own listener: it hands out what the page took, and closing it leaves the port held. */
@@ -225,7 +234,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
         server = await deps.net.listen({ port: deps.apiPort, scope: 'local' })
       } catch (error) {
         const denied = (error as { code?: unknown } | null)?.code === 'denied'
-        deps.condition('port', denied ? `the browser did not give it its API port ${String(deps.apiPort)}` : `its API port ${String(deps.apiPort)} is taken by another program or integration`)
+        deps.condition('port', portRefusal(deps.apiPort, denied))
         return false
       }
       deps.condition('port')

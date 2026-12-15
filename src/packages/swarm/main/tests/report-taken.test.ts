@@ -119,7 +119,7 @@ describe('what the node\'s page tells, as the report states it', () => {
     holder = 'page'
     expect(section()).toMatchObject({ apiPort: 'held' })
     holder = 'nobody'
-    expect(section()).toMatchObject({ apiPort: 'free' })
+    expect(section()).toMatchObject({ apiPort: 'not-held' })
     expect(seen.every(([principal, port]) => principal === PRINCIPAL && port === SWARM_API_PORT)).toBe(true)
     nodes.resetLocalNodes()
   })

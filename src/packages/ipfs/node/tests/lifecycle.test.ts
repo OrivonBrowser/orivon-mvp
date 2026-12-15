@@ -19,8 +19,9 @@ function socket (): TcpSocket & { end: () => void, closes: () => number } {
 }
 
 /** A network whose listener on the API port hands out the connections pushed to it. */
-function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, arrive: (connection: TcpSocket) => void, listens: number[], connects: Array<ReturnType<typeof socket>>, listener: () => TcpServer | undefined, serverCloses: () => number } {
+function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, arrive: (connection: TcpSocket) => void, listens: number[], connects: Array<ReturnType<typeof socket>>, listener: () => TcpServer | undefined, serverCloses: () => number, lose: (error?: Error) => void } {
   let push: (connection: TcpSocket) => void = () => {}
+  let lose: (error?: Error) => void = () => {}
   const listens: number[] = []
   const connects: Array<ReturnType<typeof socket>> = []
   let made: TcpServer | undefined
@@ -36,12 +37,12 @@ function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, 
       const closed = new Promise<void>((resolve) => { end = resolve })
       made = {
         id: 'api', closed, close: async () => { serverCloses += 1; end() }, localAddress: '127.0.0.1', localPort: port,
-        connections: new ReadableStream<TcpSocket>({ start (controller) { push = (connection) => { controller.enqueue(connection) } } }, { highWaterMark: 0 })
+        connections: new ReadableStream<TcpSocket>({ start (controller) { push = (connection) => { controller.enqueue(connection) }; lose = (error) => { if (error === undefined) controller.close(); else controller.error(error) } } }, { highWaterMark: 0 })
       }
       return made
     }
   }
-  return { net, arrive: (connection) => { push(connection) }, listens, connects, listener: () => made, serverCloses: () => serverCloses }
+  return { net, arrive: (connection) => { push(connection) }, listens, connects, listener: () => made, serverCloses: () => serverCloses, lose: (error) => { lose(error) } }
 }
 
 function node (): NodeRun & { stops: () => number, end: (code: number) => void } {
@@ -167,6 +168,23 @@ describe('when the node runs', () => {
       expect(said).toEqual([['port', expect.stringMatching(words) as string]])
       expect(start).not.toHaveBeenCalled()
     }
+  })
+
+  it.each([['closes', undefined], ['fails', new Error('the listener failed')]])('reports that the API port is gone when the listener the page held %s on its own, and nothing when the page gives the port back', async (_how, error) => {
+    const said: Array<[string, string | undefined]> = []
+    const world = rig()
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, start: vi.fn(async () => node()), idleMs: 1_000, condition: (id, text) => { said.push([id, text]) } })
+    expect(await lifecycle.hold()).toBe(true)
+    world.lose(error)
+    await settle()
+    expect(said).toEqual([['port', undefined], ['port', `its API port ${String(API_PORT)} is taken by another program or integration`]])
+    const given = rig()
+    const back: Array<[string, string | undefined]> = []
+    const other = createNodeLifecycle({ net: given.net, apiPort: API_PORT, start: vi.fn(async () => node()), idleMs: 1_000, condition: (id, text) => { back.push([id, text]) } })
+    await other.hold()
+    await other.close()
+    await settle()
+    expect(back).toEqual([['port', undefined]])
   })
 
   it('closes the connections that waited for a node that could not start, and tries again no sooner than the backoff', async () => {
