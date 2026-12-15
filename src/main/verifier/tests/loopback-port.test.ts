@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bindsNow, choosePort, heldNodePorts, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
+import { bindsNow, choosePort, heldNodePorts, keepClear, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
 import { declaredListensOf } from '../page-node.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
@@ -79,6 +79,7 @@ describe('the ports installed integrations declare to listen on', () => {
 
   afterEach(() => {
     skipDeclaredPorts(() => [])
+    keepClear(() => undefined)
     vi.restoreAllMocks()
     vi.doUnmock('node:net')
   })
@@ -111,6 +112,20 @@ describe('the ports installed integrations declare to listen on', () => {
     const free2 = freeQuietPort()
     skipDeclaredPorts(() => bandExcept(free2))
     expect(nodePort('the-only-other-one-left')).toBe(free2)
+  })
+
+  // The loopback port the broker keeps free of every listener is drawn from the same band: no pick of this file takes it, however few ports the band has left.
+  it('never take the port the broker keeps closed, though it is the one port the declarations leave', () => {
+    const free = freeQuietPort()
+    skipDeclaredPorts(() => bandExcept(free))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    keepClear(() => free)
+
+    const picked = [nodePort('beside-the-closed-port'), nodePort('and-another-beside-it')]
+
+    expect(picked).not.toContain(free)
+    expect(picked.every(inBand)).toBe(true)
+    warn.mockRestore()
   })
 
   it('give the verifier and each tunnel a quiet port when declarations hold the whole band, and say so once for each pick, with no port in the line', async () => {
