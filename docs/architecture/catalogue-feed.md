@@ -39,7 +39,7 @@ One JSON file of at most 1 MiB:
 | `format` | yes | Exactly `orivon-catalogue/1` |
 | `name` | yes | 1 to 80 characters, counted as written (an emoji is one) |
 | `entries` | yes | At most 2000 entries; a longer list refuses the whole feed |
-| `entries[].address` | yes | The site that offers the integration, as a name under any top-level domain that is not reserved (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://<name>` and `https://<name>` are read as the name. A name is read by the one name rule alone (lower-case labels of letters, digits and inner hyphens that a URL parser reads back as the same host, two to nine of them); a name that no name resolver the person has on serves is kept in the file but is neither rated nor offered |
+| `entries[].address` | yes | The site that offers the integration, as a name under any top-level domain that is not reserved (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://<name>` and `https://<name>` are read as the name. A name is read by the one name rule alone (lower-case labels of letters, digits and inner hyphens that a URL parser reads back as the same host, two to nine of them (provisional, as is the rule that the top-level domain starts with a letter: a real name of more than nine labels, or a name resolver whose namespace starts with a digit, would settle them)); a name that no name resolver the person has on serves is kept in the file but is neither rated nor offered |
 | `entries[].name` | yes | 1 to 80 characters, counted as written, one line |
 | `entries[].summary` | no | At most 280 characters, counted as written, one line |
 | `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |

@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { MAX_DNS_NAME, dnsName, isDnsLabel, nameRefusal, type NameRefusal } from '../dns-name.js'
 import { RESERVED_TOP_LEVEL_DOMAINS } from '../reserved-top-level-domains.js'
 
-// The one rule for a name a manifest, a declaration or a catalogue feed writes. The four readers that each held a grammar of their own are kept here as they
-// were, over one corpus, so the rule is shown never to refuse less than the strictest of them did for its own input, and never to read a name the URL parser
-// refuses; the lookup grammar (`dnsName`, `isDnsLabel`) is shown to answer as before, since it decides where a lookup goes.
+// The one rule for a name a manifest, a declaration or a catalogue feed writes. Three floors (`feedFloor`, `domainFloor`, `declarationFloor`) state the
+// strictest reading each of those readers must keep for its own input, and the URL parser is a fourth reading; over one corpus the rule is shown to refuse
+// at least what each floor refuses and everything the URL parser refuses or reads as another host. The lookup grammar (`dnsName`, `isDnsLabel`) is
+// shown to answer as it does, since it decides where a lookup goes.
 
 const LABEL_63 = 'a'.repeat(63)
 const LONGEST = `${LABEL_63}.${LABEL_63}.${LABEL_63}.${'a'.repeat(57)}.sol`
 const TOO_LONG = `${LABEL_63}.${LABEL_63}.${LABEL_63}.${'a'.repeat(58)}.sol`
 
-/** The grammar a catalogue feed read an entry's name by. */
-function legacyFeedName (value: string): boolean {
+/** The strictest reading of a catalogue feed entry's name: what a feed reader must refuse. */
+function feedFloor (value: string): boolean {
   return value.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value)
 }
 
-/** The grammar `Manifest.domain` and `otherDomains` were read by. */
-function legacyManifestDomain (value: string): boolean {
+/** The strictest reading of `Manifest.domain` and `otherDomains`: what a manifest reader must refuse. */
+function domainFloor (value: string): boolean {
   if (value.length === 0 || value.length > 253) return false
   let canonical: string
   try {
@@ -31,15 +32,15 @@ function legacyManifestDomain (value: string): boolean {
   return !/^[0-9]+$/.test(last) && last !== 'localhost' && last !== 'orivon'
 }
 
-/** The grammar a declaration's address was read by when it is a name: the top-level domain it ends in, or undefined when it is not one. */
-function legacyDeclarationTop (value: string): string | undefined {
+/** The strictest reading of a declaration's `address` when it is a name: the top-level domain it ends in, or undefined when it is not one. */
+function declarationTop (value: string): string | undefined {
   if (value.length > 253) return undefined
   const labels = value.split('.')
   const top = labels.pop()
   return top !== undefined && labels.length > 0 && labels.every((label) => /^[a-z0-9-]{1,63}$/.test(label)) && /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(top) ? top : undefined
 }
-const legacyDeclarationName = (value: string): boolean => {
-  const top = legacyDeclarationTop(value)
+const declarationFloor = (value: string): boolean => {
+  const top = declarationTop(value)
   return top !== undefined && !RESERVED_TOP_LEVEL_DOMAINS.has(top)
 }
 
@@ -129,34 +130,34 @@ describe('the one name rule', () => {
     }
   })
 
-  it('refuses everything any of the grammars it replaces refused, for the input that grammar read', () => {
+  it('refuses whatever any floor refuses', () => {
     for (const [what, value] of CORPUS) {
-      if (!legacyFeedName(value) || !legacyManifestDomain(value) || !legacyDeclarationName(value)) expect(nameRefusal(value), what).toBeDefined()
+      if (!feedFloor(value) || !domainFloor(value) || !declarationFloor(value)) expect(nameRefusal(value), what).toBeDefined()
     }
   })
 
-  it('reads as a name only what all of them read, and the URL parser reads back unchanged', () => {
+  it('reads as a name only what every floor reads, and the URL parser reads back unchanged', () => {
     for (const [what, value, refusal] of CORPUS) {
       if (refusal !== undefined) continue
-      expect([legacyFeedName(value), legacyManifestDomain(value), legacyDeclarationName(value), urlParserRefuses(value)], what).toEqual([true, true, true, false])
+      expect([feedFloor(value), domainFloor(value), declarationFloor(value), urlParserRefuses(value)], what).toEqual([true, true, true, false])
     }
   })
 
-  it('refuses what a reader accepted before, and no reader accepts more', () => {
-    // The inputs each grammar took that the rule now refuses, one row each.
-    const wasAccepted = (value: string): readonly string[] => [
-      legacyFeedName(value) ? 'feed' : '',
-      legacyManifestDomain(value) ? 'domain' : '',
-      legacyDeclarationName(value) ? 'declaration' : ''
+  it('refuses an input that only some floors read, and names those floors', () => {
+    // Each row is an input the rule refuses although a floor reads it: the rule is the stricter reading there.
+    const floorsReading = (value: string): readonly string[] => [
+      feedFloor(value) ? 'feed' : '',
+      domainFloor(value) ? 'domain' : '',
+      declarationFloor(value) ? 'declaration' : ''
     ].filter((reader) => reader !== '')
-    expect(wasAccepted('xn--a.sol')).toEqual(['feed', 'declaration'])
-    expect(wasAccepted('xn--zz.eth')).toEqual(['feed', 'declaration'])
-    expect(wasAccepted('scores-.sol')).toEqual(['declaration'])
-    expect(wasAccepted('-scores.sol')).toEqual(['declaration'])
-    expect(wasAccepted('scores.example')).toEqual(['feed', 'domain'])
-    expect(wasAccepted('scores.local')).toEqual(['feed', 'domain'])
-    expect(wasAccepted('scores.1a')).toEqual(['domain'])
-    expect(wasAccepted('a.a.a.a.a.a.a.a.a.sol')).toEqual(['domain', 'declaration'])
+    expect(floorsReading('xn--a.sol')).toEqual(['feed', 'declaration'])
+    expect(floorsReading('xn--zz.eth')).toEqual(['feed', 'declaration'])
+    expect(floorsReading('scores-.sol')).toEqual(['declaration'])
+    expect(floorsReading('-scores.sol')).toEqual(['declaration'])
+    expect(floorsReading('scores.example')).toEqual(['feed', 'domain'])
+    expect(floorsReading('scores.local')).toEqual(['feed', 'domain'])
+    expect(floorsReading('scores.1a')).toEqual(['domain'])
+    expect(floorsReading('a.a.a.a.a.a.a.a.a.sol')).toEqual(['domain', 'declaration'])
     for (const value of ['xn--a.sol', 'xn--zz.eth', 'scores-.sol', '-scores.sol', 'scores.example', 'scores.local', 'scores.1a', 'a.a.a.a.a.a.a.a.a.sol']) expect(nameRefusal(value), value).toBeDefined()
   })
 })
@@ -169,7 +170,7 @@ describe('the lookup grammar, which decides where a lookup goes', () => {
     ['digits and dots are kept', '1.2.3.4', '1.2.3.4'],
     ['ten labels are kept', 'a.a.a.a.a.a.a.a.a.sol', 'a.a.a.a.a.a.a.a.a.sol'],
     ['a name of 253 characters is kept', LONGEST, LONGEST]
-  ])('still reads %s', (_what, value, expected) => {
+  ])('reads %s', (_what, value, expected) => {
     expect(dnsName(value)).toBe(expected)
   })
 
@@ -181,11 +182,11 @@ describe('the lookup grammar, which decides where a lookup goes', () => {
     ['a label of 64 characters', `${LABEL_63}a.sol`],
     ['a name of 254 characters', TOO_LONG],
     ['a port', 'scores.sol:443']
-  ])('still refuses %s', (_what, value) => {
+  ])('refuses %s', (_what, value) => {
     expect(dnsName(value)).toBeUndefined()
   })
 
-  it('reads a label as before', () => {
+  it('reads a label', () => {
     expect([isDnsLabel('a'), isDnsLabel('a-b'), isDnsLabel('-a'), isDnsLabel('a-'), isDnsLabel(LABEL_63), isDnsLabel(`${LABEL_63}a`), isDnsLabel('A')]).toEqual([true, true, false, false, true, false, false])
   })
 })
