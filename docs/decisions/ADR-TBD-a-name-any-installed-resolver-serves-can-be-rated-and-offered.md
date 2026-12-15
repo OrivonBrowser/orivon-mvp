@@ -33,10 +33,12 @@ router says a name resolver the person has on serves it now, and by nothing else
   table that could not be read. A name the router hands no resolver is never served: the special-use names (`.localhost`,
   `.test`, `.invalid`, which holds the folder names of unpacked integrations, and the other names `RESERVED_TOP_LEVEL_DOMAINS`
   lists) and addresses. Scores are bound to content, so a name served through the group of every other name earns a level only
-  by the evaluation listing it or the content's manifest naming it, as any name does. Reading a feed checks the shape of the name and
-  nothing else; the catalogue service leaves out an entry whose name no resolver serves before any score is asked for, so such an
-  entry is neither rated nor offered. It stays in the file the feed was kept as, and is offered again when a resolver that serves
-  it is added. A feed kept by an earlier reader of the format is fetched again, since that reader left out the entries it could
+  by the evaluation listing it or the content's manifest naming it, as any name does. Reading a feed checks the name by the one name rule
+  (`nameRefusal` of `src/standards/dns-name.ts`): lower-case labels that a URL parser reads back as the same host, under a top-level
+  domain that is not reserved, so a special-use name listed above is dropped when the feed is read and is not kept. Which resolver
+  serves a name is not asked there; the catalogue service leaves out an entry whose name no resolver serves before any score is asked
+  for, so such an entry is neither rated nor offered. It stays in the file the feed was kept as, and is offered again when a resolver
+  that serves it is added. A feed kept by an earlier reader of the format is fetched again, since that reader left out the entries it could
   not read.
 
 ## Context

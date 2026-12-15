@@ -6,24 +6,8 @@ import { LINK_SCHEMES } from '../standards/link-schemes/index.js'
 import iana from './iana-uri-schemes.json'
 import rootZone from './iana-root-zone.json'
 
-/**
- * The names home and office networks use for their own machines (RFC 6762 appendix G, and the names ICANN set aside as
- * too widely used inside networks to delegate), as the suffixes a host ends in, with no leading dot. No public certificate
- * covers a host under one and a name resolver must never take one from the network it belongs to, so the reserved names,
- * the "secure connections" upgrade and the check that a server could be on the internet all read this one list.
- */
-export const HOME_NETWORK_SUFFIXES: readonly string[] = ['local', 'localdomain', 'lan', 'internal', 'home.arpa', 'home', 'corp', 'intranet', 'private']
-
-/**
- * Special-use names (RFC 6761, 6762, 8375, 9476) that Chromium or the network already routes elsewhere, the names of
- * `HOME_NETWORK_SUFFIXES` (`mail`, which networks use as well, is not a suffix a host is upgraded under), and the address suffix
- * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`). A domain that only a proxy resolves is not
- * here: a name under it goes where the tab's route sends it, as any name does.
- */
-export const RESERVED_TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set([
-  'alt', 'arpa', 'example', 'invalid', 'localhost', 'mail', 'orivon', 'test',
-  ...HOME_NETWORK_SUFFIXES.filter((suffix) => !suffix.includes('.'))
-])
+/** The reserved top-level names are defined beside the name rule that refuses them, `src/standards/dns-name.ts`; this file hands them on with the schemes. */
+export { HOME_NETWORK_SUFFIXES, RESERVED_TOP_LEVEL_DOMAINS } from '../standards/reserved-top-level-domains.js'
 
 /**
  * The top-level domains the internet's root zone holds, as a pinned snapshot in `iana-root-zone.json` (the label of each, lower-case,
