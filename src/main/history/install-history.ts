@@ -13,8 +13,6 @@ export function installHistory (app: Pick<App, 'on'>, windows: WindowRegistry, i
       recordable: (candidate) => {
         if (internalPages.pageOf(candidate) !== undefined) return false
         const found = windows.findTab(candidate)
-        // A preview is a folder not yet published: it is no place the person went, and its address is nowhere they could return to.
-        if (found?.window.tabs.record(found.tabId)?.preview !== undefined) return false
         // The new-tab page is a tab too, but a fresh tab's page is not somewhere the person went.
         return found !== null && found.window.tabs.getState().tabs.find((tab) => tab.id === found.tabId)?.isNewTab !== true
       }

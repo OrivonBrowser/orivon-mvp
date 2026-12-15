@@ -24,8 +24,6 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { paintBacking } from './tab-backing.js'
 import { watchPopupOpener } from './popup-with-opener.js'
 import { INTERNAL_PAGE_BACKGROUND, onThemeUpdated, resolveThemeColor } from './theme-colors.js'
-import { wirePreviewTab } from '../preview/preview-tab.js'
-import type { PreviewMark } from '../preview/preview-tab.js'
 
 /** The safe fallback for a REJECTED navigation (a dangerous typed scheme,
  * a bad window.open() URL, empty input) -- never the dashboard. Keeping
@@ -249,14 +247,6 @@ export class TabFactory {
     view.webContents.once('destroyed', stopTheme)
     this.internalPages?.register(view.webContents, page)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
-    return { id, record }
-  }
-
-  /** A preview: a view made in a session of its own with no preload (../preview/), wired as a tab and as nothing else. */
-  preview (view: WebContentsView, mark: PreviewMark, partition: string): BuiltTab {
-    const id = makeTabId()
-    const record = this.recordFor(view, partition, { preview: mark })
-    wirePreviewTab(id, record)
     return { id, record }
   }
 

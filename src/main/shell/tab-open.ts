@@ -14,7 +14,6 @@ import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import type { BuiltTab, TabFactory } from './tab-factory.js'
 import type { TabRecord } from './tab-types.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
-import type { PreviewMark } from '../preview/preview-tab.js'
 
 export interface TabOpenerHost {
   add: (id: string, record: TabRecord) => void
@@ -138,16 +137,6 @@ export class TabOpener {
     this.host.add(id, record)
     void record.view.webContents.loadURL(url)
     this.host.activate(id)
-  }
-
-  /** A preview's view in front, loading the address `target` of its content; undefined at MAX_TABS (../preview/). */
-  openPreview (view: WebContentsView, mark: PreviewMark, partition: string, target: string): string | undefined {
-    if (this.host.atCapacity()) return undefined
-    const { id, record } = this.factory.preview(view, mark, partition)
-    this.host.add(id, record)
-    view.webContents.loadURL(target).catch((error: unknown) => { console.error('[preview] the first load failed:', error) })
-    this.host.activate(id)
-    return id
   }
 
   /** A popup Chromium already created (./popups.ts); it navigates itself. `active` -- `addAndShow`'s doc. */

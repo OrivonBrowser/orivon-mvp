@@ -1,7 +1,7 @@
 import type { TabState } from '../../main/shell/tabs.js'
 import type { ShellState } from '../../main/shell/tabs.js'
 import { h } from '../pages/shared/dom.js'
-import { eyeIcon, fileIcon, warningIcon } from '../pages/shared/icons.js'
+import { fileIcon, warningIcon } from '../pages/shared/icons.js'
 import { handleAddressCopy } from './address-copy.js'
 import { formatAddress } from './address-format.js'
 import { createAddressSelect } from './address-select.js'
@@ -14,18 +14,6 @@ const DRAG_PX = 5
 const INSECURE_TITLE = 'This site does not use a secure connection. Do not enter passwords or card numbers.'
 
 const FILE_TITLE = 'A file on this computer. It was not fetched from the web, and Orivon cannot check it.'
-
-const PREVIEW_TITLE = 'A preview of a folder kept on this computer. It is not published, and it reaches nothing outside its own files.'
-
-/** What a preview says in place of an address: that it is a preview, which content it shows, and that it is not published. */
-function previewDisplay (short: string): HTMLElement[] {
-  return [
-    h('span', { className: 'address-mark preview', title: PREVIEW_TITLE, ariaLabel: `Preview, not published. ${PREVIEW_TITLE}` },
-      eyeIcon(), h('span', { className: 'address-mark-label', ariaHidden: 'true' }, 'Preview')),
-    h('span', { className: 'address-text', ariaHidden: 'true' }, h('span', { className: 'address-host fixed' }, short)),
-    h('span', { className: 'address-note', ariaHidden: 'true' }, 'Not published')
-  ]
-}
 
 /** The connection mark, or nothing: a warning only for plain http to a public host. A secure connection is not drawn as
  * a third glyph beside the shield and the site button: the site button's title says it, and so does its popover. */
@@ -53,11 +41,6 @@ export function createAddressDisplay (): ChromeModule {
     if (tab === undefined || tab.isNewTab || tab.displayUrl === '') {
       field.dataset['elided'] = 'false'
       display.replaceChildren()
-      return
-    }
-    if (tab.preview !== undefined) {
-      display.replaceChildren(...previewDisplay(tab.preview.short))
-      field.dataset['elided'] = 'true'
       return
     }
     const parts = formatAddress(tab.displayUrl, { full: state.showFullUrl === true })

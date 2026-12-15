@@ -38,8 +38,7 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
     // The embed, child and web-context sessions hold no tab and keep their own refusal of downloads.
     setImmediate(() => {
       const found = contents.isDestroyed() ? null : host.windows.findTab(contents)
-      // A preview's session refuses every download itself (../preview/preview-session.ts) and must not be given a way to take one.
-      if (found !== null && found.window.tabs.record(found.tabId)?.preview === undefined) attach(contents.session)
+      if (found !== null) attach(contents.session)
     })
   })
 }
