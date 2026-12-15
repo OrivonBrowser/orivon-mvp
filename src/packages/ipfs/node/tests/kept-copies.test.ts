@@ -296,6 +296,57 @@ describe('a pin let go of while its folder is copied', () => {
   })
 })
 
+describe('a space retired, or a clear, while a copy is made', () => {
+  const gated = (): { gate: Promise<void>, open: () => void } => {
+    let open: () => void = () => {}
+    return { gate: new Promise<void>((resolve) => { open = resolve }), open: () => { open() } }
+  }
+
+  it('ends the copy a site was making when its space was retired: the retirement waits for the copy to reach the book, and counts it retired', async () => {
+    const world = node()
+    const dag = await folder(world)
+    const { gate, open } = gated()
+    const reading = world.named.block.bind(world.named)
+    let held = false
+    const named = { block: async (...args: Parameters<NamedReads['block']>) => { if (!held) { held = true; await gate } return await reading(...args) } } as unknown as NamedReads
+    const { copies, lines, endings } = copiesOf(world, { named })
+    const copying = made(copies, SPACE, dag.root.toString())
+    await vi.waitFor(() => { expect(held).toBe(true) })
+    const retiring = copies.retired([SPACE])
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    open()
+    const copy = await copying
+    await retiring
+    expect(world.state.pins.get(copy.space)?.size ?? 0).toBe(0)
+    expect(lines.stored).toEqual([])
+    expect(endings).toEqual(['retired'])
+    expect(copies.count()).toBe(0)
+  })
+
+  it('lets go of a copy that was imported across a clear, which has no line and would outlive every restart, and answers unavailable', async () => {
+    const world = node()
+    const dag = await folder(world)
+    const { gate, open } = gated()
+    let importing = false
+    const keeps = { ...world.keeps, importCar: async (...args: Parameters<Keeps['importCar']>) => { importing = true; await gate; return await world.keeps.importCar(...args) } } as unknown as Keeps
+    const { copies, lines, endings } = copiesOf(world, { keeps })
+    const copying = copies.make(SPACE, dag.root.toString())
+    await vi.waitFor(() => { expect(importing).toBe(true) })
+    // The clear wrote the list empty while the copy was still to be imported: nothing but the copy's maker knows its space.
+    expect(await copies.cleared()).toBe(true)
+    open()
+    expect(await copying).toMatchObject({ ok: false, failure: 'unavailable' })
+    const space = world.state.imports[0]?.space as string
+    expect(world.state.pins.get(space)?.size ?? 0).toBe(0)
+    expect(lines.stored).toEqual([])
+    expect(copies.count()).toBe(0)
+    expect(endings).toEqual(['cleared'])
+    // A copy made after the clear is an ordinary one.
+    expect((await copies.make(SPACE, dag.root.toString())).ok).toBe(true)
+    expect(copies.count()).toBe(1)
+  })
+})
+
 describe('letting a copy go', () => {
   it('lets go of the copies of a folder the site unpinned, and of no other copy, striking each line out and counting it unpinned', async () => {
     const world = node()

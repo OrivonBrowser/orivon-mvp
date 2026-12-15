@@ -66,12 +66,12 @@ describe('the IPFS row serving a kept copy', () => {
     expect(gw.requests.every((url) => url.startsWith(NODE))).toBe(true)
   })
 
-  it('refuses a mount for the gateways row, a row another integration brought and a call with no row, and asks the node nothing', async () => {
+  it('answers unavailable, so the walk goes on to the node\'s row, for the gateways row, a row another integration brought and a call with no row, and asks the node nothing', async () => {
     const name = newKeptName()
     const { row, asked, gw } = nodeWith({ [await keptSpaceOf(name)]: [ROOT] })
     const endpoint = { name: 'Other', origin: 'https://other.example', fetch: async () => await Promise.reject(new Error('never asked')) }
     for (const row_ of [{ id: 'r2', own: GATEWAYS_ROW }, { id: 'r3', endpoint }, undefined]) {
-      for (const scheme of [KEPT_SCHEME, 'ipfs']) expect(await row.mount(contextOf(row_), scheme, name, ''), scheme).toMatchObject({ mountId: null, identity: null, problem: 'refused' })
+      for (const scheme of [KEPT_SCHEME, 'ipfs']) expect(await row.mount(contextOf(row_), scheme, name, ''), scheme).toMatchObject({ mountId: null, identity: null, problem: 'unavailable' })
     }
     expect(await row.mount(contextOf(AS_NODE), KEPT_SCHEME, 'not-a-name', '')).toMatchObject({ mountId: null, problem: 'refused' })
     expect(asked).toEqual([])
@@ -122,6 +122,7 @@ describe('the IPFS row serving a kept copy', () => {
     for (const answer of answers) {
       expect(headerOf(answer, 'content-security-policy')).toContain(KEPT_CSP)
       expect(headerOf(answer, 'permissions-policy')).toEqual([KEPT_PERMISSIONS])
+      expect(headerOf(answer, 'referrer-policy')).toEqual(['no-referrer'])
     }
   })
 
@@ -136,6 +137,7 @@ describe('the IPFS row serving a kept copy', () => {
     expect(gone.status).toBe(404)
     expect(headerOf(gone, 'content-security-policy')).toEqual([KEPT_CSP])
     expect(headerOf(gone, 'permissions-policy')).toEqual([KEPT_PERMISSIONS])
+    expect(headerOf(gone, 'referrer-policy')).toEqual(['no-referrer'])
     expect(asked).toEqual([{ path: '/orivon/pins', space }])
   })
 })

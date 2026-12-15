@@ -1,4 +1,4 @@
-// The three functions of `PROTOCOL_0_1` for `ipfs://` and `ipns://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
+// The three functions of `PROTOCOL_0_1` for `ipfs://`, `ipns://` and `ipfskept://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
 // reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
 // from the node on this computer; one for the row `gateways` reads from the public gateways. Whichever row a mount reads through, its root block is read before the mount is taken, so a row that cannot serve it in the time the walk gives it hands the walk on to the next row.
@@ -225,8 +225,10 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
    * never reads under the partition the browser hands it, and reports no identity, so no score lookup names the folder.
    */
   const mountKept = async (context: IntegrationCallContext, written: string): Promise<unknown> => {
-    const refusal = keptRefusal(written) ?? (context.row?.own === NODE_ROW ? undefined : 'a kept copy is read from the node on this computer, by its own row, and by no other')
+    const refusal = keptRefusal(written)
     if (refusal !== undefined) return { mountId: null, identity: null, problem: 'refused', detail: clip(refusal) }
+    // Any other row, and a call that names none, hands the walk on to the next row, as every mount of this reader does: a row that refused would end the walk before the node's row was asked. Nothing is read for it.
+    if (context.row?.own !== NODE_ROW) return { mountId: null, identity: null, problem: 'unavailable', detail: clip('a kept copy is read from the node on this computer, by its own row, and by no other') }
     try {
       const space = await keptSpaceOf(written)
       const roots = await pins.rootsOf(space, context.signal)

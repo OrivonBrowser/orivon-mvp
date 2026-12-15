@@ -36,9 +36,14 @@ const MAX_PINS_BYTES = 1024 * 1024
 
 interface Named { readonly name: string, readonly value: string }
 
-/** `headers` of an answer of a kept copy: its own, with the copy's policy added beside any the answer had, and the one permissions policy it carries replaced. */
+/** `headers` of an answer of a kept copy: its own, with the copy's policy added beside any the answer had, and the one permissions policy and the one referrer policy it carries replaced: a page that links out, or navigates, never tells the place it goes to the address of the copy. */
 export function keptHeaders (headers: readonly Named[] | undefined): Named[] {
-  return [...(headers ?? []).filter((header) => header.name !== 'permissions-policy'), { name: 'content-security-policy', value: KEPT_CSP }, { name: 'permissions-policy', value: KEPT_PERMISSIONS }]
+  return [
+    ...(headers ?? []).filter((header) => header.name !== 'permissions-policy' && header.name !== 'referrer-policy'),
+    { name: 'content-security-policy', value: KEPT_CSP },
+    { name: 'permissions-policy', value: KEPT_PERMISSIONS },
+    { name: 'referrer-policy', value: 'no-referrer' }
+  ]
 }
 
 /** `answer` of a read as a kept copy sends it: the same, with the policies every answer of a copy carries. */

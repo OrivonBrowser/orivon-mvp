@@ -26,7 +26,7 @@
       "risk": 2,
       "section": "read",
       "learns": "the folder it asks to preview: the IPFS node page copies files the site already keeps, from that site's own space on this computer, and asks the network for nothing",
-      "privacy": "that a copy of a folder opens at an address only this browser serves, which anyone here holding it can open until the site lets the folder go; nothing is announced"
+      "privacy": "that a copy of a folder opens at an address only this browser serves, open to anyone here holding it until the site lets it go; its page may navigate, open a window or use WebRTC; nothing is announced"
     },
     "inspect": {
       "words": "Look at how a site it keeps or builds on this computer runs: what it shows and the errors it reports",

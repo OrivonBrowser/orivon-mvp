@@ -44,9 +44,9 @@ export interface KeptCopies {
   readonly make: (caller: string, cid: string, cancelled?: AbortSignal, deadlineMs?: number) => Promise<MadeCopy>
   /** Told after `caller` let go of its pin of `cid`: the copies of it are let go of. */
   readonly unpinned: (caller: string, cid: string) => Promise<void>
-  /** Told that the browser retired these spaces: the copies made from them are let go of. Never rejects. */
+  /** Told that the browser retired these spaces: the copies made from them are let go of, once a copy being made from one of them has reached the book. Never rejects. */
   readonly retired: (spaces: readonly string[]) => Promise<void>
-  /** Told that a clear deleted the node's store: every copy is gone, and the list is written empty. True once it is committed. */
+  /** Told that a clear deleted the node's store: every copy is gone, and the list is written empty; a copy that was being made across the clear is let go of when it lands. True once it is committed. */
   readonly cleared: () => Promise<boolean>
   /** Lets go again of the copies listed that nothing holds, when the node may be able to be asked. Never rejects; two calls at once are one. */
   readonly retry: () => Promise<void>
@@ -92,6 +92,8 @@ export function createKeptCopies (deps: KeptCopiesDeps): KeptCopies {
   /** The let-gos running, by the copy's space, so two reasons to let one go are one let-go. */
   const letting = new Map<string, Promise<boolean>>()
   let sweeping: Promise<void> | undefined
+  /** How many clears the page has been told of: a copy made across one lands in the new store with no line, so it is let go of by the one that made it. */
+  let clears = 0
   /** Whether the first sweep, which counts what an earlier run listed, has begun. */
   let begun = false
 
@@ -237,6 +239,7 @@ export function createKeptCopies (deps: KeptCopiesDeps): KeptCopies {
   async function made (caller: string, root: string, cancelled: AbortSignal | undefined, endsAt: number): Promise<{ readonly reply: MadeCopy, readonly copy?: Copy }> {
     if (cancelled?.aborted === true) return { reply: fail('unavailable', 'the copy was stopped, or did not finish in the time this call was given') }
     // What the node is asked is the caller's own pins, and nothing else, to tell whether this is its folder.
+    const clearsAtStart = clears
     const pins = await keeps.pins(caller, cancelled)
     if (!pins.ok) return { reply: pins }
     if (!pins.pins.some((pin) => pin.cid === root)) return { reply: notKept() }
@@ -254,6 +257,12 @@ export function createKeptCopies (deps: KeptCopiesDeps): KeptCopies {
       if (!imported.ok || imported.imported.cid !== root) {
         await letGo(space)
         return { reply: imported.ok ? fail('unverifiable', 'the node kept other content than the folder') : imported }
+      }
+      // A clear that came while the copy was made emptied the store and its list: what landed in the new one has no line, and nothing else would let it go.
+      if (clears !== clearsAtStart) {
+        deps.note?.('cleared')
+        await letGo(space)
+        return { reply: fail('unavailable', 'the cache was cleared while the copy was made') }
       }
       const copy: Copy = { space, caller, root }
       book.set(space, copy)
@@ -281,10 +290,13 @@ export function createKeptCopies (deps: KeptCopiesDeps): KeptCopies {
     },
 
     retired: async (spaces) => {
+      // A copy made from one of these spaces joins the book inside that space's hold, and an unpin of its folder waits for the hold: wait for it too, so the copy is there to be let go of.
+      await Promise.all(spaces.map(async (space) => { await keeps.hold(space, async () => {}) }))
       await Promise.all([...book.values()].filter((copy) => spaces.includes(copy.caller)).map(async (copy) => { await end(copy, 'retired') }))
     },
 
     cleared: async () => {
+      clears++
       for (const copy of [...book.values()]) {
         book.delete(copy.space)
         deps.note?.('cleared')
