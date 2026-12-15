@@ -54,7 +54,6 @@ beforeAll(async () => {
     const opened = await openSite(app, chrome, id, GRANTS)
     servers.push(opened.site)
     shown = { origin: opened.site.origin, view: opened.view }
-    // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
     expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
     if (id === 'swarm-feed-a') siteA = opened.site
     else siteB = opened.site

@@ -106,7 +106,6 @@ async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
   expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
   return opened
 }

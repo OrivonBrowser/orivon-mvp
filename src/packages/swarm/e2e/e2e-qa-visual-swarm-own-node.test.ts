@@ -109,7 +109,6 @@ for (const scheme of SCHEMES) {
         // The gate's sheet, over the site's page, before the Swarm node's page is asked to upload anything to the node the person chose.
         const { site, view } = await openSite(app, chrome, 'qa-own-node', GRANTS_NEW)
         servers.push(site)
-        // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
         expect(await useAnswersOnce(site, view, 'SWARM_0_4', ['publish'])).toBe(true)
         const staged = await stageFolder(site, view, GOOD)
         await prepareWindow(app, TALL)

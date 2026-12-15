@@ -35,7 +35,6 @@ beforeAll(async () => {
   const opened = await openSite(app, chrome, 'swarm-old-code', GRANTED)
   site = opened.site
   view = opened.view
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
   for (const { code, groups } of GRANTED) expect(await useAnswersOnce(site, view, code, groups), code).toBe(true)
 }, 180_000)
 

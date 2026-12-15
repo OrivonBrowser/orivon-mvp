@@ -163,7 +163,6 @@ it('[app:names-code-set-record-points-to-the-record-page] answers unavailable fo
   const mined = chain.mined.length
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
   servers.push(opened.site)
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
   expect(await useAnswersOnce(opened.site, opened.view, 'SWARM_0_2', ['publish'])).toBe(true)
   const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
   const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest

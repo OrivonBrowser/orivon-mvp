@@ -72,7 +72,6 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of publishing to Swarm', async (check) => {
         const { site, view } = await openSite(app, chrome, 'qa-publish', GRANTS_NEW)
         servers.push(site)
-        // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
         expect(await useAnswersOnce(site, view, 'SWARM_0_4', ['publish'])).toBe(true)
         const staged = await stageFolder(site, view, GOOD)
         await prepareWindow(app, TALL)

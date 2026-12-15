@@ -106,7 +106,6 @@ async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
-  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
   expect(await useAnswersOnce(opened.site, opened.view, UPLOADS, ['publish'])).toBe(true)
   return opened
 }
@@ -377,7 +376,6 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     const opened = await openSite(first.app, first.chrome, 'swarm-restart', GRANTS)
     site = opened.site
     servers.push(site)
-    // The page of the Swarm package starts with the browser: a code it answers is asked again until it does.
     expect(await useAnswersOnce(site, opened.view, UPLOADS, ['publish'])).toBe(true)
     const before = await feedStorage(first.app)
     const made = await callOnce(site, opened.view, 'feedCreate', ['kept'])
