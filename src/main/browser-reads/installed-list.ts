@@ -23,6 +23,8 @@ export interface InstalledListInput {
   readonly pinOf: (origin: string) => Promise<PinFacts | null>
   /** The schemes integrations serve now, in the order they were claimed: what says which scheme an address of some content is written under. */
   readonly claims: readonly SchemeClaim[]
+  /** The sites, as a claim names the site that offered it (`by.site`), that the build's own packets are added from: the integrations they bring came with the browser, so what they serve is the browser's own. */
+  readonly shippedSites: ReadonlySet<string>
 }
 
 const BUNDLE_HASH = /^sha256:([0-9a-f]{64})$/
@@ -36,17 +38,17 @@ function typesOf (detail: PackageDetail): IntegrationType[] {
 
 /**
  * Where a package was fetched from: the address of its content when the pin names one and the browser's own reader of that record type serves a scheme for it (the first such
- * claim, in the order they were claimed, that is not held for one site's pages alone), else the origin of the site. A claim a site offered (`by.site`) is never the source: an
- * integration a person installed names no package's address.
+ * claim, in the order they were claimed, that is not held for one site's pages alone), else the origin of the site. The browser's own reader is one the browser carries, or one
+ * of the packets its build adds (`shipped`, the sites they come from); a claim any other site offered is never the source: an integration a person installed names no package's address.
  */
-function sourceOf (origin: string, pin: PinFacts | null, claims: readonly SchemeClaim[]): string {
+function sourceOf (origin: string, pin: PinFacts | null, claims: readonly SchemeClaim[], shipped: ReadonlySet<string>): string {
   const content = pin?.content
   if (content === undefined) return origin
-  const claim = claims.find((each) => each.identity === content.type && each.onlyFrom === undefined && each.by.site === undefined)
+  const claim = claims.find((each) => each.identity === content.type && each.onlyFrom === undefined && (each.by.site === undefined || shipped.has(each.by.site)))
   return claim === undefined ? origin : `${claim.scheme}://${contentCid(content)}`
 }
 
-async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pinOf'], claims: readonly SchemeClaim[]): Promise<InstalledPackage> {
+async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pinOf'], claims: readonly SchemeClaim[], shipped: ReadonlySet<string>): Promise<InstalledPackage> {
   const common = { package: detail.name, name: detail.title, types: typesOf(detail), members: detail.members.length }
   if (detail.builtIn || detail.origin === undefined) return { ...common, builtIn: true }
   const pin = await pinOf(detail.origin)
@@ -55,7 +57,7 @@ async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pi
     ...common,
     ...(pin === null ? {} : { version: pin.version }),
     ...(hash === undefined ? {} : { sha256: hash }),
-    source: sourceOf(detail.origin, pin, claims),
+    source: sourceOf(detail.origin, pin, claims, shipped),
     builtIn: false
   }
 }
@@ -63,6 +65,6 @@ async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pi
 /** Every package the registry holds, built-ins included, sorted by package name. */
 export async function listInstalled (input: InstalledListInput): Promise<readonly InstalledPackage[]> {
   const details = packagesOf({ entries: input.entries, names: input.names, protocols: input.protocols }).slice(0, MAX_PACKAGES)
-  const listed = await Promise.all(details.map(async (detail) => await installedOf(detail, input.pinOf, input.claims)))
+  const listed = await Promise.all(details.map(async (detail) => await installedOf(detail, input.pinOf, input.claims, input.shippedSites)))
   return listed.sort((a, b) => (a.package < b.package ? -1 : a.package > b.package ? 1 : 0))
 }
