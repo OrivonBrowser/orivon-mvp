@@ -7,6 +7,7 @@ import { BLANK_URL } from './tab-factory.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
 import { signalState } from './tab-signals.js'
 import { pendingOf } from './signals/pending-address.js'
+import { sameAddress } from './inflight-url.js'
 import { previewTitle } from '../preview/preview-rules.js'
 import type { TabRecord, TabState } from './tab-types.js'
 
@@ -55,11 +56,14 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
 }
 
 /**
- * While a search the person typed loads, the bar and the tab's title name the address it goes to, in place of the page the tab still holds. `url` stays the page's own, and
- * nothing of the address is checked yet: the state says the address is pending, no connection mark is made for it, and the chrome draws no site mark for it until the page commits.
+ * While a search the person typed loads, the bar and the tab's title name the address it goes to, in place of the page the tab still holds, which stays on screen until the search commits. `url` stays that page's own, and
+ * nothing of the address is checked yet: the state says the address is pending, no connection mark is made for it, and the chrome and the commands that act on a site (`addressIsPending`, [`tab-address.ts`](tab-address.ts)) treat the tab as showing none.
+ * Only while the search's own navigation is the one in flight: a load of the page being left (a frame of it, a stop) is not the search, and the address of a search that ended is never shown again.
  */
 function typedSearchShown (state: TabState, record: TabRecord | undefined, wc: WebContents | undefined): TabState {
-  const typed = record?.typedSearch === undefined || wc?.isLoading() !== true ? undefined : pendingOf(record.typedSearch)
+  const search = record?.typedSearch
+  const loadsSearch = search !== undefined && record?.inflightUrl !== undefined && sameAddress(record.inflightUrl, search) && wc?.isLoading() === true
+  const typed = loadsSearch ? pendingOf(search) : undefined
   if (typed === undefined) return state
   return { ...state, displayUrl: BUILTIN_ADDRESSES.displayUrl(typed.url), title: typed.host, isNewTab: false, connection: 'none', addressPending: true }
 }

@@ -1,6 +1,6 @@
 import type { ShellState, TabState } from '../../main/shell/tabs.js'
 import type { ChromeModule } from './context.js'
-import { must } from './context.js'
+import { hasSite, must } from './context.js'
 
 export const TUNNEL_BUTTON_LABEL = 'Tunnels'
 
@@ -43,6 +43,11 @@ export interface TunnelButtonLook {
   readonly label: string
 }
 
+/** Whether the tab shows no website of its own to speak about: the new tab, a page of the shell, and a bar that names an address a typed search is still loading, whose page is not the one the tab still holds. The button is then about the tab's next address. */
+function aboutTab (tab: TabState): boolean {
+  return !hasSite(tab)
+}
+
 /** Whether the tab in front has the button: the new tab, every website and the shell's own pages have it; a blank page in a tab that is not the dashboard's (a popup opened with no address) does not. */
 function hasButton (tab: TabState | undefined): tab is TabState {
   return tab !== undefined && tab.blankPage !== true
@@ -68,7 +73,7 @@ function choiceSuffix (tab: TabState, via: ShellState['tunnelVia'], byTab: boole
 export function tunnelButtonLook (active: TabState | undefined, tunnel: ShellState['tunnel'], via: ShellState['tunnelVia'] = null, byTab = false): TunnelButtonLook {
   if (!hasButton(active)) return { hidden: true, state: null, label: TUNNEL_BUTTON_LABEL }
   const state = tunnel ?? null
-  if (active.isNewTab || active.isInternal) {
+  if (aboutTab(active)) {
     const note = state === null ? active.tunnelChoice === 'direct' ? TAB_TUNNEL_NOTES.direct : undefined : tabTunnelNote(state, via)
     return { hidden: false, state, label: note === undefined ? TUNNEL_BUTTON_LABEL : `${TUNNEL_BUTTON_LABEL}. ${note}` }
   }
@@ -91,7 +96,7 @@ export function createTunnelButton (): ChromeModule {
       el.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (!hasButton(active)) return
-        if (active.isNewTab || active.isInternal) ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels')
+        if (aboutTab(active)) ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels')
         else ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels', active.url)
       })
     },
