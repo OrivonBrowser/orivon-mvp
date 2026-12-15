@@ -4,8 +4,11 @@ import type { FetchRoute, LoadChoice } from '../protocol.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import type { FixedLoad, SiteRecord } from './sites.js'
 
-/** The lane a mount serves when the person asked to open the page it is for; a mount for anything else has none. */
-export type SiteLane = 'page'
+/**
+ * The lane a mount serves: `'page'` when the person asked to open the page it is for, `'background'` when the shell read the site for no tab (a request that carries the run's own-read secret and
+ * `BACKGROUND_READ_HEADER`, which the shell makes for no website); a mount for anything else has none.
+ */
+export type SiteLane = 'page' | 'background'
 
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {

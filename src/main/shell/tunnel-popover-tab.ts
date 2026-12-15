@@ -2,6 +2,7 @@
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { canTunnel, isProfilePartition } from '../route/site-partition.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
+import { addressIsPending } from './tab-address.js'
 import type { TabRecord, TabsSnapshot } from './tab-types.js'
 
 /** The address a tab with no page yet is opening, by tab id: its `url` is '' until the first page commits, and main holds the address in flight. */
@@ -47,13 +48,13 @@ export function addressOfFrontTab (state: TabsSnapshot, opening: OpeningAddress)
  * made for it (a popup an app opened, a website opened through an app's tunnel): those keep the tunnel of that session whatever the
  * tab carries, so the popover is about the page. Not a page that cannot go through a tunnel (this computer, a file), nor a blank page
  * that is no new tab, nor a page of the shell's own, whose popover is the browser's alone (`shellPageTabForTunnelPopover`). A tab with
- * a choice and no address yet is still the tab's.
+ * a choice and no address yet is still the tab's. So is a tab whose bar names the address a typed search is still loading: the page it holds is not that address's.
  * Everything is read from the tab's record (`state`, `partitionOf`, `opening`), never from what the chrome says it shows.
  */
 export function tabForTunnelPopover (state: TabsSnapshot, partitionOf: (id: string) => string | undefined, isApp: (origin: string) => boolean, opening: OpeningAddress): string | undefined {
   const active = state.tabs.find((tab) => tab.id === state.activeTabId)
   if (active === undefined || active.isInternal || active.blankPage === true) return undefined
-  if (active.isNewTab) return active.id
+  if (active.isNewTab || addressIsPending(active)) return active.id
   const address = addressOfTab(state, active.id, opening)
   if (address === undefined) return active.tunnelChoice === undefined ? undefined : active.id
   const origin = originFromUrl(address)

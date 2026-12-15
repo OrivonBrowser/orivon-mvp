@@ -93,3 +93,15 @@ describe('the Web3 Score providers the registry lists', () => {
     expect(scoreSourcesOf(start(dir, true).entries()).map((source) => source.name)).toEqual(['Attila', 'Kann'])
   })
 })
+
+describe('the wait before the providers are read', () => {
+  it('waits on the pre-install\'s try of a provider when the install has published one, and on nothing before it has', async () => {
+    let installed: (() => Promise<void>) | undefined
+    const waited: string[] = []
+    const sources = createScoreSources(() => undefined, () => undefined, () => installed)
+    await sources.joined()
+    installed = async () => { waited.push('waited') }
+    await sources.joined()
+    expect(waited).toEqual(['waited'])
+  })
+})

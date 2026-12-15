@@ -129,6 +129,19 @@ export function portHolderOf (broker: { readonly listenPortsSync: (principal: st
   return broker.listenedPortsSync().has(port) ? 'other' : 'nobody'
 }
 
+/**
+ * Where a node's API port stands at the broker, in the closed words a package's section of the bug report states it with: `held` when the node's own page listens on it, `taken` when another integration's page does (the node
+ * cannot start), `not-held` when no integration's page does. `not-held` is not "free": the broker sees only the listeners of integrations' pages, so a program outside the browser may hold the port, the page not have
+ * been given it yet or not have taken it; the page's condition says which refusal it met.
+ */
+export const API_PORT_WORDS = ['held', 'taken', 'not-held'] as const
+export type ApiPortWord = typeof API_PORT_WORDS[number]
+
+/** `holder` as the word the report states, or none while the broker is not up. */
+export function apiPortWordOf (holder: PortHolder | undefined): ApiPortWord | undefined {
+  return holder === 'page' ? 'held' : holder === 'other' ? 'taken' : holder === 'nobody' ? 'not-held' : undefined
+}
+
 export interface PageNodeSpec {
   /** The installed node now, read at every ask. */
   readonly node: () => DeclaredNode | undefined
@@ -193,7 +206,7 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     if (node === undefined) return { state: 'off', reason: spec.missing }
     if (!node.on) return { state: 'off', reason: `${node.name} is turned off in Integrations` }
     const holder = node.principal === undefined ? undefined : spec.holder?.(node.principal, node.port)
-    if (holder === 'other') return { state: 'failed', reason: `port ${String(node.port)} is held by another program, so ${node.name} cannot take it` }
+    if (holder === 'other') return { state: 'failed', reason: `port ${String(node.port)} is held by another program or integration, so ${node.name} cannot take it` }
     return holder === 'nobody' ? { state: 'starting' } : { state: 'ready', peers: 0 }
   }
   let seen = JSON.stringify([endpoint(), state()])

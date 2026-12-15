@@ -4,6 +4,7 @@
 // route, its carrier's included. A way out that has no session, an app's reach and the route the broker hands its names to, asks the same judgement of the route the app
 // leaves by (`createFoundNameJudge`). Pure: no `electron`, the sessions and the record are handed in.
 
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import type { FoundDomain } from '../../protocols/found-domains.js'
@@ -208,6 +209,7 @@ export function createFoundDomainJudge<Target extends object> (options: FoundDom
 /** The handler that cancels a request for a name under a found domain on each session attached to it, through that session's web-request owner (`createFoundDomainJudge` decides). */
 export function createFoundDomainFence<Target extends object> (options: FoundDomainFenceOptions<Target>): FoundDomainFence<Target> {
   const judge = createFoundDomainJudge(options)
+  const failed = createCancelLog('[route] a request under a found domain could not be judged, so it was cancelled')
   const attached = new WeakSet<Target>()
 
   return {
@@ -215,9 +217,18 @@ export function createFoundDomainFence<Target extends object> (options: FoundDom
       if (attached.has(target)) return
       attached.add(target)
       options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => judge.mayRefuse(target, url), (details, current) => {
-        const refused = judge.refuses(target, details)
-        if (typeof refused === 'boolean') return refused ? { cancel: true } : current
-        return refused.then((cancel) => cancel ? { cancel: true } : current)
+        // The composer takes a failing handler for "no opinion", which is a pass: a fence that cannot tell cancels.
+        const cannotTell = (error: unknown): { cancel: true } => {
+          failed(error)
+          return { cancel: true }
+        }
+        try {
+          const refused = judge.refuses(target, details)
+          if (typeof refused === 'boolean') return refused ? { cancel: true } : current
+          return refused.then((cancel) => cancel ? { cancel: true } : current, cannotTell)
+        } catch (error) {
+          return cannotTell(error)
+        }
       })
     }
   }

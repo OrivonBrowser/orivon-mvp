@@ -14,6 +14,25 @@ import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ListenSecure, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
 
+/**
+ * A loopback port that nothing listens on and the broker keeps so (../adapters/closed-port.ts builds it). A connection to a port held for another principal dials this one instead, on the
+ * same addresses, so the system answers in its own time and words.
+ */
+export interface ClosedPort {
+  /** The port, or undefined while none is picked (the run's first moments, and just after `taken`). */
+  current (): number | undefined
+  /** A dial to `port` connected: something listens there now. It is dropped for good and another is picked in the background; any other port is ignored. */
+  taken (port: number): void
+}
+
+/**
+ * Whether `caller` may not dial or bind `port` on this machine, read live at each ask. `snapshot`, when it has one, reads the held ports once and answers for each port from that
+ * read: a bind that tries many ports asks it once per call, not once per port, and the broker's landing check stays the live read.
+ */
+export type OwnLoopbackPort = ((port: number, caller: string) => boolean) & {
+  readonly snapshot?: (caller: string) => (port: number) => boolean
+}
+
 export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dial: Dial
   readonly dialSecure: DialSecure
@@ -27,12 +46,18 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
    * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call.
    */
-  readonly ownLoopbackPort?: (port: number, caller: string) => boolean
+  readonly ownLoopbackPort?: OwnLoopbackPort
   /**
    * Subscribes `listener` to the moment `ownLoopbackPort` may say yes where it said no: an integration installed or updated to declare a port. The broker then ends every listener another
    * principal already has on a port that is held for someone else. Returns the unsubscribe. Without it a listener opened before its port was held stays open.
    */
   readonly heldPortsChanged?: (listener: () => void) => () => void
+  /**
+   * A connection to a port held for another principal (`ownLoopbackPort`, `loopbackGate`) dials this port instead, on the same addresses and by the same call, so the system answers in
+   * its own time, code and words, as for any closed port. With none, or while none is picked, a held port answers at once. Whoever builds it must hold the port for every caller
+   * (`ownLoopbackPort`), so no listener is ever opened on it.
+   */
+  readonly closedPort?: ClosedPort
   /**
    * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` or `tcp.connect` pattern for, or undefined for one that has none.
    * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name; a plain one dials that

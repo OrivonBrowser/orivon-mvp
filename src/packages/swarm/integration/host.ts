@@ -120,6 +120,8 @@ const chainReporter = createChainReporter()
 
 const lifecycle = createNodeLifecycle({
   start: tracked(facts, async () => {
+    // A port another program held when the page loaded may be free now: the node takes it, or fails saying which port is not its own.
+    await api.ensure()
     await beforeNodeStarts(earlier, (words) => surface.unsent(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
     // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.

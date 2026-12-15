@@ -106,4 +106,21 @@ describe('what the node\'s page tells, as the report states it', () => {
       rmSync(folder, { recursive: true, force: true })
     }
   })
+
+  it('states where the node\'s API port stands from who the broker says listens on it, for the node\'s own principal', async () => {
+    const { section } = await registered()
+    expect(section()).not.toHaveProperty('apiPort')
+    const nodes = await import('../../../../main/verifier/local-nodes.js')
+    const { SWARM_API_PORT } = await import('../../integration/declaration.js')
+    const seen: Array<[string, number]> = []
+    let holder: 'page' | 'other' | 'nobody' = 'other'
+    nodes.configureLocalNodes({ holder: (principal, port) => { seen.push([principal, port]); return holder } })
+    expect(section()).toMatchObject({ apiPort: 'taken' })
+    holder = 'page'
+    expect(section()).toMatchObject({ apiPort: 'held' })
+    holder = 'nobody'
+    expect(section()).toMatchObject({ apiPort: 'not-held' })
+    expect(seen.every(([principal, port]) => principal === PRINCIPAL && port === SWARM_API_PORT)).toBe(true)
+    nodes.resetLocalNodes()
+  })
 })

@@ -20,9 +20,11 @@ They write links and nothing else:
   has no such link.
 - Declaring one grants nothing and opens nothing in Orivon: an address under the host is never opened as the name, the browser never fetches from the host, the member adds nothing
   to what the integration may reach, and the install asks nothing about it.
-- It claims nothing: it refuses no other integration's install, and two protocol integrations may list the same host. A host is refused when it is a public suffix, equal to, under
-  or over a host a name resolver or the browser lists as a gateway (so a copied link never opens as a name in Orivon), or under `.orivon` or `.localhost`, which only Orivon or the
-  reader's own machine answers.
+- It claims nothing: it refuses no other integration's install, and two protocol integrations may list the same host. A host is refused when it is equal to, under
+  or over a host a name resolver or the browser lists as a gateway, or under a top-level domain a name resolver serves (so a copied link never opens as a name in Orivon, a
+  different name than the content copied), or when it is not a name by the one name rule (`nameRefusal`), which refuses every reserved top-level domain: `.orivon`, `.localhost`,
+  `.local`, `.internal` and the rest, which only Orivon or the reader's own computer or network answers (a shared link would point its recipient at their own computer). Any other
+  host is the integration's choice, a public suffix included: the IPFS package's own link hosts are public suffixes of the private section.
 - The two holders of the type read it apart. For a resolver, `<labels>.<host>` stands for the name `<labels><namespace>` and opens as it; for a protocol, `<label>.<host>` is only
   where a link to `<scheme>://<label>` points, and is never read back.
 
@@ -48,6 +50,9 @@ contracts text names the rule they read once they read the claims, so a release 
 - **Hold a link host to the resolver's claim rule** (not equal to, under or over any host another installed integration declares). A protocol integration could then take any host
   with no question, and a resolver installed later would be refused its own gateway; a second implementation of a scheme could not list the public gateway the first lists. A link host
   claims nothing, so it is held only against the hosts that open as names.
+- **Refuse a link host that is a public suffix**, as a resolver's gateway is. A resolver's gateway opens every address under it as a name, so a suffix would make every site under it a
+  gateway; a link host opens nothing and is never read back, so the suffix list says nothing about a link, and an integration that adds support for a protocol may point its links
+  at whatever host serves it. The IPFS package's own link hosts are public suffixes of the list's private section.
 - **A second type for link hosts**, with the same two members. One more shape to read, to keep in step with the manifest parity check and to document. It would show at every
   reader that `namespace` is a `<scheme>:` here and a top-level domain there, with a different join and a one-label rule on the name; the reuse trades that for one reader and one parity
   row, and states the difference in the contract of each holder. This is the open call above: a differently named member costs a name in a contract no app has used yet.
@@ -59,8 +64,8 @@ contracts text names the rule they read once they read the claims, so a release 
 ## Reasoning
 
 The member only chooses a host for text the person copies. It adds no power: it opens nothing, grants nothing and reaches no server. The one-label rule keeps a name a page chooses
-(`web3://evil.example#x`) from becoming a link on another host, and the refusal of `.orivon` and `.localhost` keeps a link that opens in any browser from opening only in Orivon, at another
-scheme's page, or on the reader's own machine. The `NameGateway` type says what is needed (a host and the namespace it stands for), so one reader and one parity row serve both
+(`web3://evil.example#x`) from becoming a link on another host, and the refusals keep a link that opens in any browser from opening only in Orivon (under a namespace a resolver serves, or at another
+scheme's page) or on the reader's own computer or network (a reserved top-level domain). The `NameGateway` type says what is needed (a host and the namespace it stands for), so one reader and one parity row serve both
 declarations.
 
 ## Consequences
@@ -68,7 +73,7 @@ declarations.
 - A contracts member: it goes to the public repository as its own change first, with a line under "Changed for apps", and the SDK that copies `src/contracts` is synced. A browser
   that does not know the member skips the integration that declares it, as it skips any unknown member.
 - The loader reads a protocol's `namespace` as `<scheme>:` of one of its schemes, apart from a resolver's; the install and the write of a link check the label and the host as above.
-  Until the loader reads the member, the manifest parity guard lists it as deferred; the lane that reads it removes that entry.
+  The manifest parity guard holds the member to the loader's list, and the install check for link hosts is its own (a resolver's claims are never read from a protocol's list, so a link host refuses no other install).
 - A link host is the integration's choice of where a person sends others. It already chooses what its scheme's pages show, and the copy menu claims nothing about what the host checks.
 - An integration that declares none, or is not the one in use for its scheme, has no web link for its addresses.
 - The score readers answer a non-canonical spelling only when the integration in use answers it in time, so the same content can read `level: null` at one spelling and a level at the other.

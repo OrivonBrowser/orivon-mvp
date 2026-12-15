@@ -164,7 +164,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
         const mountId = newMountId()
         mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
-        // The identity stays the address's, which a feed keeps across its updates (the score of a site follows the feed); the version is the update this mount resolved, which is what its pages are fetched under.
+        // The identity stays the address's, which a feed keeps across its updates and which names a pointer, never the content; the version is the update this mount resolved, which is what its pages are fetched under and the hash the browser files the page's score under.
         return { mountId, identity: `cid:${cid}`, version: site.root.cid, problem: null, detail: null }
       } catch (error) {
         const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined

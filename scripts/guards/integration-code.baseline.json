@@ -147,7 +147,6 @@
     "src/main/os/address-clipboard.ts": 1,
     "src/main/os/open-url.ts": 2,
     "src/main/os/share.ts": 2,
-    "src/main/os/web-link.ts": 15,
     "src/main/page-fetch/answer.ts": 1,
     "src/main/pages/start-internal-pages.ts": 21,
     "src/main/payments/ask-payment-spec.ts": 6,

@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, okListenedServer, okUdpSocket } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer, okUdpSocket, skippingTaken } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
+import type { TakenPort } from '../policy/bind.js'
+import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
+import { generateTlsFixture } from '../adapters/tests/tls-adapter.test-helpers.js'
+import type { TlsFixture } from '../adapters/tests/tls-adapter.test-helpers.js'
 import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 import { declaredListens } from '../../main/verifier/page-node.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -30,7 +34,7 @@ async function holders (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
 describe('listen keeps off a port another principal declares', () => {
   it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it, and opens nothing', async (_who, holder) => {
     const listen = vi.fn(async () => okListenedServer({ localPort: DECLARED }))
-    const broker = await holders({ listen })
+    const broker = await holders({ listen: skippingTaken.listen(listen) })
 
     const error = await rejection(broker.net.listen(holder, { port: DECLARED }))
 
@@ -64,7 +68,7 @@ describe('listen keeps off a port another principal declares', () => {
 describe('udpBind keeps off a port another principal declares', () => {
   it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it, and binds nothing', async (_who, holder) => {
     const bind = vi.fn(async () => okUdpSocket({ localPort: DECLARED }))
-    const broker = await holders({ bind })
+    const broker = await holders({ bind: skippingTaken.bind(bind) })
 
     const error = await rejection(broker.net.udpBind(holder, { port: DECLARED }))
     expect(error.code).toBe('limit')
@@ -123,5 +127,193 @@ describe('what a declaration holds follows what the integration listens on', () 
     await server.close()
     expect(heard).toHaveBeenCalledTimes(2)
     expect(wideOwn(11_434, APP)).toBe(false)
+  })
+})
+
+// A held port is taken to the adapter's bind loop, so each check of a bind runs for it in the order it runs for any port: the proxy, the socket allowance, the credentials. A caller
+// that is refused by one of them gets the answer every port gets, never the one of a port in use, so it cannot read from the order which ports are held.
+describe('a held port goes through every check of a bind as any port does', () => {
+  const FREE = DECLARED + 1
+  const TLS = { cert: 'CERT-PEM', key: 'KEY-PEM' }
+  const seenBy = (error: { code: string, message: string, platformCode?: string }): unknown[] => [error.code, error.message, error.platformCode]
+  let tlsFixture: TlsFixture
+  beforeAll(() => { tlsFixture = generateTlsFixture() })
+
+  it('hands the adapter the ports held for another principal as taken, read at each ask, and none of them to the integration they are held for', async () => {
+    const held = new Set<number>()
+    const handed: Record<string, TakenPort | undefined> = {}
+    const broker = await holders({
+      ownLoopbackPort: (port, caller) => held.has(port) && caller !== NODE,
+      listen: async (_ranges, _signal, _scope, taken) => { handed.listen = taken; return okListenedServer() },
+      listenSecure: async (_ranges, _signal, _scope, _tls, taken) => { handed.listenSecure = taken; return okListenedSecureServer() },
+      bind: async (_ranges, _signal, _scope, taken) => { handed.bind = taken; return okUdpSocket() }
+    })
+    const askers = {
+      listen: async (holder: string) => await broker.net.listen(holder, { port: 0 }),
+      listenSecure: async (holder: string) => await broker.net.listenSecure(holder, { port: 0, ...TLS }),
+      bind: async (holder: string) => await broker.net.udpBind(holder, { port: 0 })
+    }
+    for (const [kind, ask] of Object.entries(askers)) {
+      held.clear()
+      await ask(PEER)
+      const taken = handed[kind]!
+      expect(taken(DECLARED), `${kind}: nothing is held yet`).toBe(false)
+      held.add(DECLARED)
+      expect([taken(DECLARED), taken(FREE)], `${kind}: read when asked, not when handed over`).toEqual([true, false])
+      await ask(NODE)
+      expect(handed[kind]!(DECLARED), `${kind}: not taken for the integration it is held for`).toBe(false)
+    }
+  })
+
+  it('reads the held set once for a bind that asks about many ports, and again for the next bind', async () => {
+    const held = new Set([DECLARED])
+    const snapshot = vi.fn((caller: string) => { const read = new Set(held); return (port: number): boolean => read.has(port) && caller !== NODE })
+    const live = vi.fn((port: number, caller: string) => held.has(port) && caller !== NODE)
+    const around = Array.from({ length: 17 }, (_, index) => DECLARED - 8 + index)
+    const asked: Record<string, boolean[]> = {}
+    const broker = await holders({
+      ownLoopbackPort: Object.assign(live, { snapshot }),
+      listen: async (_ranges, _signal, _scope, taken) => {
+        asked.listen = around.map((port) => taken?.(port) === true)
+        held.add(DECLARED + 3)
+        asked.listenAfter = [taken?.(DECLARED + 3) === true]
+        return okListenedServer()
+      },
+      bind: async (_ranges, _signal, _scope, taken) => { asked.bind = around.map((port) => taken?.(port) === true); return okUdpSocket() }
+    })
+
+    await broker.net.listen(PEER, { port: 0 })
+    expect(snapshot, '17 ports asked about, one read').toHaveBeenCalledTimes(1)
+    expect(asked.listen!.filter(Boolean)).toHaveLength(1)
+    expect(asked.listenAfter, 'a port held while the adapter picked is the landing check\'s').toEqual([false])
+    expect(live.mock.calls.map(([port]) => port), 'the live read is the landing check\'s alone').toEqual([6881])
+
+    await broker.net.udpBind(PEER, { port: 0 })
+    expect(snapshot, 'the next bind reads again').toHaveBeenCalledTimes(2)
+    expect(asked.bind!.filter(Boolean)).toHaveLength(2)
+  })
+
+  it('answers a held port and a free one alike when a system proxy is configured, as denied, and opens nothing', async () => {
+    const listen = vi.fn(async () => okListenedServer())
+    const bind = vi.fn(async () => okUdpSocket())
+    const broker = await holders({ proxyConfigured: async () => true, listen: skippingTaken.listen(listen), bind: skippingTaken.bind(bind) })
+    for (const holder of [APP, PEER]) {
+      const answers = [
+        await rejection(broker.net.listen(holder, { port: DECLARED })),
+        await rejection(broker.net.listen(holder, { port: FREE })),
+        await rejection(broker.net.udpBind(holder, { port: DECLARED })),
+        await rejection(broker.net.udpBind(holder, { port: FREE }))
+      ].map(seenBy)
+      expect(answers[0]).toEqual(answers[1])
+      expect(answers[2]).toEqual(answers[3])
+      expect(answers[0]![0]).toBe('denied')
+      expect(answers[2]![0]).toBe('denied')
+    }
+    expect(listen).not.toHaveBeenCalled()
+    expect(bind).not.toHaveBeenCalled()
+  })
+
+  it('answers a held port and a free one alike from an origin at its socket allowance, and opens nothing more', async () => {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort, listen: skippingTaken.listen(listen) }))
+    broker.registerApp(PEER, manifestWith({ net: { tcp: { listen: { local: RANGE } }, concurrentSockets: 1 } }))
+    await broker.grant(PEER, 'tcp.listen.local', RANGE)
+    await broker.net.listen(PEER, { port: FREE + 1 })
+
+    const held = await rejection(broker.net.listen(PEER, { port: DECLARED }))
+    const free = await rejection(broker.net.listen(PEER, { port: FREE }))
+
+    expect(seenBy(held)).toEqual(seenBy(free))
+    expect(held.code).toBe('limit')
+    expect(held.platformCode, 'the allowance answers, never a port in use').toBeUndefined()
+    expect(listen).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers a held port and a free one alike from an origin at its socket allowance for udpBind, and binds nothing more', async () => {
+    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort, bind: skippingTaken.bind(bind) }))
+    broker.registerApp(PEER, manifestWith({ net: { udp: { bind: { local: RANGE } }, concurrentSockets: 1 } }))
+    await broker.grant(PEER, 'udp.bind.local', RANGE)
+    await broker.net.udpBind(PEER, { port: FREE + 1 })
+
+    const held = await rejection(broker.net.udpBind(PEER, { port: DECLARED }))
+    const free = await rejection(broker.net.udpBind(PEER, { port: FREE }))
+
+    expect(seenBy(held)).toEqual(seenBy(free))
+    expect(held.code).toBe('limit')
+    expect(held.platformCode, 'the allowance answers, never a port in use').toBeUndefined()
+    expect(bind, 'neither refusal reached the adapter').toHaveBeenCalledTimes(1)
+  })
+
+  it('answers credentials the runtime cannot load as invalid on a held port as on a free one', async () => {
+    const broker = await holders({ listenSecure: listenSecureTcp })
+
+    const held = await rejection(broker.net.listenSecure(PEER, { port: DECLARED, ...TLS }))
+    const free = await rejection(broker.net.listenSecure(PEER, { port: FREE, ...TLS }))
+
+    expect(held.code).toBe('invalid')
+    expect(seenBy(held)).toEqual(seenBy(free))
+  })
+
+  it('answers valid credentials on a held port as a port in use, and opens no listener there', async () => {
+    const broker = await holders({ listenSecure: listenSecureTcp })
+    const error = await rejection(broker.net.listenSecure(PEER, { port: DECLARED, cert: tlsFixture.leafCert, key: tlsFixture.leafKey }))
+    expect(error).toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
+    expect(broker.app.integrationListenPortsSync().size).toBe(0)
+  })
+})
+
+// The loopback port the broker keeps free of every listener (adapters/closed-port.ts) is held for every caller, so a bind on it is taken to the adapter's bind loop as a port another
+// program holds is, and nothing is opened on it: the dials a held port is answered with arrive there, and only a program on this computer may listen to them.
+describe('the port the broker keeps closed is taken to a bind as a held port is', () => {
+  const CLOSED = 24_461
+  const NEXT = CLOSED + 1
+  const TLS = { cert: 'CERT-PEM', key: 'KEY-PEM' }
+  let kept: number | undefined
+  const withClosed = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: DECLARED, hi: DECLARED }], routeFront: () => false, closed: () => kept })
+
+  const kinds = {
+    listen: (open: ReturnType<typeof vi.fn>) => ({ listen: skippingTaken.listen(open as never) }),
+    listenSecure: (open: ReturnType<typeof vi.fn>) => ({ listenSecure: skippingTaken.listenSecure(open as never) }),
+    udpBind: (open: ReturnType<typeof vi.fn>) => ({ bind: skippingTaken.bind(open as never) })
+  }
+  const asks = {
+    listen: async (broker: Broker, holder: string, port: number) => await broker.net.listen(holder, { port }),
+    listenSecure: async (broker: Broker, holder: string, port: number) => await broker.net.listenSecure(holder, { port, ...TLS }),
+    udpBind: async (broker: Broker, holder: string, port: number) => await broker.net.udpBind(holder, { port })
+  }
+  const opened = {
+    listen: (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }),
+    listenSecure: (ranges: ReadonlyArray<{ lo: number }>) => okListenedSecureServer({ localPort: ranges[0]!.lo }),
+    udpBind: (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo })
+  }
+
+  it.each(['listen', 'listenSecure', 'udpBind'] as const)('%s: answers a port in use for it, for every caller, and opens nothing there', async (kind) => {
+    kept = CLOSED
+    const open = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => opened[kind](ranges))
+    const broker = await holders({ ownLoopbackPort: withClosed, ...kinds[kind](open) })
+
+    for (const holder of [APP, PEER, NODE]) {
+      const error = await rejection(asks[kind](broker, holder, CLOSED))
+      expect(error, `${holder}`).toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
+    }
+    expect(open, 'the adapter was never asked to open it').not.toHaveBeenCalled()
+
+    await asks[kind](broker, APP, NEXT)
+    expect(open, 'the port beside it is bound as any port is').toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['listen', 'listenSecure', 'udpBind'] as const)('%s: opens it again once the broker keeps no such port, and keeps off the one it moved to', async (kind) => {
+    const open = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => opened[kind](ranges))
+    const broker = await holders({ ownLoopbackPort: withClosed, ...kinds[kind](open) })
+
+    kept = CLOSED + 5
+    await asks[kind](broker, APP, CLOSED)
+    expect(open).toHaveBeenCalledTimes(1)
+    await rejection(asks[kind](broker, APP, CLOSED + 5))
+    expect(open, 'the port it moved to is taken, and the old one is not').toHaveBeenCalledTimes(1)
+    kept = undefined
+    await asks[kind](broker, APP, CLOSED + 5)
+    expect(open, 'none picked: nothing is held').toHaveBeenCalledTimes(2)
   })
 })

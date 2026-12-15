@@ -124,6 +124,17 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
         // A loopback grant that names Orivon's own verifier port still does not reach it.
         out['ownPort'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.own })).close() }))
         out['closedPort'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.closed })).close() }))
+        // How long each refusal takes: twelve connects to each port, one after the other and in the other order each round, timed in the page.
+        const refusalTimes: { own: number[], closed: number[] } = { own: [], closed: [] }
+        for (let round = 0; round < 12; round += 1) {
+          const order: Array<'own' | 'closed'> = round % 2 === 0 ? ['own', 'closed'] : ['closed', 'own']
+          for (const which of order) {
+            const began = performance.now()
+            await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports[which] })).close() })
+            refusalTimes[which].push(performance.now() - began)
+          }
+        }
+        out['refusalTimes'] = { ok: true, value: refusalTimes }
         // A name under a domain the integrations take, and one under a domain nobody holds: the call ends the same way for both, so it tells an app nothing of the person's integrations.
         out['takenName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.eth', port: 443 })).close() }))
         out['nobodysName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.nosuchtld', port: 443 })).close() }))
@@ -214,6 +225,11 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
       check('[app:tcp-connect-to-granted-loopback-port] a connection to the exact loopback port the manifest names reaches it and the bytes come back', outcomes['exact']?.ok === true && outcomes['exact']?.value === 'round trip', show('exact'))
       check('[app:wildcard-host-never-reaches-loopback] a `*:*` grant does not reach a loopback port something is listening on: denied', codeOf(outcomes['wildcardLoopback']) === 'denied', show('wildcardLoopback'))
       check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the name front listens on does not reach it, and is refused as a port nothing listens on is, in the code, the words and the system\'s word', codeOf(outcomes['ownPort']) === 'unreachable/ECONNREFUSED' && show('ownPort') === show('closedPort'), `${show('ownPort')} ${show('closedPort')}`)
+      const refusalTimes = outcomes['refusalTimes']?.value as { own: number[], closed: number[] } | undefined
+      const median = (values: readonly number[] | undefined): number => [...(values ?? [Number.NaN])].sort((a, b) => a - b)[Math.floor((values?.length ?? 1) / 2)] ?? Number.NaN
+      const ownMedian = median(refusalTimes?.own)
+      const closedMedian = median(refusalTimes?.closed)
+      check(`[app:tcp-connect-never-reaches-orivon-own-loopback-ports] and takes the time a closed port takes to refuse: the median of twelve interleaved connects is ${ownMedian.toFixed(1)} ms for the held port and ${closedMedian.toFixed(1)} ms for the closed one`, Math.abs(ownMedian - closedMedian) <= Math.max(0.25 * closedMedian, 5), JSON.stringify(refusalTimes))
       const sameBut = (o: Outcome | undefined, host: string): string => JSON.stringify({ ...o, message: o?.message?.replaceAll(host, 'HOST') })
       check('[app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] a `*:*` grant that dials a `.eth` name is refused as a name that does not resolve, with the code, platform code and words a name under a domain nobody holds gets, and not for the system\'s proxy', codeOf(outcomes['takenName']) === 'unreachable/net::ERR_NAME_NOT_RESOLVED' && sameBut(outcomes['takenName'], 'nobody-home.eth') === sameBut(outcomes['nobodysName'], 'nobody-home.nosuchtld'), `${show('takenName')} ${show('nobodysName')}`)
       check('[app:reserved-port-needs-exact-pattern] a `*:*` grant does not reach a public address on a reserved port (6667): denied', codeOf(outcomes['reserved']) === 'denied', show('reserved'))
