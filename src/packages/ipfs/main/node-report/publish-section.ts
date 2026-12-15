@@ -1,5 +1,5 @@
-// The IPFS package's section of the bug report (`packages.ipfs`): how the node's page ended the calls of the publish and address groups, how many reads of a block, of the providers of a content id and of the signed record of a name it started, answered and failed by closed word (`reads`), where the node stands in being reached, how many names sites keep
-// put again, what the node holds (`holds`: whether the page keeps it awake, how its keys are kept, the roots and names it keeps), what the page still owes it (`owes`: the ended sites and the retired spaces not let go of yet) and the way to reach this
+// The IPFS package's section of the bug report (`packages.ipfs`): how the node's page ended the calls of the publish and address groups and the opening of copies of kept folders (`previews`), why it let copies go (`copies`), how many reads of a block, of the providers of a content id and of the signed record of a name it started, answered and failed by closed word (`reads`), where the node stands in being reached, how many names sites keep
+// put again, what the node holds (`holds`: whether the page keeps it awake, how its keys are kept, the roots and names it keeps, the copies of folders it holds for sites to open), what the page still owes it (`owes`: the ended sites and the retired spaces not let go of yet) and the way to reach this
 // computer (`way`: whether a relay is set, whether the router's port may be asked for, where the router stands, how the node was started and why it was sent back from punching). The page counts them and tells them as it makes them (`../../publish-report.ts`, `../../node-report.ts`); this side adds up the loads of the page, which each count from none, and states the sum. Counts and fixed
 // words only: no content id, label, name, site or relay address. Every key and word the section may hold is declared, so one that is not is left out whole by the report (`src/main/diagnostics/package-sections.ts`).
 // Not tied to Electron.
@@ -73,7 +73,7 @@ function withinLimits (fixed: Record<string, unknown>, counts: Counted, reads: R
   return { ...fixed, ...stated(keptCalls, keptReads) }
 }
 
-const none = (): Counted => ({ announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {} })
+const none = (): Counted => ({ announces: {}, withdrawals: {}, lists: {}, keys: {}, names: {}, puts: {}, previews: {}, copies: {} })
 const noReads = (): ReadCounted => ({ block: {}, providers: {}, nameRecord: {} })
 const plus = (a: number, b: number): number => Math.min(a + b, Number.MAX_SAFE_INTEGER)
 
@@ -126,13 +126,13 @@ export function createPublishSection (): PublishSection {
   const read = (): ReportSection => {
     const counts = [...loads.values()].reduce(together, none())
     const reads = [...readLoads.values()].reduce(readsTogether, noReads())
-    const { pendingSites, pendingSpaces } = state
+    const { pendingSites, pendingSpaces, copies } = state
     const apiPort = sources.apiPort === undefined ? undefined : safely(sources.apiPort, undefined)
     const fixed = {
       reach: state.reach,
       reason: state.reason,
       kept: state.kept,
-      holds: { any: state.held, roots: state.roots, names: state.names, keys: state.keys },
+      holds: { any: state.held, roots: state.roots, names: state.names, keys: state.keys, ...(copies === undefined ? {} : { copies }) },
       owes: { ...(pendingSites === undefined ? {} : { sites: pendingSites }), ...(pendingSpaces === undefined ? {} : { spaces: pendingSpaces }) },
       ...(apiPort === undefined ? {} : { apiPort }),
       way: { relay: safely(sources.relaySet, false) ? 'set' : 'none', port: safely(sources.portOpens, false) ? 'on' : 'off', mapping: reach.mapping.state, via: reach.via, fellBack: reach.fellBack }

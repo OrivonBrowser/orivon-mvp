@@ -8,6 +8,8 @@
   [ADR-TBD](ADR-TBD-the-ai-intent-agent-is-an-integration-that-reaches-the-world-only-through-codes.md) (the agent's
   reach)
 
+> Superseded in part by [ADR-TBD](ADR-TBD-a-site-opens-a-folder-it-keeps-at-an-address-the-ipfs-integration-answers.md): the preview is the IPFS integration's, an address of a copy the site opens, and no tab the browser draws.
+
 ## Decision
 
 The agent writes a site into its own storage, builds it in WebAssembly in a worker of its own page, and previews it from

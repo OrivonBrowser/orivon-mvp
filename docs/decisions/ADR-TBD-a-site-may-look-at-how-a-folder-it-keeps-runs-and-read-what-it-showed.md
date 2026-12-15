@@ -9,6 +9,8 @@
   (the preview: a sealed session, a policy with no network, files from the caller's own space),
   [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (minor versions add functions and groups)
 
+> Superseded in part by [ADR-TBD](ADR-TBD-a-site-opens-a-folder-it-keeps-at-an-address-the-ipfs-integration-answers.md): the preview is the IPFS integration's, an address of a copy the site opens, and no tab the browser draws.
+
 ## Decision
 
 `IPFS_0_2` gains a group, `inspect`, with two functions, `previewInspect(cid, options?)` and

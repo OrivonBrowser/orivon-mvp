@@ -21,6 +21,8 @@ export interface PublishSectionReading {
   readonly keys: Readonly<Partial<Record<PublishOutcome, number>>>
   readonly names: Readonly<Partial<Record<PublishOutcome, number>>>
   readonly puts: Readonly<Partial<Record<PublishOutcome, number>>>
+  readonly previews: Readonly<Partial<Record<PublishOutcome, number>>>
+  readonly copies: Readonly<Partial<Record<PublishOutcome, number>>>
 }
 
 /** The whole text of the report as the page shows it before anything is sent; the tab it opened in is closed again. */
