@@ -212,7 +212,7 @@ describe('a record this version cannot read', () => {
   })
 
   it('is also unreadable when the secret store holds it and will not give it back', async () => {
-    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, ids: () => [feedIdOf(SITE, 'site')] }
+    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'unreadable' }), ids: () => [feedIdOf(SITE, 'site')] }
     const keys = createFeedKeys(vault)
     expect((await keys.find(SITE, 'site')).state).toBe('unreadable')
     expect((await keys.create(SITE, 'site')).state).toBe('unreadable')
