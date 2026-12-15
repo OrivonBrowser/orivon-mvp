@@ -14,7 +14,8 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
 [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts) (the library id grammar) and
 [`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by) and
-[`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the top-level domains a declared name may not be under).
+[`../../standards/dns-name.ts`](../../standards/dns-name.ts) (the one rule for a written name: `domain`, `otherDomains` and a declaration's `address` and `feed` are read by it, which refuses the top-level domains of `reserved-top-level-domains.ts`) and
+[`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the schemes a `protocol` entry may not take).
 
 **What it must never import.** `@orivon/shim`, as the parent README says.
 
@@ -48,11 +49,13 @@ hexadecimal, so the one declaration has one hash. A member this build does not k
 
 **A pinned manifest is read again leniently** (`parseManifest(text, { pinned: true })`, used for the pinned
 bundle at serve time, in the update decision and for a consent kept across a restart). An earlier build ignored
-`integrations`, `standards` and `widgets` it did not understand, so a site could have pinned a manifest this build
-refuses at install (`"widgets": []`, `"standards": "IPFS_0_1"`, a search engine over http). Refusing it would lose the
-pin: the app would stop being served and its quota and socket limits could not be compared with an update's. In this
-mode every `reject` inside those three fields drops the field, or the one integration entry, and lists a note in
-`ignoredIntegrations`; every other field stays strict. Install-time reading is unchanged.
+`integrations`, `standards` and `widgets` it did not understand and held `domain` and `otherDomains` to a looser name
+rule, so a site could have pinned a manifest this build refuses at install (`"widgets": []`, `"standards": "IPFS_0_1"`,
+a search engine over http, a `domain` under `.test`). Refusing it would lose the pin: the app would stop being served and
+its quota and socket limits could not be compared with an update's. In this mode every `reject` inside those three fields
+drops the field, or the one integration entry, and lists a note in `ignoredIntegrations`; a refused `domain` or
+`otherDomains` is dropped whole with a note, and an app with no `domain` has no home, so its manifest binds no judged level to it; every
+other field stays strict. Install-time reading is unchanged.
 
 **`declarationHashOf` hashes the validated declaration, not the manifest text.** Its input is the canonical JSON
 (`../../standards/canonical-json.ts`) of what this parser returned, so key order and whitespace in the manifest do not
