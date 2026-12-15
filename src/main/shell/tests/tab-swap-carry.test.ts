@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { SubsystemContext } from '../../registry.js'
 import { openWebContent } from '../../startup/web-ready.js'
+import type { TabRecord } from '../tab-types.js'
 
 // Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
 openWebContent()
@@ -81,6 +82,7 @@ vi.mock('electron', () => ({
 const { TabManager } = await import('../tabs.js')
 const { WebContentsView } = await import('electron')
 const { noteDocumentRequest } = await import('../page-referrer-policy.js')
+const { repartitionView } = await import('../tab-parking.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { READ_TIMEOUT_MS, SESSION_STORAGE_CARRY_FLAG, SESSION_STORAGE_READ_CHANNEL, takeHeldStorage, takeStorageReport } = await import('../session-storage-handoff.js')
 
@@ -353,5 +355,29 @@ describe('a swap that crosses a route carries nothing', () => {
     expect(manager.activeWebContents()).toBe(viewAt(1).webContents)
     expect(argsOf(viewAt(1))).toBeUndefined()
     expect(viewAt(1).webContents.loadURL).toHaveBeenCalledWith(`${SITE}/start`)
+  })
+})
+
+describe('a view swap ends the address a typed search was loading, unless it is the swap that loads the search', () => {
+  const SEARCH = 'https://engine.example/#/search?q=cats'
+  /** A tab on a website whose record says a search typed into it is loading. */
+  function typing (): { id: string, record: TabRecord } {
+    const manager = newManager(new Set())
+    const id = manager.createTab(`${SITE}/start`)
+    const record = (manager as unknown as { tabs: Map<string, TabRecord> }).tabs.get(id) as TabRecord
+    record.typedSearch = SEARCH
+    return { id, record }
+  }
+
+  it('ends it when the swap loads another page, as a step back out of the view does: the events of the view that loaded the search are ignored from then on', () => {
+    const { id, record } = typing()
+    repartitionView(id, record, `${SITE}/back`, undefined, true)
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('keeps it for the swap that loads the search itself in the view that takes the tab', () => {
+    const { id, record } = typing()
+    repartitionView(id, record, SEARCH, undefined)
+    expect(record.typedSearch).toBe(SEARCH)
   })
 })

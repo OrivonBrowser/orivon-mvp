@@ -54,9 +54,10 @@ export function must<T> (value: T | null | undefined, message: string): T {
 }
 
 /** A tab that is showing a site: not the new-tab page, and not one of the shell's own pages, which have no
- * shield, no permissions and nothing to bookmark. */
+ * shield, no permissions and nothing to bookmark. Nor a tab whose bar shows the address a typed search is loading: nothing of it
+ * is checked until it commits, so no mark is drawn for it and the page the tab still holds is not the site the bar names. */
 export function hasSite (tab: TabState | undefined): tab is TabState {
-  return tab !== undefined && !tab.isNewTab && !tab.isInternal
+  return tab !== undefined && !tab.isNewTab && !tab.isInternal && tab.addressPending !== true
 }
 
 /** A plain object, not a DOMRect: contextBridge deep-clones what crosses it, and a DOMRect's values live on its
