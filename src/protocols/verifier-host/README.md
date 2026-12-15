@@ -37,7 +37,7 @@ and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
 kind of node by its name (`NodeLinks.to`): the link posts `node-wanted` to main on every mount that reads from the node (which
 keeps the node's ten-minute idle wait from running out under use). A state other than ready is main's answer to
 this ask, never an earlier one: a wait lasts up to twenty seconds for main's `node` notice, then ends `unavailable` in
-plain words, off or failed with the reason, or still finding peers. The host holds no Swarm node: the Swarm package's own reader asks it (`src/packages/swarm/`).
+plain words, off or failed with the reason, or still finding peers. A request that carries a principal's partition key to the IPFS node (`ipfs-pins`) asks afresh and goes on only on main's answer to that ask, since a node's port may have been taken by another listener after main last said ready (`ensure`'s `fresh`). The host holds no Swarm node: the Swarm package's own reader asks it (`src/packages/swarm/`).
 
 **A row set to Ask is read only with the person's yes for this load.** Any row of the load order (`../resolution/load-order.ts`) may be set to Ask: the walk (`../registry.ts`) then stops with a `SourceOffered` for that row, and the error page ([`serve/error-pages.ts`](serve/error-pages.ts)) offers it in the row's own words (`ROW_WORDS` in
 `../resolution/load-order.ts`: the button, the sentences, and the hint that says where to set the row to On, which names the table through

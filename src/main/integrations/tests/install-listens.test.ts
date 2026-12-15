@@ -30,11 +30,6 @@ function install (integrations: readonly Integration[], held: readonly Integrati
   return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
 }
 
-const refusalOf = (result: InstallRunResult): { readonly code: string, readonly words: string } | undefined => {
-  const first = result.outcome === 'refused' ? result.refusals[0] : undefined
-  return first === undefined ? undefined : { code: first.code, words: first.words }
-}
-
 const heldOnly = (made: Rig): readonly string[] => made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)
 
 describe('adding an integration that declares ports its page listens on', () => {
@@ -135,6 +130,7 @@ describe('updating an integration that declares ports its page listens on', () =
     const applied = await applyUpdate({ ...deps, hosts, relaunch }, await planned(), new Map(), ORIGIN)
     expect(applied).not.toMatchObject({ ok: false, refusal: { code: expect.stringMatching(/^listen/) } })
     expect(applied.ok).toBe(true)
+    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration?.capabilities?.net?.tcp?.listen?.local).toEqual(['9105', '9205'])
     expect(declaredListens(made.integrations.entries()).filter((range) => range.principal === integrationPrincipal(OTHER_ORIGIN, 'first'))).toEqual([{ principal: integrationPrincipal(OTHER_ORIGIN, 'first'), lo: 9200, hi: 9210 }])
   })
 })

@@ -138,7 +138,7 @@ describe('two integrations that declare overlapping ranges', () => {
   const RANGES = { [ONE]: ['24400-24410'], [TWO]: ['24405-24415'] }
   const entryOf = (principal: string, local: string[]): IntegrationEntry => ({ principal, declaration: { type: 'network-node', id: 'x', name: 'x', hosting: 'page', entry: 'n.html', codes: ['X_0_1'], capabilities: { net: { tcp: { listen: { local } } } } } }) as unknown as IntegrationEntry
 
-  /** A broker whose own-port check reads both declarations live, as the browser's does, and whose listeners land where `landed.port` says. */
+  /** A broker whose own-port check reads both declarations live, as the browser's does, and whose listeners land where `landed.port` says, unless the port asked for is one the broker hands the adapter as taken (`skippingTaken`). */
   async function overlapping (landed: { port: number }, busy?: Error): Promise<{ readonly live: Broker, readonly own: (port: number, caller: string) => boolean, readonly listen: ReturnType<typeof vi.fn> }> {
     const rows = [entryOf(ONE, RANGES[ONE]), entryOf(TWO, RANGES[TWO])]
     let live: Broker | undefined
@@ -147,7 +147,7 @@ describe('two integrations that declare overlapping ranges', () => {
       if (busy !== undefined) throw busy
       return okListenedServer({ localPort: landed.port })
     })
-    live = createBroker(baseDeps({ ownLoopbackPort: own, listen }))
+    live = createBroker(baseDeps({ ownLoopbackPort: own, listen: skippingTaken.listen(listen) }))
     for (const holder of [ONE, TWO]) {
       live.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGES[holder as keyof typeof RANGES] } } } }))
       await live.grant(holder, 'tcp.listen.local', RANGES[holder as keyof typeof RANGES])
@@ -170,7 +170,9 @@ describe('two integrations that declare overlapping ranges', () => {
     expect([own(OVERLAP, ONE), own(OVERLAP, TWO)]).toEqual([false, true])
 
     const refused = await rejection(live.net.listen(TWO, { port: OVERLAP }))
-    expect(listen).toHaveBeenCalledTimes(1)
+    expect(listen, 'the port held for the first is handed to the adapter\'s bind loop as taken, which opens nothing on it').toHaveBeenCalledTimes(1)
+    expect(live.app.listenPortsSync(TWO).has(OVERLAP)).toBe(false)
+    expect([...live.app.listenPortsSync(ONE)]).toEqual([OVERLAP])
     const busy = noFreePort('EADDRINUSE')
     expect([refused.code, refused.platformCode, refused.message]).toEqual([busy.code, busy.platformCode, busy.message])
     expect(refused.message).not.toMatch(/integration|one\.example|two\.example/u)

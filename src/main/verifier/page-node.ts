@@ -64,7 +64,7 @@ export function listenRangesOf (declaration: Pick<IntegrationEntry, 'declaration
  * moment and what the declaration says is what it will hold, with two bounds so a declaration cannot keep the machine's other ports from the other principals: a range of more than
  * `HELD_RANGE_PORTS` ports holds only the ports its integration listens on now (`listensNow`), and a port that several declarations hold goes to those of them that listen on it now, or to
  * all of them while none does. Declarations of different origins may overlap (an install does not refuse it), so each range of a principal stays whole until another principal listens on a port of it:
- * that port is then the listener's alone, and the other's bind or dial of it is refused as a port something else holds. Nothing here names a package or a port.
+ * that port is then the listener's and its package's alone, and the other's bind of it is answered as a port something else holds (`EADDRINUSE`) and its dial to it as a closed port (`ECONNREFUSED`). Nothing here names a package or a port.
  */
 export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>, listensNow: (principal: string) => ReadonlySet<number> = () => NO_PORTS): readonly DeclaredListen[] {
   /** The principals that claim each port, in the order the rows name them. */
