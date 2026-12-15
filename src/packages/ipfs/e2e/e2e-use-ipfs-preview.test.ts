@@ -276,6 +276,7 @@ it('[app:ipfs-code-preview-kept-copy] answers the address of a copy of a folder 
   expect(text).not.toContain(root)
   expect(text).not.toContain(name)
   expect(text).not.toContain(copySpace)
-  expect(text).not.toContain('127.0.0.1')
+  expect(text).not.toContain(answer)
+  expect(JSON.stringify(section)).not.toMatch(/127\.0\.0\.1|ipfskept|ipfs:\/\/|bafy/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, 300_000)
