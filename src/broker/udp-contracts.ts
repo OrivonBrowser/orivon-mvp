@@ -12,7 +12,7 @@ import type { PortRange, TakenPort } from './policy/bind.js'
  * only way to report a rejected send is to error the app's
  * `WritableStream<Datagram>`, which errors it PERMANENTLY -- and a denied
  * destination is ordinary traffic for a P2P app, so the first DHT peer outside
- * the granted patterns would tear down a working swarm
+ * the granted patterns would tear down a working session
  * (docs/open-questions.md A87). The send is absorbed, the datagram is
  * discarded, and the caller counts it.
  */
