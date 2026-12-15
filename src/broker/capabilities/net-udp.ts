@@ -4,6 +4,7 @@
 // (./net-bind-grant.ts). Takes the broker's own state, like ./net.ts, and
 // holds none.
 
+import { LIMITS } from '../../contracts/index.js'
 import type { BindScope, Datagram } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
@@ -12,7 +13,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
-import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
+import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
@@ -68,8 +69,6 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
 
-    if (isLoopbackTarget(datagram.address) && deps.loopbackGate?.(datagram.port) === false) return { sent: false, code: 'denied' }
-
     const live = deps.routeFor?.(key)
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {
@@ -97,8 +96,21 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    // The loopback listeners Orivon runs, and the ports another integration's declaration holds, are no destination of a datagram a loopback grant covers, as they are none of a connection (./net.ts).
-    if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) return { sent: false, code: 'denied' }
+    if (!decision.allowed) return { sent: false, code: 'denied' }
+    // The loopback listeners Orivon runs, the ports another integration's declaration holds and a port another route's host holds are no destination of a datagram a loopback grant covers, as they are none of
+    // a connection (./net.ts). Only an address the grant covers is judged, so a caller whose grant does not reach it is told what it is told of any address. The datagram is dropped, and what the sender is
+    // told is what a datagram to a closed port tells it, on the address it names: an empty datagram is sent from this same socket to the port the broker keeps closed
+    // (`CreateBrokerOptions.closedPort`) on the first address that reaches this computer, so the system gives its own answer for that address family (a send to `::1` from this IPv4 socket is
+    // refused, one to a closed `127.0.0.1` port is `sent`, one to `0.0.0.0` follows the system) and its own time. The payload never leaves, and the held port is never sent anything. With no such
+    // port picked it is reported `sent`, as a datagram to a port nothing listens on is on most addresses.
+    if ((reachesThisComputer(decision.addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) {
+      const decoy = deps.closedPort?.current()
+      const local = decision.addresses.find((address) => reachesThisComputer([address]))
+      if (decoy === undefined || local === undefined) return { sent: true }
+      // The size the adapter refuses, refused for a held port as for a closed one.
+      if (datagram.data.byteLength > LIMITS.maxDatagramBytes) return { sent: false, code: 'invalid' }
+      return await rawSend({ ...datagram, data: new Uint8Array(0), address: local, port: decoy })
+    }
 
     // The FIRST checked literal, not the address the app named. checkConnect
     // requires EVERY answer to pass, so any of them is safe to use, and
