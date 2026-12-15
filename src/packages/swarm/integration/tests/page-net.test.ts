@@ -98,7 +98,7 @@ describe('the node\'s sockets over the page\'s net', () => {
       return onTheWire()
     }
     expect(await lookups(send)).toEqual(['1.1.1.1:53', '1.0.0.1:53'])
-    // What the declaration asked before it named the resolvers: the node's own rule lets each datagram pass, and the grant drops every one.
+    // The wildcard alone: the node's own rule lets each datagram pass, and the grant drops every one.
     expect(await lookups(['*:*'])).toEqual([])
   })
 

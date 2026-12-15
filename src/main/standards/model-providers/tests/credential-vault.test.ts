@@ -142,6 +142,16 @@ describe('the secrets of the connections', () => {
     expect(await createCredentialVault({ path, storage: failing(async () => { throw new Error('the keyring is not up') }) }).read('conn-1')).toEqual({ state: 'refused' })
   })
 
+  it('reads a secret as refused, never as unreadable, in a run with no real keyring behind the storage: the one that sealed it is not here to answer', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    // Chromium's plain-text fallback says encryption is available, and cannot open what a real keyring sealed.
+    const fallback = { ...createFakeKeyring(), getSelectedStorageBackend: () => 'basic_text', decryptStringAsync: async () => { throw new Error('could not decrypt') } }
+    expect(await createCredentialVault({ path, storage: fallback, platform: 'linux' }).read('conn-1')).toEqual({ state: 'refused' })
+    // The same failure under a real keyring that answers is a secret that cannot be opened.
+    expect(await createCredentialVault({ path, storage: { ...fallback, getSelectedStorageBackend: () => 'gnome_libsecret' }, platform: 'linux' }).read('conn-1')).toEqual({ state: 'unreadable' })
+  })
+
   it('reads a secret as unreadable, never as none, when the file that holds the secrets could not be read', async () => {
     writeFileSync(path, '{ not json')
     const vault = createCredentialVault({ path, storage: createFakeKeyring() })

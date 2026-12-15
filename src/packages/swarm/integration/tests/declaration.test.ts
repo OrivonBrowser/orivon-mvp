@@ -10,6 +10,14 @@ import { integrationWideningFrom } from '../../../../loader/update-route.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { QUIET_PORTS } from '../../../../main/verifier/loopback-port.js'
+import { integrationPrincipal } from '../../../../broker/policy/principal.js'
+import { declarationHashOf } from '../../../../loader/manifest/integrations.js'
+import type { InstallPlan, InstallPlanDeps } from '../../../../main/integrations/install-plan.js'
+import { grantsOf } from '../../../../main/integrations/planned-grants.js'
+import { planUpdate } from '../../../../main/integrations/update-plan.js'
+import type { InstalledRow } from '../../../../main/integrations/update-plan.js'
+import { createLiveRegistry } from '../../../../main/standards/live-registry.js'
+import type { Integration } from '../../../../contracts/index.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { NODE_RESOLVERS, NODE_RESOLVER_PORT } from '../../../ipfs/node/declaration.js'
 import { packet } from '../../packet.js'
@@ -161,7 +169,7 @@ describe('the Swarm package\'s datagrams to a public resolver', () => {
     expect((await decide(declared, '93.184.216.34', 6881)).allowed).toBe(true)
   })
 
-  it('needs the naming: the wildcard alone is refused port 53, which is why the node\'s lookups never left', async () => {
+  it('needs the naming: the wildcard alone is refused port 53, so the node\'s lookups would not leave', async () => {
     const wildcardOnly = declared.filter((pattern) => !SWARM_RESOLVER_PATTERNS.includes(pattern))
     expect(wildcardOnly).toEqual(['*:*'])
     for (const address of SWARM_RESOLVERS) expect(reason(await decide(wildcardOnly, address, 53)), address).toBe('reserved-port')
@@ -172,5 +180,17 @@ describe('the Swarm package\'s datagrams to a public resolver', () => {
     expect(integrationWideningFrom(wildcardOnly, SWARM_NODE_DECLARATION)).toMatchObject({ id: 'swarm-node', capabilities: ['udp.send'] })
     expect(integrationWideningFrom(SWARM_NODE_DECLARATION, SWARM_NODE_DECLARATION)).toBeNull()
     expect(integrationWideningFrom(SWARM_NODE_DECLARATION, wildcardOnly)).toBeNull()
+    // The question itself comes from the update's plan: the row of the datagram grant, asked of the person before the installed copy takes it.
+    const origin = originOf(SWARM_PACKET)
+    const principal = integrationPrincipal(origin, 'swarm-node') ?? ''
+    const standards = { view: createLiveRegistry().view }
+    const deps = { skipRunnableGate: true, integrations: { roomForRows: () => 100, holdsUnreadableId: () => false } } as unknown as Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>
+    const held = (declaration: Integration): InstalledRow => ({ id: `${origin}#swarm-node`, principal, declaration, declarationHash: declarationHashOf(declaration) })
+    const offered = { origin, root: undefined, items: [{ id: `${origin}#swarm-node`, principal, declaration: SWARM_NODE_DECLARATION, declarationHash: declarationHashOf(SWARM_NODE_DECLARATION), entries: [], grants: grantsOf(SWARM_NODE_DECLARATION, standards), uses: [], leftOff: [], files: [], refusals: [], asksNothing: false }] } as unknown as InstallPlan
+    const asked = planUpdate(deps, [held(wildcardOnly)], offered)
+    expect(asked.asks).toBe(true)
+    expect(asked.items[0]?.kind).toBe('widened')
+    expect(asked.items[0]?.grants.map((grant) => grant.capability)).toEqual(['udp.send'])
+    expect(planUpdate(deps, [held(SWARM_NODE_DECLARATION)], offered).asks).toBe(false)
   })
 })

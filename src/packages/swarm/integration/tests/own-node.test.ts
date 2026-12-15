@@ -3,6 +3,7 @@ import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.j
 import type { OwnNodeKeeperDeps } from '../own-node.js'
 import { KEEP_WORDS, NODE_WORDS, STATE_WORDS } from '../../publisher/own-node/words.js'
 import { createPageVault } from '../../publisher/page-vault.js'
+import { feedFailedWords, uploadFailedWords } from '../../publisher/words.js'
 import type { VaultRead } from '../../publisher/page-vault.js'
 import type { SecretsApi } from '../../node/secret.js'
 import { createMemoryStore } from '../page-store.js'
@@ -110,9 +111,14 @@ describe('the node the person named, kept by the page', () => {
     // The node was not asked without its token, and the check is not counted as one the node refused.
     expect(seen).toEqual([])
     expect(ended).toEqual([])
-    // A request of an upload is not made either: the node would answer a request with no token as one that lacks it.
-    expect(await upload?.node.stamps(new AbortController().signal)).toEqual({ ok: false })
-    expect(await upload?.ready()).toBeDefined()
+    // A request of an upload is not made either: the node would answer a request with no token as one that lacks it. Each is told the token could not be read, never that the node did not answer.
+    const signal = new AbortController().signal
+    expect(await upload?.node.stamps(signal)).toEqual({ ok: false, because: 'token-unread' })
+    expect(await upload?.ready()).toBe(NODE_WORDS.tokenRead)
+    expect(await upload?.node.upload({ tar: Uint8Array.of(1), batchId: 'ab'.repeat(32), index: true, error: false, signal })).toEqual({ ok: false, because: 'token-unread' })
+    expect(await upload?.node.feedManifest('aa'.repeat(20), 'cd'.repeat(32), 'ab'.repeat(32), signal)).toEqual({ ok: false, because: 'token-unread' })
+    expect(uploadFailedWords('token-unread', 'own')).toBe(NODE_WORDS.tokenRead)
+    expect(feedFailedWords('token-unread', 'own')).toBe(NODE_WORDS.tokenRead)
     expect(seen).toEqual([])
     refusing.now = false
     expect((await keeper.check({ url: ADDRESS })).ok).toBe(true)

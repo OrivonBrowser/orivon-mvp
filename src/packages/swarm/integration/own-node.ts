@@ -4,7 +4,7 @@
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
 import { MAX_UPLOAD_SECONDS } from '../node-protocol/upload-clock.js'
 import { OWN_NODE_TOKEN_ID } from './declaration.js'
-import { createNodeApi } from '../publisher/node-api.js'
+import { createNodeApi, isTokenUnread, TOKEN_UNREAD } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
 import { checkBeeNode } from '../publisher/own-node/bee-check.js'
@@ -34,7 +34,7 @@ type Kept = NodeAddress & { ok: true }
 
 /** What a request ends with when the token of the node could not be read: fixed text that names neither the node nor the token. */
 export class TokenUnread extends Error {
-  override readonly name = 'TokenUnread'
+  override readonly name = TOKEN_UNREAD
   constructor () {
     super('the token of the node could not be read just now')
   }
@@ -94,7 +94,7 @@ function isSetting (text: string): boolean {
   }
 }
 
-/** Why the node cannot take a request now, in the short words a site may be told, or undefined when it can. */
+/** Why the node cannot take a request now, in the short words a site may be told, or undefined when it can. A token that could not be read is told as that: the node was not asked. */
 async function readiness (fetch: NodeFetch, url: string): Promise<string | undefined> {
   try {
     const response = await fetch(`${url}/readiness`, { signal: AbortSignal.timeout(READY_MS) })
@@ -102,8 +102,8 @@ async function readiness (fetch: NodeFetch, url: string): Promise<string | undef
     if (response.status === 200) return undefined
     if (response.status === 401 || response.status === 403) return OWN_NODE_PAGE_WORDS.token
     return NOT_READY.has(response.status) ? OWN_NODE_PAGE_WORDS.notReady : OWN_NODE_PAGE_WORDS.unreachable
-  } catch {
-    return OWN_NODE_PAGE_WORDS.unreachable
+  } catch (error) {
+    return isTokenUnread(error) ? NODE_WORDS.tokenRead : OWN_NODE_PAGE_WORDS.unreachable
   }
 }
 

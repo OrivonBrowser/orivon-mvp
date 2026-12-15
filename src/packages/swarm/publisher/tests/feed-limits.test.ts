@@ -134,6 +134,16 @@ describe('the writes a caller may stamp on a batch in a day', () => {
     expect(await createFeedLimits(vault).stamp(SITE, BATCH, NOW)).toBe('unreadable')
   })
 
+  it('are unreadable over the browser\'s own vault when its keyring answers and cannot open the record, and refused when it does not answer, and stamp nothing', async () => {
+    expect(await createFeedLimits(sealedVault()).stamp(SITE, BATCH, NOW)).toBe('ok')
+    const sealedBytes = readFileSync(path, 'utf8')
+    const failing = (up: boolean): ReturnType<typeof createFakeKeyring> => ({ ...createFakeKeyring(), isAsyncEncryptionAvailable: async () => up, decryptStringAsync: async () => { throw new Error('could not decrypt') } })
+    for (const [up, ended] of [[true, 'unreadable'], [false, 'refused']] as const) {
+      expect(await createFeedLimits(createCredentialVault({ path, storage: failing(up) })).stamp(SITE, BATCH, NOW)).toBe(ended)
+      expect(readFileSync(path, 'utf8')).toBe(sealedBytes)
+    }
+  })
+
   it('are kept sealed: no file names the caller, the batch or a time', async () => {
     await createFeedLimits(sealedVault()).stamp(SITE, BATCH, NOW)
     const file = readFileSync(path, 'utf8')

@@ -14,8 +14,8 @@ const FILE_VERSION = 1
 const CONNECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /**
- * What one read of a secret found: the secret; none kept; a read the system keyring did not answer just now, which is asked again later;
- * or a secret that is kept and cannot be opened (the keyring answers and cannot decrypt it, or the file that holds the secrets could not be read).
+ * What one read of a secret found: the secret; none kept; a read the system keyring did not answer just now (it is not up, or no real keyring is behind the storage in this run), which is asked again later;
+ * or a secret that is kept and cannot be opened (a real keyring answers and cannot decrypt it, or the file that holds the secrets could not be read).
  */
 export type CredentialRead =
   | { readonly state: 'ok', readonly secret: string }
@@ -79,10 +79,13 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
 
   const canPersist = async (): Promise<boolean> => loaded.status !== 'unreadable' && hasRealKeyring(storage, options.platform) && await storage.isAsyncEncryptionAvailable()
 
-  /** Whether the keyring answers now: a decryption that fails while it does not is a read to ask again, not a secret that cannot be opened. */
+  /**
+   * Whether a real keyring answers now, as `canPersist` asks it: a decryption that fails while none does (a run without the keyring that sealed the record, or one that is not up) is a read to ask again,
+   * not a secret that cannot be opened.
+   */
   async function keyringAnswers (): Promise<boolean> {
     try {
-      return await storage.isAsyncEncryptionAvailable()
+      return hasRealKeyring(storage, options.platform) && await storage.isAsyncEncryptionAvailable()
     } catch {
       return false
     }

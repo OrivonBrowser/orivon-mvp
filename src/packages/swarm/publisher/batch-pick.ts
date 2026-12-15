@@ -14,7 +14,8 @@ const MAX_LISTED = 16
 type Target = Pick<NodeTarget, 'node' | 'kind'>
 
 /** Why the node's list of batches is not known, in words for the node it was asked of. */
-function listFailure (target: Target, because: 'unauthorized' | undefined): string {
+function listFailure (target: Target, because: 'unauthorized' | 'token-unread' | undefined): string {
+  if (because === 'token-unread') return NODE_WORDS.tokenRead
   if (because === 'unauthorized') return NODE_WORDS.token
   return target.kind === 'own' ? NODE_WORDS.noStorage : NODE_NO_STORAGE
 }

@@ -272,7 +272,7 @@ describe('the feeds an earlier version made, carried from the profile into the n
     const moved = [...recordsOf(profile, GARDEN), ...recordsOf(profile, SHOP)].sort()
     expect(moved).toHaveLength(6)
     // The browser stops after it wrote that the page kept them, and before the records went.
-    const stopping = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: real.ids, has: real.has, get: real.get, remove: async () => { throw new Error('the browser stopped') } }) })
+    const stopping = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: real.ids, has: real.has, get: real.get, read: real.read, remove: async () => { throw new Error('the browser stopped') } }) })
     const offer = await offerOf(stopping)
     await expect(offer.imported({ ok: true, files: [{ path: FEED_CARRY_PATH, size: offer.offered.files[0]?.size ?? 0 }] })).rejects.toThrow('the browser stopped')
     const written = stateOf(profile.folder) as { state: string, moved: string[] }
@@ -318,6 +318,50 @@ describe('the feeds an earlier version made, carried from the profile into the n
     }
   })
 
+  /** The earlier file as a later version leaves it: text this version does not read. Answers what it holds now and what it held. */
+  const laterVersion = (folder: string): { readonly before: string, readonly now: string } => {
+    const path = join(folder, FEED_RECORDS_FILE)
+    const before = readFileSync(path, 'utf8')
+    const now = JSON.stringify({ ...(JSON.parse(before) as object), version: 2 })
+    writeFileSync(path, now)
+    return { before, now }
+  }
+
+  it('forgets nothing and leaves the state as it is when the earlier file cannot be read after the page kept the records, and finishes once it can', async () => {
+    for (const listed of [true, false]) {
+      const profile = await earlierProfile()
+      const moved = [...recordsOf(profile, GARDEN), ...recordsOf(profile, SHOP)]
+      const written = JSON.stringify(listed ? { state: 'imported', moved } : { state: 'imported' })
+      writeFileSync(join(profile.folder, FEED_CARRY_STATE), written)
+      const { before, now } = laterVersion(profile.folder)
+      const browser = browserOf(profile.folder)
+      expect(await feedCarryOffer(browser.deps)()).toBeUndefined()
+      // Every other site's feed keys are in that file: it is not taken for an empty one and removed, and the move is not recorded as done.
+      expect(browser.refused).toEqual(['feeds-locked'])
+      expect(readFileSync(join(profile.folder, FEED_RECORDS_FILE), 'utf8')).toBe(now)
+      expect(readFileSync(join(profile.folder, FEED_CARRY_STATE), 'utf8')).toBe(written)
+      // The next start reads the file again and finishes what the stop left.
+      writeFileSync(join(profile.folder, FEED_RECORDS_FILE), before)
+      const next = browserOf(profile.folder)
+      expect(await feedCarryOffer(next.deps)()).toBeUndefined()
+      expect(next.refused).toEqual([])
+      expect(recordsOf(profile, GARDEN)).toEqual([])
+      expect(recordsOf(profile, SHOP)).toEqual([])
+      expect(recordsOf(profile, STRANGER)).toHaveLength(3)
+      expect(stateOf(profile.folder)).toEqual({ state: 'done' })
+    }
+  })
+
+  it('offers nothing and names the reason when the earlier file cannot be read at the first start, and keeps it', async () => {
+    const profile = await earlierProfile()
+    const { now } = laterVersion(profile.folder)
+    const browser = browserOf(profile.folder)
+    expect(await feedCarryOffer(browser.deps)()).toBeUndefined()
+    expect(browser.refused).toEqual(['feeds-locked'])
+    expect(readFileSync(join(profile.folder, FEED_RECORDS_FILE), 'utf8')).toBe(now)
+    expect(stateOf(profile.folder)).toBeUndefined()
+  })
+
   it('offers nothing once the move is done, and when the state it left cannot be read', async () => {
     for (const text of [JSON.stringify({ state: 'done' }), 'not json', JSON.stringify({ state: 'other' })]) {
       const profile = await earlierProfile()
@@ -340,7 +384,7 @@ describe('the feeds an earlier version made, carried from the profile into the n
 
   it('gives no offer and keeps the node up when the secret store cannot open a record, and names the reason as a closed code', async () => {
     const profile = await earlierProfile()
-    const browser = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: () => [feedIdOf(GARDEN, 'main')], has: () => true, get: async () => undefined, remove: async () => {} }) })
+    const browser = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: () => [feedIdOf(GARDEN, 'main')], has: () => true, get: async () => undefined, read: async () => ({ state: 'none' }), remove: async () => {} }) })
     expect(await feedCarryOffer(browser.deps)()).toBeUndefined()
     expect(browser.refused).toEqual(['feeds-locked'])
     expect(existsSync(join(profile.folder, FEED_CARRY_STATE))).toBe(false)
@@ -348,7 +392,7 @@ describe('the feeds an earlier version made, carried from the profile into the n
 
   it('gives no offer and no failure when the file cannot be read or the records cannot be sealed', async () => {
     const profile = await earlierProfile()
-    const unreadable = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: () => { throw new Error('the file is not readable') }, has: () => false, get: async () => undefined, remove: async () => {} }) })
+    const unreadable = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: () => { throw new Error('the file is not readable') }, has: () => false, get: async () => undefined, read: async () => ({ state: 'none' }), remove: async () => {} }) })
     expect(await feedCarryOffer(unreadable.deps)()).toBeUndefined()
     expect(unreadable.refused).toEqual(['feeds-not-sealed'])
     const refusing = browserOf(profile.folder)

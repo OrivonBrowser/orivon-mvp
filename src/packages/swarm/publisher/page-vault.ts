@@ -1,7 +1,8 @@
 // The secrets the publisher keeps for the sites it serves (a feed's key, the count of a site's writes, the token of the node the person named), sealed by the package's `secrets` and kept as ciphertext in the
 // page's own storage. It has the surface the publisher's records were written against (`get`, `put`, `has`, `remove`, `ids`, `persistent`), so those files change only in where they take it from. With no
 // keyring (or in a private session, which seals nothing) a secret lives for this run only: `put` answers true, `persistent` says false, and nothing is written to the storage. While the browser will not say
-// whether a keyring seals, `put` answers false and `persistent` false, and the question is asked again at the next call. Plain TypeScript for a Chromium page; no Electron and no Node.
+// whether a keyring seals, `put` answers false and `persistent` false, and the question is asked again at the next call: `persistent` is the vault's only answer about sealing then, and false is the side that never
+// promises a secret outlives the run, so a key read from the sealed store in that moment is told as one that does not last until the next call says what is true. Plain TypeScript for a Chromium page; no Electron and no Node.
 import type { PageStore } from '../integration/page-store.js'
 import type { SecretsApi } from '../node/secret.js'
 
@@ -13,7 +14,8 @@ const ID = /^[A-Za-z0-9._-]{1,128}$/
 
 /**
  * What one read of the vault found: the secret; none kept; a read the browser or the store did not answer (refused for asking too much at once, timed out, failed), which is asked again once it has gone quiet;
- * or a secret that is kept and cannot be opened (the browser says the bytes are not its own, or what it opened is no text).
+ * or a secret that is kept and cannot be opened. That is every one of: the browser says the bytes are not its own (`invalid`), what it opened is no text, the store no longer holds the ciphertext of an id it
+ * lists, and the page has no `secrets` to open what is kept.
  */
 export type VaultRead =
   | { readonly state: 'ok', readonly secret: string }
@@ -26,7 +28,7 @@ export interface PageVault {
   put: (id: string, secret: string) => Promise<boolean>
   /** The secret of `id`, or undefined when there is none or it cannot be opened (`read` tells the cases apart). */
   get: (id: string) => Promise<string | undefined>
-  /** What a read of `id` found. Only a decryption the browser answers `invalid`, and a plain text that is not text, is `unreadable`: any other failure to read is `refused`, since the record is then not known to be the trouble. */
+  /** What a read of `id` found. `unreadable` is a decryption the browser answers `invalid`, a plain text that is not text, a ciphertext the store no longer holds for a listed id, and a kept record with no `secrets` to open it: any other failure to read is `refused`, since the record is then not known to be the trouble. */
   read: (id: string) => Promise<VaultRead>
   /** Forgets the secret of `id`. Rejects when the store could not be updated, and the secret is then still kept. */
   remove: (id: string) => Promise<void>
@@ -34,7 +36,7 @@ export interface PageVault {
   has: (id: string) => boolean
   /** The id of every secret kept, in this run or in the store. */
   ids: () => readonly string[]
-  /** Whether secrets outlive this run: a keyring seals them and the store holds the ciphertext. False while the browser will not say whether a keyring seals; the question is asked again at the next call. */
+  /** Whether secrets outlive this run: a keyring seals them and the store holds the ciphertext. False while the browser will not say whether a keyring seals, whatever a read just found: the question is asked again at the next call. */
   persistent: () => Promise<boolean>
   /** Reads which ids the store holds; the vault answers `has` and `ids` only once it resolved. */
   ready: () => Promise<void>

@@ -70,7 +70,7 @@ export interface LendFeedForget {
 /**
  * Lends the door a Delete or a removal tells the principals it ended: the records of those the earlier file still holds go, whether the move ran or not (a site deleted before it ran leaves its records there, and the
  * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete or the removal: the hashes of the
- * principals it was for are written down in a small file, the move offers no record of one of them, and the drop is tried again as the package registers, until it succeeds and the entry goes.
+ * principals it was for are written down in a small file before the drop starts, the move offers no record of one of them, and the drop is tried again as the package registers, until it succeeds and the entry goes. An earlier file the vault could not read is a drop that failed, never one that removed everything.
  */
 export function lendFeedForget ({ folder, principal, counted }: LendFeedForget): void {
   const file = join(folder, FEED_RECORDS_FILE)
@@ -98,12 +98,13 @@ export function lendFeedForget ({ folder, principal, counted }: LendFeedForget):
     await inTurn(async () => {
       if (!existsSync(file)) return
       const hashes = ended.map(callerHash)
+      // Written down before anything is dropped, so a browser that stops in the middle, or a drop that fails, leaves the records owed and never unguarded; the entry goes once the drop succeeded.
+      settle((owed) => { for (const hash of hashes) owed.add(hash) })
       try {
         counted('dropped', await forgetEarlierFeeds(earlierFile(folder, FEED_RECORDS_FILE), folder, ended))
         settle((owed) => { for (const hash of hashes) owed.delete(hash) })
       } catch {
         failed()
-        settle((owed) => { for (const hash of hashes) owed.add(hash) })
       }
     })
   })
