@@ -56,7 +56,7 @@ import { noteRefusedAdds } from './unread-problems.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import { keptInRecord } from './planned-grants.js'
 import { declaresCapabilities } from './principal-manifest.js'
-import { acceptedKinds, grantAtInstall } from './principal-grants.js'
+import { acceptedKinds, clearHeldKinds, grantAtInstall } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
 import { refusedNow } from './rules-at-write.js'
 import { createTurns } from './turns.js'
@@ -201,9 +201,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const refusals = refusedNow(item.declaration, deps.standards, item.leftOff)
     if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
-    // The code grants a take-back that failed left for this principal are not this install's: it starts from none, and one that cannot clear them is not saved.
-    try { deps.use.forgetPrincipal(principal) } catch (error) {
-      console.warn(`[integrations] the code grants held for an integration could not be cleared before it was added: ${String(error)}`)
+    // The code grants and capability kinds a take-back that failed left for this principal, whatever its declaration lists, are not this install's: it starts from none, and one that cannot clear them is not saved.
+    try { deps.use.forgetPrincipal(principal); await clearHeldKinds(deps.broker, principal) } catch (error) {
+      console.warn(`[integrations] the permissions held for an integration could not be cleared before it was added: ${String(error)}`)
       noteProblem({ area: 'integration', summary: 'An integration was not added because permissions held for it from before could not be cleared.', code: 'install-grants-not-cleared' })
       return refused(notSaved())
     }

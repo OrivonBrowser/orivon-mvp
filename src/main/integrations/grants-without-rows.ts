@@ -41,6 +41,18 @@ function listed (integrations: GrantsWithoutRows['integrations'], principal: Pri
   return integrations.entries().some((entry) => entry.principal === principal) || integrations.grants.get(principal) !== undefined || holdsPrincipal(integrations, principal)
 }
 
+/** How many of `taken` the ledger still names as holding a capability kind; all of them when it cannot say. Never throws. */
+async function stillNamed (broker: GrantsWithoutRows['broker'], taken: readonly Principal[], log: GrantsWithoutRows['log']): Promise<number> {
+  if (taken.length === 0) return 0
+  try {
+    const named = new Set(await broker.integrationPrincipalsWithKinds())
+    return taken.filter((principal) => named.has(principal)).length
+  } catch (error) {
+    log(`[integrations] the integrations that hold capability kinds could not be listed again, so ${String(taken.length)} taken back were not confirmed: ${failureDetail(error) ?? 'unknown failure'}`)
+    return taken.length
+  }
+}
+
 /**
  * Takes back the grants of every integration principal the broker holds some for and no row lists. A start runs it between installs, after the rows are read: nothing here waits
  * for the person, and one principal that cannot be taken from does not keep the others from it. Never throws.
@@ -49,9 +61,12 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
   const { integrations, use, broker, log } = deps
   if (integrations.privateSession || integrations.blockedFiles().length > 0) return NOTHING
   let held: readonly Principal[]
+  let withKinds: readonly Principal[]
   try {
     // A list that leaves some out would hide a grant, so the broker throws rather than give one: nothing is taken back then. An integration that holds capability kinds and no code grant is named by the second list alone.
-    held = [...new Set([...use.integrationPrincipals(), ...await broker.integrationPrincipalsWithKinds()])]
+    const withCode = use.integrationPrincipals()
+    withKinds = await broker.integrationPrincipalsWithKinds()
+    held = [...new Set([...withCode, ...withKinds])]
   } catch (error) {
     log(`[integrations] the integrations that hold grants could not be listed, so none that no row lists was looked at: ${failureDetail(error) ?? 'unknown failure'}`)
     return NOTHING
@@ -59,6 +74,7 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
   let forgotten = 0
   let spared = 0
   let failed = 0
+  const taken: Principal[] = []
   for (const principal of held) {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') continue
@@ -73,11 +89,16 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
       await broker.forgetOrigin(principal)
       use.forgetPrincipal(principal)
       forgotten++
+      if (withKinds.includes(principal)) taken.push(principal)
     } catch (error) {
       failed++
       log(`[integrations] the grants of an integration that no row lists could not all be taken back: ${failureDetail(error) ?? 'unknown failure'}`)
     }
   }
+  // `forgetOrigin` resolves when the disk would not delete a stored file, so a principal the ledger still names was not taken back: it is counted as left, and found again at the next start.
+  const kept = await stillNamed(broker, taken, log)
+  forgotten -= kept
+  failed += kept
   if (forgotten > 0) log(`[integrations] the grants of ${String(forgotten)} integrations that no row lists were taken back at the start`)
   if (spared > 0) log(`[integrations] the grants of ${String(spared)} integrations that no row lists were left, since the rows of their site were not all read`)
   if (failed > 0) noteProblem({ area: 'integration', summary: 'Permissions an integration held that no installed integration lists could not all be taken back at the start. The next start tries again.', code: 'grants-without-row-kept' })

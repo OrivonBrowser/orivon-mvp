@@ -87,7 +87,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } } } as never)
   publishStandards(ctx, (seats.standards ?? {}) as never)
   if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
-  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet, integrationPrincipals: () => seats.held ?? [] }), forgetOrigin: async (principal: string) => { origins.push(principal) }, integrationPrincipalsWithKinds: async () => seats.kinds ?? [] }) as never)
+  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet, integrationPrincipals: () => seats.held ?? [] }), forgetOrigin: async (principal: string) => { origins.push(principal) }, integrationPrincipalsWithKinds: async () => (seats.kinds ?? []).filter((principal) => !origins.includes(principal)) }) as never)
   if (seats.install === true) publishIntegrationInstall(ctx, { betweenInstalls: async (run: () => Promise<unknown>) => { const pass = run(); passes.push(pass); return await pass } } as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts, origins, passes }

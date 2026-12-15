@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps, memoryLedgerStorage } from '../../../broker/tests/index.test-helpers.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
@@ -187,6 +189,43 @@ describe('the code grants an install makes', () => {
     expect(made.ledger.granted(principalOf('search')).map((row) => `${row.code}.${row.group}`)).toEqual(['IPFS_0_1.leftover'])
     expect(noted.map((note) => note.code)).toEqual(['install-grants-not-cleared'])
     expect(JSON.stringify(noted)).not.toMatch(/example|integration:/)
+  })
+})
+
+describe('the capability kinds an install starts from none', () => {
+  const connect = ['a.example:443']
+  const leftover = { 'tcp.connect': { patterns: connect, grantedAt: 1 } }
+  /** A broker over a storage that holds the kinds a take-back left under the install's principal and under another integration's; `deleteGrants` is the one a disk can refuse. */
+  function brokerHolding (deleteGrants?: () => void): ReturnType<typeof createBroker> {
+    const storage = memoryLedgerStorage()
+    storage.grants.set(principalOf('search'), leftover)
+    storage.grants.set(principalOf('other'), leftover)
+    return createBroker(baseDeps({ ledgerStorage: deleteGrants === undefined ? storage : { ...storage, deleteGrants } }))
+  }
+
+  it('is refused as not saved, with nothing live and the refusal noted, when the disk will not delete the kinds a take-back left', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ capabilities: { net: { tcp: { connect } } } })] } })
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const broker = brokerHolding(() => { throw new Error('the file is locked') })
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expect(await broker.app.grants(principalOf('search'))).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(noted.map((note) => note.code)).toEqual(['install-grants-not-cleared'])
+    expect(JSON.stringify(noted)).not.toMatch(/example|integration:/)
+  })
+
+  it('leaves no kind of an earlier declaration under the same id when the declaration lists none, and leaves another integration\'s', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration()] } })
+    const broker = brokerHolding()
+    expect(await broker.integrationPrincipalsWithKinds()).toContain(principalOf('search'))
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('installed')
+    expect(await broker.integrationPrincipalsWithKinds()).toEqual([principalOf('other')])
   })
 })
 

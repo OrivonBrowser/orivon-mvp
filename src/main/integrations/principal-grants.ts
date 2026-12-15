@@ -11,7 +11,7 @@ import { capabilityGrantId } from './planned-grants.js'
 import { declaresCapabilities, principalManifest } from './principal-manifest.js'
 
 /** The broker's members an install or an update writes a principal's kinds through. */
-export type PrincipalBroker = Pick<Broker, 'registerApp' | 'grant' | 'forgetOrigin' | 'revokePersisted'> & { readonly app: Pick<Broker['app'], 'grants'> }
+export type PrincipalBroker = Pick<Broker, 'registerApp' | 'grant' | 'forgetOrigin' | 'revokePersisted' | 'integrationPrincipalsWithKinds'> & { readonly app: Pick<Broker['app'], 'grants'> }
 
 /** The kinds a declaration lists in `capabilities`. */
 export const declaredKinds = (declaration: Integration): readonly CapabilityKind[] => Object.keys(patternSetFromCapabilities(declaration.capabilities ?? {})) as CapabilityKind[]
@@ -22,8 +22,19 @@ export function acceptedKinds (declaration: Integration, answered: readonly Inte
 }
 
 /**
- * Writes an install's answer: the principal starts from nothing (a reinstall of a declaration that was removed holds none of what it held),
- * is registered from the declaration, and is granted each accepted kind over exactly the patterns the declaration names. Nothing is written for
+ * Forgets what the ledger holds for `principal` from before, when it names the principal as holding a capability kind (stored or live), whatever the install's declaration lists.
+ * `forgetOrigin` resolves when the disk would not delete a stored file, and a file left there is read back by the next `registerApp`: so the ledger is asked again, and
+ * a principal it still names throws, which refuses the install as not saved. An install that meets none of its own leftovers asks the ledger once and changes nothing.
+ */
+export async function clearHeldKinds (broker: Pick<PrincipalBroker, 'forgetOrigin' | 'integrationPrincipalsWithKinds'>, principal: Principal): Promise<void> {
+  if (!(await broker.integrationPrincipalsWithKinds()).includes(principal)) return
+  await broker.forgetOrigin(principal)
+  if ((await broker.integrationPrincipalsWithKinds()).includes(principal)) throw new Error('the capability kinds held for it from before could not be cleared')
+}
+
+/**
+ * Writes an install's answer: the principal starts from nothing (a reinstall of a declaration that was removed holds none of what it held; `clearHeldKinds` has seen to
+ * any kind a take-back left), is registered from the declaration, and is granted each accepted kind over exactly the patterns the declaration names. Nothing is written for
  * a declaration that lists no capabilities. Taken back, by the caller's undo, with `broker.forgetOrigin(principal)`.
  */
 export async function grantAtInstall (broker: PrincipalBroker, principal: Principal, declaration: Integration, version: string, accepted: readonly CapabilityKind[]): Promise<void> {
