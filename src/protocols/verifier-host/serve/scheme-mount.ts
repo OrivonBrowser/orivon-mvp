@@ -55,7 +55,7 @@ export function schemeHostOf (addresses: Pick<ProtocolAddresses, 'integrationHos
  * The hold on a claimed host whose site holds a broad grant the person has not confirmed for a source nothing checks. A row's bytes travel over
  * https and no hash covers them, so the hold over https is the one that stops them; main stamps it only while the integration is not judged Web3
  * (`createUncheckedSource.holds`), and names the integration where a server would be. Where the scheme is read through its protocol's rows the hold waits for the
- * mount (`schemeRecord`), since a row that checks the page against its address serves bytes something checks.
+ * mount (`schemeRecord`), since a row that checks the page against its address serves bytes something checks, for as long as its word counts (`wordLiftsHold`).
  */
 export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | undefined): SourceHeld | undefined {
   if (held?.includes('https') !== true) return undefined
