@@ -52,7 +52,7 @@ for (const scheme of SCHEMES) {
         check('the page that asks is named', said.origin.includes('garden.example'), said.origin)
         check('what the site asks to do is the standard\'s own words, and that it may not be taken back', said.message.includes(`asks to: ${CONFIRMED.words}.`) && said.message.includes('may not be possible to take back'), said.message)
         check('the standard and the folder are named, the folder in its short form and never in full', said.facts.includes(`Standard: ${MODULE.title}`) && said.facts.includes(`Address: ${shortAddress(CID)}`) && !said.facts.join(' ').includes(CID), JSON.stringify(said.facts))
-        check('it says what this tells about the person: the relay set sees every visit, and every site published from this browser shares one identity', said.detail === `What this tells about you: ${CONFIRMED.privacy}` && said.detail.includes('which sees every visit') && said.detail.includes('shares one identity'), said.detail)
+        check('it says what this tells about the person: visitors see this computer's network address or the relay's, the relay set sees every visit, and every site published from this browser shares one identity', said.detail === `What this tells about you: ${CONFIRMED.privacy}` && said.detail.includes('which sees every visit') && said.detail.includes('shares one identity') && said.detail.includes('visitors, who see its network address, or that of the relay you set'), said.detail)
         check('it says what the integration learns', said.facts.some((fact) => fact === `What the integration learns: ${CONFIRMED.learns}`), JSON.stringify(said.facts))
         check('it asks in the warning look', said.warning, String(said.warning))
         const fit = await panelFits(panel)

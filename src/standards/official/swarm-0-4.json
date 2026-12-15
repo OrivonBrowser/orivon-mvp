@@ -23,6 +23,7 @@
       "confirmEachCall": {
         "functions": [
           "upload",
+          "feedCreate",
           "feedUpdate"
         ],
         "address": "reference"

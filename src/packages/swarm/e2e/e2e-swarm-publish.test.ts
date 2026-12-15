@@ -293,7 +293,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the Swar
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference at the browser\'s gate, on the gate\'s own sheet that names the standard and the reference in short, sends nothing on Not now and asks again next time, and remembers a yes for that site and reference', async () => {
+it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference at the browser\'s gate, on the gate\'s own sheet that names the standard and the reference in short, sends nothing on Not now and asks again next time, and remembers a yes for that site and reference; a feed made through SWARM_0_4 is asked about at every creation', async () => {
   const { site, view } = await newSite('swarm-feed-target')
   const feed = ((await callOnce(site, view, 'feedCreate', ['my-site'])) as { value: Made }).value
 
@@ -325,6 +325,23 @@ it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference 
   expect(next.said.facts[1]).toBe(`Address: ${shortened('ab'.repeat(32))}`)
   expect(next.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 2 } })
   expect(node.posts('/soc')).toHaveLength(posted + 3)
+
+  // Making a feed through the newest code is asked about too, at every call: the sheet names the standard and no address, Not now makes no feed and posts no manifest,
+  // and a yes is not kept for the next creation.
+  const manifests = node.posts('/feeds').length
+  const refused = await callAnswering(site, view, 'feedCreate', ['asked-feed'], 'Not now', UPLOADS)
+  expect(refused.said.title).toBe('Allow this?')
+  expect(refused.said.warning).toBe(true)
+  expect(refused.said.facts[0]).toBe('Standard: Swarm')
+  expect(refused.said.facts.some((fact) => fact.startsWith('Address:'))).toBe(false)
+  expect(refused.outcome).toMatchObject({ ok: false, code: 'denied' })
+  expect(node.posts('/feeds')).toHaveLength(manifests)
+  const created = await callAnswering(site, view, 'feedCreate', ['asked-feed'], 'Allow', UPLOADS)
+  expect(created.outcome).toMatchObject({ ok: true, value: { sealed: true } })
+  expect(node.posts('/feeds')).toHaveLength(manifests + 1)
+  const asked = await callAnswering(site, view, 'feedCreate', ['asked-feed'], 'Allow', UPLOADS)
+  expect(asked.outcome).toEqual(created.outcome)
+  expect(node.posts('/feeds')).toHaveLength(manifests + 1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

@@ -55,7 +55,7 @@ A feed write stamps chunks on the person's batch with no sheet of its own, so tw
   after that is `unavailable`, in words that name the bound, with no mark, no index moved and nothing posted. A count this version cannot read refuses
   the write rather than start from zero.
 
-The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedUpdate` is a function every Swarm code that has feeds marks, with the reference as its address, so the person is asked before the call reaches the page and a No ends it there. The page asks nothing of its own.
+The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedUpdate` is a function every Swarm code that has feeds marks, with the reference as its address, so the person is asked before the call reaches the page and a No ends it there. `feedCreate` of `SWARM_0_4` is marked the same way with no address, so the person is asked at every creation, and a yes is never kept for the next. The page asks nothing of its own.
 
 ## The report
 
@@ -72,7 +72,7 @@ line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's se
   `../node-protocol/upload-clock.ts`, never a failure while chunks may still move.
 - **No chequebook is built.** The node runs without one (`../node-protocol/README.md`, What an upload costs before a chequebook); an
   upload fails only at the ceiling or when the node says so.
-- **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the gate's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
+- **One gate for the yes.** The person's yes to an upload, to a feed creation and to a feed update is the browser's confirm-each-call gate, kept in the gate's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
 - **Feed keys in the vault, not the node.** The node's key and a feed's key have different owners: a node that was compromised or replaced must not
   be able to sign for a site's address.
 - **The pending mark.** The index is moved only after a post is known to have landed. After a post of unknown end the mark stays, and the next

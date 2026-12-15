@@ -41,14 +41,16 @@ describe('SWARM_0_4: the files go in, never an IPFS content id', () => {
     }
   })
 
-  it('asks the person at every upload and for a feed update by its reference, and reads nothing of what the files hold', () => {
+  it('asks the person at every upload and every feed creation, for a feed update by its reference, and reads nothing of what the files hold', () => {
     const upload = registry.confirmFor('SWARM_0_4', 'upload', ['up-1'])
     expect(upload).toMatchObject({ group: 'publish', risk: 7, address: undefined })
     expect(upload).not.toHaveProperty('scan')
     expect(registry.confirmFor('SWARM_0_4', 'feedUpdate', ['site', 'ab'.repeat(32)])).toMatchObject({ group: 'publish', address: 'ab'.repeat(32) })
     for (const fn of ['uploadBegin', 'uploadChunk']) expect(registry.confirmFor('SWARM_0_4', fn, ['x', 1]), fn).toBeNull()
     expect(registry.confirmFor('SWARM_0_4', 'uploadStatus', ['up-1']), 'a rejoin asks nothing').toBeNull()
-    for (const fn of ['feedCreate', 'batches']) expect(registry.confirmFor('SWARM_0_4', fn, fn === 'batches' ? [] : ['x']), fn).toBeNull()
+    // A feed is asked about when it is made, by no address, so each creation is asked again, as each upload is.
+    expect(registry.confirmFor('SWARM_0_4', 'feedCreate', ['my-site'])).toMatchObject({ group: 'publish', risk: 7, address: undefined })
+    expect(registry.confirmFor('SWARM_0_4', 'batches', []), 'batches').toBeNull()
   })
 
   it('keeps and releases references without a question, as IPFS keeps a content id', () => {
@@ -66,7 +68,9 @@ describe('SWARM_0_4: the files go in, never an IPFS content id', () => {
       expect(registry.confirmFor(code, 'feedUpdate', ['site', reference]), code).toMatchObject({ group: 'publish', risk: 7, address: reference })
       expect(registry.isCoreAnswered(code, 'publish'), code).toBe(false)
       expect(registry.isBrowserOnly(code, 'publish'), code).toBe(false)
-      for (const fn of ['feedCreate', 'batches']) expect(registry.confirmFor(code, fn, fn === 'batches' ? [] : ['site']), `${code} ${fn}`).toBeNull()
+      expect(registry.confirmFor(code, 'batches', []), `${code} batches`).toBeNull()
+      // Only the newest code asks when a feed is made; the older two ask at the update alone.
+      if (code !== 'SWARM_0_4') expect(registry.confirmFor(code, 'feedCreate', ['site']), `${code} feedCreate`).toBeNull()
     }
   })
 

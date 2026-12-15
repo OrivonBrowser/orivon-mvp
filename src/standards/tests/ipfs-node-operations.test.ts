@@ -188,7 +188,8 @@ describe('what the group words and the behaviour tell a person and an implementa
     expect(module3.groups['address']?.words).toBe('Keep lasting IPFS addresses for your site, and keep names findable, valid for up to a year')
     expect(module3.groups['address']?.learns).toMatch(/the names it publishes and keeps, the records it hands in/)
     expect(module3.groups['address']?.privacy).toMatch(/puts these records, as often as every hour/)
-    expect(module3.groups['publish']?.privacy).toMatch(/the addresses peers reach it at/)
+    expect(module3.groups['publish']?.learns).toMatch(/the addresses peers reach this computer at/)
+    expect(module3.groups['publish']?.privacy).toMatch(/visitors, who see its network address, or that of the relay you set/)
   })
 
   it('say a site keeps up to 512 MiB, and that a folder past one CAR of 32 MiB comes in parts', () => {
