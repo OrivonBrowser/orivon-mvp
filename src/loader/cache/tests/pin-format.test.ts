@@ -142,6 +142,20 @@ describe('the rewrite of the stored pins', () => {
     expect(parsePinRecord(await json(appPin(p, 'c')))).toMatchObject({ schema: 1 })
   })
 
+  it('a file that a write that began before the run changed while it staged stops the run, and the file keeps what that write left', async () => {
+    const p = await profile()
+    await fill(p)
+    const late = { ...pin1('plain', named(IPFS_CID, 'ipfs')), schema: 2, version: '2.0.0' }
+    const before = await snapshot(p)
+    const lines: string[] = []
+    const reading = await rewritePinFormat({ apps: p.apps, bundles: p.bundles, now: () => 7, log: (line) => { lines.push(line) }, afterStaging: async () => { await put(appPin(p, 'plain'), late) } })
+    expect(reading).toMatchObject({ state: 'failed', reason: 'changed', rewritten: 0 })
+    expect(await json(appPin(p, 'plain'))).toEqual(late)
+    const after = await snapshot(p)
+    expect(after).toEqual({ ...before, [appPin(p, 'plain')]: JSON.stringify(late) })
+    expect(await run(p)).toMatchObject({ state: 'done', rewritten: 4 })
+  })
+
   it('a file this build reads in no schema is left as it is, and the rest is rewritten', async () => {
     const p = await profile()
     await fill(p)

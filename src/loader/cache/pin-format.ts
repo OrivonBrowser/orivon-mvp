@@ -47,6 +47,8 @@ export interface PinFormatOptions {
   readonly now: () => number
   /** Where a line of the run goes: closed words and counts, never an app. */
   readonly log?: (line: string) => void
+  /** Runs between the last file staged and the check that none changed: a test's way to make a write land there. Never set outside a test. */
+  readonly afterStaging?: () => Promise<void>
 }
 
 /** The files seen in the earlier form in this process, by where they are: only their number is ever reported. */
@@ -243,6 +245,7 @@ async function stage (options: PinFormatOptions, slots: readonly Slot[]): Promis
       if (back !== verdict.text || !readsAsSchema2(slot.kind, back, verdict.content)) throw new Stop('unwritable')
       staged.push({ slot, from })
     }
+    await options.afterStaging?.()
     // Nothing wrote to a file since it was read, or it is gone with its app: a write that began before the rewrite did is the one thing the wait on writes cannot hold back.
     for (const { slot, from } of staged) {
       const now = await readIf(slot.path)

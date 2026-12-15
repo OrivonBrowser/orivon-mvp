@@ -1,8 +1,9 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loaderSubsystem } from '../subsystem.js'
+import { appRootDirectoryName } from '../cache/storage.js'
 import { createSubsystemContext, runAfterReady, runAfterWindow } from '../../main/registry.js'
 import { startTail } from '../../main/startup/window-first.js'
 import type { TailSteps } from '../../main/startup/window-first.js'
@@ -71,6 +72,39 @@ describe('loaderSubsystem', () => {
   })
 })
 
+describe('the stored pins are rewritten before any app is served again', () => {
+  const ORIGIN = 'https://rewrite-order.example'
+  const pin = { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'a'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'b'.repeat(64)}` }], version: '1.0.0', pinnedAt: 1, content: { cid: 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', via: 'ipfs', pointersVerified: true } }
+
+  async function withPin (content: unknown): Promise<{ app: App, file: string }> {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-subsystem-pins-'))
+    const file = join(userData, 'apps', appRootDirectoryName(ORIGIN), 'pin.json')
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, JSON.stringify({ ...pin, content }))
+    return { app: { getPath: () => userData } as unknown as App, file }
+  }
+
+  it('reads the pin in the current form when the restore begins', async () => {
+    const { app, file } = await withPin(pin.content)
+    const seen: unknown[] = []
+    vi.mocked(restorePinnedServing).mockImplementationOnce(async () => { seen.push(JSON.parse(await readFile(file, 'utf8'))); return [] })
+    const ctx = createSubsystemContext(app)
+    await loaderSubsystem.afterReady?.(ctx)
+    await loaderSubsystem.afterWindow?.(ctx)
+    expect(seen).toEqual([expect.objectContaining({ schema: 2, content: expect.objectContaining({ identity: `cid:${pin.content.cid}`, type: 'ipfs', via: 'content' }) })])
+  })
+
+  it('goes on to restore the apps when the rewrite does not finish, and leaves the pin as it was', async () => {
+    const { app, file } = await withPin({ ...pin.content, cid: `b${'a'.repeat(150)}` })
+    const before = await readFile(file, 'utf8')
+    const ctx = createSubsystemContext(app)
+    await loaderSubsystem.afterReady?.(ctx)
+    await expect(loaderSubsystem.afterWindow?.(ctx)).resolves.toBeUndefined()
+    expect(restorePinnedServing).toHaveBeenCalledTimes(1)
+    expect(await readFile(file, 'utf8')).toBe(before)
+  })
+})
+
 describe('serving the pinned apps again is the loader\'s tail, not its registration', () => {
   /** A restore that ends when the test says so. */
   function heldRestore (): { readonly end: () => void } {
@@ -98,7 +132,8 @@ describe('serving the pinned apps again is the loader\'s tail, not its registrat
 
     const tail = Promise.resolve(loaderSubsystem.afterWindow?.(ctx))
 
-    expect(restorePinnedServing).toHaveBeenCalledTimes(1)
+    // The restore begins once the stored pins are rewritten, which is a few reads of small files on a profile with none.
+    await vi.waitFor(() => { expect(restorePinnedServing).toHaveBeenCalledTimes(1) })
     expect(vi.mocked(restorePinnedServing).mock.calls[0]?.[1]).toBe(ctx.broker)
     expect(await settled(tail)).toBe(false)
     restore.end()
@@ -120,7 +155,7 @@ describe('serving the pinned apps again is the loader\'s tail, not its registrat
 
     const tail = startTail(steps)
 
-    expect(restorePinnedServing).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => { expect(restorePinnedServing).toHaveBeenCalledTimes(1) })
     expect(await settled(tail)).toBe(false)
     expect(log).toEqual([])
     restore.end()

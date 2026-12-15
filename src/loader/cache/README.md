@@ -2,7 +2,8 @@
 
 **What lives here.** `storage.ts` (the `LoaderStorage` interface), `node-storage.ts` (the
 `node:fs` implementation), `rename-over.ts` (the rename both of its writes use), `install.ts` (commits staged files, pin and
-DDOC) and `library-link.ts` (makes a pinned library module the shared copy, by a hard link).
+DDOC), `library-link.ts` (makes a pinned library module the shared copy, by a hard link) and `pin-format.ts` (the one-time rewrite of the stored pins to the current form,
+and the wait every write of a pin or a pending consent makes while it runs).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../leaf-hash.ts`](../leaf-hash.ts).
@@ -14,6 +15,11 @@ one way, through `install.ts`.
 **What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
+
+**The stored pins are rewritten once, all or none.** `pin-format.ts` stages a `<file>.next` beside every pin and pending consent still in schema 1 (and the bundle store's pins and kept trees), reads each back, and
+only then renames them over their files, behind the marker `apps/pin-format.json`; a failure before the rename removes every `.next` and changes nothing, a crash after it is finished at the next start, and a profile
+that says `done` is never read again. The listings read `pin.json` and `pending.json` only, so the marker and the `.next` files are no record to this build or to an earlier one.
+The decision is in `docs/decisions/ADR-TBD-an-installed-apps-pin-names-its-content-by-identity-and-record-type.md`.
 
 An install writes only the files whose bytes on disk differ, each by one atomic rename
 (`install.ts`'s `install`, `node-storage.ts`'s `writeAtomically`). Pruning compares paths folded
