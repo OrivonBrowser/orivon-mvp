@@ -10,7 +10,8 @@ import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
-import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
+import { appsDirectoryOf, nodeLoaderStorage } from '../../loader/cache/node-storage.js'
+import { whenPinFormatSettled } from '../../loader/cache/pin-format.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
@@ -159,6 +160,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         name: 'files and offline copy',
         run: async (origin) => {
           await rm(appDataRoot(userDataPath, origin), { recursive: true, force: true })
+          // The one-time rewrite of the stored pins renames files in this folder: it ends before the folder goes, so no pin of a deleted app is put back.
+          await whenPinFormatSettled(appsDirectoryOf(userDataPath))
           await rm(join(userDataPath, 'apps', appRootDirectoryName(origin)), { recursive: true, force: true })
         }
       },

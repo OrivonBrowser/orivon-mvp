@@ -42,4 +42,25 @@ describe('the integrations\' bundle store while the stored pins are rewritten', 
     expect(events.sort()).toEqual(['prune', 'release', 'restore', 'settle'])
     expect(existsSync(folder)).toBe(false)
   })
+
+  it('holds the pin of a fetched bundle until the rewrite ends: the write of a new pin never lands between the rewrite\'s read of the old one and its rename', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'bundle-wait-'))
+    roots.push(userData)
+    const root = join(userData, 'integrations', 'bundles')
+    mkdirSync(join(root, originHash(SITE)), { recursive: true })
+    const bundles = createIntegrationBundles({ userData, fetch: (async () => { throw new Error('no network') }) as never, resolve: (async () => []) as never, now: () => 1, named: () => new Set() })
+
+    let letGo: () => void = () => {}
+    const held = new Promise<void>((resolve) => { letGo = resolve })
+    const rewrite = rewritePinFormat({ apps: join(userData, 'apps'), bundles: root, now: () => 1, log: () => {}, afterStaging: async () => { await held } })
+    // The bundle is read first when the pin starts, so a read of it is the start of the pin's work: it must not happen while the rewrite holds the folder.
+    const events: string[] = []
+    const bundle = { get canonicalOrigin (): string { events.push('the pin began'); throw new Error('no bundle in this test') } }
+    const pinned = bundles.pin(bundle as never).catch(() => { events.push('the pin ended') })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(events, 'the pin waited').toEqual([])
+    letGo()
+    await Promise.all([rewrite, pinned])
+    expect(events).toEqual(['the pin began', 'the pin ended'])
+  })
 })

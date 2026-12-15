@@ -355,15 +355,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.walletSends)).not.toMatch(/shop\.alt|0xd8dA/)
   })
 
-  it('states where the rewrite of the stored pins stands as a state, tries, one closed word and two counts, and nothing else', () => {
-    expect(diagnostics.browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 12, earlierRead: 3 })
-    const wider = { state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, earlierRead: 4, origin: 'https://shop.alt', file: '/home/someone/apps/ab/pin.json' }
+  it('states where the rewrite of the stored pins stands as a state, tries, one closed word, counts and the kinds of file that fit no form, and nothing else', () => {
+    expect(diagnostics.browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 12, skipped: 1, earlierRead: 3 })
+    const wider = { state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2, bundle: 0, 'https://shop.alt': 3, '/home/someone/apps/ab/pin.json': 1 }, earlierRead: 4, origin: 'https://shop.alt', file: '/home/someone/apps/ab/pin.json' }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: wider as never } })
-    expect(report.browser.pinFormat).toEqual({ state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, earlierRead: 4 })
+    expect(report.browser.pinFormat).toEqual({ state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2 }, earlierRead: 4 })
     expect(JSON.stringify(report.browser.pinFormat)).not.toMatch(/shop\.alt|someone/)
     // A word outside the closed lists and a count that is no whole number are not stated.
-    const odd = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: { state: 'https://shop.alt', attempts: -1, reason: 'a path /x', rewritten: 1.5, earlierRead: Number.NaN } as never } })
-    expect(odd.browser.pinFormat).toEqual({ state: 'idle', attempts: 0, rewritten: 0, earlierRead: 0 })
+    const odd = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: { state: 'https://shop.alt', attempts: -1, reason: 'a path /x', rewritten: 1.5, skipped: 'many', unfit: { pin: -1, pending: 0.5, kept: Number.NaN }, earlierRead: Number.NaN } as never } })
+    expect(odd.browser.pinFormat).toEqual({ state: 'idle', attempts: 0, rewritten: 0, skipped: 0, earlierRead: 0 })
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

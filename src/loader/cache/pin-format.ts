@@ -2,11 +2,12 @@
 //
 // The files are the apps' (`<apps>/<origin hash>/pin.json` and `pending.json`) and the integrations' bundle store's (`<bundles>/<origin hash>/pin.json`
 // and, for each earlier tree a record still names, `<bundles>/<origin hash>/kept/<digest>/pin.json`); the marker, `<apps>/pin-format.json`, says where the
-// rewrite stands. Stage: each schema 1 file is translated and written beside itself as `<file>.next`, then read back with the schema 2 reader. Any failure
-// removes every `.next` of the run and leaves every file as it was. Commit: the marker says `committing`, then each `.next` is renamed over its file
-// (one atomic rename each), then the marker says `done` and the run is never made again. A crash while staging leaves `.next` files that the next start
-// removes; a crash while committing is finished by the next start, which renames what is left. Readers take both schemas throughout, so an app loads
-// whatever the state is. Nothing here reads the network.
+// rewrite stands. Judge: every file is read and translated first, which writes nothing; one that fits no form of this build stops the run there, with every file as it was.
+// Stage: each translation is written beside its file as `<file>.next`, then read back with the schema 2 reader. Any failure removes every `.next` of the run and leaves
+// every file as it was. Commit: the marker says `committing`, then each `.next` is renamed over its file (one atomic rename each), but only when the file still holds what
+// the `.next` was made from: a file written or removed since (an app settled, updated or deleted) is staged again from what it holds now, or left as it is. Then the marker says
+// `done` and the run is never made again. A crash while staging leaves `.next` files that the next start removes; a crash while committing is finished by the next start, which
+// commits what is left by the same rule. Readers take both schemas throughout, so an app loads whatever the state is. Nothing here reads the network.
 
 import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -27,15 +28,25 @@ export type PinRecordKind = typeof RECORDS[number]['kind']
 export const PIN_FORMAT_REASONS = ['unreadable', 'unfit', 'unwritable', 'changed', 'commit', 'other'] as const
 export type PinFormatReason = typeof PIN_FORMAT_REASONS[number]
 
+/** Which file a count in a report is of, in closed words: an installed app's pin, a consent waiting, a pin of the integrations' bundle store, a pin of an earlier tree it keeps. */
+export const PIN_FORMAT_KINDS = ['pin', 'pending', 'bundle', 'kept'] as const
+export type PinFormatKind = typeof PIN_FORMAT_KINDS[number]
+export type PinFormatCounts = Readonly<Partial<Record<PinFormatKind, number>>>
+
 /** `idle`: no rewrite has run in this process. `running`, `done`; `failed`: the last run did not finish, and the next start tries again. */
 export type PinFormatState = 'idle' | 'running' | 'done' | 'failed'
 
-/** What a report says of the rewrite: counts and closed words. `rewritten`: the files rewritten in this process; `earlierRead`: the files read in the earlier form in this process. */
+/**
+ * What a report says of the rewrite: counts and closed words. `rewritten`: the files rewritten in this process; `skipped`: the files this build reads in no schema, left as they are;
+ * `unfit`: for a run that stopped as `unfit`, how many files of each kind fit no form; `earlierRead`: the files read in the earlier form in this process.
+ */
 export interface PinFormatReading {
   readonly state: PinFormatState
   readonly attempts: number
   readonly reason?: PinFormatReason
   readonly rewritten: number
+  readonly skipped: number
+  readonly unfit?: PinFormatCounts
   readonly earlierRead: number
 }
 
@@ -54,7 +65,7 @@ export interface PinFormatOptions {
 /** The files seen in the earlier form in this process, by where they are: only their number is ever reported. */
 const earlier = new Set<string>()
 
-let last: PinFormatReading = { state: 'idle', attempts: 0, rewritten: 0, earlierRead: 0 }
+let last: PinFormatReading = { state: 'idle', attempts: 0, rewritten: 0, skipped: 0, earlierRead: 0 }
 
 /** The reading for a report, as of now. */
 export function pinFormatReading (): PinFormatReading {
@@ -119,23 +130,29 @@ function readsAsSchema2 (kind: PinRecordKind, text: string, expected?: string): 
   }
 }
 
+/** Where a folder is: the apps' folders, the bundle store's, or an earlier tree the bundle store keeps. */
+type Root = 'apps' | 'bundles' | 'kept'
+
 interface Slot {
   readonly path: string
   readonly kind: PinRecordKind
+  readonly root: Root
   readonly present: boolean
   /** A `.next` sits beside it. */
   readonly next: boolean
 }
 
+const kindOfSlot = (slot: Slot): PinFormatKind => slot.kind === 'pending' ? 'pending' : slot.root === 'apps' ? 'pin' : slot.root === 'bundles' ? 'bundle' : 'kept'
+
 /** The record files of one folder, and whether a `.next` sits beside each. */
-async function slotsIn (folder: string): Promise<readonly Slot[]> {
+async function slotsIn (folder: string, root: Root): Promise<readonly Slot[]> {
   let names: string[]
   try {
     names = await readdir(folder)
   } catch {
     return []
   }
-  return RECORDS.flatMap(({ name, kind }) => names.includes(name) || names.includes(name + NEXT) ? [{ path: join(folder, name), kind, present: names.includes(name), next: names.includes(name + NEXT) }] : [])
+  return RECORDS.flatMap(({ name, kind }) => names.includes(name) || names.includes(name + NEXT) ? [{ path: join(folder, name), kind, root, present: names.includes(name), next: names.includes(name + NEXT) }] : [])
 }
 
 async function directoriesIn (folder: string): Promise<readonly string[]> {
@@ -148,12 +165,12 @@ async function directoriesIn (folder: string): Promise<readonly string[]> {
 
 /** Every record file the rewrite covers: the apps' folders, the bundle store's folders, and the earlier trees each of those keeps. */
 async function slotsOf (options: PinFormatOptions): Promise<readonly Slot[]> {
-  const folders = [...await directoriesIn(options.apps)]
+  const folders: { readonly folder: string, readonly root: Root }[] = (await directoriesIn(options.apps)).map((folder) => ({ folder, root: 'apps' }))
   if (options.bundles !== undefined) {
-    for (const folder of await directoriesIn(options.bundles)) folders.push(folder, ...await directoriesIn(join(folder, 'kept')))
+    for (const folder of await directoriesIn(options.bundles)) folders.push({ folder, root: 'bundles' }, ...(await directoriesIn(join(folder, 'kept'))).map((kept) => ({ folder: kept, root: 'kept' as const })))
   }
   const slots: Slot[] = []
-  for (const folder of folders) slots.push(...await slotsIn(folder))
+  for (const { folder, root } of folders) slots.push(...await slotsIn(folder, root))
   return slots
 }
 
@@ -198,7 +215,7 @@ async function writeMarker (options: PinFormatOptions, marker: Marker): Promise<
 }
 
 class Stop extends Error {
-  constructor (readonly reason: PinFormatReason) {
+  constructor (readonly reason: PinFormatReason, readonly unfit?: PinFormatCounts) {
     super(reason)
   }
 }
@@ -216,98 +233,145 @@ async function readIf (path: string): Promise<string | undefined> {
   }
 }
 
-interface Staged {
+/** A file read and translated, not yet written: what it held (`from`) and the text and content its `.next` is to hold. */
+interface Judged {
   readonly slot: Slot
   readonly from: string
+  readonly text: string
+  readonly content: string | undefined
 }
 
-/** Translates every schema 1 file and writes its `.next`, each read back; every `.next` is removed and a Stop thrown at the first failure. */
-async function stage (options: PinFormatOptions, slots: readonly Slot[]): Promise<{ readonly staged: readonly Staged[], readonly skipped: number }> {
-  const staged: Staged[] = []
-  let skipped = 0
-  const written: Slot[] = []
-  try {
-    for (const slot of slots) {
-      if (!slot.present) continue
-      const from = await readIf(slot.path)
-      if (from === undefined) continue
-      const verdict = translate(slot.kind, from)
-      if (verdict.kind === 'current') continue
-      if (verdict.kind === 'skipped') { skipped += 1; continue }
-      if (verdict.kind === 'unfit') throw new Stop('unfit')
-      try {
-        written.push(slot)
-        await writeDurably(slot.path + NEXT, verdict.text)
-      } catch {
-        throw new Stop('unwritable')
-      }
-      const back = await readIf(slot.path + NEXT)
-      if (back !== verdict.text || !readsAsSchema2(slot.kind, back, verdict.content)) throw new Stop('unwritable')
-      staged.push({ slot, from })
-    }
-    await options.afterStaging?.()
-    // Nothing wrote to a file since it was read, or it is gone with its app: a write that began before the rewrite did is the one thing the wait on writes cannot hold back.
-    for (const { slot, from } of staged) {
-      const now = await readIf(slot.path)
-      if (now !== undefined && now !== from) throw new Stop('changed')
-    }
-  } catch (error) {
-    await removeNexts(written)
-    throw error
-  }
-  return { staged, skipped }
-}
-
-/** Renames each `.next` over its file; a folder that was removed meanwhile (its app was deleted) has nothing left to rename. Returns how many were renamed. */
-async function commit (slots: readonly Slot[]): Promise<number> {
-  let renamed = 0
+/**
+ * Reads and translates every file and writes none. A file that fits no form stops the run as `unfit`, after every file is read, with how many of each kind: a run that cannot finish costs reads only, at every start until
+ * that app is updated, installed again or removed. `skipped` is the number of files this build reads in no schema.
+ */
+async function judge (slots: readonly Slot[], tally: { skipped: number }): Promise<readonly Judged[]> {
+  const judged: Judged[] = []
+  const unfit: Partial<Record<PinFormatKind, number>> = {}
   for (const slot of slots) {
-    const text = await readIf(slot.path + NEXT)
-    if (text === undefined) continue
-    if (!readsAsSchema2(slot.kind, text)) {
+    if (!slot.present) continue
+    const from = await readIf(slot.path)
+    if (from === undefined) continue
+    const verdict = translate(slot.kind, from)
+    if (verdict.kind === 'skipped') tally.skipped += 1
+    else if (verdict.kind === 'unfit') unfit[kindOfSlot(slot)] = (unfit[kindOfSlot(slot)] ?? 0) + 1
+    else if (verdict.kind === 'next') judged.push({ slot, from, text: verdict.text, content: verdict.content })
+  }
+  if (Object.keys(unfit).length > 0) throw new Stop('unfit', unfit)
+  return judged
+}
+
+/** Writes the translation of `slot` beside it and reads it back with the schema 2 reader; a Stop when either fails. */
+async function writeNext (slot: Slot, next: { readonly text: string, readonly content: string | undefined }): Promise<void> {
+  try {
+    await writeDurably(slot.path + NEXT, next.text)
+  } catch {
+    throw new Stop('unwritable')
+  }
+  const back = await readIf(slot.path + NEXT)
+  if (back !== next.text || !readsAsSchema2(slot.kind, back, next.content)) throw new Stop('unwritable')
+}
+
+/** Writes the `.next` of each file judged, each read back; `owned` takes each slot before its file is written, so a failure leaves the run's files to remove. A Stop at the first failure, or when a file changed since it was read. */
+async function stage (options: PinFormatOptions, judged: readonly Judged[], owned: Slot[]): Promise<void> {
+  for (const next of judged) {
+    owned.push(next.slot)
+    await writeNext(next.slot, next)
+  }
+  await options.afterStaging?.()
+  // Nothing wrote to a file since it was read, or it is gone with its app: a write that began before the rewrite did is the one thing the wait on writes cannot hold back.
+  for (const { slot, from } of judged) {
+    const now = await readIf(slot.path)
+    if (now !== undefined && now !== from) throw new Stop('changed')
+  }
+}
+
+/** How many times a file that keeps changing under its commit is staged again before the run gives up as `changed`. */
+const RESTAGE_ROUNDS = 3
+
+/**
+ * Renames the `.next` of `slot` over its file, when the file still holds what the `.next` was made from: the translation of the file now is compared with the `.next` at each rename, at a resume as in the run that staged it.
+ * A file written since (an app settled, updated or put back) is staged again from what it holds, the `.next` of a file that is gone (its app was deleted) or is in the current form is removed, and a staged file that does
+ * not read as schema 2 is dropped. Returns whether a file was renamed.
+ */
+async function commitOne (slot: Slot): Promise<boolean> {
+  for (let round = 0; round < RESTAGE_ROUNDS; round += 1) {
+    const staged = await readIf(slot.path + NEXT)
+    if (staged === undefined) return false
+    const current = readsAsSchema2(slot.kind, staged) ? await readIf(slot.path) : undefined
+    const verdict = current === undefined ? undefined : translate(slot.kind, current)
+    if (verdict?.kind === 'unfit') throw new Stop('unfit', { [kindOfSlot(slot)]: 1 })
+    if (verdict?.kind !== 'next') {
       await rm(slot.path + NEXT, { force: true })
+      return false
+    }
+    if (verdict.text !== staged) {
+      await writeNext(slot, verdict)
       continue
     }
     try {
       await renameOver(slot.path + NEXT, slot.path)
-      renamed += 1
+      return true
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Stop('commit')
+      return false
     }
   }
-  return renamed
+  throw new Stop('changed')
+}
+
+/** Commits each `.next` of `slots`: how many were renamed, and how many were dropped as no longer apt. */
+async function commit (slots: readonly Slot[]): Promise<{ readonly renamed: number, readonly dropped: number }> {
+  let renamed = 0
+  let dropped = 0
+  for (const slot of slots) {
+    if (await commitOne(slot)) renamed += 1
+    else dropped += 1
+  }
+  return { renamed, dropped }
 }
 
 async function run (options: PinFormatOptions): Promise<void> {
   const log = options.log ?? ((line: string) => { console.warn(line) })
   const marker = await readMarker(options.apps)
   if (marker?.state === 'done') {
-    last = { ...last, state: 'done', attempts: marker.attempts, rewritten: 0 }
+    last = { state: 'done', attempts: marker.attempts, rewritten: 0, skipped: 0, earlierRead: 0 }
     return
   }
   const attempts = (marker?.attempts ?? 0) + 1
-  last = { state: 'running', attempts, rewritten: 0, earlierRead: 0 }
+  last = { state: 'running', attempts, rewritten: 0, skipped: 0, earlierRead: 0 }
+  // The `.next` files this run wrote or is finishing, and whether the marker says `committing` (the next start then finishes them).
+  const owned: Slot[] = []
+  let committing = false
+  const tally = { skipped: 0 }
   try {
     const slots = await slotsOf(options)
-    let files = marker?.state === 'committing' ? marker.files : 0
+    let files: number
     if (marker?.state === 'committing') {
-      await commit(slots.filter((slot) => slot.next))
+      committing = true
+      owned.push(...slots.filter((slot) => slot.next))
+      files = Math.max(0, marker.files - (await commit(owned)).dropped)
     } else {
       await removeNexts(slots.filter((slot) => slot.next))
-      const { staged, skipped } = await stage(options, slots)
-      files = staged.length
-      if (skipped > 0) log(`[loader] pin format: ${skipped} stored records are none this build reads and stay as they are`)
-      await writeMarker(options, { state: 'committing', attempts, files })
-      await commit(staged.map(({ slot }) => ({ ...slot, next: true })))
+      const judged = await judge(slots, tally)
+      await stage(options, judged, owned)
+      if (tally.skipped > 0) log(`[loader] pin format: ${tally.skipped} stored records are none this build reads and stay as they are`)
+      await writeMarker(options, { state: 'committing', attempts, files: judged.length })
+      committing = true
+      files = (await commit(owned)).renamed
     }
     await writeMarker(options, { state: 'done', attempts, files })
-    last = { state: 'done', attempts, rewritten: files, earlierRead: 0 }
+    last = { state: 'done', attempts, rewritten: files, skipped: tally.skipped, earlierRead: 0 }
     log(`[loader] pin format: ${files} stored records rewritten`)
   } catch (error) {
     const reason = error instanceof Stop ? error.reason : 'other'
-    last = { state: 'failed', attempts, reason, rewritten: 0, earlierRead: 0 }
+    const unfit = error instanceof Stop ? error.unfit : undefined
+    last = { state: 'failed', attempts, reason, rewritten: 0, skipped: tally.skipped, ...(unfit === undefined ? {} : { unfit }), earlierRead: 0 }
     log(`[loader] pin format: the rewrite of the stored records did not finish (${reason}, attempt ${attempts}); every record is as it was or is finished at the next start`)
-    await writeMarker(options, { state: 'failed', attempts, files: 0, reason }).catch(() => {})
+    if (unfit !== undefined) log(`[loader] pin format: stored records that fit no form of this build, by kind: ${PIN_FORMAT_KINDS.flatMap((kind) => unfit[kind] === undefined ? [] : [`${kind} ${unfit[kind]}`]).join(', ')}; the run reads every record and writes none at each start until each is updated, installed again or removed, and every app loads meanwhile`)
+    const marked = await writeMarker(options, { state: 'failed', attempts, files: 0, reason }).then(() => true, () => false)
+    // The files this run staged go with it, unless the marker still says `committing`: then the next start finishes them.
+    if (!committing || marked) await removeNexts(owned)
   }
 }
 

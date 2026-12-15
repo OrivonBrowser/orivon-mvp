@@ -7,6 +7,8 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import { appDataRoot } from '../../broker/grants/origin-hash.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import { appRootDirectoryName } from '../../loader/index.js'
+import { appsDirectoryOf } from '../../loader/cache/node-storage.js'
+import { whenPinFormatSettled } from '../../loader/cache/pin-format.js'
 import { dropLocalFileGrants } from './drop-local-file-grants.js'
 import { isRecordedLocalFile, localFileApps } from './local-file-apps.js'
 import { localPartitionFor } from './partition.js'
@@ -42,6 +44,8 @@ export async function deleteLocalFileData (deps: DeleteLocalFileDataDeps, key: s
   if (partition !== undefined) await attempt('session', async () => { await deps.clearPartition(partition) })
   await attempt('saved files', async () => {
     await rm(appDataRoot(deps.userDataPath, key), { recursive: true, force: true })
+    // The one-time rewrite of the stored pins renames files in this folder: it ends before the folder goes, so no pin of a deleted app is put back.
+    await whenPinFormatSettled(appsDirectoryOf(deps.userDataPath))
     await rm(join(deps.userDataPath, 'apps', appRootDirectoryName(key)), { recursive: true, force: true })
   })
   if (localFileApps()?.remove(key) === false && isRecordedLocalFile(key)) clean = false

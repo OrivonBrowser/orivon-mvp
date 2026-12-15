@@ -74,17 +74,24 @@ At the first start of this version, before any installed app is served again, ev
 (`apps/<origin hash>/pin.json` and `pending.json`) and the integrations' bundle store's (`integrations/bundles/<site hash>/pin.json` and, for each earlier tree a record still names,
 `integrations/bundles/<site hash>/kept/<digest>/pin.json`); the one marker, `apps/pin-format.json`, serves both. Nothing is read from the network, and a file already in schema 2 is left as it is.
 
-- **Stage.** Each schema 1 file is read through the same reader the loader uses, translated (`schema` becomes 2 and `content` takes the strict shape; every other field stays as it was), written beside itself as
-  `<file>.next`, flushed, and read back with the schema 2 reader. A content id that fits no form of its type (a schema 1 pin took up to 201 characters, a form of a record type is bounded to 128 in all), a file that
-  cannot be read or written, or a file that changed while the run read the others stops the run: every `.next` of the run is removed, the marker says `failed` with the number of tries and a closed reason, and no file
-  has changed. The next start tries again, and until it succeeds every app loads from the file as it was, since readers take both schemas. A file that is no record in any schema this build reads (not JSON, another
-  version's schema, no origin) is not a failure: it is left as it is and counted.
-- **Commit.** The marker says `committing`, then each `.next` is renamed over its file (one atomic rename each; the earlier file goes only now), then the marker says `done`. A crash while staging leaves `.next`
-  files and no `committing`: the next start removes them and stages again. A crash while committing leaves `committing`: the next start renames the `.next` files left that read as schema 2 and writes `done`. A folder
-  removed meanwhile (its app was deleted) has nothing left to rename.
+- **Judge.** Every file still in schema 1 is read and translated first, which writes nothing: through the same reader the loader uses, `schema` becomes 2 and `content` takes the strict shape; every other field stays as it
+  was. A content id that fits no form of its type (a schema 1 pin took up to 201 characters, a form of a record type is bounded to 128 in all) stops the run here, after every file has been read, so that a run that
+  cannot finish costs reads only. The marker says `failed` with the number of tries and `unfit`, the log says how many files of each kind (an app's pin, a consent waiting, a pin of the integrations' bundle store, a
+  pin of an earlier tree it keeps) and the report counts them. The tries are not limited: each start reads every file and writes none, until each such file is updated, installed again or removed, and meanwhile every
+  app loads from its file as it was, since readers take both schemas. A file that is no record in any schema this build reads (not JSON, another version's schema, no origin) is not a failure: it is left as it is and
+  counted.
+- **Stage.** Only when every file has a translation, each translation is written beside its file as `<file>.next`, flushed, and read back with the schema 2 reader. A file that cannot be read or written, or that changed
+  while the run read the others, stops the run: every `.next` of the run is removed, the marker says `failed` with the number of tries and a closed reason, and no file has changed. This holds for any failure before the
+  marker says `committing`, a failure to write that marker included.
+- **Commit.** The marker says `committing`, then each `.next` is renamed over its file (one atomic rename each; the earlier file goes only now), but only when the file still holds what the `.next` was made from: at each
+  rename the file is read again and translated, and the result is compared with the `.next`. A file written since (an app settled, updated or put back from a kept tree) is staged again from what it holds now; a file that is
+  gone (its app was deleted) or is already in schema 2 has its `.next` removed and nothing is renamed, so a newer write is never overwritten and the pin of a deleted app is never put back; a file that now fits no form stops
+  the run as `unfit`. Then the marker says `done`. A rename that fails stops the run as `commit`: the marker says `failed` and the `.next` files not yet renamed are removed, and the next start judges what is left. A crash while
+  staging leaves `.next` files and no `committing`: the next start removes them and starts over. A crash while committing leaves `committing`: the next start commits the `.next` files left by the same rule and writes `done`.
 - **Never twice.** With `done` the start reads nothing. A schema 1 file written afterwards (an older build after a downgrade) is read through the table and is rewritten when its app is next installed or updated.
 - **While it runs**, every write of a pin or a pending consent over the apps' folders and the bundle store waits for it, and so does everything that moves, keeps or removes a tree of the bundle store (a pin, a restore,
-  a prune, a settle, a release), so no install, update or shelve interleaves. The listings of the pins and the consents read `pin.json` and `pending.json` of each folder only: the marker, a file at the root of
+  a prune, a settle, a release) and the removal of an app's folder of records (deleting an app's data), so no install, update, shelve or delete interleaves. A write that began before the run did is the one thing this wait
+  cannot hold back, and the check at each rename covers it. The listings of the pins and the consents read `pin.json` and `pending.json` of each folder only: the marker, a file at the root of
   `apps/`, and `.next` files are no pin and no consent, to this build and to an earlier one.
 - **Feeds.** A schema 1 pin of the Swarm kind cannot say whether its address is a feed's: schema 1 wrote the same word for a fixed address and a feed, and the browser reads nothing from the network at start to find out. The
   rewrite writes it as followed content (`followed`), the weaker claim, so that no word of it says "fixed" for content that may move; the table `pin-format-1.json` carries the mark, and a pin of schema 1 that is read
@@ -93,7 +100,8 @@ At the first start of this version, before any installed app is served again, ev
 - **After it, an older build** finds the files as the section "Consequences" says: it reads no pin in schema 2, asks the update question at each app's next visit, and deletes a pending consent it cannot read. It never
   reads `pin-format.json` or a `.next` file.
 - **Reported.** `orivon://report` states, under `browser.pinFormat`, the state (`idle`, `running`, `done`, `failed`), the number of tries, a closed reason for a try that did not finish (`unreadable`, `unfit`,
-  `unwritable`, `changed`, `commit`, `other`), the files rewritten in this run and the files read in the earlier form in this run; never an app, an address or a path.
+  `unwritable`, `changed`, `commit`, `other`), the files rewritten in this run, the files left as they are because this build reads them in no schema, the files read in the earlier form in this run and, for a try that
+  stopped as `unfit`, how many files of each of four kinds (`pin`, `pending`, `bundle`, `kept`) fit no form; never an app, an address or a path.
 - **Cost.** Once per profile: small JSON files, no hashing, and the one start that rewrites reads and writes each file once more than a start that does not.
 
 ## Reversibility

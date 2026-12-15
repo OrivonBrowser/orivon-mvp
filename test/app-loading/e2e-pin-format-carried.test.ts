@@ -29,7 +29,7 @@ const SITE = 'https://pin-format-site.orivon.test'
 const SWARM_CID = `bah5acgza${'a'.repeat(52)}`
 const KEPT_DIGEST = 'c'.repeat(64)
 
-const manifestOf = (id: string): Manifest => ({ orivonApiVersion: 0, id, name: 'Pin format fixture', version: '1.0.0', entry: 'index.html', assets: [], capabilities: {} })
+const manifestOf = (id: string): Manifest => ({ orivonApiVersion: 0, id, name: 'Pin format fixture', version: '1.0.0', entry: 'index.html', capabilities: {} })
 const pageOf = (title: string): Record<string, Uint8Array> => ({ '/index.html': new TextEncoder().encode(`<!doctype html><title>${title}</title><body>${title}</body>`) })
 
 const json = async (path: string): Promise<Record<string, unknown>> => JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
@@ -104,8 +104,8 @@ it('every stored pin, pending consent and kept tree of an earlier build is rewri
     expect(await json(join(apps, 'pin-format.json'))).toMatchObject({ state: 'done', format: 2, attempts: 1, files: 5 })
     expect([...await everyFile(apps), ...await everyFile(join(profile, 'integrations'))].filter((path) => path.endsWith('.next')), 'no staged file is left').toEqual([])
     const report = await reportOf(second.app, second.chrome)
-    expect(report.pinFormat, 'orivon://report says the rewrite is done and how many files it rewrote, and names no app').toMatchObject({ state: 'done', attempts: 1, rewritten: 5 })
-    expect(Object.keys(report.pinFormat ?? {}).sort()).toEqual(['attempts', 'earlierRead', 'rewritten', 'state'])
+    expect(report.pinFormat, 'orivon://report says the rewrite is done and how many files it rewrote, and names no app').toMatchObject({ state: 'done', attempts: 1, rewritten: 5, skipped: 0 })
+    expect(Object.keys(report.pinFormat ?? {}).sort()).toEqual(['attempts', 'earlierRead', 'rewritten', 'skipped', 'state'])
     expect(JSON.stringify(report.pinFormat)).not.toMatch(/orivon\.test|pin-format|apps/)
 
     const stays = [plain, swarm, bundle, kept, join(apps, 'pin-format.json')]
