@@ -28,7 +28,7 @@ Schema 2 took `followed` before its first release; a field added to the shape af
 A pending consent keeps its own schema number and reads its `content` the same way, by that number and never by the words the content holds.
 
 `orivon.integrations.installed` words a package's `source` as `<scheme>://<content id>` when the browser's own integrations serve a scheme for content of
-the pin's record type (the first such claim, in the order the schemes were claimed; a claim a site offered is never taken), and as the origin of the
+the pin's record type (the first such claim, in the order the schemes were claimed; the packets the build adds count as the browser's own, and a claim any other site offered is never taken), and as the origin of the
 site that offered the package otherwise, which its contract already allows. The pin it reads is the one the integrations' bundle store keeps for that site.
 
 ## Context

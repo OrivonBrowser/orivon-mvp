@@ -6,7 +6,7 @@ the asking site (`client-id.ts`). `browser-reads-subsystem.ts` publishes both on
 broker's control channel calls them only after it has checked the grant (`src/broker/transport/dispatch/`).
 
 **What an answer holds.** The list is one entry per package, reduced to its name, title, version, the bundle's root hash, the integration types it
-implements, how many members it has and where it was installed from (the content's address under the scheme the browser's own integrations serve for the record type of the pin the bundle store holds for the site that offered it, or that site's origin when none does); no grant, no setting, no per-site data and no order the person chose (it is
+implements, how many members it has and where it was installed from (the content's address under the scheme the browser's own integrations serve for the record type of the pin the bundle store holds for the site that offered it, or that site's origin when none does; the browser's own are the ones it carries and the packets its build adds, never one a person added); no grant, no setting, no per-site data and no order the person chose (it is
 sorted by name). It is built once and kept until the registry announces a change (`IntegrationsService.onChange`), and for 30 seconds at most
 besides, because a bundle's pin is written a moment before the registry's change and taken back with none when an install is undone. A private
 window rejects `unavailable`: its registry is the profile's, so the list would link the private session to the profile.
