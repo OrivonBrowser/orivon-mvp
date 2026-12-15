@@ -247,7 +247,8 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(row).not.toContain(reference)
 
   // A feed is made on the node the person chose, after the person's yes at the gate, which asks at every creation: with their node chosen its manifest goes to their node, under their batch, and the browser's own node is sent nothing.
-  const feeding = await visit(app, chrome, `${site.origin}/`)
+  // An address of its own: the question is drawn in the tab the call came from and waits for a tab that is not in front, so the call is made from the page in the tab that is.
+  const feeding = await visit(app, chrome, `${site.origin}/?feeding`)
   expect((await callAnswering(site, feeding, 'feedCreate', ['my-site'], 'Allow', FEEDS)).outcome).toMatchObject({ ok: true })
   expect(bee.posts('/feeds')).toHaveLength(1)
   expect(world.node.posts('/feeds')).toHaveLength(0)
