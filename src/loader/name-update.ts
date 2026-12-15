@@ -28,7 +28,30 @@ export const NAME_CHECK_INTERVAL_MS = 30_000
 
 type UpdateOffered = Extract<LoadResult, { outcome: 'update-available' }>
 
-/** What reading an offered root costs: its manifest, and what it changes among the integrations the pin holds. Both are fixed by the pair of roots; the name's answer adds the rest on every check. */
+/**
+ * Where `content` stands, as an offer names it: the content id the name leads to and, for content its reader followed to a version of its own (a feed: the identity stays the same while the content moves), that version, which is the
+ * content's own state as the reader names it. Undefined for a followed pin written before the version was kept: its identity says nothing of what it holds.
+ */
+function standing (content: ContentAddress | undefined): string | undefined {
+  return content?.followed === true ? content.version : contentCid(content)
+}
+
+/** What an offer calls `content`: where it stands, else the identity it was read through. */
+function named (content: ContentAddress | undefined): string {
+  return standing(content) ?? contentCid(content) ?? ''
+}
+
+/**
+ * Whether the name still leads to what the pin holds. The same identity is the same content only when it is a fixed one: content that moves under one identity is the same only when the pin and the name stand at the same
+ * version, so a followed pin that holds none, a pin not marked followed for a name that is, and a followed pin for a name that no longer reports a version are all read, never taken for unmoved.
+ */
+function leadsToPinned (pinned: ContentAddress | undefined, now: ContentAddress): boolean {
+  if (contentCid(pinned) !== contentCid(now)) return false
+  if (pinned?.followed !== true && now.followed !== true) return true
+  return standing(pinned) !== undefined && standing(pinned) === standing(now)
+}
+
+/** What reading an offered update costs: its manifest, and what it changes among the integrations the pin holds. Both are fixed by the pair of states; the name's answer adds the rest on every check. */
 interface ReadOffer {
   readonly fromCid: string
   readonly toCid: string
@@ -101,7 +124,7 @@ export function createNameUpdates (
   decideAndRoute: DecideAndRoute
 ): NameUpdates {
   const checkedAt = new Map<string, number>()
-  /** What each origin's name last offered. What a root holds never changes, so while the name stays there a check costs its proof alone, for however long the offer stays open. */
+  /** What each origin's name last offered. What a root, or an update of a feed, holds never changes, so while the name stays there a check costs its proof alone, for however long the offer stays open. */
   const offers = new Map<string, ReadOffer>()
 
   /** The same files under a new root: the manifest is byte-identical to the pinned one. */
@@ -123,16 +146,18 @@ export function createNameUpdates (
 
   /** What `content`, the name's content now, means for the pin. */
   async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentAddress, context: LoadContext): Promise<LoadResult> {
-    const fromCid = contentCid(pin.content)
-    const nowCid = contentCid(content)
-    if (nowCid === fromCid) {
+    if (leadsToPinned(pin.content, content)) {
       const previous = await loadCheckRecord(options.storage, origin)
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), previous?.validators, previous?.manifestLeaf ?? await pinnedManifestLeaf(options.storage, origin)))
       return { outcome: 'up-to-date', canonicalOrigin: origin, atPinnedContent: true }
     }
 
+    // Every read below names the root the name leads to, which for a feed is its own identity whichever update it stands at: the verifier answers from what the check just proved.
+    const nowCid = contentCid(content)
+    const fromName = named(pin.content)
+    const toName = named(content)
     const kept = offers.get(origin)
-    if (kept !== undefined && kept.fromCid === (fromCid ?? '') && kept.toCid === nowCid) return offerOf(origin, kept, content)
+    if (kept !== undefined && kept.fromCid === fromName && kept.toCid === toName) return offerOf(origin, kept, content)
 
     const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, nowCid)
     if (read.kind === 'unread') return { outcome: 'rejected', reason: `the manifest at ${origin}'s new content could not be read: ${read.reason}` }
@@ -147,7 +172,7 @@ export function createNameUpdates (
       await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
     }
     const pinned = await pinnedManifest(options.storage, origin, pin)
-    const offered: ReadOffer = { fromCid: fromCid ?? '', toCid: nowCid, manifest: read.manifest, integrationsChanged: integrationFactsAgainst(pinned, read.manifest) }
+    const offered: ReadOffer = { fromCid: fromName, toCid: toName, manifest: read.manifest, integrationsChanged: integrationFactsAgainst(pinned, read.manifest) }
     offers.set(origin, offered)
     return offerOf(origin, offered, content)
   }
@@ -156,8 +181,8 @@ export function createNameUpdates (
     const content = await contentOf(origin)
     if (content === undefined) return { outcome: 'rejected', reason: `${origin} no longer points at IPFS content` }
     if ('outcome' in content) return content
-    if (contentCid(content) !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, toCid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
+    if (named(content) !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, contentCid(content)), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }

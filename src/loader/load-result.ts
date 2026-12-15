@@ -184,7 +184,10 @@ export interface LoadUpToDate {
 export interface LoadUpdateAvailable {
   readonly outcome: 'update-available'
   readonly canonicalOrigin: string
-  /** The root the pin holds, and the root the name points at now. */
+  /**
+   * The content the pin holds, and the content the name points at now: each its content id, or for content followed to a version of its own (a feed, whose identity stays the same while the content moves) the version its
+   * reader named, which is what tells one update of the feed from the next. A followed pin that holds no version is named by the identity it was read through.
+   */
   readonly fromCid: string
   readonly toCid: string
   /** The text record of the name the offered version comes from, when it is not the owner's contenthash. */

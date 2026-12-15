@@ -14,9 +14,10 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
  * names its content outright, as a record of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified. A key's latest
  * value only a reader could read is that reader's word: the pin keeps the CID the reader reported for the key when the walk named the reader (`ServedFrom.keyedBy`), and records its row (`ContentAddress.reader`), so that what the reader
  * is rated at limits the page, and `keyedByReader` says the chain from the key to the CID was never checked here. Any other reader's word about a CID the record does not name is not a content address the pin may keep.
- * A CID the record names whose content its reader followed to the latest version it found (`SiteProvenance.version`: a feed's identity stays the same across its updates) is kept as `followed`, never as the content's own hash.
+ * A CID the record names whose content its reader followed to the latest version it found (`SiteProvenance.version`: a feed's identity stays the same across its updates) is kept as `followed`, never as the content's own hash,
+ * with the version it was followed to, which an update check holds against the one the address gives later.
  */
-function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): { readonly cid: string, readonly keyedByReader?: { readonly row: string }, readonly followed?: true } | undefined {
+function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): { readonly cid: string, readonly keyedByReader?: { readonly row: string }, readonly followedTo?: string } | undefined {
   if (!('identity' in root)) return undefined
   const served = provenance.servedFrom
   if (served?.record === undefined) return undefined
@@ -31,7 +32,8 @@ function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdent
   if (served.checks !== 'verified' || read.pointer.kind !== 'content' || !read.pointer.identity.startsWith('cid:')) return undefined
   const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
   if (!report.ok || !report.fixed) return undefined
-  return { cid: read.pointer.identity.slice('cid:'.length), ...(followedVersion(root, provenance.version) === undefined ? {} : { followed: true as const }) }
+  const followedTo = followedVersion(root, provenance.version)
+  return { cid: read.pointer.identity.slice('cid:'.length), ...(followedTo === undefined ? {} : { followedTo }) }
 }
 
 /** Whether the name's first hop names a key: the value of the key is then what the reader said, nothing the browser read or the record fixes. */
@@ -80,7 +82,7 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),
     ...(said === undefined || row === undefined ? {} : { resolver: { row, provider: said.provider, proven: said.proven, ...(said.provedBy === undefined || said.provedBy.length === 0 ? {} : { provedBy: said.provedBy }) } }),
     ...(kept.keyedByReader === undefined ? {} : { reader: kept.keyedByReader }),
-    ...(kept.followed === undefined ? {} : { followed: kept.followed }),
+    ...(kept.followedTo === undefined ? {} : { followed: true as const, version: kept.followedTo }),
     pointersVerified: kept.keyedByReader === undefined && pointerChainVerdict(provenance.pointers).verified
   }
 }
