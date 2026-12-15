@@ -104,7 +104,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   })
   const notes = createConnectNotes()
   const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes }
-  publishWallet({ connect: createWalletConnect({ ...connecting, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).firstReadsOnTheirWay, end: installedAccountsOf(ctx).firstReadsEnd } }), site: createWalletSite(connecting) })
+  publishWallet({ connect: createWalletConnect({ ...connecting, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
     scoreOf: createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) }).scoreOf,

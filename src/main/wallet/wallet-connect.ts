@@ -70,8 +70,8 @@ export interface WalletConnect {
    */
   readonly onAccountsChange?: (listener: () => void) => () => void
   /**
-   * Resolves once the first list of each installed Account whose first list is being read now has ended, as far as that read's own deadline, and is undefined when none is: the question about a wallet code
-   * waits for it before it is drawn, so the person is shown every Account that can answer. Never rejects. Absent, no question waits for an Account.
+   * Resolves once the first list of each installed Account whose first list is being read now, and whose first read has never failed, has ended, as far as that read's own deadline, and is undefined when none is: the question
+   * about a wallet code waits for it before it is drawn, so the person is shown every Account that can answer. An Account that failed once is never waited for again. Never rejects. Absent, no question waits for an Account.
    */
   readonly firstListsEnd?: () => Promise<void> | undefined
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
@@ -86,7 +86,7 @@ export interface WalletConnectDeps extends ChoiceDeps {
   readonly notes?: ConnectNotes
   /** Says when an installed Account's list of accounts changed, and reads again the one whose first list failed while it is listened to (`WalletConnect.onAccountsChange`). */
   readonly accountsChanged?: (listener: () => void) => () => void
-  /** Whether the first list of an installed Account is being read now, and the end of those reads (`InstalledAccounts.firstReadsOnTheirWay`, `firstReadsEnd`): what `WalletConnect.firstListsEnd` is made from. */
+  /** Whether the first list of an installed Account that has never failed is being read now, and the end of those reads (`InstalledAccounts.coldReadsOnTheirWay`, `coldReadsEnd`): what `WalletConnect.firstListsEnd` is made from. */
   readonly firstLists?: { readonly onTheirWay: () => boolean, readonly end: () => Promise<void> }
 }
 

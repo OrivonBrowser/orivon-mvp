@@ -91,7 +91,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
       return { decision: 'remembered', groups }
     }
     if (offer?.silent === true && !thisTimeOnly) return await silently(offer)
-    // A question about a wallet code is drawn with every Account that can answer it: an installed Account whose first list is still being read is waited for, and the wallet is asked for its offer again once the list is in. One that has not answered by then is left out and joins the open question (`./code-grant-follow.ts`).
+    // A question about a wallet code is drawn with every Account that can answer it: an installed Account whose first list is being read for the first time is waited for (one whose first read failed is not), and the wallet is asked for its offer again once the list is in. One that has not answered by then is left out and joins the open question (`./code-grant-follow.ts`).
     const coming = asked.some((row) => isWalletConnectCode(row.code)) ? wallet?.firstListsEnd?.() : undefined
     if (coming !== undefined) {
       const ended = await within(coming, ACCOUNT_LISTS_WAIT_MS, signal)

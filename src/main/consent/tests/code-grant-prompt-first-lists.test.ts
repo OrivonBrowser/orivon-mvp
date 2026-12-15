@@ -166,9 +166,11 @@ describe('a question whose Account\'s first list is still being read', () => {
   })
 
   it('is not asked again of a wallet that cannot say its first lists', async () => {
-    const plain: WalletConnect = { offer: async () => alone(async () => {}), marksUnknown: () => false }
+    let offers = 0
+    const plain: WalletConnect = { offer: async () => { offers += 1; return alone(async () => {}) }, marksUnknown: () => false }
     askQuestion.mockResolvedValue(pressed({ response: 0 }))
     await createCodeGrantPrompt({ factsOf, wallet: plain })(ORIGIN, plan(), caller(), new AbortController().signal)
+    expect(offers, 'the wallet was asked for its offer once').toBe(1)
     expect(askQuestion).toHaveBeenCalledTimes(1)
   })
 })
