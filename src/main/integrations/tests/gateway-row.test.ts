@@ -57,19 +57,19 @@ describe('the link hosts of a protocol integration', () => {
   const protocolWith = (...hosts: string[]): Integration => ({ type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages'], ...(hosts.length === 0 ? {} : { gateways: hosts.map((host) => ({ host, namespace: 'pages:' })) }) }) as Integration
 
   it('add no row to the install question and no grant to the record: they open nothing and grant nothing', async () => {
-    const { made } = await installed(protocolWith('gateway.example', 'mirror.example'))
-    expect(JSON.stringify(made.asked)).not.toContain('gateway.example')
+    const { made } = await installed(protocolWith('gateway.example.org', 'mirror.example.net'))
+    expect(JSON.stringify(made.asked)).not.toContain('gateway.example.org')
     expect(made.asked[0]?.choices?.map((choice) => choice.message).join('\n') ?? '').not.toContain('Opens links to')
     const principal = integrationPrincipal(ORIGIN, 'pages') ?? ''
     expect(made.integrations.grants.get(principal)?.grants.map((grant) => grant.id)).not.toContain(GATEWAYS_GRANT_ID)
   })
 
   it('are never asked about by an update: a host the accepted declaration did not list, or the first list, adds no question', async () => {
-    const { made, deps } = await installed(protocolWith('gateway.example'))
-    const more = await updateTo(made, deps, protocolWith('gateway.example', 'other.example'))
+    const { made, deps } = await installed(protocolWith('gateway.example.org'))
+    const more = await updateTo(made, deps, protocolWith('gateway.example.org', 'other.example.org'))
     expect(more.asks).toBe(false)
     expect(more.items.flatMap((item) => item.grants.map((grant) => grant.id))).not.toContain(GATEWAYS_GRANT_ID)
     const first = await installed(protocolWith())
-    expect((await updateTo(first.made, first.deps, protocolWith('gateway.example'))).asks).toBe(false)
+    expect((await updateTo(first.made, first.deps, protocolWith('gateway.example.org'))).asks).toBe(false)
   })
 })

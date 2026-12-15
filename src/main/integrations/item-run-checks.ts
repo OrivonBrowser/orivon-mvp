@@ -17,7 +17,7 @@ import { checkItem } from './item-checks.js'
 import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
-import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
+import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims, installedNamespaceClaims, namespaceClaimsOf } from './gateway-claims.js'
 import { linkGatewayRefusalOf } from './link-gateway-refusal.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
 import type { ClaimedListen, ShippedListens } from './listen-claims.js'
@@ -114,6 +114,9 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const claims: ClaimedContract[] = [...installedClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   // The same for the hosts a resolver lists as gateways: the browser's own and the installed ones' are claimed, then each item's for the ones checked after it.
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
+  // A protocol's link hosts are held against every resolver this run adds as well as the installed ones, whatever its place among the items, so the order a manifest lists them in never changes the answer.
+  const linkHosts = [...gatewayClaims, ...items.flatMap((item) => gatewayClaimsOf(item.declaration))]
+  const linkNamespaces = [...installedNamespaceClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id))), ...items.flatMap((item) => namespaceClaimsOf(item.declaration))]
   // The same for the loopback ports a page declares to listen on: what the registry holds claims its ranges, then each item's for the ones checked after it. Another origin's range is never overlapped, except that an origin this build ships is held to the ranges of the build's own origins alone.
   const listenClaims = [...installedListenClaims(deps.integrations?.entries() ?? [])]
   let shippedListens: ShippedListens | undefined
@@ -125,7 +128,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const defined = transport === undefined ? undefined : [...modules.values()].find((module) => module.code === transport)
     if (transport !== undefined && defined !== undefined && defined.kind !== 'network-node') return { refusal: accountTransportKind(transport) }
     // A protocol's link hosts claim nothing and are held against the resolvers' and the browser's alone, so they are never pushed to the claims.
-    const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims) ?? linkGatewayRefusalOf(item.declaration, gatewayClaims)
+    const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims) ?? linkGatewayRefusalOf(item.declaration, linkHosts, linkNamespaces)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
     const listens = listenClaimsOf(item.declaration, plan.origin)

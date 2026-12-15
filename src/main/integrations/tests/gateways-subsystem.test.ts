@@ -27,9 +27,9 @@ describe('the subsystem that feeds the table of gateways in force', () => {
   })
 
   it('gives the table of link hosts its list too, from the protocol in use for each scheme', () => {
-    const row = { id: 'https://site.example#pages', type: 'protocol', key: 'demo', builtIn: false, state: 'on', order: 0, declaration: { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['demo'], gateways: [{ host: 'gateway.example', namespace: 'demo:' }] } }
+    const row = { id: 'https://site.example#pages', type: 'protocol', key: 'demo', builtIn: false, state: 'on', order: 0, declaration: { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['demo'], gateways: [{ host: 'gateway.example.org', namespace: 'demo:' }] } }
     gatewaysSubsystem.afterReady?.({ integrations: registry([row]) } as SubsystemContext)
-    expect(LINK_GATEWAY_TABLE.list()).toEqual([{ host: 'gateway.example', namespace: 'demo:' }])
+    expect(LINK_GATEWAY_TABLE.list()).toEqual([{ host: 'gateway.example.org', namespace: 'demo:' }])
     expect(GATEWAY_TABLE.list()).toEqual([])
     expect(noteProblem).not.toHaveBeenCalled()
   })

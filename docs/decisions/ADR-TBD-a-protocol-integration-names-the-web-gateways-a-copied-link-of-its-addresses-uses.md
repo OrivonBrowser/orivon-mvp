@@ -21,9 +21,10 @@ They write links and nothing else:
 - Declaring one grants nothing and opens nothing in Orivon: an address under the host is never opened as the name, the browser never fetches from the host, the member adds nothing
   to what the integration may reach, and the install asks nothing about it.
 - It claims nothing: it refuses no other integration's install, and two protocol integrations may list the same host. A host is refused when it is equal to, under
-  or over a host a name resolver or the browser lists as a gateway (so a copied link never opens as a name in Orivon, a different name than the content copied), or under
-  `.orivon` or `.localhost`, which only Orivon or the reader's own machine answers (a shared link would point its recipient at their own computer). Any other host is the
-  integration's choice, a public suffix included: the IPFS package's own link hosts are public suffixes of the private section.
+  or over a host a name resolver or the browser lists as a gateway, or under a top-level domain a name resolver serves (so a copied link never opens as a name in Orivon, a
+  different name than the content copied), or when it is not a name by the one name rule (`nameRefusal`), which refuses every reserved top-level domain: `.orivon`, `.localhost`,
+  `.local`, `.internal` and the rest, which only Orivon or the reader's own computer or network answers (a shared link would point its recipient at their own computer). Any other
+  host is the integration's choice, a public suffix included: the IPFS package's own link hosts are public suffixes of the private section.
 - The two holders of the type read it apart. For a resolver, `<labels>.<host>` stands for the name `<labels><namespace>` and opens as it; for a protocol, `<label>.<host>` is only
   where a link to `<scheme>://<label>` points, and is never read back.
 
@@ -63,8 +64,8 @@ contracts text names the rule they read once they read the claims, so a release 
 ## Reasoning
 
 The member only chooses a host for text the person copies. It adds no power: it opens nothing, grants nothing and reaches no server. The one-label rule keeps a name a page chooses
-(`web3://evil.example#x`) from becoming a link on another host, and the refusal of `.orivon` and `.localhost` keeps a link that opens in any browser from opening only in Orivon, at another
-scheme's page, or on the reader's own machine. The `NameGateway` type says what is needed (a host and the namespace it stands for), so one reader and one parity row serve both
+(`web3://evil.example#x`) from becoming a link on another host, and the refusals keep a link that opens in any browser from opening only in Orivon (under a namespace a resolver serves, or at another
+scheme's page) or on the reader's own computer or network (a reserved top-level domain). The `NameGateway` type says what is needed (a host and the namespace it stands for), so one reader and one parity row serve both
 declarations.
 
 ## Consequences
