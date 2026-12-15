@@ -230,9 +230,9 @@ whose links an app opens now (the program the system hands them to, an app the p
 is added idle and asks 'Open `<scheme>:` links in the browser with <name>?', saying which app has them and that they would open in the browser
 through the integration instead; a system that cannot say which program opens the scheme (no `xdg-mime`, a sandbox) counts as an app on this
 computer opening it, so a missing tool never lets a row take links unasked. The system is read before the registry changes, never inside the change.
-Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. A row of a package the browser adds itself is the exception: it serves its schemes
-inside the browser whatever program the system hands their links to, so it is added in use, with no question and no read of the system; what the person chose in the browser
-(an app, the system's app, the browser asking each time) still holds it, as it holds an update's new row of such a package. The Integrations page lists the rows under Protocols, each as 'Opens
+Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. A row the browser's own first-start pre-install adds from a package it carries is the exception, for the schemes the package's manifest lists: it serves
+them inside the browser whatever program the system hands their links to, so it is added in use, with no question and no read of the system; what the person chose in the browser
+(an app, the system's app, the browser asking each time, which is also its default for the schemes it routes) still holds it. A row a person adds, a row an update adds, and a scheme the package's manifest does not list are held as any installed integration's. The Integrations page lists the rows under Protocols, each as 'Opens
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).

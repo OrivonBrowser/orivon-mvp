@@ -11,6 +11,8 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { identityOfEntry } from '../../integrations/integration-verdicts.js'
 import type { Integration } from '../../../contracts/index.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import type { NodeHosting } from '../../integrations/node-hosting.js'
 import type { CarriedFile, SiteExtensions } from '../../integrations/carried-extensions.js'
 import { askEachTimeId, askEachTimeRow, systemRow, systemRowId } from '../../integrations/builtins/link-schemes.js'
 import { createInstallRunner } from '../../integrations/install-runner.js'
@@ -193,6 +195,40 @@ describe('a packet added from the build\'s files', () => {
       chosen.integrations.change((entries) => setLinkChoice(withBuiltIns(entries), { scheme: 'bitcoin', choice: 'system' }))
       expect(await run(chosen, await listedFrom(rig({ site: linked, paired: PAIRED }), ['links'], { starts: { links: { active: true } } }))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
       expect(rowsOf(chosen)).toEqual([[askEachTimeId('bitcoin'), 'idle'], [systemRowId('bitcoin'), 'on'], [`${ORIGIN}#links`, 'idle']])
+    })
+  })
+
+  describe('a protocol row of a scheme the system hands to another program', () => {
+    const chat = { type: 'protocol', id: 'chat', name: 'Chat', schemes: ['tg', 'chatnet'], entry: 'protocol.html' } as Integration
+    const chatted = { integrations: [chat], files: { 'protocol.html': '<!doctype html><title>protocol</title>' }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+    /** A page that answers the schemes of these tests and refuses any other, as the conformance tests of a protocol need. */
+    const serving: ConformanceInvoke = async (fn, args) => {
+      if (fn === 'read' || !['tg', 'chatnet'].includes(String(args[0]))) throw Object.assign(new Error('invalid'), { code: 'invalid' })
+      return fn === 'canonical' ? { name: String(args[1]).toLowerCase(), refusal: null } : { mountId: 'm1', identity: null, problem: null, detail: null }
+    }
+    const nodes: NodeHosting = { start: async () => ({ ok: true, invokeFor: (): ConformanceInvoke => serving, end: async () => {} }) }
+    const read = vi.fn(async (scheme: string): Promise<string | undefined> => scheme === 'tg' ? 'Telegram Desktop' : undefined)
+    const run = async (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, packageOrigins?: ReadonlySet<string>) => await startPreinstalls({ install: { ...made.deps, nodes, systemApp: read }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed], ...(packageOrigins === undefined ? {} : { packageOrigins }) })
+    const rowsOf = (made: Rig): ReadonlyArray<readonly [string, string]> => made.integrations.entries().filter((row) => row.type === 'protocol').map((row) => [row.key, row.state] as const)
+
+    it('starts in use when the pre-install adds it from a package the build carries, and the system is not read for it', async () => {
+      read.mockClear()
+      const listed = await listedFrom(rig({ site: chatted, paired: PAIRED }), ['chat'])
+      const made = rig({ paired: PAIRED })
+      expect(await run(made, listed, new Set([ORIGIN]))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(made)).toEqual([['tg', 'on'], ['chatnet', 'on']])
+      expect(read).not.toHaveBeenCalledWith('tg')
+    })
+
+    it('starts idle when the site is not one of the packages the build carries, as a row a person adds does', async () => {
+      read.mockClear()
+      const listed = await listedFrom(rig({ site: chatted, paired: PAIRED }), ['chat'])
+      const vendored = rig({ paired: PAIRED })
+      expect(await run(vendored, listed, new Set(['https://elsewhere.example']))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(vendored)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
+      const unlisted = rig({ paired: PAIRED })
+      expect(await run(unlisted, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(unlisted)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
     })
   })
 

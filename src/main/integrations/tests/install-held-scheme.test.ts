@@ -5,6 +5,7 @@ import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { createProtocolReplace } from '../protocol-replace.js'
+import { addedByBuildOf } from '../preinstalled-adds.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { ORIGIN, createRig, pressed, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
@@ -115,8 +116,8 @@ describe('a protocol row added for a scheme an app opens the links of', () => {
   })
 })
 
-/** The build's list names the integration `chat` of the site, and nothing else. */
-const builds = (origin: string, id: string): boolean => origin === ORIGIN && id === 'chat'
+/** The packet the build carries lists the integration `chat` of the site, for the schemes `tg`, `chatnet` and `otpauth`, and nothing else. */
+const builds = addedByBuildOf(ORIGIN, [protocol('tg', 'chatnet', 'otpauth')])
 /** A site the build's list does not name. */
 const OTHER_SITE = 'https://elsewhere.example'
 
@@ -154,8 +155,19 @@ describe('a protocol row the build adds itself', () => {
     expect(rowsOf(made, 'chat')).toEqual([['chatnet', 'on']])
     expect(rowsOf(made, 'first')).toEqual([['tg', 'idle']])
     const other = start({ site: { integrations: [protocol('tg')], files } })
-    expect(await updatesRig(other, { nodes, systemApp, addedByBuild: (origin) => origin === OTHER_SITE }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(await updatesRig(other, { nodes, systemApp, addedByBuild: addedByBuildOf(OTHER_SITE, [protocol('tg')]) }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(rowsOf(other)).toEqual([['tg', 'idle']])
+  })
+
+  it('is only the schemes the packet lists: a scheme beyond them starts idle and is offered, as any installed integration\'s does, and the system is read for it alone', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet', 'tg')], files } })
+    const read = vi.fn(systemApp)
+    const offered = vi.fn(async (_rows: readonly { id: string, key: string }[]) => {})
+    const up = updatesRig(made, { nodes, replaceOffer: offered, systemApp: read, addedByBuild: addedByBuildOf(ORIGIN, [protocol('chatnet')]) })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
+    expect(read.mock.calls.map(([scheme]) => scheme)).toEqual(['tg'])
+    expect(offered.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#chat`, key: 'chatnet' }, { id: `${ORIGIN}#chat`, key: 'tg' }])
   })
 
   it('starts in use beside another declaration of the site that asks the system about the same scheme and starts idle', async () => {
@@ -172,16 +184,32 @@ describe('a protocol row the build adds itself', () => {
   })
 })
 
-describe('an update of a protocol the build adds itself', () => {
-  it('adds the row it brings for a scheme a program of the system opens in use, and keeps the row already in use in use', async () => {
+describe('an update of a protocol the build adds', () => {
+  const read = vi.fn(async (scheme: string): Promise<string | undefined> => scheme === 'tg' || scheme === 'otpauth' ? 'Some app' : undefined)
+
+  it('adds the row it brings idle and offers it, for a scheme the packet lists as for any, and keeps the row already in use in use', async () => {
+    read.mockClear()
     const made = start({ site: { integrations: [protocol('chatnet', 'tg')], files } })
     expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on']])
     made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg', 'otpauth')], files })
-    const read = vi.fn(async (scheme: string): Promise<string | undefined> => scheme === 'tg' || scheme === 'otpauth' ? 'Some app' : undefined)
-    expect(await updatesRig(made, { nodes, systemApp: read, addedByBuild: builds }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
-    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on'], ['otpauth', 'on']])
-    expect(read).not.toHaveBeenCalled()
+    const offered = vi.fn(async (_rows: readonly { id: string, key: string }[]) => {})
+    expect(await updatesRig(made, { nodes, replaceOffer: offered, systemApp: read, addedByBuild: builds }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on'], ['otpauth', 'idle']])
+    expect(read).toHaveBeenCalledWith('otpauth')
+    expect(offered.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#chat`, key: 'otpauth' }])
+  })
+
+  it('adds the row for a scheme the packet does not list idle as well, and offers it', async () => {
+    read.mockClear()
+    const made = start({ site: { integrations: [protocol('chatnet', 'tg')], files } })
+    const shipped = addedByBuildOf(ORIGIN, [protocol('chatnet', 'tg')])
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: shipped }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg', 'otpauth')], files })
+    const offered = vi.fn(async (_rows: readonly { id: string, key: string }[]) => {})
+    expect(await updatesRig(made, { nodes, replaceOffer: offered, systemApp: read, addedByBuild: shipped }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on'], ['otpauth', 'idle']])
+    expect(offered.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#chat`, key: 'otpauth' }])
   })
 
   it('still adds the row for a scheme the person has the browser ask about each time idle', async () => {
@@ -197,7 +225,7 @@ describe('an update of a protocol the build adds itself', () => {
     const made = start({ site: { integrations: [protocol('chatnet')], files } })
     expect(await updatesRig(made, { nodes, systemApp }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg')], files })
-    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: (origin) => origin === OTHER_SITE }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: addedByBuildOf(OTHER_SITE, [protocol('chatnet', 'tg')]) }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
   })
 })

@@ -19,7 +19,6 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
-import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { forgetPrincipalFiles } from '../integrations/principal-files.js'
 import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
@@ -115,6 +114,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const listed = listedSites()
     const adds = addsOf(listed.packets)
     publishPreinstalledAdds(ctx, adds)
+    // The origins of the packages the build carries: whichever pass of the pre-install adds one of them marks its protocol rows as the browser's own (`../preinstalled/start.ts`); a vendored site's origin is none of them.
+    const packageOrigins = new Set(adds.map(({ origin }) => origin))
     // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
     const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
@@ -148,8 +149,6 @@ export const integrationInstallSubsystem: Subsystem = {
       connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
       ask: askCaller,
       systemApp,
-      // What the build adds is the browser's own: its protocol rows serve their schemes whatever program the system hands the links to.
-      addedByBuild: addedByBuildOf(adds),
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
       // Read at the moment of the offer: the wallet's codes are installed after the standards.
       replaceOffer: async (rows, caller, signal) => {
@@ -228,7 +227,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()

@@ -88,7 +88,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
   readonly systemApp?: SystemApp
-  /** Whether the build itself adds a declaration from a site: the protocol rows of one start in use whatever program the system hands the scheme's links to. Absent, no row is the build's. */
+  /** Whether the build's own pre-install adds a protocol row for a scheme of a declaration: that row starts in use whatever program the system hands the scheme's links to. Given only to the pre-install's runner; absent, no row is the build's. */
   readonly addedByBuild?: AddedByBuild
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
@@ -171,7 +171,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   const { plan, items, answers, bundle, pin, checked, publisher } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
   // The system is not asked about a row the build adds: no program of the system holds its schemes (`heldSchemesOfRow`).
-  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined && deps.addedByBuild?.(input.origin, input.declaration.id) !== true ? [input.key] : []))
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined && deps.addedByBuild?.(input.origin, input.declaration.id, input.key) !== true ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -462,7 +462,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
 /** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so (a row the build adds itself, not for the system's program). */
 function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps, addedByBuild: AddedByBuild | undefined): NewEntry {
   if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemesOfRow(entries, [input.key], apps, addedByBuild?.(input.origin, input.declaration.id) === true).length === 0) return input
+  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemesOfRow(entries, [input.key], apps, addedByBuild?.(input.origin, input.declaration.id, input.key) === true).length === 0) return input
   return { ...input, idle: true }
 }
 

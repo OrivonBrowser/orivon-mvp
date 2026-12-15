@@ -85,9 +85,9 @@ export const heldSchemes = (entries: readonly IntegrationEntry[], schemes: reado
   schemes.filter((scheme) => schemeHolder(entries, scheme, apps) !== undefined)
 
 /**
- * `heldSchemes` for a protocol row, by who adds it. A row the build adds itself (`own`) is the browser's own reader of its schemes: the program the system hands their links to does not hold them,
+ * `heldSchemes` for a protocol row, by who adds it. A row the build's own pre-install adds (`own`) is the browser's own reader of its schemes: the program the system hands their links to does not hold them,
  * because the row serves them inside the browser whatever the system does and a link some program is handed outside the browser stays with it. What the person chose in the browser still holds (an
- * app, the system's app, the browser asking each time). Any other row waits for every holder.
+ * app, the system's app, the browser asking each time; asking each time is the browser's default for the schemes it routes, so a row for one of those starts idle too). Any other row waits for every holder.
  */
 export const heldSchemesOfRow = (entries: readonly IntegrationEntry[], schemes: readonly string[], apps: SystemApps | undefined, own: boolean): readonly string[] =>
   heldSchemes(entries, schemes, own ? undefined : apps)

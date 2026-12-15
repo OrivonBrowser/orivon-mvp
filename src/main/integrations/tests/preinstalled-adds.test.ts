@@ -1,23 +1,36 @@
 import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { addedByBuildOf } from '../preinstalled-adds.js'
 
+const protocol = (id: string, ...schemes: string[]): Integration => ({ type: 'protocol', id, name: id, schemes, entry: 'protocol.html' }) as Integration
+
 describe('what the build adds', () => {
-  const added = addedByBuildOf([{ origin: 'https://one.example', ids: ['reader', 'node'] }, { origin: 'https://two.example', ids: ['trade'] }])
+  const added = addedByBuildOf('https://one.example', [protocol('reader', 'one', 'two'), protocol('node', 'three')])
 
-  it('is the declaration its list names from the site its list names', () => {
-    expect(added('https://one.example', 'reader')).toBe(true)
-    expect(added('https://one.example', 'node')).toBe(true)
-    expect(added('https://two.example', 'trade')).toBe(true)
+  it('is the scheme the packet lists for a declaration of the site it is added from', () => {
+    expect(added('https://one.example', 'reader', 'one')).toBe(true)
+    expect(added('https://one.example', 'reader', 'two')).toBe(true)
+    expect(added('https://one.example', 'node', 'three')).toBe(true)
   })
 
-  it('is no other declaration of a site it lists, and no declaration of another site, whatever id it holds', () => {
-    expect(added('https://one.example', 'trade')).toBe(false)
-    expect(added('https://two.example', 'reader')).toBe(false)
-    expect(added('https://three.example', 'reader')).toBe(false)
-    expect(added('https://one.example.evil.example', 'reader')).toBe(false)
+  it('is no scheme the packet does not list, whichever declaration of the site it is asked for', () => {
+    expect(added('https://one.example', 'reader', 'three')).toBe(false)
+    expect(added('https://one.example', 'node', 'one')).toBe(false)
+    expect(added('https://one.example', 'reader', 'four')).toBe(false)
   })
 
-  it('is nothing when the list is empty', () => {
-    expect(addedByBuildOf([])('https://one.example', 'reader')).toBe(false)
+  it('is no declaration the packet does not list, and none of another site, whatever id and scheme it holds', () => {
+    expect(added('https://one.example', 'trade', 'one')).toBe(false)
+    expect(added('https://two.example', 'reader', 'one')).toBe(false)
+    expect(added('https://one.example.evil.example', 'reader', 'one')).toBe(false)
+  })
+
+  it('is no row of a declaration that is not a protocol, though its id is listed', () => {
+    const only = addedByBuildOf('https://one.example', [{ type: 'standard', id: 'reader', name: 'reader' } as unknown as Integration])
+    expect(only('https://one.example', 'reader', 'one')).toBe(false)
+  })
+
+  it('is nothing when the packet lists nothing', () => {
+    expect(addedByBuildOf('https://one.example', [])('https://one.example', 'reader', 'one')).toBe(false)
   })
 })
