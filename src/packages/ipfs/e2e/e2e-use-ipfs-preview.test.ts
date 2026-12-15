@@ -268,6 +268,13 @@ it('[app:ipfs-code-preview-kept-copy] answers the address of a copy of a folder 
   expect(await waitFor(async () => (await stillOpen.evaluate(() => document.body.innerText).catch(() => '')).includes('Nothing here'), 30_000)).toBe(true)
   expect(fetched()).toBe(blocksAsked)
 
+  // The address typed in a new tab is the same page, and still no block is asked.
+  await runCommand(chrome, 'tab.new')
+  await clickAddressBarRetrying(chrome, answer)
+  const refused = async (): Promise<boolean> => (await Promise.all(app.windows().map(async (window) => await window.evaluate(() => document.body?.innerText ?? '').catch(() => '')))).some((text) => text.includes('Nothing here') && text.includes(name))
+  expect(await waitFor(refused, 60_000), 'a fresh load of a copy that was let go of is the not-found page').toBe(true)
+  expect(fetched()).toBe(blocksAsked)
+
   // (g) The report counts the copy made, the refusals and the copy let go of by the unpin, and names no content id, address, name or site.
   const section = await publishSectionWhere(app, chrome, (reading) => (reading.copies['unpinned'] ?? 0) === 1)
   expect(section.previews).toEqual({ ok: 1, invalid: 1, 'not-kept': 2 })
