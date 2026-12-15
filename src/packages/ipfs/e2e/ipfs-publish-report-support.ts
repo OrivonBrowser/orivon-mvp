@@ -21,9 +21,7 @@ export interface PublishSectionReading {
   readonly keys: Readonly<Partial<Record<PublishOutcome, number>>>
   readonly names: Readonly<Partial<Record<PublishOutcome, number>>>
   readonly puts: Readonly<Partial<Record<PublishOutcome, number>>>
-  /** The openings of a copy of a kept folder, by how each ended. */
   readonly previews: Readonly<Partial<Record<PublishOutcome, number>>>
-  /** The copies the page let go of, by why: the endings of a copy, never of a call. */
   readonly copies: Readonly<Partial<Record<PublishOutcome, number>>>
 }
 
