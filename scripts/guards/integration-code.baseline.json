@@ -145,7 +145,6 @@
     "src/main/newtab/featured-state.ts": 3,
     "src/main/omnibox/suggest-sources.ts": 1,
     "src/main/os/address-clipboard.ts": 1,
-    "src/main/os/open-url.ts": 2,
     "src/main/os/share.ts": 2,
     "src/main/page-fetch/answer.ts": 1,
     "src/main/pages/start-internal-pages.ts": 21,
