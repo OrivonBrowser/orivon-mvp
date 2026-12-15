@@ -106,8 +106,9 @@ export interface ProtocolIntegration extends IntegrationBase {
    * Declaring one grants nothing and opens nothing in Orivon: unlike the gateways of a name resolver (`NameGateway` on `NameResolutionIntegration`), an
    * address under the host is never opened as the name or as anything else, the browser never fetches from the host, and the member adds nothing to what
    * the integration may reach. The install asks nothing about it, and it claims nothing: it refuses no other integration's install, and two protocol
-   * integrations may list the same host. A host is refused when it is a public suffix, equal to, under or over a host a name resolver or the browser lists
-   * as a gateway, or under `.orivon` or `.localhost`, which only Orivon or the reader's own machine answers.
+   * integrations may list the same host. A host is refused when it is equal to, under or over a host a name resolver or the browser lists as a gateway
+   * (a copied link would open a different name in Orivon than the content copied), or under `.orivon` or `.localhost` (a shared link would point its
+   * recipient at their own computer); any other host is the integration's to choose.
    */
   readonly gateways?: readonly NameGateway[]
 }

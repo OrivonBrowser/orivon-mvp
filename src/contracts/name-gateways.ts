@@ -28,8 +28,8 @@
  * of `web3://<label>/<path>`, where the name is one lower-case DNS label of at most 63 characters: the address under the host is never read back. They are
  * for links alone and only while that integration is in use for the scheme; no address under the host is opened as a name or as anything else in
  * Orivon, the browser never fetches from it, and the install asks nothing, since they open and claim nothing (two protocol integrations may list the same
- * host). Their host is refused when it is a public suffix, equal to, under or over a host a name resolver or the browser lists, or under `.orivon` or
- * `.localhost`.
+ * host). Their host is refused when it is equal to, under or over a host a name resolver or the browser lists, or under `.orivon` or `.localhost`; any
+ * other host is the integration's to choose.
  */
 export interface NameGateway {
   readonly host: string
