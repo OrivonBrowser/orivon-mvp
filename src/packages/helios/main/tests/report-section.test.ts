@@ -76,7 +76,7 @@ describe('the Helios package\'s section of the bug report', () => {
   it('states the shape of Ethereum\'s servers beside Gnosis Chain\'s, in the same words: unknown until a client has started, then the kind, how many are the person\'s, the calls, the failures and the last failure\'s word', () => {
     installReportSection(HELIOS_PACKET.name, ORIGIN)
     const read = (): { ethereumServers: Record<string, unknown>, gnosisServers: Record<string, unknown> } => section() as { ethereumServers: Record<string, unknown>, gnosisServers: Record<string, unknown> }
-    expect(Object.keys(section() as object)).toEqual(['logReads', 'ethereumServers', 'gnosisServers'])
+    expect(Object.keys(section() as object)).toEqual(['logReads', 'ethereumServers', 'gnosisServers', 'carry'])
     const before = read()
     expect(Object.keys(before.ethereumServers)).toEqual(['choice', 'own', 'beacon', 'tried', 'failed', 'last'])
     const take = hostReportOf(principal as string)

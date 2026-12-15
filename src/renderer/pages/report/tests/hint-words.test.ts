@@ -23,6 +23,12 @@ describe('the words next to the Technical details box', () => {
     expect(DIAGNOSTICS_HINT).not.toMatch(/light clients are set to ask/)
   })
 
+  it('names what the report holds of the carry of the earlier light client switch, of the hosts that are owed a retirement and of the installed apps\' pins, as counts and words with nothing that names one', () => {
+    expect(DIAGNOSTICS_HINT).toMatch(/whether an earlier version's switch of the light clients was carried into the package's rows \(one of four fixed words\)/)
+    expect(DIAGNOSTICS_HINT).toMatch(/how many hosts that integrations run in have still to be told to let go of what they kept for a site you deleted/)
+    expect(DIAGNOSTICS_HINT).toMatch(/how many installed apps' pins follow the latest version their address's source found and how many are fixed to the content's own hash \(counts, never which integration, site or app\)/)
+  })
+
   it('still says what else the section holds', () => {
     for (const part of ['Versions', 'the extensions installed', 'how often the network service restarted', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
   })

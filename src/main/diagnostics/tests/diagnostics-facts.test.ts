@@ -17,7 +17,16 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps', 'installedPins'])
+  })
+
+  it('states how many installed apps\' pins are followed, how many are fixed and how many were left unread, as three whole counts, and nothing a wider reading holds', () => {
+    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2, unread: 0 })
+    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5, unread: Number.NaN }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, installedPins: wider } })
+    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0, unread: 0 })
+    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed', 'unread'])
+    expect(JSON.stringify(report.browser.installedPins)).not.toMatch(/private|bafy/)
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {

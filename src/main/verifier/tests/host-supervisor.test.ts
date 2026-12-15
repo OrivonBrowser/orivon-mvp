@@ -199,6 +199,39 @@ describe('HostSupervisor', () => {
     errors.mockRestore()
   })
 
+  it('says which field of a refused mount reply was malformed when it is the version, and never its value', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const refused = async (version: unknown): Promise<void> => {
+      const reply = supervisor.request({ kind: 'provenance', host: 'a.eth', partition: 'https://a.eth' })
+      const sent = hosts[0]?.sent.at(-1) as { id: number }
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'a.eth', resolver: 'ens', version, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
+      await expect(reply).rejects.toThrow(/not one/)
+    }
+    await refused('has a space and a secret value')
+    await refused(42)
+    expect(errors.mock.calls.map((call) => call[0])).toEqual([
+      '[verifier] dropped a malformed provenance reply from the host: its version is not short printable text',
+      '[verifier] dropped a malformed provenance reply from the host: its version is not short printable text'
+    ])
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/secret|42/)
+    errors.mockRestore()
+  })
+
+  it('names no field of a refused reply of a kind that carries no version, even when it holds a stray version key', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const reply = supervisor.request(ASK)
+    const sent = hosts[0]?.sent[1] as { id: number }
+    // 'name-forget' promises a count; the reply is dropped for that, and its `version` key (not text) is no reason it gave.
+    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { forgotten: 'many', version: 42 } })
+    await expect(reply).rejects.toThrow(/name-forget.*not one/)
+    expect(errors.mock.calls.map((call) => call[0])).toEqual(['[verifier] dropped a malformed name-forget reply from the host'])
+    errors.mockRestore()
+  })
+
   it('matches replies to requests', async () => {
     const { supervisor, hosts } = harness()
     supervisor.start()

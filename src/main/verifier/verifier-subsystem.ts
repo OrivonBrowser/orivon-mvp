@@ -296,6 +296,7 @@ export function verifierSiteIdsOf (principals: readonly string[], host: string):
  */
 export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
   owed: (host) => verifierStore().siteIds.owedTo(host),
+  hosts: () => verifierStore().siteIds.hostsOwed(),
   settled: (host, ids) => { verifierStore().siteIds.settled(host, ids) },
   onEnded: (listener) => { verifierStore().siteIds.onEnded = listener },
   released: (hosts) => { verifierStore().siteIds.released(hosts) },

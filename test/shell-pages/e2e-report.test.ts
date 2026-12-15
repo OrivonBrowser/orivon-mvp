@@ -159,6 +159,10 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
     expect(counted.browser.confirmCalls).toEqual([])
     expect(counted.integrationHosts.owes).toEqual({ hosts: 0, spaces: 0 })
+    // The installed apps' pins are counted as followed and fixed, with how many apps a report left unread: three whole numbers, and nothing that names an app, an address or a content id.
+    const pins = (body['diagnostics'] as { browser: { installedPins: Record<string, unknown> } }).browser.installedPins
+    expect(Object.keys(pins)).toEqual(['followed', 'fixed', 'unread'])
+    expect(Object.values(pins).every((count) => Number.isSafeInteger(count) && (count as number) >= 0)).toBe(true)
     // The hosted roads are the two that carry a key or a token: the models and the plan's sign-in.
     expect(Object.keys(counted.hostedRoads as object)).toEqual(['models', 'sign-in'])
     // The packages add their own sections under one key, by package name: every value is a count, a switch or a fixed word, and nothing a site asked is in them.

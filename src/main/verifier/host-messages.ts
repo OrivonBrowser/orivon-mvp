@@ -150,6 +150,11 @@ function isServedVia (value: unknown): boolean {
   return isSiteSource(value) && isRecord(value) && (value['spelling'] === undefined || isShortString(value['spelling'], MAX_ADDRESS_SPELLING))
 }
 
+/** Whether a mount or provenance reply carries a `version` that is not the printable text a followed version is carried as: the field a log line names when it drops such a reply. Never the value. */
+export function refusesVersion (value: unknown): boolean {
+  return isRecord(value) && value['version'] !== undefined && !(typeof value['version'] === 'string' && VERSION_TEXT.test(value['version']))
+}
+
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
@@ -157,7 +162,7 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['nameRow'] === undefined || (typeof value['nameRow'] === 'string' && NAME_HANDLE_PATTERN.test(value['nameRow']))) &&
     (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
-    (value['version'] === undefined || (typeof value['version'] === 'string' && VERSION_TEXT.test(value['version']))) &&
+    !refusesVersion(value) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&

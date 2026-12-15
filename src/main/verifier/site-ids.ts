@@ -362,6 +362,15 @@ export class SiteIds {
     }
   }
 
+  /** The hosts that have still to be told an id a Delete ended. Nothing when the file cannot be used. */
+  hostsOwed (): readonly string[] {
+    try {
+      return [...this.loaded().owed].filter(([, ids]) => ids.size > 0).map(([host]) => host)
+    } catch {
+      return []
+    }
+  }
+
   /** `host`'s page received `ids`: they are no longer owed to it. */
   settled (host: string, ids: readonly string[]): void {
     let state: State

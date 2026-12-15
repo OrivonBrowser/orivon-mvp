@@ -41,6 +41,7 @@ import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
+import { readInstalledPinCounts } from './pin-reading.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
@@ -109,6 +110,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
   const broker = ctx.broker
+  const loader = ctx.loader
   return {
     commit: BUILD_COMMIT,
     channel: currentChannel(),
@@ -160,7 +162,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       walletSends: sendReading(),
       pinFormat: pinFormatReadingNow(),
       promptApi: promptApiReading(),
-      systemSchemeApps: await schemeAppsReading()
+      systemSchemeApps: await schemeAppsReading(),
+      installedPins: await readInstalledPinCounts(app.getPath('userData'), loader === undefined ? undefined : async (origin) => await loader.pinFor(origin))
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
