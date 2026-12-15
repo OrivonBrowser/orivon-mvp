@@ -103,6 +103,13 @@ async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<
   return (await callAnswering(site, view, 'upload', [id], 'Allow', UPLOADS)).outcome
 }
 
+/** A feed made on `code`'s handle with the person's yes given on the gate's sheet, which asks at every creation, on every Swarm code, and keeps no yes for the next. */
+async function createAllowed (site: AppServer, view: Page, label: string, code = FEEDS, shell: ElectronApplication = app, words = false): Promise<StepOutcome> {
+  const pending = callOnce(site, view, 'feedCreate', [label], code, words)
+  await answerQuestion(shell, 'Allow')
+  return await pending
+}
+
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
@@ -187,9 +194,9 @@ it('[app:swarm-code-publish-needs-storage] answers an upload with the page\'s wo
     expect(none).toMatchObject({ ok: false, code: 'unavailable' })
     expect(refusedWords(none)).toMatch(/No storage to publish on: open the Swarm package, use a node of your own/)
     expect(await questionGone(app)).toBe(true)
-    // A feed's maker is told too, in the words of the node's storage, and nothing is made or sent: the browser draws no notice of its own for it. The page knows it sent nothing, so the answer is
-    // `unavailable`, never `timeout`, and its words are one line of at most 80 characters that begin with what the person has to do.
-    const made = await callOnce(site, view, 'feedCreate', ['no-storage'], FEEDS, true)
+    // A feed's maker is told too, in the words of the node's storage, once the person has said yes at the gate, and nothing is made or sent: the browser draws no notice of its own for the refusal. The page knows it sent
+    // nothing, so the answer is `unavailable`, never `timeout`, and its words are one line of at most 80 characters that begin with what the person has to do.
+    const made = await createAllowed(site, view, 'no-storage', FEEDS, app, true)
     expect(made).toMatchObject({ ok: false, code: 'unavailable' })
     expect(refusedWords(made)).toMatch(/Choose a node of your own in the Swarm package: this one has no storage\.$/)
     expect(await questionGone(app)).toBe(true)
@@ -246,7 +253,7 @@ type Made = { owner: string, topic: string, manifest: string, sealed: boolean }
 it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the Swarm node\'s page keeps sealed under the site\'s id and signs each update there, so the chunk the node is handed verifies for the owner, for that site and label alone', async () => {
   const start = await feedStorage()
   const { site, view } = await newSite('swarm-feed')
-  const made = await callOnce(site, view, 'feedCreate', ['my-site'])
+  const made = await createAllowed(site, view, 'my-site')
   expect(made).toMatchObject({ ok: true, value: { owner: expect.stringMatching(/^[0-9a-f]{40}$/), topic: expect.stringMatching(REFERENCE), manifest: expect.stringMatching(REFERENCE), sealed: true } })
   const feed = (made as { value: Made }).value
   const manifests = node.posts('/feeds')
@@ -255,10 +262,10 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the Swar
   expect(manifests[0]?.query.get('type')).toBe('sequence')
   expect(manifests[0]?.headers['swarm-postage-batch-id']).toBe(BATCH)
 
-  // Making it again is the same feed, and sends nothing. A label that is no label is refused.
-  expect(await callOnce(site, view, 'feedCreate', ['my-site'])).toEqual({ ok: true, value: feed })
+  // Making it again is asked about again, and the same feed is the answer, with nothing sent. A label that is no label is refused, after the question.
+  expect(await createAllowed(site, view, 'my-site')).toEqual({ ok: true, value: feed })
   expect(node.posts('/feeds')).toHaveLength(1)
-  expect(await callOnce(site, view, 'feedCreate', ['a label with spaces'])).toEqual({ ok: false, code: 'invalid' })
+  expect(await createAllowed(site, view, 'a label with spaces')).toEqual({ ok: false, code: 'invalid' })
 
   // Updates go to the next index each time, and each chunk is signed by the feed's key, at the address a reader looks for it.
   // Each reference is asked about first, at the browser's gate (the spec of the feed's gate holds what the sheet says).
@@ -293,9 +300,9 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the Swar
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference at the browser\'s gate, on the gate\'s own sheet that names the standard and the reference in short, sends nothing on Not now and asks again next time, and remembers a yes for that site and reference; a feed made through SWARM_0_4 is asked about at every creation', async () => {
+it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference at the browser\'s gate, on the gate\'s own sheet that names the standard and the reference in short, sends nothing on Not now and asks again next time, and remembers a yes for that site and reference; a feed made through any Swarm code is asked about at every creation', async () => {
   const { site, view } = await newSite('swarm-feed-target')
-  const feed = ((await callOnce(site, view, 'feedCreate', ['my-site'])) as { value: Made }).value
+  const feed = ((await createAllowed(site, view, 'my-site')) as { value: Made }).value
 
   // A reference is asked about first, and Not now sends nothing.
   const posted = node.posts('/soc').length
@@ -342,6 +349,17 @@ it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference 
   const asked = await callAnswering(site, view, 'feedCreate', ['asked-feed'], 'Allow', UPLOADS)
   expect(asked.outcome).toEqual(created.outcome)
   expect(node.posts('/feeds')).toHaveLength(manifests + 1)
+
+  // The older codes answer through the same page and ask the same, so no code makes a feed the person was not asked about.
+  const olderRefused = await callAnswering(site, view, 'feedCreate', ['older-feed'], 'Not now')
+  expect(olderRefused.said.title).toBe('Allow this?')
+  expect(olderRefused.said.warning).toBe(true)
+  expect(olderRefused.said.facts[0]).toBe('Standard: Swarm')
+  expect(olderRefused.said.facts.some((fact) => fact.startsWith('Address:'))).toBe(false)
+  expect(olderRefused.outcome).toMatchObject({ ok: false, code: 'denied' })
+  expect(node.posts('/feeds')).toHaveLength(manifests + 1)
+  expect(await createAllowed(site, view, 'older-feed')).toMatchObject({ ok: true, value: { sealed: true } })
+  expect(node.posts('/feeds')).toHaveLength(manifests + 2)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -351,11 +369,13 @@ it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may
   const updates = node.posts('/soc').length
 
   // The most feeds a site may have are made, and the next label is refused with no key and no manifest: the page knows it sent nothing, so a refusal reads `limit` to the site, with the words that name the bound.
+  // Each creation is asked about at the gate first, so each label gets the person's yes.
   const labels = Array.from({ length: MAX_FEEDS_PER_CALLER + 1 }, (_, i) => `feed-${String(i)}`)
-  const made = await runCode(site, view, FEEDS, labels.map((label) => ({ fn: 'feedCreate', args: [label] })), { words: true })
-  expect(made.steps.map((step) => step.ok)).toEqual([...Array.from({ length: MAX_FEEDS_PER_CALLER }, () => true), false])
-  expect(made.steps.at(-1)).toMatchObject({ ok: false, code: 'limit' })
-  expect(refusedWords(made.steps.at(-1) as StepOutcome)).toContain(`the most it may, ${String(MAX_FEEDS_PER_CALLER)}`)
+  const made: StepOutcome[] = []
+  for (const label of labels) made.push(await createAllowed(site, view, label, FEEDS, app, true))
+  expect(made.map((step) => step.ok)).toEqual([...Array.from({ length: MAX_FEEDS_PER_CALLER }, () => true), false])
+  expect(made.at(-1)).toMatchObject({ ok: false, code: 'limit' })
+  expect(refusedWords(made.at(-1) as StepOutcome)).toContain(`the most it may, ${String(MAX_FEEDS_PER_CALLER)}`)
   expect(node.posts('/feeds')).toHaveLength(manifests + MAX_FEEDS_PER_CALLER)
 
   // What is left of the day's writes is spent on updates (the reference is asked about once), and the one after it stamps nothing.
@@ -395,7 +415,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     servers.push(site)
     expect(await useAnswersOnce(site, opened.view, UPLOADS, ['publish'])).toBe(true)
     const before = await feedStorage(first.app)
-    const made = await callOnce(site, opened.view, 'feedCreate', ['kept'])
+    const made = await createAllowed(site, opened.view, 'kept', FEEDS, first.app)
     expect(made).toMatchObject({ ok: true, value: { sealed: true } })
     expect((await callAnswering(site, opened.view, 'feedUpdate', ['kept', OTHER_REFERENCE], 'Allow', FEEDS, first.app)).outcome).toMatchObject({ ok: true })
     owner = (made as { value: Made }).value.owner
@@ -417,7 +437,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     const view = await reopen(second, site as AppServer, 'swarm-restart')
     expect(await useAnswersOnce(site as AppServer, view, UPLOADS, ['publish'])).toBe(true)
     // The same key, so the same owner, and the index after the one written before the restart; nothing was asked of the network to find it.
-    expect(await callOnce(site as AppServer, view, 'feedCreate', ['kept'])).toMatchObject({ ok: true, value: { owner, topic } })
+    expect(await createAllowed(site as AppServer, view, 'kept', FEEDS, second.app)).toMatchObject({ ok: true, value: { owner, topic } })
     expect((await callAnswering(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)], 'Allow', FEEDS, second.app)).outcome).toEqual({ ok: true, value: { owner, index: 1 } })
     expect(await updateAt(owner, topic, 1n)).toEqual({ reference: 'ab'.repeat(32) })
     const after = await feedStorage(second.app)

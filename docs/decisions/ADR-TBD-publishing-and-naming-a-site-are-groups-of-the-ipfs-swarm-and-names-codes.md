@@ -321,7 +321,7 @@ service on the IPFS package's page, by its API address and a token made at the s
 - **A visitor learns the node's identity**, and the address or the relay it dials it by.
 - **Sealing the keys does not change any of this.** It protects the keys at rest, not what the network sees.
 - **A private window** keeps its keys and identity in memory for the run, so nothing published from one is linked to a later run, and the node there is not held.
-- **Where the person is told:** the publish sheet carries the lines "Reachable" and "Linkable" and one that says whose address visitors see, and the help of the relay setting and of the switches say the facts.
+- **Where the person is told:** the publish sheet of the IPFS standard says, in its privacy line, who may see this computer's network address, that a relay the person names sees every visit and that every site published from this browser shares one identity, and the help of the relay setting and of the switches say the facts.
 
 ## Reversibility
 

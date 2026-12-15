@@ -127,8 +127,11 @@ for (const scheme of SCHEMES) {
 
         // A feed pointed at a reference: the gate asks first, over the site's page, on the sheet every marked call has.
         await chrome.locator(`.tab[data-id="${siteTab}"]`).click()
-        const made = await runCode(site, view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
-        check('the feed was made', made.steps[0]?.ok === true)
+        // Making the feed is asked about at the gate as well, at every creation: the person says yes first.
+        const making = runCode(site, view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
+        await answerQuestion(app, 'Allow')
+        const made = await making
+        check('the feed was made after the person\'s yes', made.steps[0]?.ok === true)
         const reference = 'cd'.repeat(32)
         const pointing = runCode(site, view, 'SWARM_0_2', [{ fn: 'feedUpdate', args: ['my-site', reference] }])
         const target = await waitQuestion(app)

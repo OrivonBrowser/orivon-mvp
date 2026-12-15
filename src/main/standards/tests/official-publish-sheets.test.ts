@@ -1,5 +1,5 @@
-// The sheets the official publishing standards put before the person, drawn by the real gate over the real registry: the IPFS publish sheet says who sees this computer's network
-// address before the person allows, and creating a Swarm feed (`SWARM_0_4`) is asked at every call and refused without a yes, as an upload is.
+// The sheets the official publishing standards put before the person, drawn by the real gate over the real registry: the IPFS publish sheet says who may see this computer's network
+// address before the person allows, and creating a Swarm feed, through any Swarm code, is asked at every call and refused without a yes, as an upload is.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { topLevel } from '../../../standards/call-context.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -66,42 +66,45 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 describe('the sheet before a site publishes from this computer through IPFS', () => {
-  it.each(['IPFS_0_2', 'IPFS_0_3'])('says visitors will see this computer\'s network address, or the relay\'s, before the person allows (%s)', async (code) => {
+  it.each(['IPFS_0_2', 'IPFS_0_3'])('says visitors and the network may see this computer\'s network address, even with a relay set, before the person allows (%s)', async (code) => {
     const { call, node, sheets } = world(() => NO)
     await call(code, 'provide', [CID])
     expect(sheets).toHaveLength(1)
     expect(node.calls, 'nothing is sent before the person says yes').toEqual([])
     const detail = sheets[0]?.detail ?? ''
     expect(detail).toContain('What this tells about you:')
-    expect(detail).toMatch(/visitors, who see its network address, or that of the relay you set, which sees every visit/)
+    expect(detail).toMatch(/visitors.*may see this computer's network address, even with a relay you set, which sees every visit/)
     expect(detail).toContain('shares one identity')
+  })
+
+  it('names the site among those who may see it on the newest code, which hands the site the addresses, and not on the older code', async () => {
+    const sheetOf = async (code: string): Promise<string> => {
+      const { call, sheets } = world(() => NO)
+      await call(code, 'provide', [CID])
+      return sheets[0]?.detail ?? ''
+    }
+    expect(await sheetOf('IPFS_0_3')).toMatch(/visitors, the network and this site may see/)
+    expect(await sheetOf('IPFS_0_2')).not.toContain('this site')
   })
 })
 
-describe('creating a Swarm feed (SWARM_0_4)', () => {
+describe.each(['SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4'])('creating a Swarm feed (%s)', (code) => {
   it('is asked at every call, on the sheet of the publish group, and no yes is kept for the next', async () => {
     const { call, node, sheets } = world(() => YES)
-    expect(await call('SWARM_0_4', 'feedCreate', ['my-site'])).toEqual(FEED)
-    expect(await call('SWARM_0_4', 'feedCreate', ['my-site'])).toEqual(FEED)
-    expect(await call('SWARM_0_4', 'feedCreate', ['other'])).toEqual(FEED)
+    expect(await call(code, 'feedCreate', ['my-site'])).toEqual(FEED)
+    expect(await call(code, 'feedCreate', ['my-site'])).toEqual(FEED)
+    expect(await call(code, 'feedCreate', ['other'])).toEqual(FEED)
     expect(sheets).toHaveLength(3)
     expect(sheets[0]?.message).toContain('Publish files to Swarm')
     expect(sheets[0]?.facts?.[0]).toBe('Standard: Swarm')
-    expect(node.calls).toEqual(['SWARM_0_4 feedCreate', 'SWARM_0_4 feedCreate', 'SWARM_0_4 feedCreate'])
+    expect(node.calls).toEqual([`${code} feedCreate`, `${code} feedCreate`, `${code} feedCreate`])
   })
 
   it('is refused denied without a yes, and the integration is never asked to make the feed', async () => {
     const { call, node, sheets } = world(() => NO)
-    expect(await codeOf(call('SWARM_0_4', 'feedCreate', ['my-site']))).toBe('denied')
-    expect(await codeOf(call('SWARM_0_4', 'feedCreate', ['my-site']))).toBe('denied')
+    expect(await codeOf(call(code, 'feedCreate', ['my-site']))).toBe('denied')
+    expect(await codeOf(call(code, 'feedCreate', ['my-site']))).toBe('denied')
     expect(sheets).toHaveLength(2)
     expect(node.calls).toEqual([])
-  })
-
-  it('leaves the older Swarm codes as they were: no sheet for feedCreate', async () => {
-    const { call, node, sheets } = world(() => NO)
-    for (const code of ['SWARM_0_2', 'SWARM_0_3']) expect(await call(code, 'feedCreate', ['my-site']), code).toEqual(FEED)
-    expect(sheets).toHaveLength(0)
-    expect(node.calls).toEqual(['SWARM_0_2 feedCreate', 'SWARM_0_3 feedCreate'])
   })
 })

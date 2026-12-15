@@ -48,14 +48,14 @@ pending, and the next update asks the network where the feed ends rather than gu
 cannot read is left as it is and never signs. "Clear cached data" never reaches a feed key; deleting a site asks, and says the address stops
 being updated.
 
-A feed write stamps chunks on the person's batch with no sheet of its own, so two bounds stand (`feed-limits.ts`; the numbers are provisional and named constants there):
+A feed write stamps chunks on the person's batch with no sheet of the page's own, so two bounds stand (`feed-limits.ts`; the numbers are provisional and named constants there):
 
 - A caller has at most eight feeds. A ninth label is `unavailable`, in words that name the eight, and makes no key and posts nothing.
 - A caller stamps at most 48 writes (a manifest or an update) on one batch in any day, kept with the keys so a restart does not reset it. The write
   after that is `unavailable`, in words that name the bound, with no mark, no index moved and nothing posted. A count this version cannot read refuses
   the write rather than start from zero.
 
-The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedUpdate` is a function every Swarm code that has feeds marks, with the reference as its address, so the person is asked before the call reaches the page and a No ends it there. `feedCreate` of `SWARM_0_4` is marked the same way with no address, so the person is asked at every creation, and a yes is never kept for the next. The page asks nothing of its own.
+The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedCreate` and `feedUpdate` are functions every Swarm code that has feeds marks, so the person is asked before the call reaches the page and a No ends it there. `feedUpdate` has the reference as its address, so a yes is kept for the site and reference; `feedCreate` has none, so the person is asked at every creation and a yes is never kept for the next. The page asks nothing of its own.
 
 ## The report
 

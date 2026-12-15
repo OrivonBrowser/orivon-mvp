@@ -188,8 +188,9 @@ describe('what the group words and the behaviour tell a person and an implementa
     expect(module3.groups['address']?.words).toBe('Keep lasting IPFS addresses for your site, and keep names findable, valid for up to a year')
     expect(module3.groups['address']?.learns).toMatch(/the names it publishes and keeps, the records it hands in/)
     expect(module3.groups['address']?.privacy).toMatch(/puts these records, as often as every hour/)
-    expect(module3.groups['publish']?.learns).toMatch(/the addresses peers reach this computer at/)
-    expect(module3.groups['publish']?.privacy).toMatch(/visitors, who see its network address, or that of the relay you set/)
+    // The site is handed the addresses peers reach this computer at (`peerAddresses`), so the line about who may see them names it; what the integration learns is what the older code's says.
+    expect(module3.groups['publish']?.privacy).toMatch(/visitors, the network and this site may see this computer's network address, even with a relay you set, which sees every visit/)
+    expect(module3.groups['publish']?.learns).toBe(OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.groups['publish']?.learns)
   })
 
   it('say a site keeps up to 512 MiB, and that a folder past one CAR of 32 MiB comes in parts', () => {

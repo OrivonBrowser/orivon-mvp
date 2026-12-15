@@ -42,7 +42,7 @@
       "risk": 6,
       "section": "write",
       "learns": "which folders the site announces and when, and the files it keeps, held in that site's own space on this computer; it never learns of another site's folders",
-      "privacy": "that this computer serves these files to visitors, who see its network address, or that of the relay you set, which sees every visit; every site published from this browser shares one identity",
+      "privacy": "that visitors and the network may see this computer's network address, even with a relay you set, which sees every visit; every site published from this browser shares one identity",
       
       "confirmEachCall": {
         "functions": [

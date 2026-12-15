@@ -1,5 +1,5 @@
 // The publish group as the node's page answers it, for every code that has one: the folder arrives in pieces (`uploadBegin`, `uploadChunk`), is held in memory for the space of the site that sent it,
-// and goes to Swarm as one collection (`upload`), which a site rejoins with `uploadStatus`. The person said yes at the browser's gate before `upload` or `feedUpdate` ran. A feed belongs to the site id
+// and goes to Swarm as one collection (`upload`), which a site rejoins with `uploadStatus`. The person said yes at the browser's gate before `upload`, `feedCreate` or `feedUpdate` ran. A feed belongs to the site id
 // the call carries: its record is kept by the page (`../publisher/feed-keys.ts`) under that id, so a Clear of the site's data keeps it and a Delete of the site ends it (`host.ts`). A call that
 // carries no id serves no site and owns no feed.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
