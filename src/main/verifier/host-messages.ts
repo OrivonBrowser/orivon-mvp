@@ -341,7 +341,9 @@ function isCodeCall (message: Record<string, unknown>): boolean {
     message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]) && isCallRoute(message['route']) &&
     typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
     isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider']) &&
-    isProgressAsk(message['progress']) && isCallLane(message['lane']) && isCallBackground(message['background'])
+    isProgressAsk(message['progress']) && isCallLane(message['lane']) && isCallBackground(message['background']) &&
+    // A call for a page the person asked to open is never one made for no tab: the pair would give a lookup a page's room and keep it out of the report's count.
+    !(message['lane'] === 'page' && message['background'] === true)
 }
 
 /**

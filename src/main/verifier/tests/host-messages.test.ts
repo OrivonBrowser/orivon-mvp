@@ -103,10 +103,15 @@ describe('isFromHost code-call, for the lane a call serves', () => {
     expect(isFromHost({ ...call, lane })).toBe(false)
   })
 
-  it('accepts a call that says it is for a read made for no tab, or that says it is not, and one that says nothing, as it always was', () => {
+  it('accepts a call that says it is for a read made for no tab, or that says it is not, and one that says nothing', () => {
+    expect(isFromHost(call)).toBe(true)
     expect(isFromHost({ ...call, background: true })).toBe(true)
     expect(isFromHost({ ...call, background: false })).toBe(true)
-    expect(isFromHost({ ...call, lane: 'page', background: true })).toBe(true)
+    expect(isFromHost({ ...call, lane: 'page', background: false })).toBe(true)
+  })
+
+  it('refuses a call that is both in the page lane and for a read made for no tab', () => {
+    expect(isFromHost({ ...call, lane: 'page', background: true })).toBe(false)
   })
 
   it.each([

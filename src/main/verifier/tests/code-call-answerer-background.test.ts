@@ -51,7 +51,7 @@ async function answered (providers: readonly CodeProvider[], change: Partial<Cod
 }
 
 describe('the lookups of a call the verifier host made', () => {
-  it('counts a failed lookup of a call that says nothing of a background, as it always did', async () => {
+  it('counts a failed lookup of a call with no background mark', async () => {
     const { endings, reply } = await answered([resolver(false)], {})
     expect(reply).toMatchObject({ ok: false, code: 'unavailable' })
     expect(endings).toEqual(['failed'])
