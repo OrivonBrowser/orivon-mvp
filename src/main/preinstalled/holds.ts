@@ -7,16 +7,22 @@ export interface Holds {
   readonly enter: (origins: readonly string[]) => () => void
   /** Whether a pass holds `origin` now. */
   readonly holds: (origin: string) => boolean
+  /** How many times a pass has taken `origin` since the start: two reads that differ are about two different tries. */
+  readonly taken: (origin: string) => number
   /** Resolves once no pass holds any of `origins`: at once when none does. Never rejects. */
   readonly free: (origins: readonly string[]) => Promise<void>
 }
 
 export function createHolds (): Holds {
   const held = new Map<string, number>()
+  const times = new Map<string, number>()
   const waiting = new Set<() => void>()
   return {
     enter: (origins) => {
-      for (const origin of origins) held.set(origin, (held.get(origin) ?? 0) + 1)
+      for (const origin of origins) {
+        held.set(origin, (held.get(origin) ?? 0) + 1)
+        times.set(origin, (times.get(origin) ?? 0) + 1)
+      }
       let left = false
       return () => {
         if (left) return
@@ -30,6 +36,7 @@ export function createHolds (): Holds {
       }
     },
     holds: (origin) => held.has(origin),
+    taken: (origin) => times.get(origin) ?? 0,
     free: async (origins) => {
       if (!origins.some((origin) => held.has(origin))) return
       await new Promise<void>((resolve) => {

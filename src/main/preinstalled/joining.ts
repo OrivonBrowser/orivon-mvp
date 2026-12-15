@@ -10,24 +10,24 @@ export const JOIN_WAIT_MS = 12_000
 
 /**
  * `providers` are the origins of the packets that carry a Web3 Score provider (`ListedReading.providers`), as a promise since the packets' files are read once. A wait that ran to its bound
- * is not made again until the try it waited for ends: the lookups that follow read the providers as they are, so a provider that stays silent costs one wait for a try and not one for each lookup.
+ * is not made again for the try it waited for (`Holds.taken` tells one try from the next): the lookups that follow read the providers as they are, so a provider that stays silent costs
+ * one wait for a try and not one for each lookup.
  */
 export function createJoined (deps: { readonly holds: Holds, readonly providers: () => Promise<readonly string[]>, readonly waitMs?: number }): Joined {
   const waitMs = deps.waitMs ?? JOIN_WAIT_MS
-  let spent = false
+  /** What `Holds.taken` summed to for the try a wait gave up on. */
+  let spent: number | undefined
   return async () => {
     try {
-      if (spent) return
       const origins = await deps.providers()
       if (!origins.some((origin) => deps.holds.holds(origin))) return
+      const stamp = origins.reduce((sum, origin) => sum + deps.holds.taken(origin), 0)
+      if (spent === stamp) return
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<false>((resolve) => { timer = setTimeout(() => { resolve(false) }, waitMs) })
       const free = deps.holds.free(origins).then(() => true)
       try {
-        if (!await Promise.race([free, late])) {
-          spent = true
-          void free.then(() => { spent = false })
-        }
+        if (!await Promise.race([free, late])) spent = stamp
       } finally {
         clearTimeout(timer)
       }

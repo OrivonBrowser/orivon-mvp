@@ -43,4 +43,14 @@ describe('the sites passes of the pre-install have in hand', () => {
     await holds.free(['https://b.example'])
     leave()
   })
+
+  it('count the times a site was taken, so two tries of it can be told apart', () => {
+    const holds = createHolds()
+    expect(holds.taken('https://a.example')).toBe(0)
+    holds.enter(['https://a.example'])()
+    const second = holds.enter(['https://a.example'])
+    expect(holds.taken('https://a.example')).toBe(2)
+    second()
+    expect(holds.taken('https://a.example'), 'letting go takes nothing back').toBe(2)
+  })
 })
