@@ -5,9 +5,9 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { PublisherRead } from '../../integrations/publisher.js'
 import { add } from '../../integrations/registry-edit.js'
-import type { NewEntry, RegistryEdit } from '../../integrations/registry-edit.js'
+import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
-import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef } from '../../integrations/registry-model.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -46,9 +46,9 @@ import { liveOriginsOf } from './package-names.js'
 import { oweBeforePin } from './remove-integration.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
-import { heldSchemesOfRow, readSystemApps } from './scheme-holder.js'
+import { readSystemApps, startedBy } from './scheme-holder.js'
 import type { AddedByBuild } from './preinstalled-adds.js'
-import type { SystemApp, SystemApps } from './scheme-holder.js'
+import type { SystemApp } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
@@ -464,13 +464,6 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       await bundle.discard()
     }
   }
-}
-
-/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so (a row the build adds itself, not for the system's program). */
-function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps, addedByBuild: AddedByBuild | undefined): NewEntry {
-  if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemesOfRow(entries, [input.key], apps, addedByBuild?.(input.origin, input.declaration.id, input.key) === true).length === 0) return input
-  return { ...input, idle: true }
 }
 
 /**
