@@ -18,9 +18,10 @@ export interface ResolveOptions {
   readonly ccipRead?: false
   /**
    * `'page'`: the resolution is for a page the person asked to open (a tab's document, never a frame or a file), so a resolver that is asked through
-   * main asks for room beside the lookups a page's own files cause. Only the resolver of an installed name resolver reads it, and never says it to the integration.
+   * main asks for room beside the lookups a page's own files cause. `'background'`: the resolution is for a read the shell made for no tab (a score provider's file read for an install),
+   * so main makes the call as work no tab caused. Only the resolver of an installed name resolver reads it, and never says it to the integration.
    */
-  readonly lane?: 'page'
+  readonly lane?: 'page' | 'background'
 }
 
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
