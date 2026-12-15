@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../contracts/index.js'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, okUdpSocket } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okUdpSocket, skippingTaken } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 import type { Datagram } from '../../contracts/index.js'
@@ -120,10 +120,10 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
 
   it('refuses to bind a port that is held for another principal, and binds the port it is asked for when the check says it is its own', async () => {
     const bind = vi.fn(async () => okUdpSocket())
-    const broker = await brokerWith({ bind, ownLoopbackPort: (port, caller) => port === OWN_PORT && caller !== APP })
+    const broker = await brokerWith({ bind: skippingTaken.bind(bind), ownLoopbackPort: (port, caller) => port === OWN_PORT && caller !== APP })
     expect((await broker.net.udpBind(APP, { port: OWN_PORT, scope: 'local' })).localPort).toEqual(expect.any(Number))
     bind.mockClear()
-    const refusing = await brokerWith({ bind, ownLoopbackPort })
+    const refusing = await brokerWith({ bind: skippingTaken.bind(bind), ownLoopbackPort })
     expect((await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('limit')
     expect(bind).not.toHaveBeenCalled()
     await refusing.net.udpBind(APP, { port: OTHER_PORT, scope: 'local' })
@@ -131,7 +131,7 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
   })
 
   it('refuses a held port as a port in use, with the platform code of one, and a port the grant does not cover as denied', async () => {
-    const refusing = await brokerWith({ bind: async () => okUdpSocket(), ownLoopbackPort })
+    const refusing = await brokerWith({ bind: skippingTaken.bind(async () => okUdpSocket()), ownLoopbackPort })
     const outside = await rejection(refusing.net.udpBind(APP, { port: 19_000, scope: 'local' }))
     const held = await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))
     expect(outside.code).toBe('denied')

@@ -80,7 +80,7 @@ describe('listenSecure -- what reaches the adapter', () => {
 
     const server = await broker.net.listenSecure(APP, { port: 30005, scope: 'network', ...tls })
 
-    expect(listenSecure).toHaveBeenCalledExactlyOnceWith([{ lo: 30005, hi: 30005 }], expect.anything(), 'network', tls)
+    expect(listenSecure).toHaveBeenCalledExactlyOnceWith([{ lo: 30005, hi: 30005 }], expect.anything(), 'network', tls, undefined)
     expect(server.localPort).toBe(30007)
     expect(server.id).toEqual(expect.any(String))
   })
@@ -91,7 +91,7 @@ describe('listenSecure -- what reaches the adapter', () => {
 
     await broker.net.listenSecure(APP, { port: 30000, ...TLS })
 
-    expect(listenSecure).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', TLS)
+    expect(listenSecure).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', TLS, undefined)
   })
 
   it('rejects with the adapter\'s own refusal for credentials it cannot load, and holds no handle after it', async () => {
