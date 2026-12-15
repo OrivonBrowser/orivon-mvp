@@ -113,7 +113,10 @@ export const integrationInstallSubsystem: Subsystem = {
     const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
-    publishPreinstalledAdds(ctx, addsOf(listed.packets))
+    const adds = addsOf(listed.packets)
+    publishPreinstalledAdds(ctx, adds)
+    // The origins of the packages the build carries: whichever pass of the pre-install adds one of them marks its protocol rows as the browser's own (`../preinstalled/start.ts`); a vendored site's origin is none of them.
+    const packageOrigins = new Set(adds.map(({ origin }) => origin))
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
     const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, siteId: verifierSiteId, siteIds: hostedSiteIds, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     const installDeps = {
@@ -225,7 +228,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // A score lookup waits for one try of a packet that carries a Web3 Score provider while it is in hand, so a provider that joins as the lookup begins is counted (`../preinstalled/joining.ts`).
     const trying = createHolds()
     const scoreJoined = createJoined({ holds: trying, providers: async () => (await reading).providers })
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, trying, retriedInPass: async () => (await reading).providers })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, trying, retriedInPass: async () => (await reading).providers })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()

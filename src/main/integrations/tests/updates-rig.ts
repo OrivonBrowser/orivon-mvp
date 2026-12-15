@@ -31,7 +31,7 @@ export const dnslink = (key: string): PublisherRead => ({ ok: true, publisher: {
 export const ALICE = `0x${'a1'.repeat(20)}`
 export const BOB = `0x${'b2'.repeat(20)}`
 
-export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateExtras>, readonly skipRunnableGate?: boolean, readonly publisher?: false, readonly ask?: InstallRunDeps['ask'], readonly nodes?: InstallRunDeps['nodes'], readonly replaceOffer?: InstallRunDeps['replaceOffer'], readonly systemApp?: InstallRunDeps['systemApp'], readonly invokeFor?: InstallRunDeps['invokeFor'] } = {}): UpdatesRig {
+export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateExtras>, readonly skipRunnableGate?: boolean, readonly publisher?: false, readonly ask?: InstallRunDeps['ask'], readonly nodes?: InstallRunDeps['nodes'], readonly replaceOffer?: InstallRunDeps['replaceOffer'], readonly systemApp?: InstallRunDeps['systemApp'], readonly addedByBuild?: InstallRunDeps['addedByBuild'], readonly invokeFor?: InstallRunDeps['invokeFor'] } = {}): UpdatesRig {
   let current: PublisherRead = { ok: true, publisher: { kind: 'unobservable' } }
   const publisher = vi.fn(async () => current)
   const sleep = vi.fn(async (_principal: Principal) => {})
@@ -40,7 +40,7 @@ export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateE
   const kept = createUpdateKept({ userData: undefined, log: () => {} })
   const turns = createTurns()
   const extras: UpdateExtras = { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false, ...over.extras }
-  const deps = { ...made.deps, ...(over.ask === undefined ? {} : { ask: over.ask }), ...(over.nodes === undefined ? {} : { nodes: over.nodes }), ...(over.replaceOffer === undefined ? {} : { replaceOffer: over.replaceOffer }), ...(over.systemApp === undefined ? {} : { systemApp: over.systemApp }), ...(over.invokeFor === undefined ? {} : { invokeFor: over.invokeFor }), ...(over.publisher === false ? {} : { publisher }), ...(over.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }
+  const deps = { ...made.deps, ...(over.ask === undefined ? {} : { ask: over.ask }), ...(over.nodes === undefined ? {} : { nodes: over.nodes }), ...(over.replaceOffer === undefined ? {} : { replaceOffer: over.replaceOffer }), ...(over.systemApp === undefined ? {} : { systemApp: over.systemApp }), ...(over.addedByBuild === undefined ? {} : { addedByBuild: over.addedByBuild }), ...(over.invokeFor === undefined ? {} : { invokeFor: over.invokeFor }), ...(over.publisher === false ? {} : { publisher }), ...(over.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }
   const updates = createIntegrationUpdates({ ...deps, ...extras }, turns)
   return { updates, runner: createInstallRunner({ ...deps, updates }, turns), kept, sleep, end, relaunch, publisher, publishes: (read) => { current = read } }
 }

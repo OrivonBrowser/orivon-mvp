@@ -53,7 +53,7 @@ each time until the person picks an app. While a scheme is claimed, its `link-sc
 **Taking schemes.** A protocol lists at most eight schemes, which the install, update and on-the-fly checks enforce, so
 that the question that asks about them names every one. Each scheme is asked about alone: one another row serves asks the
 replace question, and one whose links an app opens now (the program the system hands them to, an app the person chose, or the browser asking each time),
-or whose holder the system cannot name, starts idle and asks before its links open in the browser through the integration instead. Nothing is claimed unseen.
+or whose holder the system cannot name, starts idle and asks before its links open in the browser through the integration instead. Nothing is claimed unseen. A row the build's own pre-install adds from a package it carries is the one exception, for the schemes the package's manifest lists: the program the system hands its scheme's links to does not hold it, because the browser's own packages serve their schemes inside the browser whatever the system does (what the person chose in the browser, the browser asking each time included, still holds it). A row a person adds, an update adds, or the manifest does not list is held as any integration's.
 
 **On the fly.** A site's on-the-fly protocol serves its scheme only for the pages opened from that site, while the
 site is open. Its Add to browser press is acted on only after the person's own click or key press in that tab, and only
