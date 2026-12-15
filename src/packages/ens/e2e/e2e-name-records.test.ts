@@ -36,7 +36,7 @@ const OLD_HEX = bytesToHex(old.bytes)
 /** A key nobody made on this computer. */
 const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const GROUPS = ['resolve', 'manage'] as const
-const IPFS = { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }
+const IPFS = { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish', 'address'] }
 
 type Answer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: string, readonly message: string }
 

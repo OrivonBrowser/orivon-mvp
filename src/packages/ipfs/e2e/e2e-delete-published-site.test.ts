@@ -32,7 +32,7 @@ import type { AppServer, StepOutcome } from '../../../../test/integrations/code-
 const CODE = 'IPFS_0_2'
 /** The code that adds the names a site keeps put again, which `IPFS_0_2` has no functions for. */
 const NAMES = 'IPFS_0_3'
-const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 

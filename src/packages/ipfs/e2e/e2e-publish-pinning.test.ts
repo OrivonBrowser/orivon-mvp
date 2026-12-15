@@ -32,7 +32,7 @@ import { publishSectionWhere, readPublishSection } from './ipfs-publish-report-s
 
 const CODE = 'IPFS_0_2'
 const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
-const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
 const CHUNK = 60_000
 const ARMED = 'Click again to delete'
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'

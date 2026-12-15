@@ -31,7 +31,7 @@ import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 const CODE = 'IPFS_0_2'
 /** The principal of the IPFS package's node page, which holds the grant to ask the router for a port. */
 const NODE = integrationPrincipal(originOf({ address: IPFS_ADDRESS }), IPFS_NODE_DECLARATION_ID) ?? ''
-const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
 const CHUNK = 60_000
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>' }
 /** What the node advertises when it is started to keep and not to announce, and once it is started to publish. */

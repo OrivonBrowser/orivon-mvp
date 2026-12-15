@@ -51,7 +51,7 @@ export interface PublishNode {
 
 /** What a site that publishes to Swarm is granted: every group of the IPFS code (it keeps its folder there) and the reads and the publish group of the Swarm code. */
 export const GRANTS = [
-  { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] },
+  { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish', 'address'] },
   { code: 'SWARM_0_2', groups: ['read', 'publish'] }
 ]
 

@@ -22,7 +22,7 @@ import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 
 const CODE = 'IPFS_0_2'
-const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 

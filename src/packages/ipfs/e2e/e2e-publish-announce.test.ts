@@ -43,7 +43,7 @@ import { registerBareSite } from '../../../../test/integrations/use-support.js'
 const CODE = 'IPFS_0_2'
 /** The principal of the IPFS package's node page, which holds the grant to ask the router for a port. */
 const NODE = integrationPrincipal(originOf({ address: IPFS_ADDRESS }), IPFS_NODE_DECLARATION_ID) ?? ''
-const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
