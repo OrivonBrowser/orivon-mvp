@@ -235,11 +235,15 @@ describe('a question drawn with no offer, because the wallet answered after the 
         const took = new Promise<void>((resolve) => { options.follow?.((next) => { applied.push(next); resolve(); return true }) })
         change()
         await took
-        return pressed({ checkboxChecked: true })
+        // The person can tick only a switch they were shown: the question had none when it was drawn, so the tick is there only if the change brought it.
+        return pressed({ checkboxChecked: applied.some((each) => each.checkboxLabel !== undefined) })
       })
       const drawn = prompt(wallet)
       await vi.advanceTimersByTimeAsync(3_100)
       await drawn
+      const [, firstSpec] = askQuestion.mock.calls[0] as unknown as [unknown, { checkboxLabel?: string }]
+      expect(firstSpec.checkboxLabel, 'the question was drawn with no switch').toBeUndefined()
+      expect(applied[0]?.checkboxLabel, 'the change brings it').toBeDefined()
       expect(settled).toHaveLength(1)
       expect(settledWith(settled[0])).toMatchObject({ separate: true })
 
