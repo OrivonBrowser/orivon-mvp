@@ -24,8 +24,8 @@ describe('the pictures of a result in the request of a step', () => {
   const withPicture = (): TranscriptContext => ({
     messages: [
       { role: 'system', content: INSTRUCTIONS, timestamp: 0 }, { role: 'user', content: 'go', timestamp: 1 },
-      { role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'check_site', arguments: {} }], api: AGENT_MODEL.api, provider: AGENT_MODEL.provider, model: AGENT_MODEL.id, stopReason: 'toolUse', timestamp: 2, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } },
-      { role: 'toolResult', toolCallId: 'c', toolName: 'check_site', isError: false, timestamp: 3, content: [{ type: 'text', text: 'report' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }
+      { role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'look', arguments: {} }], api: AGENT_MODEL.api, provider: AGENT_MODEL.provider, model: AGENT_MODEL.id, stopReason: 'toolUse', timestamp: 2, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } },
+      { role: 'toolResult', toolCallId: 'c', toolName: 'look', isError: false, timestamp: 3, content: [{ type: 'text', text: 'report' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }
     ] satisfies Message[]
   }) as unknown as TranscriptContext
 

@@ -8,7 +8,6 @@ import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_OUTPUT_TOKENS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
 import type { CodeAccess } from './codes/access.js'
-import { CHECK_SITE_TOOL } from './codes/check-site.js'
 import { PLAN_TOOL } from './codes/plan-tool.js'
 import { FALLBACK_MODE, isAgentMode } from './modes.js'
 import type { ModeSource } from './modes.js'
@@ -157,12 +156,11 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     const [made, images] = await Promise.all([deps.codes?.tools().catch(() => undefined), readsPictures(model)])
     const ofCodes = made?.tools ?? []
     const planned = ofCodes.some((tool) => tool.name === PLAN_TOOL)
-    const checks = ofCodes.some((tool) => tool.name === CHECK_SITE_TOOL)
     const readMode = deps.mode
     const modes: ModeSource | undefined = readMode === undefined ? undefined : {
       // A host that gives no mode, a failure and an answer that is none of the four all leave the agent told Manual, which says the most about what is asked.
       read: async () => { const mode: unknown = await readMode().catch(() => undefined); return isAgentMode(mode) ? mode : FALLBACK_MODE },
-      instructions: (mode) => instructionsFor({ planned, checks, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [], mode }),
+      instructions: (mode) => instructionsFor({ planned, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [], mode }),
       asks: made?.asks ?? new Map()
     }
     const task = startTask({
@@ -171,7 +169,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       history: conversation.messages.slice(0, -1),
       streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => MAX_OUTPUT_TOKENS, images }),
       images,
-      instructions: instructionsFor({ planned, checks, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
+      instructions: instructionsFor({ planned, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
       ...(modes === undefined ? {} : { modes }),
       tools: [...own, ...ofCodes, ...deps.tools?.() ?? []],
       stepped: (number) => { step = number },

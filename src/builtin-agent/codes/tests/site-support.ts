@@ -1,9 +1,7 @@
-// What the tests of the tools that read a folder of the workspace share: a site, a workspace that holds files, and the IPFS code with the call that looks at a folder.
+// What the tests of the tools that read a folder of the workspace share: a site and a workspace that holds files.
 import { IDBFactory } from 'fake-indexeddb'
-import type { FunctionSpec, StandardModule } from '../../../standards/module-format.js'
 import { openWorkspaceStore } from '../../workspace/store.js'
 import type { WorkspaceStore } from '../../workspace/store.js'
-import { moduleOf } from '../modules.js'
 
 export const SITE = { 'index.html': '<h1>Garden notes</h1>\n<p>Tomatoes in May, beans in June.</p>\n', 'style.css': 'body { margin: 2rem }\n', 'assets/app.js': 'console.log("a secret-looking-sentinel")\n' }
 
@@ -14,17 +12,3 @@ export async function workspace (files: Record<string, string> = {}): Promise<Wo
 }
 
 export const inFolder = (folder: string, files: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(files).map(([path, text]) => [`${folder}/${path}`, text]))
-
-/** The definition of the IPFS code the agent ships with. */
-export function ipfsModule (): StandardModule {
-  const module = moduleOf('IPFS_0_2')
-  if (module === undefined) throw new Error('the IPFS code has no definition')
-  return module
-}
-
-/** The IPFS code with its call that looks at a folder removed, as a code that does not define it. */
-export function withoutFolderCall (): StandardModule {
-  const module = ipfsModule()
-  const { previewInspectFolder: _left, ...functions } = module.functions as Record<string, FunctionSpec>
-  return { ...module, functions }
-}

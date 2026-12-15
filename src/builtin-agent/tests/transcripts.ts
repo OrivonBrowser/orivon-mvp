@@ -21,13 +21,13 @@ export const asking = (ids: readonly string[], name = 'read_file', args: Record<
 export const answered = (id: string, text: string, name = 'read_file'): Message => ({ role: 'toolResult', toolCallId: id, toolName: name, content: [{ type: 'text', text }], isError: false, timestamp: 3 })
 
 /** The result of a call that looked at a site: its report and a picture of `bytes` bytes, which is a third more as the base64 text the transcript holds it as. */
-export const looked = (id: string, text: string, bytes: number, name = 'check_site'): Message => ({
+export const looked = (id: string, text: string, bytes: number, name = 'look'): Message => ({
   role: 'toolResult', toolCallId: id, toolName: name, isError: false, timestamp: 3,
   content: [{ type: 'text', text }, { type: 'image', data: Buffer.alloc(bytes, 7).toString('base64'), mimeType: 'image/jpeg' }]
 })
 
-/** One step of one call to `check_site` whose result carries a picture of `bytes` bytes, numbered `step`. */
-export const checkOf = (step: number, bytes: number): Message[] => [asking([`k${String(step)}`], 'check_site', {}), looked(`k${String(step)}`, `${String(step)} Looked at site/dist running. The page loaded.`, bytes)]
+/** One step of one call to `look` whose result carries a picture of `bytes` bytes, numbered `step`. */
+export const checkOf = (step: number, bytes: number): Message[] => [asking([`k${String(step)}`], 'look', {}), looked(`k${String(step)}`, `${String(step)} Looked at site/dist running. The page loaded.`, bytes)]
 
 /** The text of a result, or '' for a message that is not one. */
 export const resultText = (message: Message | undefined): string => message?.role === 'toolResult' ? message.content.map((part) => part.type === 'text' ? part.text : '').join('') : ''

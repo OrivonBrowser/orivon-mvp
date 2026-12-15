@@ -192,7 +192,7 @@ describe('the pictures in the transcript of a task', () => {
     const bound = boundContext(messages, 0, true)
     expect(bound.filter((message) => message.role === 'toolResult').some((message) => message.toolName === 'read_file' && isCleared(message))).toBe(true)
     // The two looks before the cut lost their pictures at it; the two after it, which the cut does not reach, keep theirs until the next one.
-    expect(bound.filter((message) => message.role === 'toolResult' && message.toolName === 'check_site').map(picturesOf)).toEqual([0, 0, 1, 1])
+    expect(bound.filter((message) => message.role === 'toolResult' && message.toolName === 'look').map(picturesOf)).toEqual([0, 0, 1, 1])
     expect(problemWith(bound)).toBeNull()
   })
 
@@ -210,7 +210,7 @@ describe('the pictures in the transcript of a task', () => {
     const grown = boundContext([...messages, ...stepOf(40, 1, 3000), ...stepOf(41, 1, 3000)], 0, true)
     expect(grown.slice(0, bound.length)).toEqual(bound)
     // The look of the newest step at the cut keeps its picture, which only the next cut clears.
-    expect(grown.filter((message) => message.role === 'toolResult' && message.toolName === 'check_site').map(picturesOf)).toEqual([0, 0, 0, 1])
+    expect(grown.filter((message) => message.role === 'toolResult' && message.toolName === 'look').map(picturesOf)).toEqual([0, 0, 0, 1])
   })
 
   it('does not change the transcript it is given, the pictures of earlier results included', () => {

@@ -1,6 +1,6 @@
 // The folder of the workspace a tool sends to the browser as one IPFS directory: which folder it is, whether it fits what the browser takes, and the CAR the page
-// makes of it itself, so the model never writes or reads a byte of it. The tool that keeps a folder and the tool that looks at one run share all of this; they differ
-// in the words they answer with and in what they do with the CAR.
+// makes of it itself, so the model never writes or reads a byte of it. The tool that keeps a folder reads it this way, and answers with the words
+// it is given.
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { carOfFolder } from '../../protocols/ipfs/folder-car.js'
 import { OUTPUT_FOLDER } from '../build/bounds.js'

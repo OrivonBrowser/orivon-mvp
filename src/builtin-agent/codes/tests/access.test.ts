@@ -5,6 +5,7 @@ import { moduleOf } from '../modules.js'
 import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter } from '../counts.js'
 import { IDBFactory } from 'fake-indexeddb'
 import { recordingHandle } from './fixture.js'
+import { SITE, inFolder, workspace } from './site-support.js'
 
 const handleFor = (code: string, names: readonly string[]): CodeHandle => ({ ...recordingHandle(names).handle, code }) as CodeHandle
 
@@ -70,6 +71,21 @@ describe('what the agent may use at the start of a task', () => {
   })
 })
 
+describe('the tools of a site the agent keeps', () => {
+  it('has no tool that looks at a site running, whatever the code holds: a grant of every function IPFS_0_2 defines gives its calls, the keep tool and the plan, and no check', async () => {
+    const files = await workspace(inFolder('site/dist', SITE))
+    const names = Object.keys(moduleOf('IPFS_0_2')?.functions ?? {})
+    const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
+    const granted = handleFor('IPFS_0_2', [...names, 'previewInspect', 'previewInspectFolder'])
+    const access = createCodeAccess({ use: async (codes) => codes.map((code) => code === 'IPFS_0_2' ? granted : null), plan: async () => {} }, counter, undefined, files)
+    const made = (await access.tools()).tools.map((tool) => tool.name)
+    expect(made).toContain('keep_site')
+    expect(made).toContain('IPFS_0_2__previewOpen')
+    expect(made).not.toContain('check_site')
+    expect(made.filter((name) => /inspect|check/i.test(name))).toEqual([])
+  })
+})
+
 describe('the groups of a code that are off', () => {
   /** The handles of every code with a function of each group of the module, which is every group switched on. */
   const everything = (): Record<string, CodeHandle> => Object.fromEntries(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2'].map((code) => {
@@ -83,7 +99,6 @@ describe('the groups of a code that are off', () => {
     const { off } = await access.tools()
     expect(off.filter((each) => each.code === 'IPFS_0_2')).toEqual([
       { code: 'IPFS_0_2', group: 'store', words: 'Keep files on this computer through IPFS' },
-      { code: 'IPFS_0_2', group: 'inspect', words: 'Look at how a site it keeps or builds on this computer runs: what it shows and the errors it reports' },
       { code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' },
       { code: 'IPFS_0_2', group: 'address', words: 'Keep a lasting IPFS address for your site' }
     ])
@@ -118,7 +133,7 @@ describe('the groups of a code that are off', () => {
     const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
     const access = createCodeAccess({ use: async (codes) => codes.map((code) => granted[code] ?? null) }, counter)
     expect((await access.tools()).off).toEqual([])
-    granted['IPFS_0_2'] = handleFor('IPFS_0_2', ['get', 'previewOpen', 'previewInspect', 'previewInspectFolder', 'add', 'keyCreate'])
+    granted['IPFS_0_2'] = handleFor('IPFS_0_2', ['get', 'previewOpen', 'add', 'keyCreate'])
     expect((await access.tools()).off).toEqual([{ code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' }])
   })
 

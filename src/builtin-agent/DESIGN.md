@@ -23,8 +23,8 @@ holds an image for a model that reads none is refused. The words of the transcri
 pictures counted by the length of their base64 text, stays within `MAX_REQUEST_BYTES`, under the one MiB a `respond` call may carry. A cut clears every
 picture of an earlier result before it touches anything else, since a picture of a site goes stale as soon as the site is fixed, and the note that replaces it
 says to call the tool again. Pictures are cleared only at a cut and never at another step, so the cut stays where it is across steps: a clear anywhere else
-would change an earlier message and end a Claude Code session. A task that looks at a site after every step cuts about as often as one that never does, apart
-from a look at every step, which `context-stability.test.ts` measures. The stored task and the Record keep the line the tool gave the card, never a byte
+would change an earlier message and end a Claude Code session. A task whose tool returns a picture after every step cuts about as often as one that never does, apart
+from a picture at every step, which `context-stability.test.ts` measures. No tool of the agent returns a picture now; the handling is kept for one that does. The stored task and the Record keep the line the tool gave the card, never a byte
 of a picture.
 
 **The cut stays where it is across steps, so the cache of a provider and a Claude Code session last.** A cut that took just what a

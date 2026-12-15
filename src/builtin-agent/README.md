@@ -7,7 +7,7 @@ session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as a
 and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), with no step or token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
+[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, and a `plan` tool, [`codes/`](codes/)), with no step or token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
 the start of each request and told to the model, and the tools stay the same ([`modes.ts`](modes.ts)). The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.

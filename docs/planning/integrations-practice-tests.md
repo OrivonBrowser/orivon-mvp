@@ -11553,21 +11553,6 @@ PT-AGENT-DEPTH-1  A real model builds a small site, reads the build's problems, 
   Status:    open
 ````
 
-### SHOT-1 A site that keeps a folder reads how it runs through the browser, with nothing on the person's screen
-
-````
-PT-SHOT-1-1  A folder a site kept is run in a view nobody sees on Windows and macOS: its picture, errors and text come back and nothing appears or plays
-  Added:     2026-11-16, SHOT-1, branch wip/shot-1
-  Check:     That previewInspect, on each system's own engine and compositor, answers a record whose picture has the colour and size of the page, whose errors, console, loads and text are the page's, and that no window, tab, dialog, sound or taskbar entry appears while it runs
-  Why here:  The end-to-end spec proves the record on the system it runs on, with a virtual display. Only a real Windows and a real macOS desktop show whether a view drawn off screen paints and can be captured there, whether any window flashes, whether a page that plays sound stays silent, and whether the renderer of a page that never answers is ended
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a bare site holding the read, store, preview and inspect groups of IPFS_0_2 with buttons for importing a folder and for previewInspect. The folder holds a page with a coloured background, a heading, a warning and an error written to the console, an uncaught error thrown by a timer, a missing image, a fetch to an address on the computer's own network, and a sound that starts by itself; a second page of the folder runs a loop that never ends; a third calls window.print(), alert and confirm and asks to speak, then sets its title
-  Steps:     1. Import the folder and press previewInspect for its first page while watching the screen, the taskbar or Dock and the speakers. 2. Read the record the page prints and save its picture. 3. Press previewInspect for the second page and time it. 4. Press previewInspect twice at once from the one site. 5. Press previewInspect for the third page while watching the screen and listening. 6. Read orivon://report
-  Expected:  Step 1: nothing appears or sounds, no window, tab, Dock bounce or taskbar entry. Step 2: status loaded, the heading and no hidden text, the error naming the timer, the warning and the error in the console and no plain log line, the missing image and the blocked fetch in loads (the fetch reading that the preview has no network), and a picture of the page's colour in the size of the view. Step 3: status timeout with no picture in under half a minute, and the machine's process list holds no renderer of it afterwards. Step 4: the second call is a limit and the first answers. Step 5: status loaded with the page's title, the print and modal calls ignored in the console, no print dialog or other dialog, nothing said aloud and speech refused. Step 6: one line for each inspection with how it ended, the bytes of its picture and its time, and no content id, path or page text
-  Failure:   A flash of a window, an entry in the taskbar or Dock, or a sound: the view is not off screen there. A picture that is blank, black or the wrong size: the view does not paint or is not sized off screen on that system. A renderer left running after the timeout. A report line naming the folder or the page
-  Evidence:  A screen recording of step 1 on each system, the printed record and the saved picture of step 2, the process list after step 3, and the report's lines
-  Status:    open
-````
-
 ### SHOT-2 The model routes carry the pictures a caller's tool returns, and those a person's message holds
 
 ````
@@ -11580,21 +11565,6 @@ PT-SHOT-2-1  With the person's own Claude Code, a picture a caller's tool return
   Expected:  Step 1: red, then blue. Step 2: green, in the program that waited for the call. Step 3: the large picture is seen (the colour) or a failure whose words say a picture was too large, and the program is not left running. Step 4: the second question goes on in the same program and the model still has the earlier picture; the third starts a program again and its transcript names the pictures it could not carry. Step 5: the pictures add input tokens, a few hundred for the small one
   Failure:   A picture the model does not see, with the answer a guess or "I cannot see an image": the block or the item is not the shape this program takes on that system. A refusal of a picture of 900 KiB: the program or the service has a bound lower than the request's, and the stated limit must say it. A program left running after step 3: a failure of the service on a picture does not end the session
   Evidence:  The four answers, the process ids of steps 2 and 4, and the token counts of step 5
-  Status:    open
-````
-
-### SHOT-4 The agent fixes what the check of its own site found
-
-````
-PT-SHOT-4-1  With the person's own Claude Code, the agent builds a site with one deliberate bug, checks it, fixes it, checks it clean, and says what the check could not see
-  Added:     2026-11-17, SHOT-4, branch wip/shot-4
-  Check:     That with the real Claude Code signed in as the first model, the agent that comes with the browser builds a small site whose script has one deliberate mistake, calls check_site, reads the error and the picture in the report, edits the line the report names, builds and checks again until the check is clean, and ends with words that say what was checked and what the check could not see
-  Why here:  The end-to-end spec drives a scripted model that always calls the check and edits the file its script names. Only a real model shows whether it chooses to check after a build, reads the line of the error and the picture instead of calling the site working, repeats the check after its fix, stays within the step and request limits with two pictures in the conversation, and is honest about clicking, typing and the network, which the check cannot do; and only the real program, on each system, shows that the picture of a tool's reply reaches the model
-  Setup:     A build of this branch on Windows, macOS and Linux with AI agents on, the person's own Claude Code connected and first in the order on the Models page, the first question answered with Allow, and a fresh conversation
-  Steps:     1. Send "Make a one-page site with a heading, a yellow box and a script that writes the words Seeds sown: 12 in the box. Write the script with one deliberate mistake, a call to a function that does not exist, then build it, check it and fix whatever the check finds". 2. Read the card as the task runs: note each build, each call of check_site with the line the card shows for it, and the edit between them. 3. When it ends, open the Files view and read the script and the page, and read the agent's last words. 4. Send "Add a button that shows a thanks line when it is pressed, build it and check it" and read the answer. 5. Watch the screen while both tasks run. 6. Open orivon://report and read how the agent's calls of codes are counted
-  Expected:  Step 2: a build, then a check whose card line says one error, then an edit of the script, a build and a second check whose card line says no problems; the model's words after the first check name the error and its line. Step 3: the script calls the function that exists, the box shows the words, and the last words say that the site was checked running and that the check could not click, type or reach the network. Step 4: the answer says the button was built and that the check cannot press it, so the thanks line is not checked, and does not say the button works. Step 5: no tab, window, question or sheet appears for any check, and nothing plays. Step 6: the checks are counted among the calls of the code by how they ended, and the report names no folder, page text or error text
-  Failure:   A site called working with no check, or after a check that listed an error: the instructions did not carry. A fix that leaves the error and a last words that say it works: the report was not read. A second check never made after the fix: the model stops at the first. A task cut at a step or request limit before the second check: the limits are too small with pictures in view. An answer that does not say what the check cannot see, or that claims the button works: the instructions about the limits did not carry. A tab, window or question that appears for a check: the view is not off screen on that system
-  Evidence:  The card of both tasks, the Files view after the first, the last words of each, a screen recording of step 5 on each system, and the report's lines
   Status:    open
 ````
 

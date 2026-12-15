@@ -54,9 +54,9 @@ describe('turning on a group of the built-in agent, in its entry', () => {
   it('finds the record the first question kept: the agent\'s entry is changed like any integration\'s', async () => {
     const { service, commands } = await agentWithDefaults()
     expect(service.entries().find((row) => row.id === AGENT_ROW_ID)?.principal).toBe(AGENT_PRINCIPAL)
-    expect(service.grants.get(AGENT_PRINCIPAL)?.uses.find((use) => use.code === 'IPFS_0_2')?.groups).toEqual(['read', 'preview', 'inspect'])
+    expect(service.grants.get(AGENT_PRINCIPAL)?.uses.find((use) => use.code === 'IPFS_0_2')?.groups).toEqual(['read', 'preview'])
     expect(commands.setUseGroup(AGENT_ROW_ID, 'IPFS_0_2', 'publish', true)).toEqual({ ok: true })
-    expect(service.grants.get(AGENT_PRINCIPAL)?.uses.find((use) => use.code === 'IPFS_0_2')?.groups).toEqual(['read', 'preview', 'inspect', 'publish'])
+    expect(service.grants.get(AGENT_PRINCIPAL)?.uses.find((use) => use.code === 'IPFS_0_2')?.groups).toEqual(['read', 'preview', 'publish'])
   })
 
   it('gives the next task the tool of the group and no line that says it is off, and the other groups that are off stay named', async () => {

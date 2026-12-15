@@ -86,7 +86,7 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
   })
 
   it.each([
-    ['IPFS_0_2', 'add', [new Uint8Array(1), 'a']], ['IPFS_0_2', 'pin', [CID]], ['IPFS_0_2', 'previewOpen', [CID]], ['IPFS_0_2', 'previewInspect', [CID]], ['IPFS_0_2', 'previewInspectFolder', [new Uint8Array(1)]], ['IPFS_0_2', 'importBegin', ['x', 1]],
+    ['IPFS_0_2', 'add', [new Uint8Array(1), 'a']], ['IPFS_0_2', 'pin', [CID]], ['IPFS_0_2', 'previewOpen', [CID]], ['IPFS_0_2', 'importBegin', ['x', 1]],
     ['SWARM_0_2', 'upload', [CID]], ['NAMES_0_2', 'resolve', ['name.eth']], ['ETH_NET_0_1', 'getBlockHeight', []],
     ['NO_SUCH_0_1', 'get', [CID]], ['IPFS_0_2', 'constructor', [CID]], ['IPFS_0_2', '__proto__', [CID]], ['IPFS_0_2', 'toString', [CID]]
   ])('leaves %s %s to the rule it has today', (code, fn, args) => {

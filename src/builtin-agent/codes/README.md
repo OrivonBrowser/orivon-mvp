@@ -5,8 +5,8 @@ asks to use, the hidden page asks `orivonIntegration.use` for the handle at the 
 tool per function of the group they allowed, written from the standard's own module: the parameter schema from the argument shapes,
 the description from the group's words and the module's description, the name from the code and the function. A code the person did
 not allow gives no handle and no tool, and the model is told in words which code it may not use and each group of a code that is off. A `plan` tool lets the agent put the
-calls it is about to make to the person before it makes them. Two more tools work on a folder of the workspace without the model handling its bytes: `keep_site` keeps it in the IPFS node through the
-code's own import calls, and `check_site` runs it in a view nobody sees and gives the model a report and a picture of what it showed.
+calls it is about to make to the person before it makes them. One more tool works on a folder of the workspace without the model handling its bytes: `keep_site` keeps it in the IPFS node through the
+code's own import calls.
 
 | File | Job |
 |---|---|
@@ -17,9 +17,8 @@ code's own import calls, and `check_site` runs it in a view nobody sees and give
 | `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees; the mark of a call the person said no to; and the code and function of each call of a plan, which the task keeps for its record |
 | `declines.ts` | The answers of the official codes that are the person's no, as a fixed table of code, function, result member and value, and the one question "is this answer one of them" |
 | `tools.ts` | The tools of one code: the argument check before any call, the call, and how it is counted |
-| `site-folder.ts` | What the two tools that send a folder share: which folder, whether it fits what the browser takes, and the CAR the page makes of it |
+| `site-folder.ts` | What the tool that sends a folder uses: which folder, whether it fits what the browser takes, and the CAR the page makes of it |
 | `keep-site.ts` | The `keep_site` tool: sends the CAR of a folder of the workspace with `importBegin`, `importChunk` and `importEnd` through the code's handle |
-| `check-site.ts` | The `check_site` tool: sends the CAR of a folder to the code's `previewInspectFolder`, and answers a short report and the picture it made |
 | `plan-tool.ts` | The `plan` tool: the steps handed unchanged to the browser, and what each answer of the person means to the model |
 | `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, the codes that are not allowed, and the groups that are off |
 | `counts.ts` | Counts of calls by code and outcome and of plans by outcome, kept in the agent's session for a bug report |
@@ -27,7 +26,7 @@ code's own import calls, and `check_site` runs it in a view nobody sees and give
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the counts take the storage they are given and run under
 `fake-indexeddb`. Durable: the module of a code is its standard, not an engine's API.
 
-**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` and `check_site` read and the name of the folder a build writes; [`../../protocols/ipfs/folder-car.ts`](../../protocols/ipfs/folder-car.ts) for the CAR of a folder;
+**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../protocols/ipfs/folder-car.ts`](../../protocols/ipfs/folder-car.ts) for the CAR of a folder;
 [`../../standards/`](../../standards/) for the JSON modules the tools are made from;
 [`../../broker/policy/`](../../broker/policy/) for the code grammar, the shape language's checker and its quantity expression, so a
 tool refuses an argument in the words and by the rule the browser would; the tool type of `@earendil-works/pi-agent-core`.
@@ -120,18 +119,3 @@ that keeps files off gives the model neither. Its bounds come from the code's ow
 largest part `importChunk` carries) and the workspace's file count, and a folder past either is refused in words before any call. The model is
 answered with the content id, the number of files and their bytes, and the card with the numbers alone. Each call is counted under the code like
 any other call of it, and the node's answer is held to what was sent (the bytes it counted, the content id it kept) before the folder is called kept.
-
-**`check_site` looks at a site without keeping it, so the person is asked nothing, and the picture goes to the model only if the model can read one.** A
-look that kept the folder first would be three calls that write, each its own sheet, every time the model looked again after a fix; so the tool
-hands the CAR it made to `previewInspectFolder`, which takes the folder inline, runs it with no network in a view that is never shown, and keeps,
-pins and writes nothing. Its bound on the CAR's bytes is read from the code's own definition, and its bound on the CAR's blocks is the one the browser applies; a folder past either is refused before any call, in
-words that give its size and the bound and say to make the built folder smaller, never by falling back to keeping it. An answer of `invalid` for a folder the page built names those bounds too. The tool is offered only beside that function, and in
-its place the model is not given the code's own `previewInspect` and `previewInspectFolder`: one way to look at a site, whose picture reaches the model
-as a picture and not as the count of the bytes it is made of. The model reads a short report: what the page threw, the console's warnings and errors and
-the loads that failed or were turned away (each list bounded, each line cut, and a count of what was left out), the title, an excerpt of the visible text, the
-size of the picture, and a closing sentence that the check shows the page as it loads and cannot click, type or scroll, show a dialog (a call to `alert`, `confirm`
-or `prompt` is ignored and only shows in the console) or see anything that needs the network. A load turned away because the view has no network is said to be a limit of the check, so the model does not chase it, and a file the folder lacks is
-said to be a bug. The report and the picture are data the page produced, so the loop wraps them like any other result. The picture is passed on only when it
-is a PNG or JPEG of at most the bound the code states; anything else is left out and the report says so. The card is one line, `checked: loaded, 2 errors, 1
-console error`, or `checked: loaded, no problems`; the Record and the stored task keep that line and never a byte of the picture.
-

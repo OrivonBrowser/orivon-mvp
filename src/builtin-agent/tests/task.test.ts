@@ -179,8 +179,8 @@ describe('a tool whose result carries a picture', () => {
 
   it('keeps no byte of the picture in the record, only the line the tool gave for the card, or the words when it gave none', async () => {
     for (const details of [{ card: 'checked: loaded, no problems' }, {}]) {
-      const looked = fakeTool('check_site', 'Looked at site/dist running. The page loaded.', { details, picture: PICTURE })
-      const run = begin([{ calls: [{ id: 'c1', name: 'check_site' }] }, { text: ['ok'] }], { tools: [looked.tool] })
+      const looked = fakeTool('look', 'Looked at site/dist running. The page loaded.', { details, picture: PICTURE })
+      const run = begin([{ calls: [{ id: 'c1', name: 'look' }] }, { text: ['ok'] }], { tools: [looked.tool] })
       const { task } = await run.task.done
       expect(JSON.stringify(task)).not.toContain('QUJD')
       expect(JSON.stringify(run.records)).not.toContain('QUJD')
@@ -190,18 +190,18 @@ describe('a tool whose result carries a picture', () => {
   })
 
   it('hands the next step the picture, which the transcript keeps for the request to carry', async () => {
-    const looked = fakeTool('check_site', 'report', { details: { card: 'checked: loaded, no problems' }, picture: PICTURE })
-    const run = begin([{ calls: [{ id: 'c1', name: 'check_site' }] }, { text: ['ok'] }], { tools: [looked.tool] })
+    const looked = fakeTool('look', 'report', { details: { card: 'checked: loaded, no problems' }, picture: PICTURE })
+    const run = begin([{ calls: [{ id: 'c1', name: 'look' }] }, { text: ['ok'] }], { tools: [looked.tool] })
     await run.task.done
     const result = run.stream.seen[1]?.find((message) => message.role === 'toolResult')
     expect(result?.role === 'toolResult' ? result.content.map((part) => part.type) : []).toEqual(['text', 'image'])
   })
 
   it('keeps every picture while the model cannot read them, and bounds what a request carries when it can, the newest one always staying', async () => {
-    const looks = Array.from({ length: 8 }, (_, step) => ({ calls: [{ id: `c${String(step)}`, name: 'check_site' }] }))
+    const looks = Array.from({ length: 8 }, (_, step) => ({ calls: [{ id: `c${String(step)}`, name: 'look' }] }))
     const picture = 'A'.repeat(200 * 1024)
     for (const images of [false, true]) {
-      const looked = fakeTool('check_site', 'report', { picture })
+      const looked = fakeTool('look', 'report', { picture })
       const stream = scripted([...looks, { text: ['done'] }])
       const task = startTask({ id: 't1', after: 0, history: [], streamFn: stream.fn, tools: [looked.tool], now: () => 1, delta: () => {}, changed: () => {}, images }, 'look')
       await task.done

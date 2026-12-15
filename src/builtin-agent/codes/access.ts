@@ -6,10 +6,8 @@ import type { AgentMode, AgentPlanStep, CodeHandle } from '../../contracts/index
 import type { StandardModule } from '../../standards/module-format.js'
 import type { ToolAsks } from '../modes.js'
 import type { CodeCounter } from './counts.js'
-import { CHECKED_FUNCTIONS, checkSiteTool } from './check-site.js'
 import { KEEP_CODE, keepSiteAsks, keepSiteTool } from './keep-site.js'
 import { moduleOf } from './modules.js'
-import { toolNameOf } from './names.js'
 import { createPlanTool } from './plan-tool.js'
 import type { FolderSource } from './site-folder.js'
 import { toolsOfCode } from './tools.js'
@@ -79,12 +77,6 @@ export function createCodeAccess (surface: CodeSurface | undefined, counter: Cod
           made.tools.push(keep)
           const kept = keepSiteAsks(keep)
           if (kept !== undefined) asks.set(keep.name, kept)
-        }
-        const check = code === KEEP_CODE && files !== undefined ? checkSiteTool(handle, module, { files, counted: counter.call }) : null
-        if (check !== null) {
-          // One way to look at a site: the calls of the code that the tool makes for the model are not also its own tools.
-          const own = new Set(CHECKED_FUNCTIONS.map((fn) => toolNameOf(code, fn)))
-          made.tools.splice(0, made.tools.length, ...made.tools.filter((tool) => !own.has(tool.name)), check)
         }
         if (made.tools.length > 0) allowed.push(code)
         tools.push(...made.tools)
