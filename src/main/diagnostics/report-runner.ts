@@ -31,6 +31,7 @@ import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
 import { siteLimitReading } from './site-limit-hook.js'
+import { pinFormatReadingNow } from './pin-format-hook.js'
 import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
@@ -156,6 +157,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
       walletSends: sendReading(),
+      pinFormat: pinFormatReadingNow(),
       promptApi: promptApiReading()
     },
     networks: networkReadings(),

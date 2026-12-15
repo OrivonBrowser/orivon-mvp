@@ -1,9 +1,9 @@
 # ADR-TBD: An installed app's pin names its content by identity and record type
 
-- **Status:** proposed; *provisional* until the owner chooses how the pins already on disk are moved to the new shape (below)
+- **Status:** proposed
 - **Date:** 2026-12-11
 - **Type:** architecture
-- **Decided by:** AI recommendation; the owner's call on moving existing pins is open, and the shape is the same for either answer
+- **Decided by:** AI recommendation for the shape; the owner for moving the pins already on disk (2026-12-15): every stored pin is rewritten once at the first start of the version that holds this decision, all or none and reported, and a Swarm pin reads as followed content until an install of its record finds out
 - **Builds on:** [`ADR-TBD-a-record-type-says-how-a-names-records-of-it-read.md`](ADR-TBD-a-record-type-says-how-a-names-records-of-it-read.md) (the record types and the identifier forms a pin's identity is checked against), [`ADR-0009`](ADR-0009-the-bundle-hash-is-an-app-s-content-identity.md) (the pin)
 
 ## Decision
@@ -70,13 +70,42 @@ checks, so a pin written before loads exactly as it did and is never held to rul
 
 ## The one-time rewrite
 
-*To be completed when the rewrite is built:* every stored pin, pending consent and kept tree in schema 1 is rewritten once, all or none, with its
-marker, its retries, what it reports, and what an older build does after it. The files are the apps' (`apps/<origin hash>/pin.json` and
-`pending.json`) and the integrations' bundle store's (`integrations/bundles/<site hash>/pin.json` and `kept/<digest>/pin.json`).
+At the first start of this version, before any installed app is served again, every stored pin, pending consent and kept tree still in schema 1 is rewritten to schema 2, once, all or none. The files are the apps'
+(`apps/<origin hash>/pin.json` and `pending.json`) and the integrations' bundle store's (`integrations/bundles/<site hash>/pin.json` and, for each earlier tree a record still names,
+`integrations/bundles/<site hash>/kept/<digest>/pin.json`); the one marker, `apps/pin-format.json`, serves both. Nothing is read from the network, and a file already in schema 2 is left as it is.
+
+- **Judge.** Every file still in schema 1 is read and translated first, which writes nothing: through the same reader the loader uses, `schema` becomes 2 and `content` takes the strict shape; every other field stays as it
+  was. A content id that fits no form of its type (a schema 1 pin took up to 201 characters, a form of a record type is bounded to 128 in all) stops the run here, after every file has been read, so that a run that
+  cannot finish costs reads only. The marker says `failed` with the number of tries and `unfit`, the log says how many files of each kind (an app's pin, a consent waiting, a pin of the integrations' bundle store, a
+  pin of an earlier tree it keeps) and the report counts them. The tries are not limited: each start reads every file and writes none, until each such file is updated, installed again or removed, and meanwhile every
+  app loads from its file as it was, since readers take both schemas. A file that is no record in any schema this build reads (not JSON, another version's schema, no origin) is not a failure: it is left as it is and
+  counted.
+- **Stage.** Only when every file has a translation, each translation is written beside its file as `<file>.next`, flushed, and read back with the schema 2 reader. A file that cannot be read or written, or that changed
+  while the run read the others, stops the run: every `.next` of the run is removed, the marker says `failed` with the number of tries and a closed reason, and no file has changed. This holds for any failure before the
+  marker says `committing`, a failure to write that marker included.
+- **Commit.** The marker says `committing`, then each `.next` is renamed over its file (one atomic rename each; the earlier file goes only now), but only when the file still holds what the `.next` was made from: at each
+  rename the file is read again and translated, and the result is compared with the `.next`. A file written since (an app settled, updated or put back from a kept tree) is staged again from what it holds now; a file that is
+  gone (its app was deleted) or is already in schema 2 has its `.next` removed and nothing is renamed, so a newer write is never overwritten and the pin of a deleted app is never put back; a file that now fits no form stops
+  the run as `unfit`. Then the marker says `done`. A rename that fails stops the run as `commit`: the marker says `failed` and the `.next` files not yet renamed are removed, and the next start judges what is left. A crash while
+  staging leaves `.next` files and no `committing`: the next start removes them and starts over. A crash while committing leaves `committing`: the next start commits the `.next` files left by the same rule and writes `done`.
+- **Never twice.** With `done` the start reads nothing. A schema 1 file written afterwards (an older build after a downgrade) is read through the table and is rewritten when its app is next installed or updated.
+- **While it runs**, every write of a pin or a pending consent over the apps' folders and the bundle store waits for it, and so does everything that moves, keeps or removes a tree of the bundle store (a pin, a restore,
+  a prune, a settle, a release) and the removal of an app's folder of records (deleting an app's data), so no install, update, shelve or delete interleaves. A write that began before the run did is the one thing this wait
+  cannot hold back, and the check at each rename covers it. The listings of the pins and the consents read `pin.json` and `pending.json` of each folder only: the marker, a file at the root of
+  `apps/`, and `.next` files are no pin and no consent, to this build and to an earlier one.
+- **Feeds.** A schema 1 pin of the Swarm kind cannot say whether its address is a feed's: schema 1 wrote the same word for a fixed address and a feed, and the browser reads nothing from the network at start to find out. The
+  rewrite writes it as followed content (`followed`), the weaker claim, so that no word of it says "fixed" for content that may move; the table `pin-format-1.json` carries the mark, and a pin of schema 1 that is read
+  before the rewrite or after a downgrade reads the same. The next install of the record writes the claim as that install finds it (fixed, or followed); a name check that finds nothing new never changes it. A
+  schema 2 pin is left as it is: it says what its own install found.
+- **After it, an older build** finds the files as the section "Consequences" says: it reads no pin in schema 2, asks the update question at each app's next visit, and deletes a pending consent it cannot read. It never
+  reads `pin-format.json` or a `.next` file.
+- **Reported.** `orivon://report` states, under `browser.pinFormat`, the state (`idle`, `running`, `done`, `failed`), the number of tries, a closed reason for a try that did not finish (`unreadable`, `unfit`,
+  `unwritable`, `changed`, `commit`, `other`), the files rewritten in this run, the files left as they are because this build reads them in no schema, the files read in the earlier form in this run and, for a try that
+  stopped as `unfit`, how many files of each of four kinds (`pin`, `pending`, `bundle`, `kept`) fit no form; never an app, an address or a path.
+- **Cost.** Once per profile: small JSON files, no hashing, and the one start that rewrites reads and writes each file once more than a start that does not.
 
 ## Reversibility
 
 - **Cost to reverse:** moderate. Pins written in schema 2 would need the schema 1 shape written back, and an older build reads a schema 2 pin only
   after it asks the update question once for each app.
-- **What would make us revisit:** the owner answering that pins already on disk are rewritten differently (all at once at the first start, or never),
-  or a kind of content the `cid` form cannot name being installed.
+- **What would make us revisit:** a kind of content the `cid` form cannot name being installed, or the schema 1 reading being removed (after which the files this rewrite did not reach take the update question).

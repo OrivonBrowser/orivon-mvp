@@ -20,6 +20,7 @@ import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
 import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
 import { listOriginsWithRecord } from './list-records.js'
+import { noteIfEarlierForm, whenPinFormatSettled } from './pin-format.js'
 import { renameOver } from './rename-over.js'
 import { parsePending } from '../pending-consent.js'
 
@@ -286,7 +287,9 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
         return {}
       }
       try {
-        return JSON.parse(text) as unknown
+        const parsed = JSON.parse(text) as unknown
+        noteIfEarlierForm('pin', pinPath(appsDir, origin), parsed)
+        return parsed
       } catch {
         // Corrupt/truncated JSON: same reasoning as the non-ENOENT read
         // failure above -- a file that exists but does not parse is not
@@ -295,6 +298,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       }
     },
     writePin: async (origin: string, record: PinRecord) => {
+      await whenPinFormatSettled(appsDir)
       await writeAtomically(appsDir, origin, pinPath(appsDir, origin), new TextEncoder().encode(JSON.stringify(record)))
     },
     readUpdateCheck: async (origin) => {
@@ -437,19 +441,27 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
     listPinnedOrigins: async () => await listOriginsWithRecord(appsDir, 'pin.json', (parsed) => parsePinRecord(parsed)?.origin),
     readPending: async (origin) => {
       try {
-        return JSON.parse(await readFile(pendingPath(appsDir, origin), 'utf8')) as unknown
+        const parsed = JSON.parse(await readFile(pendingPath(appsDir, origin), 'utf8')) as unknown
+        noteIfEarlierForm('pending', pendingPath(appsDir, origin), parsed)
+        return parsed
       } catch {
         return undefined
       }
     },
     writePending: async (origin, record) => {
+      await whenPinFormatSettled(appsDir)
       await writeOrRemove(appsDir, origin, pendingPath(appsDir, origin), record)
     },
     listPendingOrigins: async () => await listOriginsWithRecord(appsDir, 'pending.json', (parsed) => parsePending(parsed)?.read.canonicalOrigin)
   }
 }
 
+/** The folder a profile's apps are pinned in: one folder for each. */
+export function appsDirectoryOf (userDataPath: string): string {
+  return join(userDataPath, 'apps')
+}
+
 /** The storage of the apps a profile pins: one folder for each, below the profile's `apps/`. */
 export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
-  return nodeLoaderStorageIn(join(userDataPath, 'apps'))
+  return nodeLoaderStorageIn(appsDirectoryOf(userDataPath))
 }
