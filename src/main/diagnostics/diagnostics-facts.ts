@@ -337,12 +337,15 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section. */
+/** The earlier version's switches of the light clients: nothing writes them now (the package's row is the live switch, and the report's `networks` block states it), so each reads its default, or the switch as it stood when the carry read it. The `Carried` flags beside them stay stated. */
+const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient', 'web3.nodeLightClient']
+
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section; and not the earlier version's two switches of the light clients, which nothing writes now, so the package's section states whether its light client has started and the `networks` block whether its row is on. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
-  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers'))
+  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]
 
 export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {

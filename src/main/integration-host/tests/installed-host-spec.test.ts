@@ -189,9 +189,9 @@ describe('installedHostSpec for an AI agent', () => {
 describe('checkedHostSpec', () => {
   it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with the network its declaration declares and no reach', () => {
     expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)).toEqual({
-      principal,
+      principal: testPrincipal(ORIGIN, 'node'),
       origin: ORIGIN,
-      declarationId: 'node',
+      declarationId: `node${TEST_HOST_MARK}`,
       kind: 'install-check',
       allowedInPrivate: false,
       background: false,
@@ -233,15 +233,15 @@ describe('checkedHostSpec', () => {
   })
 })
 
-describe('checkedHostSpec for the test of an update', () => {
-  const testOf = (id: string): ReturnType<typeof checkedHostSpec> => checkedHostSpec(ORIGIN, { ...node, id }, BUNDLES, HASH, undefined, undefined, true)
+describe('checkedHostSpec\'s test principal', () => {
+  const testOf = (id: string): ReturnType<typeof checkedHostSpec> => checkedHostSpec(ORIGIN, { ...node, id }, BUNDLES, HASH)
 
   it('has a principal and a session id of its own, no declaration\'s: the declaration\'s id and the mark no declaration id holds', () => {
     const own = testOf('node')
-    const installed = checkedHostSpec(ORIGIN, node, BUNDLES, HASH)
     expect(own?.kind).toBe('install-check')
     expect(own?.principal).toBe(testPrincipal(ORIGIN, 'node'))
-    expect(own?.principal).not.toBe(installed?.principal)
+    expect(own?.principal).not.toBe(integrationPrincipal(ORIGIN, 'node'))
+    expect(own?.principal).not.toBe(specOf(rows())?.principal)
     expect(own?.declarationId).toBe(`node${TEST_HOST_MARK}`)
     expect(integrationPrincipal(ORIGIN, own?.declarationId ?? '')).toBeNull()
     expect(parsePrincipal(own?.principal ?? '')).toBeNull()
@@ -264,8 +264,9 @@ describe('checkedHostSpec for the test of an update', () => {
     const own = testOf('node')
     const kinds = ['installed', 'on-the-fly', 'install-check'] as const
     for (const declared of ['node', 'node.under-test', 'node-under-test', 'node-test', 'nodetest']) {
-      const rival = checkedHostSpec(ORIGIN, { ...node, id: declared }, BUNDLES, HASH)
-      expect(rival?.principal, declared).not.toBe(own?.principal)
+      const rival = integrationPrincipal(ORIGIN, declared)
+      expect(rival, declared).not.toBe(own?.principal)
+      if (declared !== 'node') expect(testOf(declared)?.principal, declared).not.toBe(own?.principal)
       for (const kind of kinds) expect(partitionsOfKind(kind, ORIGIN, declared), `${kind} ${declared}`).not.toContain(partitionOfKind('install-check', ORIGIN, own?.declarationId ?? ''))
     }
     expect(integrationPrincipal(ORIGIN, 'node.under-test')).not.toBe(own?.principal)
@@ -280,7 +281,46 @@ describe('checkedHostSpec for the test of an update', () => {
 
   it('has none for an id or an origin that cannot name a host', () => {
     expect(testOf('not an id!')).toBeNull()
-    expect(checkedHostSpec('not an origin', node, BUNDLES, HASH, undefined, undefined, true)).toBeNull()
+    expect(checkedHostSpec('not an origin', node, BUNDLES, HASH)).toBeNull()
+  })
+})
+
+describe('checkedHostSpec, which has no way to name an installed principal', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: ['CALC_0_1@site.example'], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
+  const calc = (code: string): readonly string[] => code === 'CALC_0_1@site.example' ? ['add'] : []
+  const folder = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+
+  it('builds the test principal for every kind of host it builds and every origin and id, never the principal an installed integration or the site\'s own copy of it has', () => {
+    let built = 0
+    for (const origin of [ORIGIN, folder, 'https://other.example']) {
+      for (const id of ['node', 'a', 'node.under-test', 'node-test', 'a'.repeat(64)]) {
+        for (const declaration of [{ ...node, id }, { ...source, id }, { ...wasm, id }] as const) {
+          const spec = checkedHostSpec(origin, declaration, BUNDLES, HASH, calc)
+          if (spec === null) continue
+          built += 1
+          const label = `${origin} ${declaration.type} ${id}`
+          expect(spec.kind, label).toBe('install-check')
+          expect(parseTestPrincipal(spec.principal), label).toEqual({ origin, declarationId: id })
+          expect(parsePrincipal(spec.principal), label).toBeNull()
+          expect(spec.principal, label).not.toBe(integrationPrincipal(origin, id))
+          expect(spec.declarationId, label).toBe(`${id}${TEST_HOST_MARK}`)
+          expect(integrationPrincipal(origin, spec.declarationId), label).toBeNull()
+          expect(partitionOfKind('install-check', origin, spec.declarationId), label).not.toBeNull()
+          expect(partitionOfKind('install-check', origin, spec.declarationId), label).not.toBe(partitionOfKind('installed', origin, id))
+          expect(partitionOfKind('install-check', origin, spec.declarationId), label).not.toBe(partitionOfKind('on-the-fly', origin, id))
+        }
+      }
+    }
+    expect(built).toBeGreaterThan(30)
+  })
+
+  it('takes no argument that asks for the installed one: a seventh argument is refused by the type and changes nothing', () => {
+    // @ts-expect-error a check cannot ask to run under the installed integration's principal, so this fails to compile when a parameter that could comes back
+    const asked = checkedHostSpec(ORIGIN, node, BUNDLES, HASH, undefined, undefined, false)
+    expect(asked?.principal).toBe(testPrincipal(ORIGIN, 'node'))
+    expect(asked?.principal).not.toBe(integrationPrincipal(ORIGIN, 'node'))
+    expect(asked?.declarationId).toBe(`node${TEST_HOST_MARK}`)
   })
 })
 
@@ -290,7 +330,8 @@ describe('checkedHostSpec for a data source that runs as a page', () => {
 
   it('is a host with no network that answers the functions of the gather group, never the fetch group the browser answers itself', () => {
     expect(checkedHostSpec(ORIGIN, source, BUNDLES, HASH, functionsAnsweredBy(registry))).toMatchObject({
-      principal: integrationPrincipal(ORIGIN, 'source'),
+      principal: testPrincipal(ORIGIN, 'source'),
+      declarationId: `source${TEST_HOST_MARK}`,
       kind: 'install-check',
       egress: false,
       provides: { DATA_GATHERING_0_1: ['mount', 'read', 'report'] },
@@ -396,9 +437,9 @@ describe('checkedHostSpec for a component', () => {
 
   it('is the host document of its own over the bundle just pinned, with no network granted and none asked for, its sockets refused', () => {
     expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({
-      principal: integrationPrincipal(ORIGIN, 'wasm'),
+      principal: testPrincipal(ORIGIN, 'wasm'),
       origin: ORIGIN,
-      declarationId: 'wasm',
+      declarationId: `wasm${TEST_HOST_MARK}`,
       kind: 'install-check',
       allowedInPrivate: false,
       background: false,

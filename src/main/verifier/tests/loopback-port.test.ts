@@ -190,3 +190,20 @@ describe('the ports installed integrations declare to listen on', () => {
     expect(fresh.routePort('nym')).not.toBe(verifier)
   })
 })
+
+describe('the ports the verifier holds now', () => {
+  it('are the ones chosen so far, and reading them chooses none and names no node\'s', async () => {
+    vi.resetModules()
+    const fresh = await import('../loopback-port.js')
+    expect(fresh.chosenVerifierPorts().size).toBe(0)
+    const node = fresh.nodePort('read-without-choosing')
+    expect(fresh.chosenVerifierPorts().size).toBe(0)
+    const own = fresh.loopbackPort()
+    expect(fresh.chosenVerifierPorts()).toEqual(new Set([own]))
+    const nym = fresh.routePort('nym')
+    expect(fresh.chosenVerifierPorts()).toEqual(new Set([own, nym]))
+    expect(fresh.chosenVerifierPorts().has(node)).toBe(false)
+    expect(fresh.verifierPorts()).toEqual(new Set([own, nym, fresh.routePort('socks5'), fresh.routePort('integration')]))
+    expect(fresh.chosenVerifierPorts()).toEqual(fresh.verifierPorts())
+  })
+})

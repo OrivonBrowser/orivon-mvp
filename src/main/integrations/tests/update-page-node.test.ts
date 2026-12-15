@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, testPrincipal } from '../../../broker/policy/principal.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
-import type { NodeHosting, StartedNode } from '../node-hosting.js'
+import type { NodeHosting } from '../node-hosting.js'
+import { recordedHosting } from './check-hosting-rig.js'
+import type { RecordedHosting } from './check-hosting-rig.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
@@ -19,15 +21,9 @@ const files = { 'node.html': '<!doctype html><title>node</title>' }
 const nextFiles = { 'node.html': '<!doctype html><title>node, new</title>' }
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 
-/** A host that answers the vectors that can be tried without a network the way a correct node does. */
-function hosting (): NodeHosting & { readonly start: ReturnType<typeof vi.fn<NodeHosting['start']>> } {
-  return {
-    start: vi.fn(async (): Promise<StartedNode> => ({
-      ok: true,
-      invokeFor: (): ConformanceInvoke => async (fn) => { throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' }) },
-      end: async () => {}
-    }))
-  }
+/** A host that answers the vectors that can be tried without a network the way a correct node does, and records the principal each check starts and ends under. */
+function hosting (): RecordedHosting {
+  return recordedHosting((): ConformanceInvoke => async (fn) => { throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' }) })
 }
 
 /** The site installed with its search engine and its node, then serving a version that asks for more and carries other files. */
@@ -97,10 +93,16 @@ describe('an update of a site that offers an integration that runs as a page', (
     const nodes = hosting()
     const { up } = await installedThenServing(nodes)
     nodes.start.mockClear()
+    nodes.specs.length = 0
+    nodes.ended.length = 0
 
     await up.updates.check(ORIGIN)
 
-    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ underTest: true })
+    // The one host the check starts is the test principal's, which is cleared before it starts and ended after it: the installed node's principal is never started, cleared or ended.
+    expect(nodes.specs.map((spec) => spec.principal)).toEqual([testPrincipal(ORIGIN, 'node')])
+    expect(nodes.specs.map((spec) => spec.kind)).toEqual(['install-check'])
+    expect(nodes.ended).toEqual([testPrincipal(ORIGIN, 'node'), testPrincipal(ORIGIN, 'node')])
+    expect(nodes.ended).not.toContain(principalOf('node'))
   })
 
   it('stops before it pins anything when a host will not stop', async () => {
