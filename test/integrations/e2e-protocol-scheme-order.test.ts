@@ -1,7 +1,7 @@
-// The person orders the schemes that share an identity, in the real shell. The IPFS package serves `ipfs://` and `ipns://`, which name the same kind of content (the identity `ipfs`), and a second
+// The person orders the schemes that share an identity, in the real shell. The IPFS package serves `ipfs://`, `ipns://` and `ipfskept://`, which name the same kind of content (the identity `ipfs`), and a second
 // protocol installed from a site serves `fixcid://` under that identity. The first of them in the person's order is the one a `cid:` mark's content is read through: a page granted `trust.score` asks
 // for the mark of a content id, and the content store the browser reads is asked for the id's manifest while the browser's own scheme is first, and not once the person has put the installed one first.
-// The Protocols page lists the three where two or more share an identity and moves a scheme by the keyboard; the order is the same after a restart. The sites are the fixtures of
+// The Protocols page lists them where two or more share an identity and moves a scheme by the keyboard; the order is the same after a restart. The sites are the fixtures of
 // test/apps/integrations/fixture-protocol/, the content store the web3 update rig's.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-scheme-order.test.ts
@@ -83,7 +83,8 @@ it('the schemes that share an identity are one list the person orders: the first
       await openFromIndex(page, 'Protocols')
       await page.waitForSelector('section.scheme-order .scheme-order-row')
       const before = await listed(page)
-      check(`the page lists the three schemes, the installed one last (${before.join(' | ')})`, before.length === 3 && before[2] === `${NAME} ${SCHEME}://` && before.slice(0, 2).every((line) => /(ipfs|ipns):\/\/$/.test(line)))
+      const own = before.slice(0, -1)
+      check(`the page lists the schemes of the IPFS package, then the installed one last (${before.join(' | ')})`, own.length >= 2 && before[own.length] === `${NAME} ${SCHEME}://` && own.every((line) => /(ipfs|ipns|ipfskept):\/\/$/.test(line)))
       check('and says the first is the one taken at its word', (await page.locator('section.scheme-order').innerText()).includes('taken at its word'))
       const title = (await page.locator('section.scheme-order h4.group-head').first().textContent())?.trim()
       check(`the group is titled by the name of its record type (${String(title)})`, title === 'IPFS content')
@@ -91,10 +92,10 @@ it('the schemes that share an identity are one list the person orders: the first
 
       // ---- 3. the person puts the installed one first, by the keyboard on its grip ----
       const grip = page.locator('section.scheme-order .scheme-order-row', { hasText: `${SCHEME}://` }).locator('.drag-grip')
-      for (let step = 0; step < 2; step += 1) {
+      for (let step = 0; step < own.length; step += 1) {
         await grip.focus()
         await page.keyboard.press('Alt+ArrowUp')
-        check(`the list moves the installed scheme up one place (${String(step + 1)})`, await waitFor(async () => (await listed(page)).findIndex((line) => line.endsWith(`${SCHEME}://`)) === 1 - step, 20_000))
+        check(`the list moves the installed scheme up one place (${String(step + 1)})`, await waitFor(async () => (await listed(page)).findIndex((line) => line.endsWith(`${SCHEME}://`)) === own.length - 1 - step, 20_000))
       }
       check(`the installed scheme is first (${(await listed(page)).join(' | ')})`, (await listed(page))[0] === `${NAME} ${SCHEME}://`)
       await shoot(app, chrome, page, 'protocol-scheme-order-after')
