@@ -195,6 +195,20 @@ describe('the content-settings installer', () => {
       }
     })
 
+    it('loads a page with its scripts blocked when the site\'s rule cannot be read, and says so by a closed word without the message', () => {
+      const { store } = rig()
+      store.set(SITE, 'javascript', 'block')
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const current = { responseHeaders: { 'Content-Type': ['text/html'] } }
+      const answered = headersHandler()({ resourceType: 'mainFrame', get url (): string { throw new TypeError('https://private.example/secret-path is unreadable') } }, current) as { responseHeaders: Record<string, string[]>, cancel?: boolean }
+      expect(answered.cancel).toBeUndefined()
+      expect(answered.responseHeaders['Content-Security-Policy']).toEqual([SCRIPT_BLOCK_POLICY])
+      expect(said).toHaveBeenCalledTimes(1)
+      expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+      expect(String(said.mock.calls[0]?.[0])).not.toContain('private.example')
+      said.mockRestore()
+    })
+
     it('follows a changed default on the next response', () => {
       const { values, changeSetting } = rig({ 'sites.javascript': 'block' })
       const current = { responseHeaders: {} }

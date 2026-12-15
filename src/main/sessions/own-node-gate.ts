@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { Subsystem } from '../registry.js'
 import { interfaceAddresses, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -35,12 +36,13 @@ function apply (target: Session): void {
   handles.delete(target)
   const place = ownNodePlace()
   if (place === undefined) return
+  const cancelled = createCancelLog('[own-node-gate] a request could not be judged, so it was cancelled')
   handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) => {
     try {
       return reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
-      console.error('[own-node-gate] a request could not be judged, so it was cancelled', error)
+      cancelled(error)
       return { ...current, cancel: true }
     }
   }))

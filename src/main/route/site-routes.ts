@@ -2,6 +2,7 @@
 // `leaving-routes.ts` does, and a caller asks per navigation, so a switch flipped meanwhile is followed.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { canTunnel, isProfilePartition, profileOfPartition, profilePartitionFor } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { TunnelKind } from './route-state.js'
@@ -86,6 +87,8 @@ export function mustLeaveSession (url: string, session: LoadingSession, servedFr
   return wanted !== undefined && session.via !== 'held' && session.via !== wanted
 }
 
+const mainFrameFailed = createCancelLog('[route] a main-frame load could not be judged against its session, so it was cancelled')
+
 /**
  * The answer of a session's main-frame guard: a cancel when `mustLeave` says the load belongs to another session, and when it cannot
  * say. The composer takes a handler that fails for "no opinion", which is a pass, so a guard that cannot tell cancels itself.
@@ -94,7 +97,7 @@ export function mainFrameGuardAnswer<Current> (mustLeave: () => boolean, current
   try {
     return mustLeave() ? { cancel: true } : current
   } catch (error) {
-    console.error('[route] a main-frame load could not be judged against its session, so it was cancelled', error)
+    mainFrameFailed(error)
     return { cancel: true }
   }
 }

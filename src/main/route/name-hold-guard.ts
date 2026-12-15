@@ -2,6 +2,7 @@
 // path that its own script does not send to the name front (`name-fence.ts` says which), since the computer's proxy or DNS would take it.
 // Pure: no `electron`, the sessions are handed in.
 
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import type { WebRequestOwner } from '../sessions/web-request-owner.js'
@@ -46,6 +47,7 @@ export interface NameHoldGuardOptions {
 export function createNameHoldGuard<Target extends object> (holds: (target: Target, host: string) => Hold | undefined, ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>, options: NameHoldGuardOptions = {}): NameHoldGuard<Target> {
   const log = options.log ?? ((line: string) => { console.warn(line) })
   const cap = new MinuteCap({ ...options.clock, limit: HELD_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more loads of names held back in the last minute`) } })
+  const cancelled = createCancelLog('[route] a request for a name that may be held could not be judged, so it was cancelled')
   const attached = new WeakSet<Target>()
   /** The hold on a request for `url` in `target`, or undefined when the request is for a name the session carries or for none this holds. */
   const heldIn = (target: Target, url: string): Hold | undefined => {
@@ -76,7 +78,7 @@ export function createNameHoldGuard<Target extends object> (holds: (target: Targ
           return { cancel: true }
         } catch (error) {
           // The composer takes a failing handler for "no opinion", which is a pass: a guard that cannot tell cancels.
-          console.error('[route] a request for a name that may be held could not be judged, so it was cancelled', error)
+          cancelled(error)
           return { cancel: true }
         }
       })

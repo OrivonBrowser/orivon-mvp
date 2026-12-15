@@ -193,4 +193,16 @@ describe('a request the guard cannot judge', () => {
     expect(said).toHaveBeenCalledTimes(1)
     said.mockRestore()
   })
+
+  it('says so by a closed word, naming no host, since the guard\'s own line for a held load names none', () => {
+    const rec = recorder()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const guard = createNameHoldGuard<object>(() => { throw new TypeError('the hold of https://id.orv/ is unread') }, rec.ownerOf, { log: () => {} })
+    guard.attach({})
+    const [entry] = rec.registered
+    expect(entry?.run(details('https://id.orv/', 'script'), { passed: true } as never)).toEqual({ cancel: true })
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(said.mock.calls.flat().join(' ')).not.toContain('id.orv')
+    said.mockRestore()
+  })
 })

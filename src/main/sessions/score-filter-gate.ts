@@ -6,6 +6,7 @@
 import type { WebContents } from 'electron'
 import { blockedByLists, scoreFilterBlocks } from '../browsing/score-filter-enforcer.js'
 import { FILTER_OFF_SETTING } from '../browsing/score-filter-switch.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { scoreFilterStartDelayMs } from '../verifier/test-seam.js'
 import { handlerWhileNeeded } from './handler-while-needed.js'
@@ -21,6 +22,7 @@ export const installScoreFilterGate: ShellInstaller = {
   name: 'score-filter-gate',
   install: (_app, services, ctx) => {
     const lists = services.scoreFilters
+    const cancelled = createCancelLog('[score-filter-gate] a request could not be judged against the block lists, so it was cancelled')
     // The shared session and each session of its own a website gets: a list holds wherever the site runs.
     forEachWebsiteSession((target) => {
       const owner = webRequestOwnerFor(target)
@@ -33,7 +35,7 @@ export const installScoreFilterGate: ShellInstaller = {
           return { ...current, cancel: true }
         } catch (error) {
           // The composer takes a failing handler for "no opinion", which is a pass: a block list that cannot be read cancels.
-          console.error('[score-filter-gate] a request could not be judged against the block lists, so it was cancelled', error)
+          cancelled(error)
           return { ...current, cancel: true }
         }
       }))

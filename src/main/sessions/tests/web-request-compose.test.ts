@@ -99,6 +99,22 @@ describe('composeWebRequest', () => {
     expect(result.log).toEqual(['registered-first', 'registered-second'])
   })
 
+  describe('an answer the chain cannot read', () => {
+    const URL_ASKED = 'https://a.example/'
+
+    it('is no opinion: the chain resolves from what the handlers before left, and never rejects', async () => {
+      const onError = vi.fn()
+      const handlers: Array<OrderedHandler<Details, Result>> = [
+        handler('before', 1),
+        { order: 2, matches: matchAll, run: () => undefined as unknown as Result },
+        handler('after', 3)
+      ]
+      await expect(composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)).resolves.toEqual({ log: ['before', 'after'] })
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError).toHaveBeenCalledWith(expect.any(TypeError), 2)
+    })
+  })
+
   describe('a handler whose predicate throws', () => {
     const URL_ASKED = 'https://a.example/'
     const throwing = (): boolean => { throw new Error('matches boom') }
@@ -112,7 +128,7 @@ describe('composeWebRequest', () => {
       const result = await composeWebRequest(handlers, { url: URL_ASKED }, URL_ASKED, SEED, cancelled, onError)
       expect(result).toEqual({ cancel: true, log: ['A', 'B'] })
       expect(onError).toHaveBeenCalledTimes(1)
-      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'matches boom' }), 1)
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'matches boom' }), 1, 'matches')
     })
 
     it('is counted as a match: its own run decides, and a run that cancels cancels the request', async () => {

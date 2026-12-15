@@ -310,11 +310,63 @@ describe('the service worker scripts of a served origin', () => {
     expect((await answer({}, { [SHELL_ANSWERED_HEADER]: ['1'] })).cancel).toBe(true)
   })
 
+  it('are cancelled when the guard cannot judge them, so a script no one checked is never registered, and the line names the failure by a closed word', async () => {
+    guardWorkerScripts(HOST_ORIGIN)
+    beginSettling(HOST_ORIGIN)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installWorkerScriptGuard({} as Session, 150)
+    const unreadable = { resourceType: 'script', url: `${HOST_ORIGIN}/sw.js`, get responseHeaders (): never { throw new TypeError(`headers of ${HOST_ORIGIN}/sw.js are unreadable`) } }
+    const result = await captured.received?.(unreadable, { responseHeaders: {} })
+    expect(result?.cancel).toBe(true)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(String(said.mock.calls[0]?.[0])).not.toContain('stamped.eth')
+    said.mockRestore()
+  })
+
   it('are left alone for a website, a page\'s own script and every other kind of request', async () => {
     expect((await answer()).cancel).toBeUndefined()
     guardWorkerScripts(HOST_ORIGIN)
     expect((await answer({ webContents: {} })).cancel).toBeUndefined()
     expect((await answer({ resourceType: 'xhr' })).cancel).toBeUndefined()
+  })
+})
+
+describe('a request to the verifier the stamp cannot answer', () => {
+  const URL_STAMPED = `${HOST_ORIGIN}/app.js`
+  const PAGE_SET = { [PARTITION_HEADER]: 'https://evil.example', [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', accept: '*/*' }
+
+  async function stamp (choiceOf: () => never | Promise<never>, details: Record<string, unknown>): Promise<{ requestHeaders: Record<string, string>, cancel?: boolean } | undefined> {
+    decidedContent(URL_STAMPED)
+    installPartitionStamp({} as Session, choiceOf, OWN_ROAD)
+    return await captured.handler?.({ url: URL_STAMPED, resourceType: 'script', ...details } as Parameters<Handler>[0], { requestHeaders: { ...PAGE_SET } })
+  }
+
+  it('is cancelled when the read of what the site keeps in this browser fails, never sent on with the partition and choice the page named', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answered = await stamp(async () => { throw new TypeError(`storage of ${HOST_ORIGIN} is unreadable`) }, { resourceType: 'mainFrame' })
+    expect(answered?.cancel).toBe(true)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(String(said.mock.calls[0]?.[0])).not.toContain('stamped.eth')
+    said.mockRestore()
+  })
+
+  it('is cancelled when the frame is gone mid-request, so its top page cannot be read', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const gone = { get top (): never { throw new Error('the frame was destroyed') } }
+    const answered = await stamp(() => ({ crossCheck: false }) as never, { frame: gone })
+    expect(answered?.cancel).toBe(true)
+    said.mockRestore()
+  })
+
+  it('is cancelled when the front\'s decision cannot be read', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    decidedContent(URL_STAMPED)
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), () => { throw new Error('the session\'s front is unreadable') })
+    const answered = await captured.handler?.({ url: URL_STAMPED, resourceType: 'mainFrame' }, { requestHeaders: { ...PAGE_SET } })
+    expect(answered?.cancel).toBe(true)
+    said.mockRestore()
   })
 })
 

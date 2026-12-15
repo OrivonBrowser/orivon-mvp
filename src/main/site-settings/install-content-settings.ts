@@ -6,6 +6,7 @@
 // second registration would silently replace). The script and image handlers are on the
 // owner only while some rule can block that kind, and read the rule per request.
 import type { WebContents } from 'electron'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { isAppOrigin } from './app-origin.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -61,24 +62,36 @@ export const installContentSettings: ShellInstaller = {
 
     // A kind can be blocked when its default is "block" or any site was told to block it.
     const canBlock = (kind: 'javascript' | 'images'): boolean => settings.get(`sites.${kind}`) === 'block' || siteSettings.hasBlock(kind)
+    const scriptBlockFailed = createCancelLog('[content-settings] a page\'s script block could not be judged against the site\'s rule, so its scripts were blocked')
+    const imageFailed = createCancelLog('[content-settings] an image could not be judged against the site\'s rule, so it was cancelled')
     // The shared session and each session of its own a website gets: a rule the person set for a site holds wherever the site runs.
     forEachWebsiteSession((target) => {
       const owner = webRequestOwnerFor(target)
       // The owner matches a handler by address alone, so each one checks the kind of request it is about.
       const wanted = [
         handlerWhileNeeded(() => canBlock('javascript'), () => owner.onHeadersReceived(CONTENT_ORDER, { urls: WEB, types: ['mainFrame', 'subFrame'] }, WEB_ADDRESS, (details, current) => {
-          if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame') return current
-          // A main frame's own address is the page; a frame's page is the top document it sits in.
-          const page = details.resourceType === 'mainFrame' ? details.url : pageOf(details)
-          if (!rules.scriptsBlocked(page) || isPdf(current.responseHeaders)) return current
-          return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+          try {
+            if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame') return current
+            // A main frame's own address is the page; a frame's page is the top document it sits in.
+            const page = details.resourceType === 'mainFrame' ? details.url : pageOf(details)
+            if (!rules.scriptsBlocked(page) || isPdf(current.responseHeaders)) return current
+            return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+          } catch (error) {
+            // The composer takes a failing handler for "no opinion", which is a pass: a page whose rule cannot be read loads with its scripts blocked, as the person may have asked.
+            scriptBlockFailed(error)
+            try {
+              return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+            } catch {
+              return { ...current, cancel: true }
+            }
+          }
         })),
         handlerWhileNeeded(() => canBlock('images'), () => owner.onBeforeRequest(CONTENT_ORDER, { urls: WEB, types: ['image'] }, WEB_ADDRESS, (details, current) => {
           try {
             return details.resourceType === 'image' && rules.imagesBlocked(pageOf(details)) ? { cancel: true } : current
           } catch (error) {
             // The composer takes a failing handler for "no opinion", which is a pass: a block that cannot be judged holds.
-            console.error('[content-settings] an image could not be judged against the site\'s rule, so it was cancelled', error)
+            imageFailed(error)
             return { cancel: true }
           }
         }))

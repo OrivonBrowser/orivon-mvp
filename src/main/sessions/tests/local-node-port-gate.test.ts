@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chosenVerifierPorts, loopbackPort, nodePort, routePort } from '../../verifier/loopback-port.js'
-import { reachesLocalNode, requestsHeldPort } from '../local-node-ports.js'
+import { namesThisComputerAt, reachesLocalNode, requestsHeldPort } from '../local-node-ports.js'
 import { gatedFrontPort, gatedPorts, refusesOwnPort, seatIntegrationListenPorts, seatRouteFrontPorts } from '../own-port-question.js'
 
 interface Registered {
@@ -75,6 +75,17 @@ describe('reachesLocalNode', () => {
   })
 })
 
+describe('namesThisComputerAt', () => {
+  it.each(REACHING.map((host) => `http://${host}:20123/`))('is true for every address reachesLocalNode cancels, so a gate that cannot read its ports loses none of them: %s', (url) => {
+    expect(reachesLocalNode(url, PORTS)).toBe(true)
+    expect(namesThisComputerAt(url)).toBe(true)
+  })
+
+  it.each(['https://example.com/', 'http://10.0.0.1:20123/', 'http://[2001:db8::1]/', 'http://127.0.0.2/', 'not a url', ''])('is false for a host that is no name of this computer, and for an address that does not parse: %s', (url) => {
+    expect(namesThisComputerAt(url)).toBe(false)
+  })
+})
+
 describe('requestsHeldPort', () => {
   it.each([
     'http://127.0.0.1:20123/',
@@ -102,6 +113,31 @@ describe('requestsHeldPort', () => {
 
   it('is false for everything while no node holds a port', () => {
     expect(requestsHeldPort('http://127.0.0.1:20123/', new Set())).toBe(false)
+  })
+})
+
+describe('a request the local node port gate cannot judge, to a host that is no name of this computer', () => {
+  it('passes as the gate would have passed it, whatever the ports are, so a source that fails takes no page offline', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installLocalNodePortGate({} as never, () => { throw new Error('ports unread') })
+    const { run } = registered.runs.at(-1)!
+    for (const url of ['https://example.com/', 'http://10.0.0.1:20123/', 'wss://relay.example/socket', 'not a url']) {
+      const current = { marker: url }
+      expect(await run({ url }, current), url).toBe(current)
+    }
+    expect(said).not.toHaveBeenCalled()
+    said.mockRestore()
+  })
+
+  it('writes few lines and one count for the requests past them, when it cancels every request to this computer', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installLocalNodePortGate({} as never, () => { throw new Error('ports unread') })
+    const { run } = registered.runs.at(-1)!
+    for (let index = 0; index < 200; index += 1) expect(await run({ url: `http://127.0.0.1:${String(3000 + index)}/` }, {})).toEqual({ cancel: true })
+    expect(said.mock.calls.length).toBeLessThanOrEqual(3)
+    said.mockRestore()
   })
 })
 
@@ -376,8 +412,11 @@ describe('a request the local node port gate cannot judge', () => {
     const { matches, run } = registered.runs.at(-1)!
     expect(() => matches('http://127.0.0.1:20123/')).toThrow('ports unread')
     expect(await run({ url: 'http://127.0.0.1:20123/' }, { marker: 1 })).toEqual({ marker: 1, cancel: true })
-    expect(await run({ url: 'https://example.com/' }, { marker: 2 })).toEqual({ marker: 2, cancel: true })
-    expect(said).toHaveBeenCalledTimes(2)
+    expect(await run({ url: 'http://localhost:3000/' }, { marker: 2 })).toEqual({ marker: 2, cancel: true })
+    expect(await run({ url: 'http://[::1]/' }, { marker: 3 })).toEqual({ marker: 3, cancel: true })
+    expect(said).toHaveBeenCalledTimes(3)
+    expect(String(said.mock.calls[0]?.[0])).toContain('Error')
+    expect(String(said.mock.calls[0]?.[0])).not.toContain('ports unread')
     said.mockClear()
     const url = 'http://127.0.0.1:20123/ipfs/x'
     const reported = vi.fn()

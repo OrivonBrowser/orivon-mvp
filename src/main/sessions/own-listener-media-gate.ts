@@ -14,6 +14,7 @@ import type { OnBeforeRequestListenerDetails, Session, WebFrameMain, WebRequestF
 import type { Broker } from '../../broker/broker-contracts.js'
 import { ownListenerMediaVerdict, requestingDocumentOf } from '../../broker/policy/own-listener-media.js'
 import { forEachAppSession, holdsListenGrant } from '../../loader/electron/serve.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { forEachWebsiteSession } from './website-sessions.js'
 import type { Subsystem } from '../registry.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -44,6 +45,7 @@ export function frameOf (details: OnBeforeRequestListenerDetails): WebFrameMain 
 
 /** Registers the gate on `target`: cancels what `ownListenerMediaVerdict` cancels. */
 export function installOwnListenerMediaGate (target: Session, broker: () => Broker | undefined): void {
+  const cancelled = createCancelLog('[own-listener-media-gate] a request could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onBeforeRequest(0, OWN_LISTENER_MEDIA_FILTER, () => true, async (details, current) => {
     try {
       const document = requestingDocumentOf(frameOf(details))
@@ -59,7 +61,7 @@ export function installOwnListenerMediaGate (target: Session, broker: () => Brok
       return verdict === 'cancel' ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
-      console.error('[own-listener-media-gate] a request could not be judged, so it was cancelled', error)
+      cancelled(error)
       return { ...current, cancel: true }
     }
   })
