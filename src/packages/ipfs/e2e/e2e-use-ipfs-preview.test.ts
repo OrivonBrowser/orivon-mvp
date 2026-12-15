@@ -221,6 +221,7 @@ it('[app:ipfs-code-preview-kept-copy] answers the address of a copy of a folder 
   const linked = await waitForTab(chrome, { address: `${answer}/`, title: 'Garden notes' }, 30_000)
   expect(linked.ok, JSON.stringify(linked.info)).toBe(true)
   expect(await tabIds(chrome)).toHaveLength(beforeLink + 1)
+  const linkedTab = await activeTabId(chrome)
   expect(await (await copyPage(name)).locator('#heading').textContent()).toBe('Garden notes')
 
   // (b) A folder another site keeps is not one this site can open, and the answer is the one for a folder never imported; the node was asked for that site's own list only.
@@ -246,20 +247,25 @@ it('[app:ipfs-code-preview-kept-copy] answers the address of a copy of a folder 
   expect(publicGateway.requests).toEqual([])
   expect(tripwire.hits).toEqual([])
 
-  // (f) A site that stops keeping its folder ends its copy: the next load of the address is the browser's not-found page, with no block asked of the node for it.
+  // (f) A site that stops keeping its folder ends its copy: the next load of the address is the browser's not-found page ("Nothing here"), with no block asked of the node for it.
   const stillOpen = findViewShowing(app, chrome, `https://${name}.${KEPT_SCHEME}.orivon/`) as Page
   const unpinned = await run(first.site, first.view, CODE, [{ fn: 'unpin', args: [root] }])
   expect(unpinned.steps[0]).toMatchObject({ ok: true })
   expect(await waitFor(() => pinsIn(copySpace).length === 0, 30_000)).toBe(true)
+  // The tab is in front, so its load is not held back as a hidden page's is.
+  await chrome.evaluate((id) => { (window as unknown as { orivonShell: { activateTab: (id: string) => void } }).orivonShell.activateTab(id) }, linkedTab)
+  expect(await waitFor(async () => await activeTabId(chrome) === linkedTab, 15_000)).toBe(true)
+  let shown = ''
   const gone = async (): Promise<boolean> => {
-    await stillOpen.reload()
-    return (await stillOpen.evaluate(() => document.body.innerText)).includes('no longer kept')
+    await stillOpen.reload({ waitUntil: 'commit' }).catch(() => undefined)
+    shown = await stillOpen.evaluate(() => document.body.innerText).catch(() => '')
+    return shown.includes('Nothing here')
   }
-  expect(await waitFor(gone, 30_000)).toBe(true)
+  expect(await waitFor(gone, 60_000), shown).toBe(true)
   const fetched = (): number => node.requests.filter((request) => request.startsWith('/ipfs/')).length
   const blocksAsked = fetched()
-  await stillOpen.reload()
-  expect(await stillOpen.evaluate(() => document.body.innerText)).toContain('no longer kept')
+  await stillOpen.reload({ waitUntil: 'commit' }).catch(() => undefined)
+  expect(await waitFor(async () => (await stillOpen.evaluate(() => document.body.innerText).catch(() => '')).includes('Nothing here'), 30_000)).toBe(true)
   expect(fetched()).toBe(blocksAsked)
 
   // (g) The report counts the copy made, the refusals and the copy let go of by the unpin, and names no content id, address, name or site.

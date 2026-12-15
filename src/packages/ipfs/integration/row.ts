@@ -22,7 +22,7 @@ import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
 import type { AddressScheme } from '../reader/address-resolver.js'
 import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from './declaration.js'
-import { KEPT_SCHEME, keptSpaceOf } from './kept-address.js'
+import { KEPT_SCHEME, isKeptName, keptSpaceOf } from './kept-address.js'
 import { KEPT_GONE_WORDS, createKeptPins, keptAnswer, keptRefusal } from './kept-mount.js'
 import { callPatienceMs } from './patience.js'
 
@@ -276,7 +276,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
 
   return {
     canonical: async (context, scheme, name) => {
-      if (scheme === KEPT_SCHEME) {
+      // The walk of the person's rows spells an address once for each row, under the one scheme its records are read under; a call that names no row spells an address as the browser typed it, so `ipfs://<name of a copy>` is no address.
+      if (scheme === KEPT_SCHEME || (context.row !== undefined && isScheme(scheme) && isKeptName(String(name)))) {
         const refusal = keptRefusal(String(name))
         return refusal === undefined ? { name: String(name), refusal: null } : { name: null, refusal }
       }
@@ -292,9 +293,10 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     },
 
     mount: async (context, scheme, name, partition) => {
-      if (scheme === KEPT_SCHEME) return await mountKept(context, String(name))
-      if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       const written = String(name)
+      // The walk of the person's rows asks each row under the one scheme its records are read under, so a kept copy's name is known by its shape: no content id, key or DNS name is spelled so.
+      if (scheme === KEPT_SCHEME || (isScheme(scheme) && isKeptName(written))) return await mountKept(context, written)
+      if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       try {
         const { gatherer, server } = gathererFor(context)
         const target = targetOf(context, scheme, written)

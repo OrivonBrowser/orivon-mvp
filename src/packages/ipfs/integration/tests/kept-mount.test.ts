@@ -43,6 +43,9 @@ describe('the IPFS row serving a kept copy', () => {
     const name = newKeptName()
     expect(await row.canonical(contextOf(), KEPT_SCHEME, name)).toEqual({ name, refusal: null })
     for (const wrong of [ROOT, name.toUpperCase(), name.slice(1), `${name}a`, 'garden', '']) expect(await row.canonical(contextOf(), KEPT_SCHEME, wrong), wrong).toMatchObject({ name: null, refusal: expect.stringContaining('26') })
+    // A name of a copy typed under the other schemes of the package is no address (no content id, key or DNS name): a call that names no row refuses it. The walk of the person's rows spells it once for each row, under the scheme its records are read under.
+    for (const scheme of ['ipfs', 'ipns']) expect(await row.canonical(contextOf(), scheme, name), scheme).toMatchObject({ name: null, refusal: expect.any(String) })
+    expect(await row.canonical(contextOf(AS_NODE), 'ipfs', name)).toEqual({ name, refusal: null })
     expect(asked).toEqual([])
   })
 
@@ -50,8 +53,10 @@ describe('the IPFS row serving a kept copy', () => {
     const name = newKeptName()
     const space = await keptSpaceOf(name)
     const { row, gw, asked } = nodeWith({ [space]: [ROOT] })
-    const mounted = await row.mount(contextOf(AS_NODE), KEPT_SCHEME, name, 'the-sites-own-partition') as { mountId: string, identity: unknown, problem: unknown }
+    // The walk of the person's rows hands every row the scheme its records are read under, `ipfs`, and the typed name.
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', name, 'the-sites-own-partition') as { mountId: string, identity: unknown, problem: unknown }
     expect(mounted).toMatchObject({ mountId: 'm1', identity: null, problem: null })
+    expect(await row.mount(contextOf(AS_NODE), KEPT_SCHEME, name, 'the-sites-own-partition')).toMatchObject({ mountId: 'm2', identity: null, problem: null })
     const page = await row.read(contextOf(AS_NODE), mounted.mountId, '/', '', 0, 1000) as Answer
     expect(page).toMatchObject({ status: 200, end: true })
     expect(text(page.bytes)).toBe('<h1>Garden notes</h1>')
@@ -66,7 +71,7 @@ describe('the IPFS row serving a kept copy', () => {
     const { row, asked, gw } = nodeWith({ [await keptSpaceOf(name)]: [ROOT] })
     const endpoint = { name: 'Other', origin: 'https://other.example', fetch: async () => await Promise.reject(new Error('never asked')) }
     for (const row_ of [{ id: 'r2', own: GATEWAYS_ROW }, { id: 'r3', endpoint }, undefined]) {
-      expect(await row.mount(contextOf(row_), KEPT_SCHEME, name, '')).toMatchObject({ mountId: null, identity: null, problem: 'refused' })
+      for (const scheme of [KEPT_SCHEME, 'ipfs']) expect(await row.mount(contextOf(row_), scheme, name, ''), scheme).toMatchObject({ mountId: null, identity: null, problem: 'refused' })
     }
     expect(await row.mount(contextOf(AS_NODE), KEPT_SCHEME, 'not-a-name', '')).toMatchObject({ mountId: null, problem: 'refused' })
     expect(asked).toEqual([])
