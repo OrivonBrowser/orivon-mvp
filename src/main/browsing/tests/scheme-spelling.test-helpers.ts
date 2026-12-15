@@ -42,3 +42,12 @@ export function spellingOfThePackages (): Spelling {
     }
   }
 }
+
+/**
+ * What the verifier reads for the host of a typed address that stands at its own content (`<label>.<scheme>.orivon`, a content id the reader checked): the content id the label spells, and nothing for any other host.
+ * Standing for `verifierNameContentCid` in the specs of a reader that asks what an address names now.
+ */
+export function ownContentOfAddressHost (host: string): string | undefined {
+  const labels = host.split('.')
+  return labels.length === 3 && labels[2] === 'orivon' ? canonicalContentId(labels[0] ?? '') : undefined
+}

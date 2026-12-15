@@ -41,7 +41,8 @@ export const NODE_WORDS = {
   browserNodeOnly: "This needs Orivon's own node: choose it in the Swarm package. Nothing was sent.",
   noStorage: OWN_NODE_PAGE_WORDS.noStorage,
   noBatch: OWN_NODE_BATCH_WORDS['no-batch'],
-  notAgain: 'Your Swarm node answered, but not as asked, so Orivon did not accept it.'
+  notAgain: 'Your Swarm node answered, but not as asked, so Orivon did not accept it.',
+  tokenRead: "Try again in a moment: Orivon could not read your node's token just now."
 } as const
 
 /** What a token box holds that is not a token. */

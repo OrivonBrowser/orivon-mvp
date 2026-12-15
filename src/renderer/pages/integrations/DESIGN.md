@@ -164,3 +164,12 @@ again after main answers, so a refused switch goes back. A code's chosen provide
 
 **A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
 `remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
+
+**The card of a protocol's scheme asks main, and presses only for the row it draws.** 'Links from other apps' (`views/sections/system-app.ts`) is drawn for each
+protocol row in use on an integration's page, from what the `schemeApp` domain answers (`scheme-app-part.ts` keeps the last answer for each row, asks once for a
+row it has none for, and asks again when the registry changed). The words are the page's (`scheme-app-words.ts`) and the facts main's: who opens the scheme's
+links now, whether the computer opens them with Orivon, and why it cannot be asked (a run from source, an AppImage, a system with no way). A press sends the
+row, never a scheme, so what main registers is read from the row's own declaration; a refusal or no answer leaves the card saying the change did not happen. The
+card is left out in a private window, and for a row main says nothing may be done for.
+
+**The Protocols page lists the schemes that share an identity above its groups, only where two or more are served.** `views/scheme-order.ts` draws one list for each identity the snapshot's `schemeOrder` names, in the person's order, with the grip, the drag and Alt+Up / Alt+Down the other ordered lists have; a move sends `moveClaim` with the row's id and key and the place counted among the other rows of that list. It is the generic list of the type with a lead (`typeList({ lead })`), so every scheme row keeps its controls. The words say the first of a list is the one taken at its word for that content (`scheme-order-model.ts`).

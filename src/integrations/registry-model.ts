@@ -95,8 +95,9 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
 /**
  * The types whose rows are one list across their keys: the person orders the sources of every record type in one
  * table, so `order` counts over all the type's rows, and the rows of one key keep the relative order they have in it.
+ * The protocol rows are one list too, so the person orders the schemes that share an identity (`claim-order.ts`).
  */
-export const ONE_LIST_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['data-gathering'])
+export const ONE_LIST_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['data-gathering', 'protocol'])
 
 /** The types whose key keeps one default row: the list a site gets unless the person picks another. */
 export const DEFAULTED_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['address-list', 'search'])

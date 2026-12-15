@@ -38,7 +38,7 @@ function readable (): readonly (SchemeClaim & { readonly identity: string })[] {
 const isOwnContentId = (claim: SchemeClaim & { readonly identity: string }, name: string): boolean => identifierOfName(claim.identity, name)?.startsWith('cid:') === true
 
 /**
- * The first claim, in the order they were claimed, that reads `name` as its own content id. Schemes that share an identity share its forms (a key an integration names in base32 looks like a
+ * The first claim, in the person's order of the schemes that share an identity (`../../integrations/claim-order.ts`), that reads `name` as its own content id. Schemes that share an identity share its forms (a key an integration names in base32 looks like a
  * content id), so only the first is taken at its word; the others are asked.
  */
 const owner = (name: string): SchemeClaim | undefined => readable().find((claim) => isOwnContentId(claim, name))

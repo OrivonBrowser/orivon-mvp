@@ -5,9 +5,9 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { PublisherRead } from '../../integrations/publisher.js'
 import { add } from '../../integrations/registry-edit.js'
-import type { NewEntry, RegistryEdit } from '../../integrations/registry-edit.js'
+import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
-import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef } from '../../integrations/registry-model.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -39,14 +39,15 @@ import type { StagedPage } from './page-stage.js'
 import { pinEarly } from './early-pin.js'
 import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
-import type { Checked, CheckDeps } from './item-run-checks.js'
+import type { Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
+import { ownRowsOf } from './listed-origins.js'
 import { liveOriginsOf } from './package-names.js'
 import { oweBeforePin } from './remove-integration.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
-import { heldSchemes, readSystemApps } from './scheme-holder.js'
-import type { SystemApp, SystemApps } from './scheme-holder.js'
+import { readSystemApps, startedBy } from './scheme-holder.js'
+import type { AddedByBuild, SystemApp } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
@@ -56,7 +57,7 @@ import { noteRefusedAdds } from './unread-problems.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import { keptInRecord } from './planned-grants.js'
 import { declaresCapabilities } from './principal-manifest.js'
-import { acceptedKinds, grantAtInstall } from './principal-grants.js'
+import { acceptedKinds, clearHeldKinds, grantAtInstall } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
 import { refusedNow } from './rules-at-write.js'
 import { createTurns } from './turns.js'
@@ -79,14 +80,14 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
   readonly extraConformance?: ConformanceDeps['extraConformance']
-  /** The ranges the packets this build ships declare to listen on. Absent, only the registry's claims count. */
-  readonly shippedListens?: NonNullable<CheckDeps['shippedListens']>
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
   readonly chain?: ConformanceDeps['chain']
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
   readonly systemApp?: SystemApp
+  /** Whether the build's own pre-install adds a protocol row for a scheme of a declaration: that row starts in use whatever program the system hands the scheme's links to. Given only to the pre-install's runner; absent, no row is the build's. */
+  readonly addedByBuild?: AddedByBuild
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
@@ -167,7 +168,8 @@ const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | un
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
-  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined ? [input.key] : []))
+  // The system is not asked about a row the build adds: no program of the system holds its schemes (`heldSchemesOfRow`).
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined && deps.addedByBuild?.(input.origin, input.declaration.id, input.key) !== true ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -201,6 +203,12 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const refusals = refusedNow(item.declaration, deps.standards, item.leftOff)
     if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
+    // The code grants and capability kinds a take-back that failed left for this principal, whatever its declaration lists, are not this install's: it starts from none, and one that cannot clear them is not saved.
+    try { deps.use.forgetPrincipal(principal); await clearHeldKinds(deps.broker, principal) } catch (error) {
+      console.warn(`[integrations] the permissions held for an integration could not be cleared before it was added: ${String(error)}`)
+      noteProblem({ area: 'integration', summary: 'An integration was not added because permissions held for it from before could not be cleared.', code: 'install-grants-not-cleared' })
+      return refused(notSaved())
+    }
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
     // The kinds the declaration lists are granted as the person accepted them, over exactly the patterns it names; the record holds none of them.
@@ -245,6 +253,8 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   if (wasOwed && !dropped) return refused(notSaved())
   let written = false
   try {
+    // The package's name was kept above, so a package the build's list pairs with this site is told from a site's own claims as the rows are placed: it stands after the browser's own and ahead of a person's.
+    const own = ownRowsOf(deps.packageNames)
     const result = deps.integrations.change((rows) => {
       let edit: RegistryEdit = { ok: true, entries: rows }
       for (const input of items.flatMap((item) => item.entries)) {
@@ -253,7 +263,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
           edit = withAskEachTime(edit.entries, input.key)
           if (!edit.ok) break
         }
-        edit = add(edit.entries, startedBy(edit.entries, input, apps))
+        edit = add(edit.entries, startedBy(edit.entries, input, apps, deps.addedByBuild), own)
       }
       return edit
     })
@@ -453,13 +463,6 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       await bundle.discard()
     }
   }
-}
-
-/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. */
-function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps): NewEntry {
-  if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemes(entries, [input.key], apps).length === 0) return input
-  return { ...input, idle: true }
 }
 
 /**

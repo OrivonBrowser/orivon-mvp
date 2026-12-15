@@ -44,9 +44,10 @@ export function pausedWords (): string {
   return 'Paused while the network gives credit back before it takes more. A large folder can wait a few minutes. Nothing is lost, and the upload carries on by itself.'
 }
 
-export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'too-big' | 'unreachable' | 'unauthorized' | 'unverified'
+/** Why an upload did not end well. `token-unread`: the token of a node the person named could not be read, so no request was made; the browser's own node has none, so its words are not here. */
+export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'too-big' | 'unreachable' | 'unauthorized' | 'unverified' | 'token-unread'
 
-export function failedWords (because: FailedBecause): string {
+export function failedWords (because: Exclude<FailedBecause, 'token-unread'>): string {
   switch (because) {
     case 'no-peer': return `No peer took a chunk for ${String(CHUNK_TIMEOUT_SECONDS)} seconds, so the upload stopped. Nothing of it is promised to stay. Try again in a while.`
     case 'ceiling': return `The upload ran for ${String(MAX_UPLOAD_SECONDS / 60)} minutes without finishing and was stopped. Nothing of it is promised to stay. Try again with a smaller folder.`

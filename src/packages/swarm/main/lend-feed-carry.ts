@@ -1,5 +1,6 @@
 // Lends the Swarm node's page the feeds an earlier version made (`./feed-carry.ts` makes the offer): the browser opens the credential file with the system's secret store and seals each record for the page's
-// principal with its own `secrets`. A private session moves nothing. It also hears of the Delete of a site and of the removal of an integration, and drops what the earlier file holds for the principals they ended. Tied to Electron through `safeStorage`.
+// principal with its own `secrets`. A private session moves nothing. It also hears of the Delete of a site and of the removal of an integration, and drops what the earlier file holds for the principals they ended; a drop that failed is written down by hash and tried again
+// at the next start. Tied to Electron through `safeStorage`.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { safeStorage } from 'electron'
@@ -14,7 +15,8 @@ import { createCredentialVault } from '../../../main/standards/model-providers/c
 import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { lendSiteDeleted } from '../../../main/web3site-data/site-deleted-hook.js'
 import { FEED_RECORDS_FILE } from '../integration/declaration.js'
-import { feedCarryOffer, forgetEarlierFeeds, FEEDS_NOT_FORGOTTEN_WORDS, FEEDS_NOT_MOVED_WORDS } from './feed-carry.js'
+import { callerHash } from '../publisher/feed-limits.js'
+import { feedCarryOffer, forgetEarlierFeeds, forgetFeedsOfHashes, FEEDS_NOT_FORGOTTEN_WORDS, FEEDS_NOT_MOVED_WORDS, readOwedFeeds, writeOwedFeeds } from './feed-carry.js'
 import type { FeedOwners } from './feed-carry.js'
 
 export interface LendFeedCarry extends FeedOwners {
@@ -67,16 +69,66 @@ export interface LendFeedForget {
 
 /**
  * Lends the door a Delete or a removal tells the principals it ended: the records of those the earlier file still holds go, whether the move ran or not (a site deleted before it ran leaves its records there, and the
- * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete or the removal.
+ * browser no longer knows the principal, so the move would never offer them). A file that is not there is not opened. A failure is counted and noted, and never reaches the Delete or the removal: the hashes of the
+ * principals it was for are written down in a small file before the drop starts, the move offers no record of one of them, and the drop is tried again as the package registers, until it succeeds and the entry goes. An earlier file the vault could not read is a drop that failed, never one that removed everything.
  */
 export function lendFeedForget ({ folder, principal, counted }: LendFeedForget): void {
-  lendSiteDeleted(principal, async (ended) => {
-    if (!existsSync(join(folder, FEED_RECORDS_FILE))) return
+  const file = join(folder, FEED_RECORDS_FILE)
+  // The owed list has one writer at a time: each drop and the retry at registration take their turn.
+  let turn: Promise<void> = Promise.resolve()
+  const inTurn = async (job: () => Promise<void>): Promise<void> => {
+    const run = turn.then(job)
+    turn = run.catch(() => undefined)
+    await run
+  }
+  const failed = (): void => {
+    counted('failed', 1)
+    noteProblem({ area: CARRY_AREA, code: 'feeds-not-forgotten', summary: FEEDS_NOT_FORGOTTEN_WORDS })
+  }
+  /** Changes the owed list. A list that cannot be written changes nothing more than the failure already counted. */
+  const settle = (change: (owed: Set<string>) => void): void => {
     try {
-      counted('dropped', await forgetEarlierFeeds(earlierFile(folder, FEED_RECORDS_FILE), folder, ended))
+      writeOwedFeeds(folder, change)
     } catch {
-      counted('failed', 1)
-      noteProblem({ area: CARRY_AREA, code: 'feeds-not-forgotten', summary: FEEDS_NOT_FORGOTTEN_WORDS })
+      // The drop that failed is counted and noted; what cannot be written down is tried again only when the list can be read.
     }
+  }
+
+  lendSiteDeleted(principal, async (ended) => {
+    await inTurn(async () => {
+      if (!existsSync(file)) return
+      const hashes = ended.map(callerHash)
+      // Written down before anything is dropped, so a browser that stops in the middle, or a drop that fails, leaves the records owed and never unguarded; the entry goes once the drop succeeded.
+      settle((owed) => { for (const hash of hashes) owed.add(hash) })
+      try {
+        counted('dropped', await forgetEarlierFeeds(earlierFile(folder, FEED_RECORDS_FILE), folder, ended))
+        settle((owed) => { for (const hash of hashes) owed.delete(hash) })
+      } catch {
+        failed()
+      }
+    })
   })
+
+  // What an earlier drop could not remove is tried again now, without waiting: a record it still holds is no site's to be handed.
+  inTurn(async () => {
+    const owed = readOwedFeeds(folder)
+    if (owed === 'unreadable') {
+      failed()
+      return
+    }
+    if (owed.size === 0) return
+    const hashes = [...owed]
+    const forget = (left: Set<string>): void => { for (const hash of hashes) left.delete(hash) }
+    // The earlier file is gone: nothing is left to drop.
+    if (!existsSync(file)) {
+      settle(forget)
+      return
+    }
+    try {
+      counted('dropped', await forgetFeedsOfHashes(earlierFile(folder, FEED_RECORDS_FILE), folder, hashes))
+      settle(forget)
+    } catch {
+      failed()
+    }
+  }).catch(() => undefined)
 }

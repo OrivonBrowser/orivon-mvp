@@ -230,7 +230,9 @@ whose links an app opens now (the program the system hands them to, an app the p
 is added idle and asks 'Open `<scheme>:` links in the browser with <name>?', saying which app has them and that they would open in the browser
 through the integration instead; a system that cannot say which program opens the scheme (no `xdg-mime`, a sandbox) counts as an app on this
 computer opening it, so a missing tool never lets a row take links unasked. The system is read before the registry changes, never inside the change.
-Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. The Integrations page lists the rows under Protocols, each as 'Opens
+Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. A row the browser's own first-start pre-install adds from a package it carries is the exception, for the schemes the package's manifest lists: it serves
+them inside the browser whatever program the system hands their links to, so it is added in use, with no question and no read of the system; what the person chose in the browser
+(an app, the system's app, the browser asking each time, which is also its default for the schemes it routes) still holds it. A row a person adds, a row an update adds, and a scheme the package's manifest does not list are held as any installed integration's. The Integrations page lists the rows under Protocols, each as 'Opens
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
@@ -726,7 +728,9 @@ rates lends Level 2, one rated Level n lends n, and one rated Level 4 caps nothi
 get one level, and nothing in the serving, the level, the question or Settings asks whether a row is built in. The Web3 Score page and the site info say "Served by
 <integration>" with a mark at the integration's own rating, the address and what the mount reads, which is evidence beside the level and never in it. A site
 that holds a broad permission it was given while its files were checked is held before the row is asked while the integration is not rated Level 4, with the
-question naming the integration where it names a server; once a provider rates the integration Level 4 the same page loads with no question. While the first
+question naming the integration where it names a server; once a provider rates the integration Level 4 the same page loads with no question. A page a row of
+the scheme's protocol checked against its typed address is held as one nothing checked is while that row's word does not count (a reader a provider the person
+has on rates Level 1, the rule `orivon.fetch` is held to), and not otherwise. While the first
 provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
@@ -895,9 +899,13 @@ host, has no such link, so a name a page chooses never moves the link to another
 Declaring one grants nothing and opens nothing in Orivon. An address under the host is never opened as the name or as anything else, a gateway of a
 protocol never enters the rule that opens gateway addresses as names, the browser never fetches from the host, and the member adds nothing to what the
 integration may reach (`capabilities.net`). The install asks nothing about it, and it claims nothing: it refuses no other integration's install, and two
-protocol integrations may list the same host. The browser refuses the install when a host is a public suffix, or equal to, under or over a host a name resolver or
-the browser lists as a gateway (so a copied link never opens as a name in Orivon), or under `.orivon` or `.localhost`, which only Orivon or the reader's
-own machine answers.
+protocol integrations may list the same host. The browser refuses the install when a host is equal to, under or over a host a name resolver or
+the browser lists as a gateway, or is under a top-level domain a name resolver serves (so a copied link never opens as a name in Orivon, which would be a different
+name than the content copied), or is not a name by the one name rule (`nameRefusal`, `src/standards/dns-name.ts`), which refuses every top-level domain the browser keeps
+for itself: `.orivon`, `.localhost`, `.local`, `.internal` and the rest, which only Orivon or the reader's own computer or network answers (a shared link would point
+its recipient at their own computer). Any other host, a public suffix included (`ipfs.dweb.link` is one), is the integration's choice: it is where the integration
+sends the people it shares a link with. A resolver installed after the protocol that lists a host it overlaps, or that serves the top-level domain a host is under,
+leaves that host out of the links in force, with a line in the log, and refuses nothing.
 
 **The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
 resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the

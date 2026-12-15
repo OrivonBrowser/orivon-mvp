@@ -1,17 +1,17 @@
 // The browser's half of the one-time move of the feeds an earlier version made into the Swarm node's page: each site's feeds were sealed in one credential file under a hash of the principal that made them, and
 // the page keeps them under the id of the site the call serves. This reads that file, finds the principals the browser knows among the hashes, re-names each record by the id a call for its principal is handed, seals the records
 // for the page's principal and offers them as one file the page reads, which the page confirms at its size once it holds them all. Only then are those records forgotten here, and the file removed when nothing is left in
-// it. Records no known principal owns are left where they are. A move the browser cannot make never keeps the node down (the feeds wait, and the next start offers them again): that is the one thing that
+// it. Records no known principal owns are left where they are, and so are the records of a principal a Delete or a removal ended and could not drop them for (listed by hash in a small file, until a later drop succeeds). A move the browser cannot make never keeps the node down (the feeds wait, and the next start offers them again): that is the one thing that
 // differs from the earlier node's carry. Electron-free: the vault, the sealing and the report are given.
 import { lstat, rm } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { OFFER_NOT_READY } from '../../../integrations/host-offer-wire.js'
 import type { Imported } from '../../../integrations/host-offer-wire.js'
 import type { HostOffer, OfferMaker } from '../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
-import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_RECORDS_FILE } from '../integration/declaration.js'
+import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_OWED_FILE, FEED_RECORDS_FILE } from '../integration/declaration.js'
 import { callerHash } from '../publisher/feed-limits.js'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
@@ -32,7 +32,7 @@ export interface FeedCarryDeps extends Pick<FeedOwners, 'principals'> {
   /** The id a call for `principal` is handed by the page the move is for. */
   readonly siteIdOf: (principal: string) => string | undefined
   readonly folder: string
-  readonly vault: (file: string) => Pick<CredentialVault, 'get' | 'has' | 'remove' | 'ids'>
+  readonly vault: (file: string) => Pick<CredentialVault, 'get' | 'has' | 'read' | 'remove' | 'ids'>
   /** Seals bytes for the page's principal; rejects with `notReady` while the browser cannot. */
   readonly seal: (plain: Uint8Array) => Promise<Uint8Array>
   readonly open: (sealed: Uint8Array) => Promise<Uint8Array>
@@ -45,21 +45,64 @@ export interface FeedCarryDeps extends Pick<FeedOwners, 'principals'> {
 }
 
 type State = 'imported' | 'done'
+/** How far the move went; once `imported`, the ids of the earlier file's records it moved (a state file written without them lists none). */
+interface Carried { readonly state: State, readonly moved?: readonly string[] }
 
-function readState (path: string): State | 'unreadable' | undefined {
+function readState (path: string): Carried | 'unreadable' | undefined {
   try {
-    const { state } = JSON.parse(readFileSync(path, 'utf8')) as { state?: unknown }
-    return state === 'imported' || state === 'done' ? state : 'unreadable'
+    const { state, moved } = JSON.parse(readFileSync(path, 'utf8')) as { state?: unknown, moved?: unknown }
+    if (state !== 'imported' && state !== 'done') return 'unreadable'
+    if (moved === undefined) return { state }
+    // A list that is not a list of strings was not written by this move: the file is left as it is.
+    return Array.isArray(moved) && moved.every((id) => typeof id === 'string') ? { state, moved: moved as string[] } : 'unreadable'
   } catch (error) {
     return (error as { code?: unknown } | null)?.code === 'ENOENT' ? undefined : 'unreadable'
   }
 }
 
-const encoder = new TextEncoder()
-type Records = Pick<CredentialVault, 'has' | 'remove' | 'ids'>
+/** What `callerHash` makes: the part of a record's id that names its principal. */
+const HASH = /^[0-9a-f]{24}$/
 
-/** Removes `ids` from the earlier file, each tried even when one fails (the vault puts back a record it could not remove), and the file itself once no feed record is left in it: what is left is the earlier list of uploads, which names no site that could still use it. The first failure is thrown after the last. */
+/** The hashes of the principals a Delete or a removal ended and could not drop every record for, from the small file beside the move's state: hashes only, never a principal, an origin or a key. `unreadable` when the file is there and is not a list of hashes. */
+export function readOwedFeeds (folder: string): ReadonlySet<string> | 'unreadable' {
+  try {
+    const { owed } = JSON.parse(readFileSync(join(folder, FEED_OWED_FILE), 'utf8')) as { owed?: unknown }
+    return Array.isArray(owed) && owed.every((hash) => typeof hash === 'string' && HASH.test(hash)) ? new Set(owed as string[]) : 'unreadable'
+  } catch (error) {
+    return (error as { code?: unknown } | null)?.code === 'ENOENT' ? new Set() : 'unreadable'
+  }
+}
+
+/** Writes the owed hashes, and removes the file once none is left. Throws when the file is there and cannot be read, so a list that cannot be read is never replaced by a shorter one. */
+export function writeOwedFeeds (folder: string, change: (owed: Set<string>) => void): void {
+  const owed = readOwedFeeds(folder)
+  if (owed === 'unreadable') throw new Error('the owed list is not readable')
+  const next = new Set(owed)
+  change(next)
+  const path = join(folder, FEED_OWED_FILE)
+  if (next.size === 0) rmSync(path, { force: true })
+  else writeFileAtomic(path, JSON.stringify({ owed: [...next].sort() }), 0o600)
+}
+
+const encoder = new TextEncoder()
+type Records = Pick<CredentialVault, 'has' | 'read' | 'remove' | 'ids'>
+
+/** An id the earlier file never holds (a record's id is a hash): asked of the vault only to learn whether it read the file, which answers `unreadable` to every id when it could not. */
+const NO_RECORD = '?'
+
+/** Whether the vault read the earlier file. A file it could not read (a transient read error, a later version's file, text that is no file) lists no id, which is not an empty file: nothing may be taken from it or concluded about it. */
+async function fileRead (vault: Pick<CredentialVault, 'read'>): Promise<boolean> {
+  return (await vault.read(NO_RECORD)).state !== 'unreadable'
+}
+
+/** Throws when the vault did not read the earlier file, so no drop against it counts as one that removed everything it was asked to. */
+async function mustHaveRead (vault: Pick<CredentialVault, 'read'>): Promise<void> {
+  if (!(await fileRead(vault))) throw new Error('the earlier file was not read')
+}
+
+/** Removes `ids` from the earlier file, each tried even when one fails (the vault puts back a record it could not remove), and the file itself once no feed record is left in it: what is left is the earlier list of uploads, which names no site that could still use it. The first failure is thrown after the last. Throws at once, and removes nothing, when the file was not read. */
 async function forgetRecords (vault: Records, vaultPath: string, ids: Iterable<string>): Promise<void> {
+  await mustHaveRead(vault)
   let failed: unknown
   for (const id of ids) {
     try {
@@ -77,9 +120,14 @@ async function forgetRecords (vault: Records, vaultPath: string, ids: Iterable<s
  * Delete made before the move ran (the node's page was off, or the move failed) is the only thing that reaches them: the page is told only the ids it handed, and the move offers nothing of a principal the browser no longer knows. Returns how many records went.
  */
 export async function forgetEarlierFeeds (vault: Records, folder: string, principals: readonly string[]): Promise<number> {
-  const hashes = principals.map(callerHash)
+  return await forgetFeedsOfHashes(vault, folder, principals.map(callerHash))
+}
+
+/** The same drop for principals named by their hashes alone, which is all a drop that is tried again holds: the principal itself is not kept. */
+export async function forgetFeedsOfHashes (vault: Records, folder: string, hashes: readonly string[]): Promise<number> {
+  // A file the vault could not read lists nothing, but it is not empty: the drop fails, and the file stays exactly as it is.
+  await mustHaveRead(vault)
   const ids = vault.ids().filter((id) => hashes.some((hash) => id === `fb-${hash}` || id.startsWith(`fk-${hash}-`)))
-  // A file the vault could not read lists nothing, and is left exactly as it is.
   if (ids.length > 0) await forgetRecords(vault, join(folder, FEED_RECORDS_FILE), ids)
   return ids.length
 }
@@ -91,8 +139,8 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
   const vaultPath = join(deps.folder, FEED_RECORDS_FILE)
   const statePath = join(deps.folder, FEED_CARRY_STATE)
 
-  /** The records of the vault a known principal owns, by the id they are offered under. */
-  async function owned (vault: ReturnType<FeedCarryDeps['vault']>): Promise<Map<string, string>> {
+  /** The records of the vault a known principal owns, by the id they are offered under; never one of a principal a drop owes (`owed`). */
+  async function owned (vault: ReturnType<FeedCarryDeps['vault']>, owed: ReadonlySet<string>): Promise<Map<string, string>> {
     const byHash = new Map<string, string>()
     for (const principal of await deps.principals()) byHash.set(callerHash(principal), principal)
     const found = new Map<string, string>()
@@ -100,7 +148,7 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
       const match = RECORD.exec(id)
       const principal = match?.[2] === undefined ? undefined : byHash.get(match[2])
       const siteId = principal === undefined ? undefined : deps.siteIdOf(principal)
-      if (match === null || siteId === undefined) continue
+      if (match === null || siteId === undefined || owed.has(match[2] as string)) continue
       found.set(id, `${match[1] as string}-${callerHash(siteId)}${match[3] ?? ''}`)
     }
     return found
@@ -108,22 +156,39 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
 
   const forget = async (vault: Records, ids: Iterable<string>): Promise<void> => { await forgetRecords(vault, vaultPath, ids) }
 
-  const record = (state: State): void => { writeFileAtomic(statePath, JSON.stringify({ state }), 0o600) }
+  /** Whether a Delete or a removal owes the drop of a principal any of `ids` belongs to, the list read afresh: one may have been written since the offer was made. A list that cannot be read owes them all. */
+  const owesAny = (ids: Iterable<string>): boolean => {
+    const owed = readOwedFeeds(deps.folder)
+    if (owed === 'unreadable') return true
+    for (const id of ids) {
+      const hash = RECORD.exec(id)?.[2]
+      if (hash !== undefined && owed.has(hash)) return true
+    }
+    return false
+  }
+
+  const record = (state: State, moved?: readonly string[]): void => { writeFileAtomic(statePath, JSON.stringify(moved === undefined ? { state } : { state, moved }), 0o600) }
 
   return async () => {
-    const state = readState(statePath)
-    if (state === 'done' || state === 'unreadable') return undefined
+    const carried = readState(statePath)
+    if (carried === 'unreadable' || carried?.state === 'done') return undefined
     if (!(await exists(vaultPath))) return undefined
+    // A list of owed principals that cannot be read stops the move, as a state that cannot be read does: a record of one it names must never reach a site added again.
+    const owed = readOwedFeeds(deps.folder)
+    if (owed === 'unreadable') return undefined
     const vault = deps.vault(FEED_RECORDS_FILE)
     let moving: Map<string, string>
     const entries: Record<string, string> = {}
     try {
-      moving = await owned(vault)
-      if (state === 'imported') {
-        await forget(vault, moving.keys())
+      // A file the vault could not read is not an empty one: nothing is moved or forgotten, the state stays as it is, and the next start reads the file again.
+      if (!(await fileRead(vault))) throw new Error('locked')
+      // The page held the records of an earlier run's offer when this browser stopped: exactly those go, however the principals and ids read now (a record whose id cannot be named now was moved all the same, and one the first offer never carried is not the move's). A state file that lists none keeps its earlier meaning: what the browser can name now.
+      if (carried?.state === 'imported') {
+        await forget(vault, carried.moved?.filter((id) => RECORD.test(id)) ?? (await owned(vault, owed)).keys())
         record('done')
         return undefined
       }
+      moving = await owned(vault, owed)
       for (const [from, to] of moving) {
         // A Delete dropped this record since it was listed: it is no longer the move's, and its absence is not a locked store.
         if (!vault.has(from)) {
@@ -152,8 +217,8 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
     const bytes = encoder.encode(JSON.stringify({ v: 1, entries }))
     const offer: HostOffer = {
       offered: { files: [{ path: FEED_CARRY_PATH, size: bytes.length }], values: {} },
-      // The bytes were sealed when the offer was made. A Delete that dropped a record since leaves the page nothing: it keeps none, and the next start offers again without the deleted site's.
-      read: async (path) => path === FEED_CARRY_PATH && [...moving.keys()].every((from) => vault.has(from)) ? new Blob([bytes]).stream() : undefined,
+      // The bytes were sealed when the offer was made. A Delete that dropped a record since leaves the page nothing: it keeps none, and the next start offers again without the deleted site's. So does one whose drop is owed: its record is still here, and the principal is no site's to be handed it.
+      read: async (path) => path === FEED_CARRY_PATH && [...moving.keys()].every((from) => vault.has(from)) && !owesAny(moving.keys()) ? new Blob([bytes]).stream() : undefined,
       imported: async (said: Imported) => {
         // A page that kept none of it (it says so, or lists nothing) leaves everything where it is; the next start offers it again.
         if (!said.ok || said.files.length !== 1 || said.files[0]?.path !== FEED_CARRY_PATH || said.files[0].size !== bytes.length) {
@@ -161,7 +226,13 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
           deps.refuse('feeds-not-kept')
           return
         }
-        record('imported')
+        // A Delete owes the drop of a principal this offer carried: nothing is forgotten here, and the next start offers the others again.
+        if (owesAny(moving.keys())) {
+          deps.say('[orivon][carry] a Delete of a site this offer carried is owed its drop; the feeds stay and the next start offers the others again')
+          deps.refuse('feeds-not-kept')
+          return
+        }
+        record('imported', [...moving.keys()])
         await forget(vault, moving.keys())
         record('done')
         deps.say(`[orivon][carry] ${String(moving.size)} feed records were moved into the page and removed here`)

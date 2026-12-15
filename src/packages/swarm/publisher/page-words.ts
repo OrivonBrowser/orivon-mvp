@@ -2,6 +2,7 @@
 
 import type { FailedBecause } from '../node-protocol/upload-clock.js'
 import type { WhyNot } from '../node-protocol/upload-plan.js'
+import { NODE_WORDS } from './own-node/words.js'
 
 export const NODE_DOWN = 'The Swarm node could not start. Open the Swarm package to see why.'
 export const NOT_LISTED = 'The Swarm node did not list its storage. Try again in a moment.'
@@ -25,5 +26,6 @@ export const FAILED_WORDS: Readonly<Record<FailedBecause, string>> = {
   'too-big': 'The node could not list so many files side by side.',
   unreachable: 'The Swarm node did not answer. Open the Swarm package to check it.',
   unauthorized: 'The Swarm node refused the request.',
-  unverified: 'The node answered, but not as asked, so it was not accepted.'
+  unverified: 'The node answered, but not as asked, so it was not accepted.',
+  'token-unread': NODE_WORDS.tokenRead
 }

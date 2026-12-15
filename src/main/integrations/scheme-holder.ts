@@ -1,11 +1,19 @@
 // Who opens the links of a scheme now, outside the browser's own addresses: an app the person chose for it, the browser asking
 // each time, or the program the operating system hands it to. A protocol integration that serves the scheme takes those links into
 // the browser, so the person is asked before it does. The system is read before the registry changes, never inside the change.
+import type { NewEntry } from '../../integrations/registry-edit.js'
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { chosenRow, linkChoiceOf } from './link-scheme-rows.js'
+
+/**
+ * Whether the build's own pre-install adds a protocol row for `scheme` from the declaration `declarationId` of the site `origin`: the packet it carries lists that scheme for that declaration.
+ * What the build adds from its own files is the browser's own, so such a row is not held back for what the system does with the scheme's links (`startedBy` below); a row a person adds,
+ * an update's new row, and a scheme the packet does not list are not the build's.
+ */
+export type AddedByBuild = (origin: string, declarationId: string, scheme: string) => boolean
 
 /** What a question calls a program the system hands links to when the system could not be asked or gave no name to show. */
 export const AN_APP_ON_THIS_COMPUTER = 'an app on this computer'
@@ -83,3 +91,18 @@ export const holderWords = (holder: SchemeHolder): string =>
 /** The schemes among `schemes` whose links someone opens now: a protocol row added for one waits to take them until the person says so. */
 export const heldSchemes = (entries: readonly IntegrationEntry[], schemes: readonly string[], apps: SystemApps | undefined): readonly string[] =>
   schemes.filter((scheme) => schemeHolder(entries, scheme, apps) !== undefined)
+
+/**
+ * `heldSchemes` for a protocol row, by who adds it. A row the build's own pre-install adds (`own`) is the browser's own reader of its schemes: the program the system hands their links to does not hold them,
+ * because the row serves them inside the browser whatever the system does and a link some program is handed outside the browser stays with it. What the person chose in the browser still holds (an
+ * app, the system's app, the browser asking each time; asking each time is the browser's default for the schemes it routes, so a row for one of those starts idle too). Any other row waits for every holder.
+ */
+export const heldSchemesOfRow = (entries: readonly IntegrationEntry[], schemes: readonly string[], apps: SystemApps | undefined, own: boolean): readonly string[] =>
+  heldSchemes(entries, schemes, own ? undefined : apps)
+
+/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so (a row the build adds itself, not for the system's program). */
+export function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps, addedByBuild: AddedByBuild | undefined): NewEntry {
+  if (input.builtIn) return input
+  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemesOfRow(entries, [input.key], apps, addedByBuild?.(input.origin, input.declaration.id, input.key) === true).length === 0) return input
+  return { ...input, idle: true }
+}

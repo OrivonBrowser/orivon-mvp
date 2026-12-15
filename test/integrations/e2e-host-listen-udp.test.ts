@@ -90,6 +90,46 @@ it('[host-listen-and-udp-served-with-a-grant] a page host listens and binds insi
   })
 }, TEST_TIMEOUT_MS)
 
+// Two integrations of different sites may declare ranges that overlap: both install, and the first to listen on a port both declare holds it. The other is refused in the answer of a port
+// something else holds, never one that names an integration, and listens on another port of its range, or on that port once the first lets it go.
+it('[host-listen-ranges-may-overlap] two integrations of different sites whose declared listen ranges overlap both install, and the second to listen on an overlapped port is refused as a port in use while the first holds it', async () => {
+  await runPhase('host-listen-ranges-overlap', async (check) => {
+    const SECOND_SITE = 'btcnode-two.eth'
+    const SECOND_ORIGIN = `https://${SECOND_SITE}`
+    const SECOND = integrationPrincipal(SECOND_ORIGIN, 'node') ?? ''
+    const siteOf = async (id: string, range: string): Promise<Record<string, string | Uint8Array>> => {
+      const files = btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities: { net: { tcp: { listen: { local: [range] } } } } })
+      return await withDeclaredTree({ ...files, '.well-known/orivon.json': JSON.stringify({ ...JSON.parse(files['.well-known/orivon.json'] ?? '{}'), id }) })
+    }
+    const rig = await startRig({ v1: await siteOf('btc.node.one', '18100-18110'), v2: await siteOf('btc.node.two', '18105-18115') }, {})
+    try {
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1', [SECOND_SITE]: 'v2' }, owners: ownedByPublisher(SITE, SECOND_SITE) })
+      try {
+        for (const [origin, id] of [[ORIGIN, 'app.orivon.integrations.listen.one'], [SECOND_ORIGIN, 'app.orivon.integrations.listen.two']] as const) {
+          await devGrant(app, grantRequest(origin, manifestOf(id, 'Node page site')))
+          const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, ['node'])
+          if (installed.outcome !== 'installed') throw new Error(`the node of ${origin} was not installed: ${JSON.stringify(installed)}`)
+          const started = await seam<{ ok: boolean }>(app, 'start', integrationPrincipal(origin, 'node') ?? '')
+          if (!started.ok) throw new Error(`the host of ${origin} did not start: ${JSON.stringify(started)}`)
+        }
+        const held = await hostCall<Attempt>(app, NODE, 'probeHold', { port: 18107, scope: 'local' })
+        check(`the first listens on a port both ranges hold (${JSON.stringify(held)})`, held.ok && held.localPort === 18107)
+        const refused = await hostCall<Attempt>(app, SECOND, 'probeBind', { kind: 'listen', port: 18107, scope: 'local' })
+        check(`the second is refused it as a port in use, as a port another program holds is (${JSON.stringify(refused)})`, !refused.ok && refused.code === 'limit')
+        const beside = await hostCall<Attempt>(app, SECOND, 'probeBind', { kind: 'listen', port: 18112, scope: 'local' })
+        check(`the second listens on another port of its range (${JSON.stringify(beside)})`, beside.ok)
+        await hostCall<boolean>(app, NODE, 'probeRelease', 18107)
+        const after = await hostCall<Attempt>(app, SECOND, 'probeBind', { kind: 'listen', port: 18107, scope: 'local' })
+        check(`once the first lets the port go, the second listens on it (${JSON.stringify(after)})`, after.ok && after.localPort === 18107)
+      } finally {
+        await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      }
+    } finally {
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
 // A listener a page host holds is reached by the host's main frame alone, and a component's `wasi:sockets` bind and listen are served by the
 // same grant: not written yet.
 it.todo('[host-component-listen-served-with-a-grant] a component listens and binds inside the ports of the grants its integration holds, and is refused outside them; an accepted connection and a datagram reach its main frame alone')

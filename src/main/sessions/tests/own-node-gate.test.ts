@@ -370,3 +370,17 @@ describe('the own node gate', () => {
     expect(registered.all).toHaveLength(4)
   })
 })
+
+describe('a request the own node gate cannot judge', () => {
+  it('is cancelled and said, never passed as "no opinion"', async () => {
+    const { install, place } = await fresh()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    place(LAN)
+    install({} as never)
+    const { run } = registered.all[0]!
+    const unreadable = { get url (): string { throw new Error('url unreadable') } }
+    expect(await run(unreadable, { marker: 1 })).toEqual({ marker: 1, cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+})

@@ -43,7 +43,9 @@ import { standardsView } from './views/standards.js'
 import { searchView } from './views/search.js'
 import { runnerSection } from './views/sections/runner.js'
 import { setupSection } from './views/sections/setup.js'
+import { systemAppSection } from './views/sections/system-app.js'
 import { typeListView } from './views/type-list.js'
+import { protocolView } from './views/scheme-order.js'
 import { extensionsView } from './types/extensions/view.js'
 import { paymentsView } from './views/payments.js'
 
@@ -118,7 +120,8 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
   standard: standardsView(),
   account: accountsView,
   crypto: cryptoView,
-  'address-list': addressListsView
+  'address-list': addressListsView,
+  protocol: protocolView
 }
 
 /** One per line; shown sorted by `order`. */
@@ -135,7 +138,8 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   privateWindowsSection,
   actionsSection,
   runnerSection,
-  setupSection
+  setupSection,
+  systemAppSection
 ]
 
 const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)

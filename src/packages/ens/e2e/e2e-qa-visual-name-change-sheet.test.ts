@@ -1,6 +1,5 @@
 // Visual QA of the confirmation sheet for a change of where a person's name points: the facts the wallet's decoder writes for the transaction,
-// with the new address one this browser published for the site, with one it did not (a warning line, never a block), and for a name on ENSv2 whose
-// other records would stop applying (the change made with the name written out, and the warning that says so). The same two states for a call a name system's declaration describes (a made-up contract, so the browser words it itself). Each over the page the
+// with the new address one this browser published for the site, and with one it did not (a warning line, never a block). The same two states for a call a name system's declaration describes (a made-up contract, so the browser words it itself), which also carries the browser's own row on a name's other records. Each over the page the
 // wash dims, in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them).
 //
@@ -13,9 +12,10 @@ import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import type { ConfirmSpec } from '../../../main/shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, withNotes, withRows } from '../../../main/wallet/confirm-facts.js'
+import { factsFromLine, withRows } from '../../../main/wallet/confirm-facts.js'
 import type { NameCallContract } from '../../../contracts/index.js'
 import { createEthDecoder } from '../../../wallet/eth/eth-decoder.js'
+import { MAYBE_INHERITED_WORDS } from '../../../wallet/eth/decoders/name-calls.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { askConfirm, finishConfirm, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { closeElectron, assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
@@ -61,13 +61,9 @@ const ENS_ENTRY: NameCallContract = {
   chainId: 1, address: RESOLVER.toLowerCase(), codeHash: `0x${'c0'.repeat(32)}`, namespace: '.eth',
   functions: [{ signature: 'setContenthash(bytes32,bytes)', shape: 'set-record', args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }], now: { signature: 'contenthash(bytes32)', args: ['name'], returns: 'contenthash' } }]
 }
-const INHERITED = 'Its inherited address and records stop applying once sent'
 
-/**
- * The sheet of the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the generic reader of a declared contract draws it. With `otherRecords` the resolver's word on the
- * name's other records is a line of the request's box, captioned with the resolver's name.
- */
-function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec {
+/** The sheet of the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the generic reader of a declared contract draws it. */
+function sheetFor (published: boolean): ConfirmSpec {
   const data = encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hashOf(`ipns://${KEY}`)] })
   const tx = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas: 20_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, to: RESOLVER as Hex, data, value: 0n } as TransactionSerializable
   const payload = ethPayload('eth-transaction', hexToBytes(serializeTransaction(tx).slice(2)))
@@ -80,8 +76,7 @@ function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec 
     asker: { kind: 'site', origin: 'https://garden.example', scoreLevel: 3, provider: 'Attila' },
     verb: 'sign a transaction',
     code: 'ETH_0_1',
-    facts: otherRecords === undefined ? facts : withNotes(facts, [{ label: 'Other records', value: INHERITED }]),
-    ...(otherRecords === undefined ? {} : { saidBy: "Orivon's ENS resolver" }),
+    facts,
     operationScore: 'not rated',
     risk: 'high',
     body: { kind: 'shell' }
@@ -107,7 +102,7 @@ function declaredSheetFor (published: boolean): ConfirmSpec {
     asker: { kind: 'site', origin: 'https://garden.example', scoreLevel: 3, provider: 'Attila' },
     verb: 'sign a transaction',
     code: 'ETH_0_1',
-    facts: withRows(factsFromLine(line, 'parts'), [{ label: 'Described by', value: 'Garden names, checked by Attila' }]),
+    facts: withRows(factsFromLine(line, 'parts'), [{ label: 'Described by', value: 'Garden names, checked by Attila' }, { label: 'Other records', value: MAYBE_INHERITED_WORDS }]),
     operationScore: 'not rated',
     risk: 'high',
     body: { kind: 'shell' }
@@ -117,7 +112,7 @@ function declaredSheetFor (published: boolean): ConfirmSpec {
 const COMMON = 'The page "Garden notes" is dimmed under a translucent wash that covers the whole tab area and stops at the address bar and the tab strip, which stay clear. On it, one sheet centred in the tab area. Header: a round grey letter mark "G", the bold origin "https://garden.example", an amber shield badge "L3 · Attila", the line "asks you to change where one of your names points" and, at the right, "Operation not rated". Under it the framed facts strip with a dark-red stripe on its left edge: the bold headline "Change where garden.eth points" with a red pill "High risk" at its right, '
 const ROWS = 'then the plain rows "Network  Ethereum (1)", "Contract  0xF29100983E058B709F3D539b0c765937B804AC15" and "Fee  up to 0.0016 ETH", then a dashed box "FROM THE REQUEST" with the monospace rows "Name  garden.eth", "Now  ipfs://bafybeibj6..." (a long content id on one line), "New  ipns://k51qzi5u..." (a long key on one line), '
 const DECLARED_COMMON = 'The page "Garden notes" is dimmed under a translucent wash that covers the whole tab area and stops at the address bar and the tab strip, which stay clear. On it, one sheet centred in the tab area. Header: a round grey letter mark "G", the bold origin "https://garden.example", an amber shield badge "L3 · Attila", the line "asks you to sign a transaction" and, at the right, "Operation not rated". Under it the framed facts strip with a dark-red stripe on its left edge: the bold headline "Change where garden.eth points" with a red pill "High risk" at its right, '
-const DECLARED_ROWS = 'then the plain rows "Network  Ethereum (1)", "Contract  0xF29100983E058B709F3D539b0c765937B804AC15", "Fee  up to 0.0016 ETH" and "Described by  Garden names, checked by Attila", then a dashed box "FROM THE REQUEST" with the monospace rows "Name  garden.eth", "Now  ipfs://bafybeibj6..." (a long content id on one line) and "New  ipns://k51qzi5u..." (a long key on one line)'
+const DECLARED_ROWS = 'then the plain rows "Network  Ethereum (1)", "Contract  0xF29100983E058B709F3D539b0c765937B804AC15", "Fee  up to 0.0016 ETH", "Described by  Garden names, checked by Attila" and "Other records  Any inherited address and records stop applying once sent" (the browser\'s own row, whole and not cut, which the sheet carries for every change of a record), then a dashed box "FROM THE REQUEST" with the monospace rows "Name  garden.eth", "Now  ipfs://bafybeibj6..." (a long content id on one line) and "New  ipns://k51qzi5u..." (a long key on one line)'
 const DECLARED_PUBLISHED = `${DECLARED_COMMON}and nothing between the headline and the plain rows: no chip. ${DECLARED_ROWS} and, last in the box, "Published here  Yes, for this site".`
 const DECLARED_UNPUBLISHED = `${DECLARED_COMMON}and under the headline one amber chip "Not published here for this site: make sure you control it", whole, with nothing red but the stripe and the pill. ${DECLARED_ROWS}; there is no "Published here" row.`
 const FOOT = ' Under the strip a "DETAILS" block with "Asked by  https://garden.example" and "Through  ETH_0_1", then the footer "Only Reject and Sign here answer" with an outlined "Reject" and an accent-coloured "Sign (press twice)" at the right. Text is sharp, nothing overlaps, is cut off or sits outside the sheet, and the sheet fits in the tab area without a scrollbar.'
@@ -154,12 +149,6 @@ for (const scheme of SCHEMES) {
             spec: declaredSheetFor(false),
             action: 'Opened a page and put to it the confirmation the wallet raises for a call a name system declared that points garden.eth at an IPNS name this browser did not make for that site, then waited out the sheet\'s guard.',
             expected: `${DECLARED_UNPUBLISHED}${FOOT}`
-          },
-          {
-            name: `name-change-sheet-inherited-${scheme}`,
-            spec: sheetFor(true, 'inherited'),
-            action: 'Opened a page and put to it the confirmation the wallet raises for a change of where garden.eth points, made with the name written out, to an IPNS name this browser made for that site, for a name whose resolver serves its other records from a shared record, then waited out the sheet\'s guard.',
-            expected: `${COMMON}and under the headline one amber chip "Its inherited address and records stop applying once sent", whole and not cut, with nothing red but the stripe and the pill. ${ROWS}"Published here  Yes, for this site" and "Resolver  0xF29100983E058B709F3D539b0c765937B804AC15".${FOOT}`
           }
         ]
         for (const shape of shapes) {

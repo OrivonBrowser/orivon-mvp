@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { FLAVOUR_ID, MAX_ORIVON_LINK, openableOrivonLink, orivonLinkAddresses, parseOrivonLink } from '../orivon-link.js'
+import { FLAVOUR_ID, MAX_ORIVON_LINK, handedLinkAddresses, isOpenedFromOutside, openableOrivonLink, openableSchemeLink, parseOrivonLink } from '../orivon-link.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dm0v7zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'
@@ -247,13 +247,54 @@ describe('openableOrivonLink: the address that opens', () => {
   })
 })
 
-describe('orivonLinkAddresses', () => {
+describe('handedLinkAddresses', () => {
   it('lists the address of each link among the arguments, in order, and skips every other argument', () => {
-    expect(orivonLinkAddresses(['orivon:open?u=a.eth', 'https://example.com', 'orivon:open?u=file:///etc/passwd', 'orivon://open?u=b.eth', '--x'])).toEqual(['https://a.eth/', 'https://b.eth/'])
+    expect(handedLinkAddresses(['orivon:open?u=a.eth', 'https://example.com', 'orivon:open?u=file:///etc/passwd', 'orivon://open?u=b.eth', '--x'])).toEqual(['https://a.eth/', 'https://b.eth/'])
   })
 
   it('stops at the limit', () => {
-    expect(orivonLinkAddresses(['orivon:open?u=a.eth', 'orivon:open?u=b.eth', 'orivon:open?u=c.eth'], 2)).toEqual(['https://a.eth/', 'https://b.eth/'])
+    expect(handedLinkAddresses(['orivon:open?u=a.eth', 'orivon:open?u=b.eth', 'orivon:open?u=c.eth'], 2)).toEqual(['https://a.eth/', 'https://b.eth/'])
+  })
+})
+
+describe('a link of a scheme an integration serves, handed over as the computer\'s app for it', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+
+  it('opens as the same link inside an orivon:open one would, while the scheme is claimed, and is refused before and after', () => {
+    expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
+    claim()
+    expect(openableSchemeLink('mynet://hello/page')).toBe('https://mynet.orivon/hello/page')
+    expect(openableSchemeLink('MyNet://hello/page?a=b')).toBe('https://mynet.orivon/hello/page?a=b')
+    expect(openableSchemeLink('mynet://0xabc:1/page')).toBe(openableOrivonLink('orivon:open?u=mynet://0xabc:1/page')?.url)
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
+  })
+
+  it('is refused for a scheme held for one site\'s pages alone, and for every scheme nothing serves', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    expect(isOpenedFromOutside('mynet')).toBe(false)
+    expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
+    claim()
+    expect(isOpenedFromOutside('mynet')).toBe(true)
+    for (const link of ['othernet://hello', 'https://example.com', 'http://example.com', 'file:///etc/passwd', 'javascript:alert(1)', 'orivon://settings', 'orivon:open?u=mynet://hello', 'vitalik.eth', 'localhost:3000', '', 'mynet:']) {
+      expect(openableSchemeLink(link), link).toBeUndefined()
+    }
+  })
+
+  it('keeps every refusal an orivon:open link\'s target has: a path that climbs, an escaped separator, a qualifier that is not digits, a space, a long link', () => {
+    claim()
+    for (const link of ['mynet://hello/../x', 'mynet://hello/a%2Fb', 'mynet://hello/a%5Cb', 'mynet://hello:abc/x', 'mynet://hello:1:2/x', 'mynet://he llo', 'mynet://hello/"x"', `mynet://hello/${'a'.repeat(MAX_ORIVON_LINK)}`]) {
+      expect(openableSchemeLink(link), link).toBeUndefined()
+    }
+  })
+
+  it('is read from a command line beside the other links, in order and up to the limit', () => {
+    claim()
+    expect(handedLinkAddresses(['--x', 'mynet://a', 'https://example.com', 'orivon:open?u=b.eth', 'mynet://c/d'])).toEqual(['https://mynet.orivon/a/', 'https://b.eth/', 'https://mynet.orivon/c/d'])
+    expect(handedLinkAddresses(['mynet://a', 'mynet://b', 'mynet://c'], 2)).toEqual(['https://mynet.orivon/a/', 'https://mynet.orivon/b/'])
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(handedLinkAddresses(['mynet://a'])).toEqual([])
   })
 })
 

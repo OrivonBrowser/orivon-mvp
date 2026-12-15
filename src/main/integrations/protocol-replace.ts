@@ -2,7 +2,8 @@
 // what it sends, so it takes the place of the row in use only on the person's answer, a second press. The row it replaces stays installed
 // and idle, one click back. A scheme whose links an app opens now (one the system hands over or one the person chose), or the browser asks about each time, is asked about
 // the same way, since its links then open in the browser instead. A row the browser ships is asked about exactly as an installed one is:
-// only where it came from differs.
+// only where it came from differs. A row the build's own pre-install adds starts in use with no question, but one left idle (by the person, or by an
+// earlier build) is asked about like any other when it is turned on by hand: the question names the program the system hands the scheme's links to.
 import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'

@@ -2,7 +2,7 @@
 // `src/main/standards/hosted-providers.ts` fills the reader once, when the sender of those retirements is made. Before that, and in a unit test, nothing is owed. Counts only: a host,
 // a stamp, a site or a time has no place in a report.
 
-/** What is owed to the hosts: how many hosts have not heard a retirement they were owed (one by one or as the one clear), and how many retired spaces are owed to them one by one in all. */
+/** What is owed to the hosts: how many hosts have not heard a retirement they were owed (one by one, as the one clear, or an id a Delete ended; a host owed only an id counts as a host), and how many retired spaces are owed to them one by one in all (the ids are not counted). */
 export interface ForgetOwedReading {
   readonly hosts: number
   readonly spaces: number

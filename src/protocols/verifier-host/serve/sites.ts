@@ -21,9 +21,9 @@ import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
 import type { Entry } from './site-entry.js'
-import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
+import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
-import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
+import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -112,7 +112,9 @@ export class Sites {
     private readonly schemes?: SchemeMounter,
     /** The names the table proves at once. */
     mounts = MAX_CONCURRENT_MOUNTS,
-    private readonly dnsRecords?: DnsRecordsOf
+    private readonly dnsRecords?: DnsRecordsOf,
+    /** Asks main whether the word of the row that checked a claimed scheme's page counts, which is what lifts the hold on it (`wordLiftsHold`). Absent: it never does. */
+    private readonly readerCounts?: WordCounts
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
     this.mounting = new Slots(mounts)
@@ -136,10 +138,10 @@ export class Sites {
    * A mount in a partition records its steps whoever asks for it (a shell read, an update check, a page load), and tells no one. A page
    * load (`fresh`) claims the steps of the mount it starts or joins, from the first of them, and the server then lists the document's own
    * step in them and ends them. One served from a mount whose load already ended, or whose mount no page load claimed was over for longer than `JUST_OVER_MS`, starts a load of its own, with no step but its page's.
-   * `lane` is `'page'` for a page the person asked to open: the mount it starts proves the name in the places kept for it, and asks an installed
-   * resolver for room as such. A request for a page that joins a mount still waiting for one of the places of the other mounts takes it over,
-   * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
-   * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
+   * `lane` is `'page'` for a page the person asked to open: the mount it starts proves the name in the places kept for it, and asks an installed resolver for room as such. A
+   * request for a page that joins a mount still waiting for one of the places of the other mounts takes it over, since the shell reads the name before it loads the page; one that
+   * joins a mount which holds its place keeps the lane it started with. `'background'` is a read made for no tab (an `unspaced` one, or in no partition): its mount takes none of
+   * those places. `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
    * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it is served a fresh mount of the site, joining one still running, or a stale good record, which it never re-proves, and with none to serve it is mounted as a load with no partition is, once and keeping nothing: it never starts a mount in the site's space, nor leaves a failure under the site's key, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
    */
@@ -442,13 +444,8 @@ export class Sites {
       // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
-        const held = schemeHold(claimed, choice.holdUnchecked)
-        if (held !== undefined && this.schemes.through === undefined) throw held
         stage = 'loading its content'
-        // A typed address names no row: where the mounter reads it through the person's rows it does so in this table's order, as a name's record is.
-        const rows = { order, deadlineAt, consent: (row: string) => partition !== undefined && this.takeConsent(partition, row), ...(choice.from !== undefined && { prefer: choice.from }) }
-        const mounted = this.schemes.through === undefined ? await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope) : await this.schemes.through(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope, rows)
-        return schemeRecord(mounted, claimed, this.now(), progress, held)
+        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)

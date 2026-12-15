@@ -11,6 +11,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { createLoader } from '../../loader/index.js'
 import type { CreateLoaderOptions, FirstBundle, FirstManifestApp, Loader, LoaderStorage } from '../../loader/index.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import { whenPinFormatSettled } from '../../loader/cache/pin-format.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { bundlesRoot } from './bundle-folder.js'
 import { dropUnwanted, keptHashes, mendShelved, shelve, unshelve } from './bundle-retention.js'
@@ -109,7 +110,10 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
   // hosts of the integrations, and is never served as an app.
   const loader: Loader = createLoader({ fetch: options.fetch, resolve: options.resolve, now: options.now, storage })
   const pinnedHash = async (origin: string): Promise<string | undefined> => parsePinRecord(await storage.readPin(origin))?.bundleHash
+  // What moves, keeps or removes a tree waits while the one-time rewrite of the stored pins runs over this folder, which renames the pin of a tree and the pin of each kept one.
+  const settled = async (): Promise<void> => { await whenPinFormatSettled(root) }
   const prune = async (origin: string): Promise<void> => {
+    await settled()
     const named = options.named()
     await dropUnwanted(folderOf(origin), (hash) => named.has(hash))
   }
@@ -131,6 +135,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return entry === undefined ? undefined : await whole(await storage.readStaged(bundle.canonicalOrigin, entry.staged), maxBytes)
     },
     pin: async (bundle) => {
+      await settled()
       const { canonicalOrigin: origin } = bundle
       const folder = folderOf(origin)
       const replaced = await pinnedHash(origin)
@@ -152,12 +157,14 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       }
     },
     restore: async (origin, hash) => {
+      await settled()
       const restored = await unshelve(folderOf(origin), hash)
       await prune(origin)
       return restored
     },
     prune,
     settle: async (origin) => {
+      await settled()
       const named = options.named()
       const current = await pinnedHash(origin)
       if (current !== undefined) await mendShelved(folderOf(origin), current)
@@ -174,6 +181,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return maxBytes === undefined ? await storage.readAsset(origin, path) : await whole(await storage.readAssetStream(origin, path), maxBytes)
     },
     release: async (origin) => {
+      await settled()
       await rm(folderOf(origin), { recursive: true, force: true })
     }
   }

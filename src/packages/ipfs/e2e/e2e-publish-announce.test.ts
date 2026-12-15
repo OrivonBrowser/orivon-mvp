@@ -186,6 +186,8 @@ function expectGateSheet (said: Said, group: 'publish' | 'address', cid: string)
   expect(said.message).toContain(`asks to: ${words.words}.`)
   expect(said.message).toContain('may not be possible to take back')
   expect(said.detail).toContain(words.privacy)
+  // Before the person allows a publish, the sheet says who may see this computer's network address, and that a relay set does not hide it.
+  if (group === 'publish') expect(said.detail).toMatch(/may see this computer's network address, even with a relay you set, which sees every visit/)
   expect(said.facts).toContain(`Standard: ${MODULE.title}`)
   expect(said.facts).toContain(`Address: ${shortAddress(cid)}`)
   expect(said.facts.join('\n')).not.toContain(cid)

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bindsNow, choosePort, heldNodePorts, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
+import { bindsNow, choosePort, heldNodePorts, keepClear, loopbackPort, nodePort, QUIET_PORTS, renewNodePort, routePort, skipDeclaredPorts, verifierPortFor, verifierPorts } from '../loopback-port.js'
 import { declaredListensOf } from '../page-node.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
@@ -79,6 +79,7 @@ describe('the ports installed integrations declare to listen on', () => {
 
   afterEach(() => {
     skipDeclaredPorts(() => [])
+    keepClear(() => undefined)
     vi.restoreAllMocks()
     vi.doUnmock('node:net')
   })
@@ -111,6 +112,20 @@ describe('the ports installed integrations declare to listen on', () => {
     const free2 = freeQuietPort()
     skipDeclaredPorts(() => bandExcept(free2))
     expect(nodePort('the-only-other-one-left')).toBe(free2)
+  })
+
+  // The loopback port the broker keeps free of every listener is drawn from the same band: no pick of this file takes it, however few ports the band has left.
+  it('never take the port the broker keeps closed, though it is the one port the declarations leave', () => {
+    const free = freeQuietPort()
+    skipDeclaredPorts(() => bandExcept(free))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    keepClear(() => free)
+
+    const picked = [nodePort('beside-the-closed-port'), nodePort('and-another-beside-it')]
+
+    expect(picked).not.toContain(free)
+    expect(picked.every(inBand)).toBe(true)
+    warn.mockRestore()
   })
 
   it('give the verifier and each tunnel a quiet port when declarations hold the whole band, and say so once for each pick, with no port in the line', async () => {
@@ -176,6 +191,19 @@ describe('the ports installed integrations declare to listen on', () => {
     // The first random draw is the listened port itself: without the skip the pick would take it.
     vi.spyOn(Math, 'random').mockReturnValueOnce((24_451 - QUIET_PORTS.first + 0.5) / (QUIET_PORTS.last - QUIET_PORTS.first + 1))
     expect(nodePort('wide-and-listened')).not.toBe(24_451)
+  })
+
+  it('are read whole for each integration when two ranges overlap, and a pick skips the overlap and the rest of both', () => {
+    const rows = [rowListening('one', '24451-24460'), rowListening('two', '24455-24466')]
+    const sources = { integrations: { entries: () => rows } }
+    const ranges = declaredListensOf(sources)
+    expect(ranges).toEqual([{ principal: rows[0]?.principal, lo: 24_451, hi: 24_460 }, { principal: rows[1]?.principal, lo: 24_455, hi: 24_466 }])
+    skipDeclaredPorts(() => declaredListensOf(sources))
+    // The first random draw is a port both ranges hold: without both ranges read, a pick could take it.
+    vi.spyOn(Math, 'random').mockReturnValueOnce((24_457 - QUIET_PORTS.first + 0.5) / (QUIET_PORTS.last - QUIET_PORTS.first + 1))
+    expect(nodePort('overlapped-first')).not.toBe(24_457)
+    const picks = Array.from({ length: 40 }, (_, index) => nodePort(`overlapped-${String(index)}`))
+    expect(picks.filter((port) => holds(ranges, port))).toEqual([])
   })
 
   it('are read for a node\'s pick before the verifier\'s, which is not made meanwhile: the verifier\'s own pick reads them when it is made', async () => {

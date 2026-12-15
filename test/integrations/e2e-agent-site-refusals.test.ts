@@ -60,7 +60,9 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
         { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
       ])
       const imports = (): number => node.countOf('/orivon/import', 'POST')
-      check('the folder is kept once', imports() === 1)
+      // The folder is imported once into the agent's own space, and the call that opens its preview makes one copy of it, in a space of its own.
+      const FOLDER_AND_ITS_COPY = 2
+      check('the folder is kept once, and its copy made for the preview', imports() === FOLDER_AND_ITS_COPY)
 
       // ---- 0b. the tool that keeps a folder, with a plan that does not cover it: the first call is put to the person as a call outside the plan, and Not now sends nothing of the folder ----
       const unplanned = await sendTask(journey, panel, [
@@ -74,7 +76,7 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
       check(`the tool is shown as declined, not kept (${JSON.stringify(callsOf(unplanned.card))})`, callsOf(unplanned.card)[1] === 'keep_site: declined not kept: refused: the person did not allow it' && unplanned.card?.state === 'done' && unplanned.card.heading === 'Nothing done after 3 steps: you said no')
       const afterUnplanned = await lastRequestOf(journey, 3)
       check(`the model read that nothing was kept because the person did not allow it (${afterUnplanned.slice(afterUnplanned.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterUnplanned.includes('Nothing was kept. The call was refused: the person did not allow it'))
-      check('and no sheet is left up, no second import was made and nothing was announced, uploaded or signed', await quiet() && imports() === 1 && await nothingOut())
+      check('and no sheet is left up, no second import was made and nothing was announced, uploaded or signed', await quiet() && imports() === FOLDER_AND_ITS_COPY && await nothingOut())
 
       // ---- 0c. Reject on the sheet of a part of the folder: no part after it is sent and the import is not ended ----
       const partRejected = await sendTask(journey, panel, [
@@ -87,7 +89,7 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
       check(`the tool is shown as declined, not kept (${JSON.stringify(callsOf(partRejected.card))})`, callsOf(partRejected.card)[1] === 'keep_site: declined not kept: refused: the person did not allow it' && partRejected.card?.state === 'done' && partRejected.card.heading === 'Nothing done after 3 steps: you said no')
       const afterPart = await lastRequestOf(journey, 3)
       check(`the model read that nothing was kept (${afterPart.slice(afterPart.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterPart.includes('Nothing was kept. The call was refused: the person did not allow it'))
-      check('and the node holds no second folder, and nothing was announced, uploaded or signed', imports() === 1 && await nothingOut())
+      check('and the node holds no second folder, and nothing was announced, uploaded or signed', imports() === FOLDER_AND_ITS_COPY && await nothingOut())
 
       // ---- 1. Not now on the plan: no write follows; one a model tries anyway is put to the person as a call outside the plan, and Not now ends it too ----
       const planned = await sendTask(journey, panel, [

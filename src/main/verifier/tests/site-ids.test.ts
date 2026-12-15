@@ -147,6 +147,22 @@ describe('the removal of an integration', () => {
     expect(ids.hand(HOST, { owner: SITE })).toBe(site)
   })
 
+  it('lists the hosts owed an id, once each, and none once their page received every one', () => {
+    const ids = idsOf()
+    expect(ids.hostsOwed()).toEqual([])
+    const own = ids.hand(HOST, { owner: MIDDLE })
+    const nym = ids.hand(HOST, { owner: MIDDLE, profile: 'nym' })
+    const elsewhere = ids.hand(OTHER_HOST, { owner: MIDDLE })
+    ids.endOwn(MIDDLE)
+    expect(ids.hostsOwed().slice().sort()).toEqual([HOST, OTHER_HOST].sort())
+    ids.settled(HOST, [own])
+    expect(ids.hostsOwed().slice().sort()).toEqual([HOST, OTHER_HOST].sort())
+    ids.settled(HOST, [nym])
+    expect(ids.hostsOwed()).toEqual([OTHER_HOST])
+    ids.settled(OTHER_HOST, [elsewhere])
+    expect(ids.hostsOwed()).toEqual([])
+  })
+
   it('hands a reinstall the id of the next generation, in every profile, never the one that ended', () => {
     const ids = idsOf()
     const before = ids.hand(HOST, { owner: MIDDLE })

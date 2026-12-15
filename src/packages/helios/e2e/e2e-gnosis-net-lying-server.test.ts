@@ -192,7 +192,7 @@ it('[app:gnosis-net-0-1-reads-are-proven] a page that asks for GNOSIS_NET_0_1 re
 
 it('the report states Gnosis Chain\'s servers after the client has read them: Orivon\'s servers chosen, the attempts made and failed, the last failure\'s word, and no name or address of a server; Ethereum\'s are stated in the same words as not started', async () => {
   const { text, servers, ethereum, section } = await reportOfServers()
-  expect(section, 'the section states the reads of logs and each chain\'s servers').toEqual(['logReads', 'ethereumServers', 'gnosisServers'])
+  expect(section, 'the section states the reads of logs, each chain\'s servers and the carry of the earlier switch').toEqual(['logReads', 'ethereumServers', 'gnosisServers', 'carry'])
   // No read in this spec asks Ethereum's client, which starts at its first call: the section says no client has started and counts no attempt.
   expect(ethereum, 'the section states Ethereum\'s servers').toEqual({ choice: 'unknown', own: 0, beacon: 0, tried: 0, failed: 0, last: 'none' })
   expect(servers, 'the section states the servers').toBeDefined()

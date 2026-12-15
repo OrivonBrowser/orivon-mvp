@@ -4,7 +4,7 @@
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
 import { MAX_UPLOAD_SECONDS } from '../node-protocol/upload-clock.js'
 import { OWN_NODE_TOKEN_ID } from './declaration.js'
-import { createNodeApi } from '../publisher/node-api.js'
+import { createNodeApi, isTokenUnread, TOKEN_UNREAD } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
 import { checkBeeNode } from '../publisher/own-node/bee-check.js'
@@ -13,7 +13,7 @@ import type { NodeFetch } from '../publisher/own-node/node-fetch.js'
 import { tokenOf } from '../publisher/own-node/token.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import { OWN_NODE_PAGE_WORDS } from '../publisher/own-node-page-words.js'
-import { CHECK_WORDS, KEEP_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
+import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
 import type { CheckOutcome } from '../publisher/own-node/words.js'
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import type { NodeKind, OwnNodeHandle } from '../publisher/ports.js'
@@ -32,6 +32,14 @@ const FILE_VERSION = 1
 
 type Kept = NodeAddress & { ok: true }
 
+/** What a request ends with when the token of the node could not be read: fixed text that names neither the node nor the token. */
+export class TokenUnread extends Error {
+  override readonly name = TOKEN_UNREAD
+  constructor () {
+    super('the token of the node could not be read just now')
+  }
+}
+
 /** What outlives a run: which node publishes and the address given. */
 export interface OwnNodeSetting { readonly chosen: NodeKind, readonly url: string | undefined }
 export const NO_NODE: OwnNodeSetting = { chosen: 'builtin', url: undefined }
@@ -39,7 +47,7 @@ export const NO_NODE: OwnNodeSetting = { chosen: 'builtin', url: undefined }
 export interface OwnNodeKeeperDeps {
   /** Where the setting is kept as text, between starts. */
   readonly storage: { readonly get: () => string | null, readonly set: (text: string) => void, readonly remove: () => void }
-  readonly vault: Pick<PageVault, 'put' | 'get' | 'remove' | 'has' | 'persistent' | 'ready'>
+  readonly vault: Pick<PageVault, 'put' | 'read' | 'remove' | 'has' | 'persistent' | 'ready'>
   /** One request over the page's own connection; the broker judges the dial. */
   readonly send: NodeFetch
   readonly readBack?: (outcome: ReadBack) => void
@@ -86,7 +94,7 @@ function isSetting (text: string): boolean {
   }
 }
 
-/** Why the node cannot take a request now, in the short words a site may be told, or undefined when it can. */
+/** Why the node cannot take a request now, in the short words a site may be told, or undefined when it can. A token that could not be read is told as that: the node was not asked. */
 async function readiness (fetch: NodeFetch, url: string): Promise<string | undefined> {
   try {
     const response = await fetch(`${url}/readiness`, { signal: AbortSignal.timeout(READY_MS) })
@@ -94,8 +102,8 @@ async function readiness (fetch: NodeFetch, url: string): Promise<string | undef
     if (response.status === 200) return undefined
     if (response.status === 401 || response.status === 403) return OWN_NODE_PAGE_WORDS.token
     return NOT_READY.has(response.status) ? OWN_NODE_PAGE_WORDS.notReady : OWN_NODE_PAGE_WORDS.unreachable
-  } catch {
-    return OWN_NODE_PAGE_WORDS.unreachable
+  } catch (error) {
+    return isTokenUnread(error) ? NODE_WORDS.tokenRead : OWN_NODE_PAGE_WORDS.unreachable
   }
 }
 
@@ -112,7 +120,15 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
     const parsed = parseNodeAddress(setting.url)
     return parsed.ok ? parsed : undefined
   }
-  const token = async (): Promise<string | undefined> => await vault.get(TOKEN_ID)
+  /**
+   * The token of the node, for a request. A read the browser or the store did not answer is never "no token": it ends the request before it is made (`TokenUnread`), so the node is not asked
+   * without a token Orivon holds. A token that is kept and cannot be opened reads as none, which the node answers as it answers any request without one.
+   */
+  const token = async (): Promise<string | undefined> => {
+    const held = await vault.read(TOKEN_ID)
+    if (held.state === 'refused') throw new TokenUnread()
+    return held.state === 'ok' ? held.secret : undefined
+  }
   const write = (next: OwnNodeSetting): boolean => {
     try {
       deps.storage.set(JSON.stringify({ version: FILE_VERSION, chosen: next.chosen, ...(next.url === undefined ? {} : { url: next.url }) }))
@@ -191,7 +207,10 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
       return { ok: false, words: TOKEN_FORM_WORDS }
     }
     const same = kept()?.url === address.url
-    const used = typed ?? (same ? await token() : undefined)
+    const held = typed === undefined && same ? await vault.read(TOKEN_ID) : undefined
+    // A token that was not read is not a token that was not kept: the node is not asked, and the person is told to try again.
+    if (held?.state === 'refused') return { ok: false, words: NODE_WORDS.tokenRead }
+    const used = typed ?? (held?.state === 'ok' ? held.secret : undefined)
     const result = await checkBeeNode(fetchFor(address, CHECK_MS, async () => used), address.url)
     deps.checked?.(result.ok ? 'ok' : result.outcome)
     if (!result.ok) return { ok: false, words: CHECK_WORDS[result.outcome] }

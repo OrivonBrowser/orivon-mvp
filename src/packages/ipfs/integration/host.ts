@@ -1,4 +1,4 @@
-// The IPFS reader's hidden page, as the browser serves it from the files it ships: it answers `PROTOCOL_0_1` for the schemes `ipfs` and `ipns`, reads the node on this computer
+// The IPFS reader's hidden page, as the browser serves it from the files it ships: it answers `PROTOCOL_0_1` for the schemes `ipfs`, `ipns` and `ipfskept`, reads the node on this computer
 // and the gateways its declaration names, and keeps the newest IPNS record it saw of each key in the page's own storage, which a Clear drops. It keeps nothing per site but the mounts and blocks of its run, which it drops when
 // the browser retires a site's space.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'

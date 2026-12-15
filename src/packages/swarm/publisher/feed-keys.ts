@@ -7,13 +7,12 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex as hexOf, utf8ToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex, hexToBytes } from 'viem'
 import { feedOwnerOf, newFeedKey } from '../../../protocols/swarm/feed-update.js'
-import { readOf } from './page-vault.js'
-import type { PageVault, ReadableVault } from './page-vault.js'
+import type { PageVault } from './page-vault.js'
 import { callerHash, createFeedLimits, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
 import type { FeedLimits } from './feed-limits.js'
 
 /** What the keys are kept in: the page's vault, or anything with its surface (the browser's credential vault is one). */
-export type FeedVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'> & ReadableVault
+export type FeedVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent' | 'read'>
 
 export interface FeedRecord {
   readonly key: Uint8Array
@@ -35,7 +34,7 @@ export type Found =
   | { readonly state: 'none' }
   /** Kept but this version cannot read it, or the store will not give it back. */
   | { readonly state: 'unreadable' }
-  /** The browser refused the read for asking too much at once: the record is not the trouble, and the same call answers once it has gone quiet. */
+  /** The browser or the store did not answer the read (it was asked for too much at once, it timed out, it failed): the record is not known to be the trouble, and the same call answers once the read does. */
   | { readonly state: 'refused' }
 export type Made =
   | { readonly state: 'ok', readonly record: FeedRecord, readonly made: boolean }
@@ -113,7 +112,7 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
   }
 
   async function read (id: string): Promise<{ readonly found: Found, readonly body?: Record<string, unknown> }> {
-    const got = await readOf(vault, id)
+    const got = await vault.read(id)
     if (got.state !== 'ok') return { found: { state: got.state } }
     const body = parsed(got.secret)
     const record = body === undefined ? undefined : recordOf(body, await vault.persistent())

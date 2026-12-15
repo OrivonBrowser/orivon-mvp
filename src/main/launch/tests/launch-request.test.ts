@@ -44,6 +44,14 @@ describe('requestFromArgv', () => {
     }
   })
 
+  it('opens the address of a link of a scheme an integration serves, as the computer hands it over once Orivon is its app for the scheme, and only while it is served', () => {
+    expect(requestFromArgv([...PACKAGED, 'ipfs://bafy/x'], true)).toEqual({ kind: 'open', urls: ['https://ipfs.orivon/bafy/x'] })
+    expect(requestFromArgv([...SOURCE, 'ipns://docs.ipfs.tech'], false)).toEqual({ kind: 'open', urls: ['https://ipns.orivon/docs.ipfs.tech/'] })
+    for (const link of ['ftp://example.com/a', 'ipfs://bafy/../x', 'ipfs://']) expect(requestFromArgv([...PACKAGED, link], true, NOTHING_THERE), link).toEqual({ kind: 'open', urls: [] })
+    releaseSchemes()
+    expect(requestFromArgv([...PACKAGED, 'ipfs://bafy/x'], true, NOTHING_THERE)).toEqual({ kind: 'open', urls: [] })
+  })
+
   it('never lets a link carrying a switch be read as one', () => {
     expect(requestFromArgv([...PACKAGED, '--', 'orivon:open?u=vitalik.eth&--no-sandbox'], true).kind).toBe('open')
     expect(requestFromArgv([...PACKAGED, '--', '--new-private-window'], true, NOTHING_THERE)).toEqual({ kind: 'open', urls: [] })
@@ -109,6 +117,15 @@ describe('readLaunchRequest', () => {
     // A link no resolver here serves is refused as it is at the second start: the request still brings the window forward.
     routeNothing()
     expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: [] }, withLinks)).toEqual({ kind: 'open', urls: [] })
+  })
+
+  it('reads the served-scheme links of the second start\'s command line itself, as it reads its orivon: links', () => {
+    const withLink = [...argv, 'ipfs://bafy/x']
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: [] }, withLink)).toEqual({ kind: 'open', urls: ['https://ipfs.orivon/bafy/x'] })
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: ['https://ipfs.orivon/bafy/x'] }, withLink)).toEqual({ kind: 'open', urls: ['https://ipfs.orivon/bafy/x'] })
+    expect(readLaunchRequest(undefined, withLink)).toEqual({ kind: 'open', urls: ['https://from-argv.example/', 'https://ipfs.orivon/bafy/x'] })
+    releaseSchemes()
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: [] }, withLink)).toEqual({ kind: 'open', urls: [] })
   })
 
   it('falls back to opening the addresses on the command line for anything else', () => {

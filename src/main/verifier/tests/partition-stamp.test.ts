@@ -30,7 +30,7 @@ const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 /** The header a request once named its route with: nothing sets or reads it now. */
 const ROUTE_HEADER = 'x-orivon-route'
 const { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } = await import('../../../protocols/verifier-host/protocol.js')
@@ -310,11 +310,63 @@ describe('the service worker scripts of a served origin', () => {
     expect((await answer({}, { [SHELL_ANSWERED_HEADER]: ['1'] })).cancel).toBe(true)
   })
 
+  it('are cancelled when the guard cannot judge them, so a script no one checked is never registered, and the line names the failure by a closed word', async () => {
+    guardWorkerScripts(HOST_ORIGIN)
+    beginSettling(HOST_ORIGIN)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installWorkerScriptGuard({} as Session, 150)
+    const unreadable = { resourceType: 'script', url: `${HOST_ORIGIN}/sw.js`, get responseHeaders (): never { throw new TypeError(`headers of ${HOST_ORIGIN}/sw.js are unreadable`) } }
+    const result = await captured.received?.(unreadable, { responseHeaders: {} })
+    expect(result?.cancel).toBe(true)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(String(said.mock.calls[0]?.[0])).not.toContain('stamped.eth')
+    said.mockRestore()
+  })
+
   it('are left alone for a website, a page\'s own script and every other kind of request', async () => {
     expect((await answer()).cancel).toBeUndefined()
     guardWorkerScripts(HOST_ORIGIN)
     expect((await answer({ webContents: {} })).cancel).toBeUndefined()
     expect((await answer({ resourceType: 'xhr' })).cancel).toBeUndefined()
+  })
+})
+
+describe('a request to the verifier the stamp cannot answer', () => {
+  const URL_STAMPED = `${HOST_ORIGIN}/app.js`
+  const PAGE_SET = { [PARTITION_HEADER]: 'https://evil.example', [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', accept: '*/*' }
+
+  async function stamp (choiceOf: () => never | Promise<never>, details: Record<string, unknown>): Promise<{ requestHeaders: Record<string, string>, cancel?: boolean } | undefined> {
+    decidedContent(URL_STAMPED)
+    installPartitionStamp({} as Session, choiceOf, OWN_ROAD)
+    return await captured.handler?.({ url: URL_STAMPED, resourceType: 'script', ...details } as Parameters<Handler>[0], { requestHeaders: { ...PAGE_SET } })
+  }
+
+  it('is cancelled when the read of what the site keeps in this browser fails, never sent on with the partition and choice the page named', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answered = await stamp(async () => { throw new TypeError(`storage of ${HOST_ORIGIN} is unreadable`) }, { resourceType: 'mainFrame' })
+    expect(answered?.cancel).toBe(true)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(String(said.mock.calls[0]?.[0])).not.toContain('stamped.eth')
+    said.mockRestore()
+  })
+
+  it('is cancelled when the frame is gone mid-request, so its top page cannot be read', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const gone = { get top (): never { throw new Error('the frame was destroyed') } }
+    const answered = await stamp(() => ({ crossCheck: false }) as never, { frame: gone })
+    expect(answered?.cancel).toBe(true)
+    said.mockRestore()
+  })
+
+  it('is cancelled when the front\'s decision cannot be read', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    decidedContent(URL_STAMPED)
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), () => { throw new Error('the session\'s front is unreadable') })
+    const answered = await captured.handler?.({ url: URL_STAMPED, resourceType: 'mainFrame' }, { requestHeaders: { ...PAGE_SET } })
+    expect(answered?.cancel).toBe(true)
+    said.mockRestore()
   })
 })
 
@@ -379,8 +431,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   /** Every header the shell reads or sets for the verifier, as a page or the loader could have put it on the request. */
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, [FETCH_READ_HEADER]: '1', accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, [FETCH_READ_HEADER]: '1', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   const choice = { crossCheck: true, from: 'row', holdUnchecked: ['http'], holdsSiteData: true } as const
 
@@ -448,8 +500,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
 })
 
 describe('the first request of a session for a name nobody has decided yet, which waits in the stamp for its front', () => {
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', [FETCH_READ_HEADER]: '1', accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', [FETCH_READ_HEADER]: '1', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   afterEach(() => { NAME_ROUTER.setGroups([]); setDecisionGate(undefined) })
 

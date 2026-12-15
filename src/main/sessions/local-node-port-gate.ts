@@ -16,7 +16,8 @@ import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import type { Subsystem } from '../registry.js'
-import { reachesLocalNode, requestsHeldPort } from './local-node-ports.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
+import { namesThisComputerAt, reachesLocalNode, requestsHeldPort } from './local-node-ports.js'
 import type { FrontPortTest } from './local-node-ports.js'
 import { gatedFrontPort, gatedPorts, seatIntegrationListenPorts, seatRouteFrontPorts } from './own-port-question.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -28,8 +29,22 @@ const NONE: ReadonlySet<number> = new Set()
 export function installLocalNodePortGate (target: Session, ports: () => ReadonlySet<number> = gatedPorts, front: FrontPortTest = gatedFrontPort): void {
   if (gated.has(target)) return
   gated.add(target)
-  webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports(), front), async (details, current) =>
-    reachesLocalNode(details.url, ports(), front) ? { ...current, cancel: true } : current)
+  const cancelled = createCancelLog('[local-node-port-gate] a request to this computer could not be judged, so it was cancelled')
+  webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports(), front), async (details, current) => {
+    try {
+      return reachesLocalNode(details.url, ports(), front) ? { ...current, cancel: true } : current
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels what its answer depends on. That is a request to a name of this
+      // computer; the answer for any other host is a pass whatever the ports are, so it passes as it would have, and a source that fails does not take every page offline.
+      try {
+        if (!namesThisComputerAt(details.url)) return current
+      } catch {
+        // A host that cannot be placed is not let through.
+      }
+      cancelled(error)
+      return { ...current, cancel: true }
+    }
+  })
 }
 
 export const localNodePortGateSubsystem: Subsystem = {

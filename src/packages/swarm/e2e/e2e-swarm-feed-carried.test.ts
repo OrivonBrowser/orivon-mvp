@@ -17,7 +17,7 @@ import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/que
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { devGrant, grantRequest, manifestOf } from '../../../../test/support/web3sites-kept-support.js'
-import { grantCode, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import { BATCH, closeKeeping, GRANTS_NEW as GRANTS, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
@@ -100,8 +100,12 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the feeds an earlier vers
     const view = await visit(second.app, second.chrome, `${origin}/`)
     expect(await useAnswersOnce(site as AppServer, view, UPLOADS, ['publish'])).toBe(true)
 
-    // The page answers for the feeds the earlier version made: owner, topic and manifest as they were, sealed in the page now, and nothing posted to the node to make them.
-    const asked = async (label: string): Promise<StepOutcome> => (await runCode(site as AppServer, view, FEEDS, [{ fn: 'feedCreate', args: [label] }])).steps[0] as StepOutcome
+    // The page answers for the feeds the earlier version made: owner, topic and manifest as they were, sealed in the page now, and nothing posted to the node to make them. Each is asked about at the gate first, as every feed creation is.
+    const asked = async (label: string): Promise<StepOutcome> => {
+      const made = await callGated(second.app, site as AppServer, view, FEEDS, 'feedCreate', [label], 'Allow')
+      expect(made.asked, `${label} is asked about`).toBe(true)
+      return made.outcome
+    }
     expect(await asked('main')).toEqual({ ok: true, value: { ...main, manifest: MANIFEST, sealed: true } })
     expect(await asked('blog')).toEqual({ ok: true, value: { ...blog, manifest: MANIFEST, sealed: true } })
     expect(world.node.posts('/feeds')).toHaveLength(0)
@@ -156,8 +160,8 @@ it('[app:swarm-code-earlier-feeds-are-carried] carries the earlier feed of a sit
     expect(await useAnswersOnce(held, view, UPLOADS, ['publish'])).toBe(true)
 
     const seenBefore = world.node.seen.length
-    const asked = (await runCode(held, view, FEEDS, [{ fn: 'feedCreate', args: ['main'] }])).steps[0] as StepOutcome
-    expect(asked).toEqual({ ok: true, value: { ...main, manifest: MANIFEST, sealed: true } })
+    const made = await callGated(second.app, held, view, FEEDS, 'feedCreate', ['main'], 'Allow')
+    expect(made).toMatchObject({ asked: true, outcome: { ok: true, value: { ...main, manifest: MANIFEST, sealed: true } } })
     const written = await callGated(second.app, held, view, FEEDS, 'feedUpdate', ['main', REFERENCE], 'Allow')
     expect(written).toMatchObject({ asked: true, outcome: { ok: true, value: { owner: main.owner, index: Number(LAST_WRITTEN) + 1 } } })
     expect(await updateAtOn(world.node, main.owner, main.topic, LAST_WRITTEN + 1n)).toEqual({ reference: REFERENCE })

@@ -1,11 +1,15 @@
 // What a start does about the grants the broker holds for an integration that no row lists: it takes them back, and never those of an integration a row, a record or an on-the-fly choice holds,
 // of a site, or of one whose rows were not all read.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps, memoryLedgerStorage } from '../../../broker/tests/index.test-helpers.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Integration } from '../../../contracts/index.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { forgetGrantsWithoutRows } from '../grants-without-rows.js'
 import type { GrantsWithoutRows } from '../grants-without-rows.js'
+import { grantAtInstall } from '../principal-grants.js'
 import { createRig } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { ORIGIN, OTHER_ORIGIN, grantFor, installed, nodeDeclaration } from './support.js'
@@ -13,6 +17,7 @@ import { ORIGIN, OTHER_ORIGIN, grantFor, installed, nodeDeclaration } from './su
 const rigs: Rig[] = []
 afterEach(() => {
   setProblemNoter(() => undefined)
+  vi.restoreAllMocks()
   for (const made of rigs.splice(0)) made.dispose()
 })
 
@@ -130,7 +135,7 @@ describe('the grants no row lists, at a start', () => {
     const { made, run, held } = started()
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'note' })
-    const stuck = { forgetOrigin: async (principal: string) => { if (principal === GONE) throw new Error('the revoke could not be written'); await made.broker.forgetOrigin(principal) } }
+    const stuck = { integrationPrincipalsWithKinds: made.broker.integrationPrincipalsWithKinds, forgetOrigin: async (principal: string) => { if (principal === GONE) throw new Error('the revoke could not be written'); await made.broker.forgetOrigin(principal) } }
     expect(await run({ broker: stuck })).toEqual({ forgotten: 1, spared: 0, failed: 1 })
     expect(noted.map((note) => note.code)).toEqual(['grants-without-row-kept'])
     expect(held(GONE)).toBe(true)
@@ -144,5 +149,97 @@ describe('the grants no row lists, at a start', () => {
     const { run, logged } = started()
     await run()
     expect(logged.join('\n')).not.toMatch(/integration:|example/)
+  })
+})
+
+describe('the capability kinds no row lists, at a start', () => {
+  const KINDS = integrationPrincipal(ORIGIN, 'kinds') ?? ''
+  const CONNECT = ['a.example:443']
+  const withKinds = (id: string): Integration => ({ type: 'search', id, name: id, url: 'https://search.example/?q=%s', capabilities: { net: { tcp: { connect: CONNECT } } } }) as Integration
+  const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+  const hasKind = async (made: Rig, principal: string): Promise<boolean> => (await made.broker.app.grants(principal)).some((grant) => grant.capability === 'tcp.connect')
+
+  /** The kinds of `id` held with no code grant, no row and no record: what a take-back whose `forgetOrigin` step failed leaves. */
+  async function holdKindsOnly (made: Rig, id: string): Promise<void> {
+    await grantAtInstall(made.broker, principalOf(id), withKinds(id), '1.0.0', ['tcp.connect'])
+    expect(made.use.integrationPrincipals()).not.toContain(principalOf(id))
+  }
+
+  it('are taken back for an integration that holds no code grant, which no list of code grants names', async () => {
+    const { made, run, logged } = started()
+    await holdKindsOnly(made, 'kinds')
+    expect(await hasKind(made, KINDS)).toBe(true)
+    expect(await run()).toEqual({ forgotten: 3, spared: 0, failed: 0 })
+    expect(await hasKind(made, KINDS)).toBe(false)
+    expect(await made.broker.integrationPrincipalsWithKinds()).not.toContain(KINDS)
+    expect(logged).toEqual(['[integrations] the grants of 3 integrations that no row lists were taken back at the start'])
+  })
+
+  it('are kept for an integration a row lists, a record names or a site runs on the fly, though it holds no code grant', async () => {
+    const { made, run } = started()
+    for (const principal of [LISTED, RECORDED, FLY]) {
+      made.use.forgetPrincipal(principal)
+      await grantAtInstall(made.broker, principal, withKinds(principal.slice(principal.indexOf('#') + 1)), '1.0.0', ['tcp.connect'])
+    }
+    await holdKindsOnly(made, 'kinds')
+    expect(await run()).toMatchObject({ forgotten: 3 })
+    for (const principal of [LISTED, RECORDED, FLY]) expect(await hasKind(made, principal)).toBe(true)
+    expect(await hasKind(made, KINDS)).toBe(false)
+  })
+
+  it('are never a site\'s: the site\'s own kinds stay', async () => {
+    const { made, run } = started()
+    await made.broker.registerApp(ORIGIN, { orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: { net: { tcp: { connect: CONNECT } } } })
+    await made.broker.grant(ORIGIN, 'tcp.connect', CONNECT)
+    await run()
+    expect(await hasKind(made, ORIGIN)).toBe(true)
+    expect(await made.broker.integrationPrincipalsWithKinds()).not.toContain(ORIGIN)
+  })
+
+  it('are found again at the next start when they could not be taken back, since nothing else lists the integration', async () => {
+    const { made, run } = started()
+    await holdKindsOnly(made, 'kinds')
+    const stuck = { integrationPrincipalsWithKinds: made.broker.integrationPrincipalsWithKinds, forgetOrigin: async (principal: string) => { if (principal === KINDS) throw new Error('the revoke could not be written'); await made.broker.forgetOrigin(principal) } }
+    expect(await run({ broker: stuck })).toEqual({ forgotten: 2, spared: 0, failed: 1 })
+    expect(await hasKind(made, KINDS)).toBe(true)
+    expect(await run()).toEqual({ forgotten: 1, spared: 0, failed: 0 })
+    expect(await hasKind(made, KINDS)).toBe(false)
+  })
+
+  it('are left, with one line, when the broker cannot say which integrations hold any, and no code grant is taken back either', async () => {
+    const { made, run, held, logged } = started()
+    await holdKindsOnly(made, 'kinds')
+    const broken = { forgetOrigin: made.broker.forgetOrigin, integrationPrincipalsWithKinds: async (): Promise<readonly string[]> => { throw new Error('the stored grants could not be listed') } }
+    expect(await run({ broker: broken })).toEqual({ forgotten: 0, spared: 0, failed: 0 })
+    expect(held(GONE)).toBe(true)
+    expect(await hasKind(made, KINDS)).toBe(true)
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('could not be listed')
+  })
+
+  it('are counted as left, never as taken back, and noted, when the disk will not delete the stored file, so the next start finds them again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { run, logged } = started()
+    const storage = memoryLedgerStorage()
+    storage.grants.set(KINDS, { 'tcp.connect': { patterns: CONNECT, grantedAt: 1 } })
+    const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: () => { throw new Error('the file is locked') } } }))
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    expect(await run({ broker })).toEqual({ forgotten: 2, spared: 0, failed: 1 })
+    expect(noted.map((note) => note.code)).toEqual(['grants-without-row-kept'])
+    expect(await broker.integrationPrincipalsWithKinds()).toContain(KINDS)
+    expect(logged).toEqual(['[integrations] the grants of 2 integrations that no row lists were taken back at the start'])
+  })
+
+  it('are counted as left, and noted, when the broker cannot say again which integrations hold any, so nothing is claimed taken back', async () => {
+    const { made, run, logged } = started()
+    await holdKindsOnly(made, 'kinds')
+    let reads = 0
+    const unsure = { forgetOrigin: made.broker.forgetOrigin, integrationPrincipalsWithKinds: async (): Promise<readonly string[]> => { if (++reads > 1) throw new Error('the stored grants could not be listed'); return await made.broker.integrationPrincipalsWithKinds() } }
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    expect(await run({ broker: unsure })).toEqual({ forgotten: 2, spared: 0, failed: 1 })
+    expect(noted.map((note) => note.code)).toEqual(['grants-without-row-kept'])
+    expect(logged.join('\n')).toContain('could not be listed again')
   })
 })

@@ -26,12 +26,13 @@ import { registerInstalledPrincipals } from '../integrations/principal-manifest.
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf, shippedListensOf } from '../preinstalled/listed.js'
+import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
+import { createJoined } from '../preinstalled/joining.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
 import type { PreinstallResult } from '../preinstalled/run.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
@@ -112,15 +113,15 @@ export const integrationInstallSubsystem: Subsystem = {
     const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
-    publishPreinstalledAdds(ctx, addsOf(listed.packets))
-    // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
-    const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
+    const adds = addsOf(listed.packets)
+    publishPreinstalledAdds(ctx, adds)
+    // The origins of the packages the build carries: whichever pass of the pre-install adds one of them marks its protocol rows as the browser's own (`../preinstalled/start.ts`); a vendored site's origin is none of them.
+    const packageOrigins = new Set(adds.map(({ origin }) => origin))
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
     const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, siteId: verifierSiteId, siteIds: hostedSiteIds, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     const installDeps = {
       loader,
       integrations,
-      shippedListens,
       // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists and the profile added stays a package while it holds nothing.
       packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => addedPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added) }),
       standards: { view: standards.view, providers: standards.providers },
@@ -224,7 +225,10 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
+    // A score lookup waits for one try of a packet that carries a Web3 Score provider while it is in hand, so a provider that joins as the lookup begins is counted (`../preinstalled/joining.ts`).
+    const trying = createHolds()
+    const scoreJoined = createJoined({ holds: trying, providers: async () => (await reading).providers })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, trying, retriedInPass: async () => (await reading).providers })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()
@@ -270,7 +274,7 @@ export const integrationInstallSubsystem: Subsystem = {
     completeCarried((await reading).blocks, installDeps.packageNames, (line) => { console.log(line) })
     // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf() })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf(), scoreJoined })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

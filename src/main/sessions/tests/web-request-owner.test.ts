@@ -162,6 +162,30 @@ describe('webRequestOwnerFor', () => {
     }
   })
 
+  it('asks a handler whose address test throws, and says so in a few lines that name the failure by a closed word, however many requests come', async () => {
+    const { session, webRequest } = fakeSession()
+    const owner = webRequestOwnerFor(session)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      owner.onBeforeRequest(1, FILTER_A, () => { throw new TypeError('https://private.example/secret-path is not a name') }, () => ({ cancel: true }))
+      const listener = webRequest.onBeforeRequest.mock.calls[0]?.[1] as Listener<{ url: string }, { cancel?: boolean }>
+      for (let index = 0; index < 100; index += 1) {
+        const callback = vi.fn()
+        listener({ url: 'https://a.example/' }, callback)
+        await new Promise((resolve) => { setImmediate(resolve) })
+        expect(callback).toHaveBeenCalledWith({ cancel: true })
+      }
+      expect(errorSpy.mock.calls.length).toBeLessThanOrEqual(3)
+      const first = String(errorSpy.mock.calls[0]?.[0])
+      expect(first).toContain('address test')
+      expect(first).toContain('TypeError')
+      expect(first).toContain('order 1')
+      expect(first).not.toContain('private.example')
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
   // Same "unchanged -> bare {}" rule, for onBeforeSendHeaders.
   it('onBeforeSendHeaders answers with a bare {} when no handler changes the request headers', async () => {
     const { session, webRequest } = fakeSession()

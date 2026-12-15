@@ -26,14 +26,14 @@
       "risk": 2,
       "section": "read",
       "learns": "the folder it asks to preview: the IPFS node page copies files the site already keeps, from that site's own space on this computer, and asks the network for nothing",
-      "privacy": "that a copy of a folder opens at an address only this browser serves, which anyone here holding it can open until the site lets the folder go; nothing is announced"
+      "privacy": "that a copy of a folder opens at an address only this browser serves, open to anyone here holding it until the site lets it go; its page may navigate, open a window or use WebRTC; nothing is announced"
     },
     "publish": {
       "words": "Publish files from this computer to the IPFS network",
       "risk": 6,
       "section": "write",
       "learns": "which folders the site announces and when, and the files it keeps, held in that site's own space on this computer; it never learns of another site's folders",
-      "privacy": "that this computer serves these files to the relay you set, which sees every visit, and to the peers that fetch them; every site published from this browser shares one identity",
+      "privacy": "that visitors and the network may see this computer's network address, even with a relay you set, which sees every visit; every site published from this browser shares one identity",
       
       "confirmEachCall": {
         "functions": [
