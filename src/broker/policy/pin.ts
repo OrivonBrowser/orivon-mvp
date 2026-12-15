@@ -67,12 +67,18 @@ const CONTENT_PREFIX = `${CONTENT_FORM}:` as const
 
 const CONTENT_VIA: ReadonlySet<string> = new Set(['content', 'key', 'dnslink'])
 
-/** What a schema 1 pin's words stand for: the record type of its content and how the name led there. Read through `pin-format-1.json`, only for a pin written before schema 2. */
-interface Format1Via { readonly type: string, readonly via: ContentAddress['via'] }
+/**
+ * What a schema 1 pin's words stand for: the record type of its content, how the name led there, and whether the pin reads as followed content. A schema 1 pin cannot say whether the content its word names stays the same or moves
+ * (a feed's), and nothing is read from the network to find out, so a word the table marks `followed` reads as the weaker claim: followed content, never "the content's own hash". The next install of the record writes the claim as
+ * that install finds it. Read through `pin-format-1.json`, only for a pin written before schema 2.
+ */
+interface Format1Via { readonly type: string, readonly via: ContentAddress['via'], readonly followed: boolean }
 
 const FORMAT_1_VIA: ReadonlyMap<string, Format1Via> = new Map(Object.entries(format1.via).map(([word, entry]): [string, Format1Via] => {
   if (recordTypeDefinition(entry.type) === undefined || !CONTENT_VIA.has(entry.via)) throw new Error(`pin-format-1.json: ${word} names a record type or a way this build does not define`)
-  return [word, { type: entry.type, via: entry.via as ContentAddress['via'] }]
+  const followed = (entry as { followed?: unknown }).followed === true
+  if (followed && entry.via === 'key') throw new Error(`pin-format-1.json: ${word} reads as followed content through a key, which a pin never holds`)
+  return [word, { type: entry.type, via: entry.via as ContentAddress['via'], followed }]
 }))
 
 const FORMAT_1_RECORD: ReadonlyMap<string, string> = new Map(Object.entries(format1.record).map(([word, type]): [string, string] => {
@@ -146,7 +152,8 @@ const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 /**
  * `raw` as the content address a pin of `schema` holds, or null. Schema 2 is read strictly: the record type is one this build defines, the identity is printable text in a form of that
  * type its record fixes (the `cid` form), the way is one the type's data supports, and the text record, when there is one, is the type of the content (the record a name was installed from holds content of its own type), which has a text key. Schema 1 is read as it always was (a CID of its own pattern,
- * and four words for the way) and its words translated through `pin-format-1.json`, so a pin written before reads the same as it did: no more is accepted, and nothing is repaired.
+ * and four words for the way) and its words translated through `pin-format-1.json`, so a pin written before is accepted as it was and nothing is repaired; a word the table marks `followed` reads as followed content, the weaker claim,
+ * since a pin of that word cannot say whether its content moves.
  */
 export function parseContentAddress (raw: unknown, schema: 1 | 2 = PIN_SCHEMA_VERSION): ContentAddress | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -162,12 +169,13 @@ export function parseContentAddress (raw: unknown, schema: 1 | 2 = PIN_SCHEMA_VE
   if (resolver === null || (resolver !== undefined && (answeredBy !== undefined || (!resolver.proven && pointersVerified)))) return null
   const reader = parseReader(raw)
   if (reader === null || (reader !== undefined && pointersVerified)) return null
-  const followed = ownProperty(raw, 'followed', (v): v is true => v === true)
-  if (Object.hasOwn(raw, 'followed') && (followed === undefined || schema === 1 || named.via === 'key')) return null
+  const written = ownProperty(raw, 'followed', (v): v is true => v === true)
+  if (Object.hasOwn(raw, 'followed') && (written === undefined || schema === 1 || named.via === 'key')) return null
+  const followed = written ?? named.followed
   return { identity: named.identity, type: named.type, via: named.via, pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(followed === undefined ? {} : { followed }), ...(named.record === undefined ? {} : { record: named.record }) }
 }
 
-interface Named { readonly identity: ContentAddress['identity'], readonly type: string, readonly via: ContentAddress['via'], readonly record?: TextRecordType }
+interface Named { readonly identity: ContentAddress['identity'], readonly type: string, readonly via: ContentAddress['via'], readonly record?: TextRecordType, readonly followed?: true }
 
 function parseNamed2 (raw: object): Named | null {
   const type = ownProperty(raw, 'type', isString)
@@ -191,7 +199,7 @@ function parseNamed1 (raw: object): Named | null {
   const recordWord = ownProperty(raw, 'record', isString)
   const record = recordWord === undefined ? undefined : FORMAT_1_RECORD.get(recordWord)
   if (Object.hasOwn(raw, 'record') && record === undefined) return null
-  return { identity: identityOfCid(cid), type: way.type, via: way.via, ...(record === undefined ? {} : { record: record as TextRecordType }) }
+  return { identity: identityOfCid(cid), type: way.type, via: way.via, ...(record === undefined ? {} : { record: record as TextRecordType }), ...(way.followed ? { followed: true as const } : {}) }
 }
 
 /**

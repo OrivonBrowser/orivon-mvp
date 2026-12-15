@@ -85,6 +85,22 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     expect(pin?.pinnedAt).toBe(pinnedAt)
   })
 
+  it('marks the pin as the install finds, whatever mark the pin it replaces carries: the weaker mark a rewrite gave an earlier pin goes when the install finds fixed content', async () => {
+    const storage = memoryStorage()
+    const rewritten: ContentAddress = { ...CONTENT, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => rewritten).load(ORIGIN, NO_GRANTS)
+    expect((await loader(storage, recording('').fetch, async () => rewritten).pinFor(ORIGIN))?.content).toEqual(rewritten)
+    const fixed: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}` }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => fixed).load(ORIGIN, NO_GRANTS)
+    const pin = await loader(storage, recording('').fetch, async () => fixed).pinFor(ORIGIN)
+    expect(pin?.content).toEqual(fixed)
+    expect(pin?.content).not.toHaveProperty('followed')
+    // And an install that finds the content followed marks it so, whatever the pin it replaces said.
+    const found: ContentAddress = { ...CONTENT, identity: `cid:${CID}`, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => found).load(ORIGIN, NO_GRANTS)
+    expect((await loader(storage, recording('').fetch, async () => found).pinFor(ORIGIN))?.content).toEqual(found)
+  })
+
   it('is rejected, before any request, when the name cannot be verified', async () => {
     const { fetch, seen } = recording('<!doctype html>v1')
     const result = await loader(memoryStorage(), fetch, async () => { throw new Error('the light client is still syncing') }).load(ORIGIN, NO_GRANTS)

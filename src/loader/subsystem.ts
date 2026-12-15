@@ -28,14 +28,20 @@ import { electronFetch } from './electron/fetch.js'
 import { electronResolveHost } from './electron/resolve.js'
 import { endLiveFor, registerServingFor, restorePinnedServing, serveLiveFor } from './electron/serve.js'
 import { maybeInstallDevServeHook } from './dev-serve.js'
-import { nodeLoaderStorage } from './cache/node-storage.js'
+import { appsDirectoryOf, nodeLoaderStorage } from './cache/node-storage.js'
+import { pinFormatReading, rewritePinFormat } from './cache/pin-format.js'
 import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
 import { recordOfPin } from '../broker/policy/pin.js'
 import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { setPinFormatReader } from '../main/diagnostics/pin-format-hook.js'
+import { bundlesRoot } from '../main/integrations/bundle-folder.js'
 
 /** What `afterReady` leaves for `afterWindow`: serving every pinned app again. Undefined where `afterReady` did not get this far. */
 let restoreApps: (() => Promise<void>) | undefined
+
+/** What `afterReady` leaves for `afterWindow` to run first: the rewrite of the stored pins that are not in the current form, once. It never throws. */
+let rewritePins: (() => Promise<void>) | undefined
 
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
@@ -83,11 +89,16 @@ export const loaderSubsystem: Subsystem = {
     // in the start's tail, not here: it can take seconds on a profile with
     // many apps, and the window needs none of it.
     restoreApps = async () => { await restorePinnedServing(storage, ctx.broker, ctx.libraries) }
+    // The pins and pending consents written in the earlier form are rewritten once, before any app is served again, in the apps' folders and the integrations' bundle store alike.
+    const userData = ctx.app.getPath('userData')
+    setPinFormatReader(pinFormatReading)
+    rewritePins = async () => { await rewritePinFormat({ apps: appsDirectoryOf(userData), bundles: bundlesRoot(userData), now: () => Date.now() }) }
   },
   // Runs after the route's and the extensions' tails (list order, subsystems.ts), so every session is routed before an
   // app's session is prepared. The gate on web pages opens when it ends, so no tab for an installed app is made before
   // its serving is in place (startup/DESIGN.md).
   afterWindow: async () => {
+    await rewritePins?.()
     await restoreApps?.()
   }
 }
