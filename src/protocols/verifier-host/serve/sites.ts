@@ -21,9 +21,9 @@ import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
 import type { Entry } from './site-entry.js'
-import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
+import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
-import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
+import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -112,7 +112,9 @@ export class Sites {
     private readonly schemes?: SchemeMounter,
     /** The names the table proves at once. */
     mounts = MAX_CONCURRENT_MOUNTS,
-    private readonly dnsRecords?: DnsRecordsOf
+    private readonly dnsRecords?: DnsRecordsOf,
+    /** Asks main whether the word of the row that checked a claimed scheme's page counts, which is what lifts the hold on it (`wordLiftsHold`). Absent: it never does. */
+    private readonly readerCounts?: WordCounts
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
     this.mounting = new Slots(mounts)
@@ -442,13 +444,8 @@ export class Sites {
       // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
-        const held = schemeHold(claimed, choice.holdUnchecked)
-        if (held !== undefined && this.schemes.through === undefined) throw held
         stage = 'loading its content'
-        // A typed address names no row: where the mounter reads it through the person's rows it does so in this table's order, as a name's record is.
-        const rows = { order, deadlineAt, consent: (row: string) => partition !== undefined && this.takeConsent(partition, row), ...(choice.from !== undefined && { prefer: choice.from }) }
-        const mounted = this.schemes.through === undefined ? await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope) : await this.schemes.through(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope, rows)
-        return schemeRecord(mounted, claimed, this.now(), progress, held)
+        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
