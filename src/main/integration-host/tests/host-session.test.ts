@@ -415,6 +415,13 @@ describe('the seal, registered through the web-request owner', () => {
     expect(fake.calls.filter((call) => call.startsWith('guard:') || call.startsWith('gate:')), 'a cancel ends the chain').toEqual([])
   })
 
+  it('cancels a request it cannot judge, and the chain ends there', async () => {
+    const fake = await opened()
+    // A request with no readable address makes the seal's own test throw.
+    expect(await verdictOf(fake, undefined as unknown as string)).toEqual({ cancel: true })
+    expect(fake.calls.filter((call) => call.startsWith('guard:') || call.startsWith('gate:'))).toEqual([])
+  })
+
   it('lets the integration\'s own origin and data and blob addresses on to the guard and the gate', async () => {
     const fake = await opened()
     for (const url of [`${ORIGIN}/page.js`, 'data:text/plain,x', `blob:${ORIGIN}/6f1c`]) expect(await verdictOf(fake, url), url).toEqual({})

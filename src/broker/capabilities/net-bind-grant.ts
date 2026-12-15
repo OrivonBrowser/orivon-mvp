@@ -7,6 +7,8 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail, noFreePort } from '../errors.js'
 import { bindCapabilitiesFor, chooseBindGrant, isBindScope } from '../policy/bind-scope.js'
 import type { BindFamily, ChosenBind } from '../policy/bind-scope.js'
+import type { TakenPort } from '../policy/bind.js'
+import type { CreateBrokerOptions } from '../broker-contracts.js'
 
 /**
  * The scope an app asked for: omitted is `'local'`, the narrower one, and
@@ -23,11 +25,25 @@ export function requestedScope (scope: unknown, method: string): BindScope {
 export const bindRefusal = (): ReturnType<typeof fail> => fail('denied', 'the bind was not authorised')
 
 /**
- * The refusal of a bind on a port held for another principal: the answer of a port a program on this machine listens on (`noFreePort`, the adapters' own), never `bindRefusal`'s. A denied
- * bind inside a range the caller holds could then only mean the port is held, so a caller with a wide range could read which integrations are installed from it; this one is the same
- * for a port held and for a port something else has taken.
+ * The refusal of a bind that landed on a port held for another principal, which the adapter's bind loop skips as a taken one: the answer of a port a program on this machine listens
+ * on (`noFreePort`, the adapters' own), never `bindRefusal`'s. A denied bind inside a range the caller holds could then only mean the port is held, so a caller with a wide range
+ * could read which integrations are installed from it; this one is the same for a port held and for a port something else has taken.
  */
 export const heldPortRefusal = (): ReturnType<typeof fail> => noFreePort('EADDRINUSE')
+
+/**
+ * The ports an adapter treats as taken for a bind by `key`: those held for another principal (`ownLoopbackPort`). The held set is read once, when the adapter asks first, and each
+ * port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by the landing check, which reads live. A check with none is read
+ * for each port. Nothing when no port is held for anyone, so a bind of one is as before.
+ */
+export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, key: string): TakenPort | undefined {
+  const held = deps.ownLoopbackPort
+  if (held === undefined) return undefined
+  const snapshotOf = held.snapshot
+  if (snapshotOf === undefined) return (port) => held(port, key) === true
+  let snapshot: ((port: number) => boolean) | undefined
+  return (port) => (snapshot ??= snapshotOf(key))(port) === true
+}
 
 /**
  * The live grant that authorises binding `port` at `scope`, and the ranges it

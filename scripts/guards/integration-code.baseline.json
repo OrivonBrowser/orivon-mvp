@@ -25,7 +25,7 @@
     "src/wallet/nostr"
   ],
   "files": {
-    "src/broker/broker-contracts.ts": 2,
+    "src/broker/broker-contracts.ts": 1,
     "src/broker/capabilities/id.ts": 1,
     "src/broker/handles/handle-store.ts": 1,
     "src/broker/policy/derive-p256.ts": 1,
@@ -147,7 +147,6 @@
     "src/main/os/address-clipboard.ts": 1,
     "src/main/os/open-url.ts": 2,
     "src/main/os/share.ts": 2,
-    "src/main/os/web-link.ts": 15,
     "src/main/page-fetch/answer.ts": 1,
     "src/main/pages/start-internal-pages.ts": 21,
     "src/main/payments/ask-payment-spec.ts": 6,

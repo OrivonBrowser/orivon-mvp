@@ -186,6 +186,21 @@ describe('the same asker, for a call over another names code', () => {
   })
 })
 
+describe('the host\'s asker, for a call made for a read that no tab started', () => {
+  const background = { ...ask, lane: 'background' as const }
+
+  it('says so on the message as `background`, in no lane, and says nothing on any other call', () => {
+    const { asker, calls } = setup()
+    void asker.ask(background).catch(() => {})
+    void asker.ask(ask).catch(() => {})
+    void asker.ask({ ...ask, lane: 'page' }).catch(() => {})
+    expect(calls().map((call) => call.background)).toEqual([true, undefined, undefined])
+    expect(calls().map((call) => call.lane)).toEqual([undefined, undefined, 'page'])
+    expect(Object.keys(calls()[1] ?? {})).not.toContain('background')
+    expect(Object.keys(calls()[2] ?? {})).not.toContain('background')
+  })
+})
+
 describe('the host\'s asker, for a call in the page lane', () => {
   const page = { ...ask, code: 'NAMES_0_1' as const, fn: 'resolve', args: ['site.fixturens'], onBehalfOf: 'load of site.fixturens', lane: 'page' as const }
 

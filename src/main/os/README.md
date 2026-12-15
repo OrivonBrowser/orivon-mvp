@@ -75,12 +75,15 @@ control characters from the name (a line break would start a new line of the fil
 address. The places it writes come from the host, which a test points at a temporary directory.
 
 **Copy web link copies an address another browser opens, and is offered only where that differs from Copy link.** A `.eth`
-name (`ipfs://name.eth/x`, `ipns://name.eth`, or the plain `https://name.eth` shown before the network is learned)
-becomes `https://name.eth.limo/x`; an `ipfs://<cid>` becomes `https://<cidv1-base32>.ipfs.dweb.link/` (a CIDv0 is
-converted, since a subdomain is lowercase); an `ipns://<key>` becomes `https://<key>.ipns.dweb.link/`. Path, query
-and fragment are kept as written. A name or CID that cannot be one host label, a DNSLink domain, `bzz://`, Orivon
-pages and `file:` have no web link, and their row is not offered (greyed with the reason in the main menu). Nothing is
-requested: the address is only copied, and it says nothing of the page being verified, which only Orivon does. The
+name (`<scheme>://name.eth/x`, or the plain `https://name.eth` shown before the network is learned)
+becomes `https://name.eth.limo/x`, for a scheme that follows names and whose integration lists a host for its addresses;
+an address `<scheme>://<label>/x` of a scheme an integration serves becomes `https://<label>.<host>/x` with the first host
+that integration, while it is the one in use for the scheme, lists for it (`ProtocolIntegration.gateways`, read from
+`LINK_GATEWAY_TABLE`, never from the table that opens addresses as names). Path, query and fragment are kept as written.
+The label is built into a fixed `https://` address through the URL parser, and only a name that is one lower-case DNS label of
+at most 63 characters has one: a name in another spelling (an upper-case or a legacy form of an identifier) or with a dot (a domain written as the name), a scheme
+with no host listed, Orivon pages and `file:` have no web link, and their row is not offered (greyed with the reason in the
+main menu). Nothing is requested: the address is only copied, and it says nothing of the page being verified, which only Orivon does. The
 tab menu, the main menu and a link's right-click menu carry it, labelled `WEB_LINK_LABEL`.
 
 **Email link asks first.** The address and the title are a page's words. They are percent-encoded into a `mailto:`

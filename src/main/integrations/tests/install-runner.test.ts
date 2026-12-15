@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps, memoryLedgerStorage } from '../../../broker/tests/index.test-helpers.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
@@ -150,6 +152,80 @@ describe('the code grants an install makes', () => {
     const groups = made.ledger.granted(principalOf('search')).filter((row) => row.code === 'IPFS_0_1').map((row) => row.group)
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.length).toBeLessThan(2)
+  })
+
+  it('starts from none: a reinstall after a take-back that left grants holds exactly this install\'s answer', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses })] } })
+    made.script.on = (spec) => spec.choices?.filter((choice) => choice.fixed === true).map((choice) => choice.id) ?? []
+    // What the take-back of an earlier install of this declaration left: a group of the code the install gives and one of a code it does not.
+    made.ledger.grant(principalOf('search'), 'ETH_NET_0_1_READONLY', ['leftover'], { duration: 'remembered', askedAtInstall: true })
+    made.ledger.grant(principalOf('search'), 'IPFS_0_1', ['leftover'], { duration: 'remembered', askedAtInstall: true })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.ledger.granted(principalOf('search')).map((row) => `${row.code}.${row.group}`)).toEqual(['ETH_NET_0_1_READONLY.read'])
+  })
+
+  it('leaves what another integration of the same site holds', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses })] } })
+    made.ledger.grant(principalOf('other'), 'IPFS_0_1', ['kept'], { duration: 'remembered', askedAtInstall: true })
+    made.ledger.grant(ORIGIN, 'IPFS_0_1', ['kept'], { duration: 'remembered' })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.ledger.has(principalOf('other'), 'IPFS_0_1', 'kept')).toBe(true)
+    expect(made.ledger.has(ORIGIN, 'IPFS_0_1', 'kept')).toBe(true)
+  })
+
+  it('is refused as not saved, with nothing granted or written and the refusal noted once, when the grants it would meet cannot be cleared', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses })] } })
+    made.ledger.grant(principalOf('search'), 'IPFS_0_1', ['leftover'], { duration: 'remembered', askedAtInstall: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const granted = vi.fn(made.use.grantPrincipal)
+    const stuck = { ...made.use, grantPrincipal: granted, forgetPrincipal: () => { throw new Error('the stored grants could not be removed') } }
+    const result = await createInstallRunner({ ...made.deps, use: stuck }).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expect(granted).not.toHaveBeenCalled()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(made.ledger.granted(principalOf('search')).map((row) => `${row.code}.${row.group}`)).toEqual(['IPFS_0_1.leftover'])
+    expect(noted.map((note) => note.code)).toEqual(['install-grants-not-cleared'])
+    expect(JSON.stringify(noted)).not.toMatch(/example|integration:/)
+  })
+})
+
+describe('the capability kinds an install starts from none', () => {
+  const connect = ['a.example:443']
+  const leftover = { 'tcp.connect': { patterns: connect, grantedAt: 1 } }
+  /** A broker over a storage that holds the kinds a take-back left under the install's principal and under another integration's; `deleteGrants` is the one a disk can refuse. */
+  function brokerHolding (deleteGrants?: () => void): ReturnType<typeof createBroker> {
+    const storage = memoryLedgerStorage()
+    storage.grants.set(principalOf('search'), leftover)
+    storage.grants.set(principalOf('other'), leftover)
+    return createBroker(baseDeps({ ledgerStorage: deleteGrants === undefined ? storage : { ...storage, deleteGrants } }))
+  }
+
+  it('is refused as not saved, with nothing live and the refusal noted, when the disk will not delete the kinds a take-back left', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ capabilities: { net: { tcp: { connect } } } })] } })
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const broker = brokerHolding(() => { throw new Error('the file is locked') })
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expect(await broker.app.grants(principalOf('search'))).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(noted.map((note) => note.code)).toEqual(['install-grants-not-cleared'])
+    expect(JSON.stringify(noted)).not.toMatch(/example|integration:/)
+  })
+
+  it('leaves no kind of an earlier declaration under the same id when the declaration lists none, and leaves another integration\'s', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration()] } })
+    const broker = brokerHolding()
+    expect(await broker.integrationPrincipalsWithKinds()).toContain(principalOf('search'))
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('installed')
+    expect(await broker.integrationPrincipalsWithKinds()).toEqual([principalOf('other')])
   })
 })
 
@@ -520,9 +596,14 @@ describe('a step of an install that cannot be taken back', () => {
     vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'note' })
-    const stuck = { ...made.use, forgetPrincipal: () => { throw failure } }
-    const result = await createInstallRunner({ ...made.deps, use: stuck }).install({ hintedUrl: ORIGIN })
+    const result = await createInstallRunner({ ...made.deps, use: stuckAfterStart(made, failure) }).install({ hintedUrl: ORIGIN })
     return { noted, warned, made, result }
+  }
+
+  /** The grants of a principal an install starts from none for are cleared as they are; every forget after it, which is the take-back's, fails. */
+  function stuckAfterStart (made: Rig, failure: Error): Rig['use'] {
+    let first = true
+    return { ...made.use, forgetPrincipal: (principal) => { if (!first) throw failure; first = false; made.use.forgetPrincipal(principal) } }
   }
 
   it('is said in the log and noted once where the person reads problems, in words that name no site, and the install is still refused', async () => {
@@ -543,7 +624,7 @@ describe('a step of an install that cannot be taken back', () => {
     vi.spyOn(made.integrations.grants, 'delete').mockImplementation(() => { throw new Error('the record could not be removed') })
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'note' })
-    const stuck = { ...made.use, forgetPrincipal: () => { throw new Error('the stored grants could not be removed') } }
+    const stuck = stuckAfterStart(made, new Error('the stored grants could not be removed'))
     expect((await createInstallRunner({ ...made.deps, use: stuck }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
     expect(noted.map((note) => note.code)).toEqual(['install-take-back-failed', 'install-take-back-failed'])
     expect(new Set(noted.map((note) => note.summary)).size).toBe(1)

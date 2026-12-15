@@ -63,9 +63,7 @@ const NOT_THE_SIGNER = 'That address will be able to change every record of the 
 const REMOVES_MANAGER = 'This removes the manager'
 const HELD_ELSEWHERE = 'This name already belongs to another address'
 const NAME_NOT_KNOWN = 'The browser cannot tell which name this changes'
-/** Said, as the answering integration's own word, when a write gives a name a record of its own on a resolver whose default record the name has been reading. */
-export const INHERITED_WORDS = 'Its inherited address and records stop applying once sent'
-/** Said, as the answering integration's own word, when the call carries no word on whether the name has a record of its own, or the integration does not say. */
+/** Said, as the browser's own row, for a call that writes a record of a name: the browser does not know whether the name has a record of its own or reads a default. */
 export const MAYBE_INHERITED_WORDS = 'Any inherited address and records stop applying once sent'
 /** What the headline calls a name the browser cannot tell. */
 const A_NAME = 'a name'

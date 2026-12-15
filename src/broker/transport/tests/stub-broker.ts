@@ -410,6 +410,7 @@ export function stubBroker (
     },
     endVisit: async () => {},
     forgetCodeGrants: async () => {},
-    forgetAllSiteCodeGrants: async () => {}
+    forgetAllSiteCodeGrants: async () => {},
+    integrationPrincipalsWithKinds: async () => []
   }
 }

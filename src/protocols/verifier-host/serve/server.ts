@@ -23,7 +23,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
@@ -37,11 +37,12 @@ import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
-import { isPageFile } from './page-files.js'
+import { asksForPage, isNavigation, isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
+import { reheldOnWord } from './scheme-mount.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
@@ -111,24 +112,6 @@ function partitionOf (req: IncomingMessage, host: string): string | undefined {
   if (named !== undefined) return named
   const site = req.headers['sec-fetch-site']
   return site === 'none' || site === 'same-origin' ? `https://${host}` : undefined
-}
-
-/**
- * A navigation (typed, a reload, a click on a link or on Try again, a frame's own load), as the browser marks a
- * document load. A subresource is not one: it keeps a remembered failure, so a failed page's own requests do not
- * each start the mount again. A mount already running is joined, so a page of frames starts no more than one.
- */
-function isNavigation (req: IncomingMessage): boolean {
-  const dest = req.headers['sec-fetch-dest']
-  return req.headers['sec-fetch-mode'] === 'navigate' && (dest === 'document' || dest === 'iframe' || dest === 'frame')
-}
-
-/**
- * A page the person asked to open: a navigation of a tab's document the browser marked, or the request an app's loader makes for
- * it and marks itself. A frame of the page is not one: a page puts its own site in a frame as often as it likes.
- */
-function asksForPage (req: IncomingMessage): boolean {
-  return (isNavigation(req) && req.headers['sec-fetch-dest'] === 'document') || req.headers[NAVIGATION_HEADER] === '1'
 }
 
 /** The path of an origin-form request target. `//x/y` would read as an authority, so it is refused, not reinterpreted. */
@@ -330,8 +313,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
     const found = named ?? (typeof expected === 'string' && fromShell
-      ? await sites.latest(host, partition, route, isNavigation(req), choice, undefined, unspaced)
-      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : undefined, undefined, unspaced))
+      ? await sites.latest(host, partition, route, isNavigation(req), choice, shell?.backgroundLane(req.headers), unspaced)
+      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : shell?.backgroundLane(req.headers), undefined, unspaced))
     const { site, crossCheck } = found
     askAfter = found.askAfter
     // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
@@ -344,7 +327,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A file of a page takes main's answer of the last few seconds, so a page of many files costs main one question a row; what outlives the answer (a document, whose word its grants keep for the life of the tab, and a
     // service worker's script) asks main afresh, since nothing tells this process that a rating moved.
     const reader = site.servedFrom?.checkedBy?.id
-    const outlives = isNavigation(req) || asksForPage(req) || req.headers[SERVICE_WORKER_HEADER] === 'script'
+    const opens = isNavigation(req) || asksForPage(req)
+    const outlives = opens || req.headers[SERVICE_WORKER_HEADER] === 'script'
     const askMain = outlives ? readerCountsNow ?? readerCounts : readerCounts
     const wordCounts = reader === undefined || (askMain !== undefined && await askMain(reader))
     checkedBy = wordCounts ? reader : undefined
@@ -353,6 +337,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The reader is named only to a read the main process made for a page: a page's own request, which a same-origin `fetch()` can make, is never told which reader the person installed and placed first.
     const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
     loadedUnderWord = wordCounts ? loadedUnderOf(site) : 'unchecked-https'
+    // A document whose hold a reader's check lifted is held again once that reader's word stops counting, not when the mount that lifted it runs out (`reheldOnWord`).
+    const reheld = opens && !wordCounts ? reheldOnWord(registry.addresses, host, site, choice.holdUnchecked) : undefined
+    if (reheld !== undefined) throw reheld
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
     const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(site.servedFrom?.checks, wordCounts, integration !== undefined, expectedLeaf) : undefined

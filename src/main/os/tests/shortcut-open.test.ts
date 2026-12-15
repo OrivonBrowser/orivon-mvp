@@ -27,6 +27,14 @@ describe('shortcutAddressFor', () => {
   })
 })
 
+describe('a shortcut while the bar names an address still loading', () => {
+  it('is to no address: the page the tab holds is not the address the bar names', () => {
+    const pending = { ...page('https://engine.example/#/search?q=cats', { url: 'https://held.example/' }), addressPending: true as const }
+    expect(shortcutAddressFor(pending)).toBeUndefined()
+    expect(shortcutHint(pending, 'linux', false)).toBe('No address')
+  })
+})
+
 describe('shortcutHint', () => {
   const web = page('https://example.com/')
   it('is null where the command does something', () => {

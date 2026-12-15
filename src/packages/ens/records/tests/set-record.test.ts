@@ -8,8 +8,8 @@ import type { SetRecordDeps } from '../set-record.js'
 import { LEGACY, ME, MIRROR, OTHER, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
 import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
 
-// A change of a record through the person's wallet: who may change the name is judged from the chain, the call is signed as an ordinary call of a declared contract with the resolver's own
-// word on the name's other records, and what was signed must be what was asked for before it is sent.
+// A change of a record through the person's wallet: who may change the name is judged from the chain, the call is signed as an ordinary call of a declared contract, and what was
+// signed must be what was asked for before it is sent.
 
 const NAME = 'garden.eth'
 const NEW_HASH: Hex = '0xe501017200'
@@ -72,14 +72,13 @@ function rig (over: { readonly account?: string, readonly signs?: (tx: { to: str
 }
 
 describe('the ENS record page changing where a name points', () => {
-  it('asks the wallet to sign the resolver\'s own call with its word on the other records, sends what was signed, and answers sent while the name still reads the old value', async () => {
+  it('asks the wallet to sign the resolver\'s own call, sends what was signed, and answers sent while the name still reads the old value', async () => {
     const { context, deps, seen } = rig()
     const answer = await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)
     expect(answer).toMatchObject({ status: 'sent', value: NEW_ADDRESS, transaction: expect.stringMatching(/^0x[0-9a-f]{64}$/) as string })
     const wanted = setContenthashCall(NAME, NEW_HASH, 'node')
     expect(seen.signed).toEqual([{ from: ME, to: LEGACY, data: hexToBytes(wanted.data), chainId: 1 }])
-    // Said with the call, and as the word the resolver gives for a name that holds records of its own.
-    expect(seen.uses).toContainEqual(['ETH_0_1', { groups: ['addresses', 'sign'], otherRecords: 'set' }])
+    expect(seen.uses).toContainEqual(['ETH_0_1', { groups: ['addresses', 'sign'] }])
     expect(seen.sent).toHaveLength(1)
   })
 

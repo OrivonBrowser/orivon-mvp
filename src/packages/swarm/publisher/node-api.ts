@@ -28,9 +28,10 @@ export interface NodeApiDeps {
 
 /**
  * Why a post to the node did not end well: it refused the batch, a manifest too wide for it, no peer took a chunk in time, the node could not be
- * reached, the time ceiling stopped it, it wants a token it was not given, or what it holds under its answer is not what was sent.
+ * reached, the time ceiling stopped it, it wants a token it was not given, what it holds under its answer is not what was sent, or the token of the
+ * node could not be read just now, so no request was made.
  */
-export type PostFailure = 'refused' | 'too-big' | 'no-peer' | 'unreachable' | 'ceiling' | 'unauthorized' | 'unverified'
+export type PostFailure = 'refused' | 'too-big' | 'no-peer' | 'unreachable' | 'ceiling' | 'unauthorized' | 'unverified' | 'token-unread'
 export type Posted = { readonly ok: true } | { readonly ok: false, readonly because: PostFailure }
 export type PostedReference = { readonly ok: true, readonly reference: string } | { readonly ok: false, readonly because: PostFailure }
 
@@ -47,8 +48,8 @@ export interface UploadRequest {
 }
 
 export interface NodeApi {
-  /** The batches, or why they are not known: `unauthorized` when the node asks for a token. */
-  stamps: (signal: AbortSignal) => Promise<{ readonly ok: true, readonly stamps: Stamp[] } | { readonly ok: false, readonly because?: 'unauthorized' }>
+  /** The batches, or why they are not known: `unauthorized` when the node asks for a token, `token-unread` when the token could not be read and the node was not asked. */
+  stamps: (signal: AbortSignal) => Promise<{ readonly ok: true, readonly stamps: Stamp[] } | { readonly ok: false, readonly because?: 'unauthorized' | 'token-unread' }>
   upload: (request: UploadRequest) => Promise<PostedReference>
   postUpdate: (update: SignedUpdate, batchId: string, signal: AbortSignal) => Promise<Posted>
   feedManifest: (owner: string, topic: string, batchId: string, signal: AbortSignal) => Promise<PostedReference>
@@ -57,6 +58,10 @@ export interface NodeApi {
   /** The node's own idea of the next index of a feed, or undefined: never more than a hint. */
   feedHint: (owner: string, topic: string, signal: AbortSignal) => Promise<bigint | undefined>
 }
+
+/** The name of the error a request of the node's own fetch ends with when the token could not be read (`integration/own-node.ts`): the request was not made, so the node did not fail to answer. */
+export const TOKEN_UNREAD = 'TokenUnread'
+export const isTokenUnread = (error: unknown): boolean => (error as { name?: unknown } | null)?.name === TOKEN_UNREAD
 
 const STAMPS_MS = 10_000
 const READ_MS = 20_000
@@ -96,8 +101,8 @@ export function createNodeApi (deps: NodeApiDeps): NodeApi {
     let response: Response
     try {
       response = await through(url(path), { method: 'POST', ...init, signal })
-    } catch {
-      return { ok: false, because: endedBy(signal) }
+    } catch (error) {
+      return { ok: false, because: isTokenUnread(error) ? 'token-unread' : endedBy(signal) }
     }
     if (response.status !== 201) {
       await response.body?.cancel().catch(() => {})
@@ -124,8 +129,8 @@ export function createNodeApi (deps: NodeApiDeps): NodeApi {
           return { ok: false, because: 'unauthorized' }
         }
         return response.ok ? { ok: true, stamps: parseStamps(await response.json()) } : { ok: false }
-      } catch {
-        return { ok: false }
+      } catch (error) {
+        return isTokenUnread(error) ? { ok: false, because: 'token-unread' } : { ok: false }
       }
     },
 

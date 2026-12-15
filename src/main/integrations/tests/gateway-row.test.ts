@@ -12,7 +12,7 @@ import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { NAMESPACE, resolverOf } from './name-call-world.js'
 
-const FILES = { 'resolver.html': '<!doctype html><title>resolver</title>' }
+const FILES = { 'resolver.html': '<!doctype html><title>resolver</title>', 'host.html': '<!doctype html><title>host</title>' }
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreAllMocks() })
 
@@ -50,5 +50,26 @@ describe('the gateways row of a name resolver', () => {
     const more = await updateTo(made, deps, resolverWith('names.example', 'other.example'))
     expect(more.asks).toBe(true)
     expect(more.items[0]?.grants.map((grant) => grant.id)).toEqual([GATEWAYS_GRANT_ID])
+  })
+})
+
+describe('the link hosts of a protocol integration', () => {
+  const protocolWith = (...hosts: string[]): Integration => ({ type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages'], ...(hosts.length === 0 ? {} : { gateways: hosts.map((host) => ({ host, namespace: 'pages:' })) }) }) as Integration
+
+  it('add no row to the install question and no grant to the record: they open nothing and grant nothing', async () => {
+    const { made } = await installed(protocolWith('gateway.example.org', 'mirror.example.net'))
+    expect(JSON.stringify(made.asked)).not.toContain('gateway.example.org')
+    expect(made.asked[0]?.choices?.map((choice) => choice.message).join('\n') ?? '').not.toContain('Opens links to')
+    const principal = integrationPrincipal(ORIGIN, 'pages') ?? ''
+    expect(made.integrations.grants.get(principal)?.grants.map((grant) => grant.id)).not.toContain(GATEWAYS_GRANT_ID)
+  })
+
+  it('are never asked about by an update: a host the accepted declaration did not list, or the first list, adds no question', async () => {
+    const { made, deps } = await installed(protocolWith('gateway.example.org'))
+    const more = await updateTo(made, deps, protocolWith('gateway.example.org', 'other.example.org'))
+    expect(more.asks).toBe(false)
+    expect(more.items.flatMap((item) => item.grants.map((grant) => grant.id))).not.toContain(GATEWAYS_GRANT_ID)
+    const first = await installed(protocolWith())
+    expect((await updateTo(first.made, first.deps, protocolWith('gateway.example.org'))).asks).toBe(false)
   })
 })

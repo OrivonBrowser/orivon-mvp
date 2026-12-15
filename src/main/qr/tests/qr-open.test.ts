@@ -25,6 +25,12 @@ describe('qrAddressFor', () => {
     expect(qrAddressFor(tab({ displayUrl: '' }) as never)).toBeUndefined()
   })
 
+  it('refuses a tab whose bar names an address still loading, whose page is not that address\'s', () => {
+    expect(qrAddressFor(tab({ displayUrl: 'engine.example.eth/#/search?q=cats', url: 'https://held.example/', addressPending: true }) as never)).toBeUndefined()
+    expect(qrAddressFor(tab({ displayUrl: 'https://engine.example.eth/#/search?q=cats', url: 'https://held.example/', addressPending: true }) as never)).toBeUndefined()
+    expect(qrAvailable(windowWith([tab({ addressPending: true })]) as never)).toBe(false)
+  })
+
   it('refuses an address too long for the sheet to carry, rather than opening it empty', () => {
     const long = `data:text/plain,${'x'.repeat(40_000)}`
     expect(qrAddressFor(tab({ displayUrl: long }) as never)).toBeUndefined()

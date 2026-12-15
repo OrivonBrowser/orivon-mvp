@@ -188,6 +188,10 @@ describe('liveNameEvidence', () => {
   // pinned (`contentAddressOf`), as content its reader followed to the latest version it found, and never as the content's own hash.
   describe('a feed-backed bzz:// address', () => {
     const UPDATE = 'bah5acgzaupdateupdateupdateupdateupdateupdateupdateupdateupdatea'
+    /** The CID of the content an update holds, which a reader names as the version. */
+    const UPDATE_CID = 'bah5acgzak4cqwouzzalomy7vbw7stlnngd4gq4tuzag7giqm5ht67mffvv2q'
+    /** A Swarm reference, the one form a `bzz` record's identity takes. */
+    const SWARM = 'bah5acgza3ujh6kocl5rkvfvb2xsdbnf5izjsempqppvos36heebtnky2iqnq'
     const FOLLOWED = 'names content its reader followed to the latest version it found'
     const feed = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
       root: { identity: `cid:${CID}` },
@@ -203,9 +207,14 @@ describe('liveNameEvidence', () => {
       expect(JSON.stringify(followed)).not.toContain('own hash')
     })
 
-    it('leaves the content the Website level and the providers are asked about as the address names it: only the words change', () => {
-      expect(liveNameEvidence(feed({ version: UPDATE }), NOW).content).toEqual(liveNameEvidence(feed(), NOW).content)
-      expect(liveNameEvidence(feed({ version: UPDATE }), NOW).nameProven).toBe(liveNameEvidence(feed(), NOW).nameProven)
+    it('files the content the Website level and the providers are asked about under the version the reader found, never under the address, and leaves the proof of the name as it is', () => {
+      const swarm = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => feed({ root: { identity: `cid:${SWARM}` }, pointers: [{ step: 'contenthash', name: SWARM, pointer: swarmContent(SWARM), provenance: { via: 'address' } }], ...overrides })
+      const followed = liveNameEvidence(swarm({ version: UPDATE_CID }), NOW)
+      expect(followed.content).toEqual({ source: 'live', cid: UPDATE_CID, pointersVerified: true })
+      expect(liveNameEvidence(swarm(), NOW).content).toEqual({ source: 'live', cid: SWARM, pointersVerified: true })
+      expect(followed.nameProven).toBe(liveNameEvidence(swarm(), NOW).nameProven)
+      // A version that is no content id names no content: the address is not asked about in its place.
+      expect(liveNameEvidence(swarm({ version: UPDATE }), NOW).content).toEqual({ source: 'live', cid: SWARM, pointersVerified: true, followed: true })
     })
 
     it('keeps the words of a site that is no feed, whose version is the address\'s own content in either spelling', () => {

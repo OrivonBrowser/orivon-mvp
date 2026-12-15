@@ -2,8 +2,9 @@
 // toolbar line and above the chrome, a click that lands in its first half second and a key typed at the page answer
 // nothing, Escape is a refusal, a question for a tab that is not in front waits for it, and no native box opens.
 // The question here is "Email link", which the shell asks itself; the rows, the risk chips, the double press and the
-// pick-one list are asked through the e2e build's test hook (`question-test-hook.ts`). Set ORIVON_UI_SHOTS_DIR to also write
-// screenshots of the panel in both colour schemes.
+// pick-one list are asked through the e2e build's test hook (`question-test-hook.ts`), which can also change the open question,
+// as the switch for an address of its own reaches a wallet question. Set ORIVON_UI_SHOTS_DIR to also write screenshots of the
+// panel in both colour schemes.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { runCommand, safely, shoot } from '../support/auth-support.js'
@@ -272,6 +273,59 @@ it('draws a pick-one list with exactly one selected, moves it with the arrow key
     await answerQuestion(app, 'Use')
     expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
     expect((await devQuestionResults(app))[0]).toMatchObject({ response: 1, clicked: true, option: 'cake' })
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+const SEPARATE_WORDS = 'Use a separate address for this site'
+
+it('draws the switch a change adds to an open question, ignores a click that lands on it as the panel arms, and answers a tick made after the guard', async () => {
+  const origin = await serve('Switch fixture')
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    await visit(app, chrome, `${origin}/`)
+    await askDevQuestion(app, {
+      kind: 'consent',
+      origin: 'bisq.eth',
+      message: 'bisq.eth wants to connect your wallet',
+      buttons: ['Not now', 'Only this time'],
+      cancelId: 0,
+      guarded: [1],
+      focus: 'dialog'
+    }, { detail: undefined, facts: ['Account: the first one'], options: undefined, optionsLabel: undefined, checkboxLabel: SEPARATE_WORDS })
+    const panel = await waitQuestion(app)
+
+    // The change reaches the panel as a redraw, which puts the switch where the buttons were a moment before. A click on it the moment it is drawn is
+    // made from inside the page, so it lands in the guard the redraw started, however quickly the test would otherwise have got there.
+    const landed = await panel.evaluate(async () => await new Promise<{ arming: boolean, checked: boolean }>((resolve) => {
+      const land = (): boolean => {
+        const label = document.querySelector<HTMLElement>('.q .q-check')
+        if (label === null) return false
+        const arming = document.querySelector('.q')?.classList.contains('arming') === true
+        label.click()
+        resolve({ arming, checked: label.querySelector('input')?.checked === true })
+        return true
+      }
+      if (land()) return
+      const watch = new MutationObserver(() => { if (land()) watch.disconnect() })
+      watch.observe(document.body, { childList: true, subtree: true })
+    }))
+    expect(landed, 'the click came while the panel armed, and ticked nothing').toEqual({ arming: true, checked: false })
+    expect((await readQuestion(panel)).facts).toEqual(['Account: the first one'])
+    expect(await panel.locator('.q-check span').textContent()).toBe(SEPARATE_WORDS)
+    expect(await devQuestionResults(app)).toEqual([])
+
+    // After the guard a tick is the person's, and the answer carries it.
+    await panel.waitForSelector('.q:not(.arming)')
+    expect(await panel.locator('.q-check input').isChecked()).toBe(false)
+    await panel.locator('.q-check').click()
+    expect(await panel.locator('.q-check input').isChecked()).toBe(true)
+    await answerQuestion(app, 'Only this time')
+    expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+    expect((await devQuestionResults(app))[0]).toMatchObject({ response: 1, clicked: true, checkboxChecked: true })
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
     await closeElectron(app)

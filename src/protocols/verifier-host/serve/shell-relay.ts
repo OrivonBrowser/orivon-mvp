@@ -5,13 +5,13 @@
 
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
-import { OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../loader/fetch/content-root.js'
-import { isOwnSiteRequest } from '../../../loader/fetch/own-site-request.js'
+import { BACKGROUND_READ_HEADER, OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../loader/fetch/content-root.js'
+import { isOwnSiteRequest, namedPartition } from '../../../loader/fetch/own-site-request.js'
 import { isHeaderPairs, MAX_RELAYS } from '../protocol.js'
 import type { FromHost, HeaderPairs, RelayToHost } from '../protocol.js'
 
 /** Request headers that belong to this connection or describe a body the relay does not carry, and the mark of the shell's own reads. */
-const NOT_RELAYED_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'content-length', OWN_READ_HEADER])
+const NOT_RELAYED_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'content-length', OWN_READ_HEADER, BACKGROUND_READ_HEADER])
 
 /** Response headers that belong to the connection the shell's answer was not made on, and the mark only this server may put on an answer. */
 const NOT_RELAYED_RESPONSE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', SHELL_ANSWERED_HEADER])
@@ -89,6 +89,13 @@ export class ShellRelay {
     const given = Buffer.from(mark)
     const wanted = Buffer.from(token)
     return given.length === wanted.length && timingSafeEqual(given, wanted)
+  }
+
+  /**
+   * `'background'` for a read the shell made for no tab: it is the shell's own, names no page's partition and carries `BACKGROUND_READ_HEADER` as `1`. A page's request that carries the mark is an ordinary one, as it is with a guess at the secret.
+   */
+  backgroundLane (headers: IncomingHttpHeaders): 'background' | undefined {
+    return this.isOwnRead(headers) && namedPartition(headers) === undefined && headers[BACKGROUND_READ_HEADER] === '1' ? 'background' : undefined
   }
 
   /**

@@ -9,6 +9,7 @@ table this folder holds. No gateway host appears in this folder.
 | File | Job |
 |---|---|
 | `gateway-table.ts` | The one list of gateways in force, fed by the registry's follower and read by everything below, with a listener for each change (`GATEWAY_TABLE`) |
+| `link-gateway-table.ts` | The second list: the link hosts in force, which a protocol integration lists for the addresses of its schemes (`ProtocolIntegration.gateways`). Written by the registry's follower, read by the copied web link alone; the rule below never reads it, so an address under such a host opens as a web address (`LINK_GATEWAY_TABLE`). A host a name resolver installed later lists, or serves the top-level domain of, is left out of it, with a line in the log; the install check and its reasons: [`../integrations/DESIGN.md`](../integrations/DESIGN.md) |
 | `gateway-address.ts` | Pure: which web addresses are a gateway's copy of a name, and the address of the name each stands for (`gatewayTarget`, `isGatewayAddress`) |
 | `gateway-rule.ts` | Whether an address opens as the name now, the one rule the web-request handler and every tab hook share (`gatewayRedirectFor`, `gatewayEntries`) |
 | `gateway-embedded.ts` | Pure: which resource types are mapped, the CORS headers a gateway answers with, and the ids of the requests moved |
@@ -29,12 +30,14 @@ verifier can load a name now), both from `gateway-rule.ts` and both as parameter
 **Who calls it.** [`../shell/`](../shell/) runs the installer and its tab hooks ask the rule;
 [`../session-restore/open-snapshot.ts`](../session-restore/open-snapshot.ts) maps a saved entry through it;
 [`../os/web-link.ts`](../os/web-link.ts) asks the table for the first gateway of a namespace when it writes the link another browser
-follows; [`../integrations/gateways-subsystem.ts`](../integrations/gateways-subsystem.ts) feeds the table.
+follows, and the link table for the first host of a scheme's addresses; [`../integrations/gateways-subsystem.ts`](../integrations/gateways-subsystem.ts) feeds both.
 
 **What it must never import.** The tabs or their views ([`../shell/tabs.ts`](../shell/tabs.ts),
 [`../shell/tab-view.ts`](../shell/tab-view.ts)): they call in. [`../integrations/`](../integrations/): it feeds the table, so
-nothing here may reach back into it. `gateway-table.ts`, `gateway-address.ts`, `gateway-rule.ts` and `gateway-embedded.ts` never
-import `electron`.
+nothing here may reach back into it. `gateway-table.ts`, `link-gateway-table.ts`, `gateway-address.ts`, `gateway-rule.ts` and `gateway-embedded.ts` never
+import `electron`. Only `../os/web-link.ts` and the two files that feed it (`../integrations/gateways-subsystem.ts`,
+`../integrations/link-gateways-in-force.ts`) import `link-gateway-table.ts`: a unit lists the importers, so no rule that opens an address, no request
+handler and no fetch can read a link host.
 
 **Owner stream.** `shell`.
 

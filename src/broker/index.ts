@@ -427,6 +427,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokeIntegrations: endIntegrationSockets,
     endVisit,
     forgetCodeGrants,
-    forgetAllSiteCodeGrants
+    forgetAllSiteCodeGrants,
+    integrationPrincipalsWithKinds: async () => ledger.integrationPrincipals()
   }
 }
