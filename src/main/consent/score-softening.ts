@@ -89,10 +89,12 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
       const warnings = shown?.warnings ?? []
       return { level: warnings.length > 0 ? undefined : forced, badge: { level: forced }, ...(warnings.length > 0 ? { warnings } : {}) }
     }
-    const enabled = sources.enabled()
     // A surface that only draws rows at a level has no use for the shield while softening is off.
-    if (!enabled && !badge) return NOTHING
+    if (!sources.enabled() && !badge) return NOTHING
     await sources.joined?.()
+    // Read again: the person may have turned the softening off while the lookup waited.
+    const enabled = sources.enabled()
+    if (!enabled && !badge) return NOTHING
     const shown = await within((async () => await sources.shownScore(origin, asking))(), waitMs).catch(() => undefined)
     if (shown === undefined) return NOTHING
     const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'

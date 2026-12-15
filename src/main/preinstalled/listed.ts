@@ -12,6 +12,7 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { SCORE_KEY } from '../integrations/builtins/scores.js'
 import { listenClaimsOf } from '../integrations/listen-claims.js'
 import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
@@ -168,7 +169,7 @@ async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<
     }
     const { manifest, listed } = found
     const declarations = (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id))
-    return { origin, declarations, look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), ...(declarations.some((declaration) => declaration.type === 'web3-score') ? { providers: true as const } : {}), state: 'read' }
+    return { origin, declarations, look: look ?? lookOf(origin, manifest, listed), ...(manifest.package === undefined ? {} : { info: manifest.package }), ...(declarations.some((declaration) => declaration.type === SCORE_KEY) ? { providers: true as const } : {}), state: 'read' }
   } catch (error) {
     unreadPacket(site.folder, String(error), say)
     return { ...without, origin, state: 'unread' }

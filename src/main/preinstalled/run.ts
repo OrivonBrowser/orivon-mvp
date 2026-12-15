@@ -48,6 +48,8 @@ export interface PreinstallDeps {
   readonly quit?: QuitNotice
   /** Takes every site of a pass for the length of the pass, so the person's Try again waits for it (`holds.ts`). */
   readonly holds?: Holds
+  /** Takes a site for the length of one try of it, never for the pass: what waits for the try of a packet (`joining.ts`) is not held by the tries around it. */
+  readonly trying?: Holds
   /** The clock the pass times each site with, in milliseconds; absent, the real one. */
   readonly now?: () => number
   /**
@@ -215,25 +217,30 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
 /** How one try of a site ended and how long it took; `quit`: the browser began to quit during it and the site was put back as it stood. */
 interface Tried { readonly outcome: PreinstallOutcome, readonly tookMs: number, readonly quit: boolean }
 
-/** One try of `listed`: written down as started, made, and written down with how it ended. None when the record cannot be written. */
+/** One try of `listed`: written down as started, made, and written down with how it ended, with the site held from the first to the last of them. None when the record cannot be written. */
 async function tryOnce (deps: PreinstallDeps, listed: ListedSite, origin: string, timings: string[], ahead?: Loaded): Promise<Tried | undefined> {
   if (!deps.record.start(origin)) {
     noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
     return undefined
   }
-  const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
-  const tried = (deps.now ?? Date.now)()
-  const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
-  const tookMs = (deps.now ?? Date.now)() - tried
-  timings.push(`${new URL(origin).host} ${String(tookMs)} ms (${outcome})`)
-  leave?.()
-  // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
-  if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
-    deps.record.release(origin)
-    return { outcome, tookMs, quit: true }
+  const done = deps.trying?.enter([origin])
+  try {
+    const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
+    const tried = (deps.now ?? Date.now)()
+    const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+    const tookMs = (deps.now ?? Date.now)() - tried
+    timings.push(`${new URL(origin).host} ${String(tookMs)} ms (${outcome})`)
+    leave?.()
+    // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
+    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+      deps.record.release(origin)
+      return { outcome, tookMs, quit: true }
+    }
+    if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
+    return { outcome, tookMs, quit: false }
+  } finally {
+    done?.()
   }
-  if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
-  return { outcome, tookMs, quit: false }
 }
 
 /** Whether a try that ended in `tried` was refused for a passing reason at once: such a try is made once more at the end of the pass, for the sites that ask for it. */

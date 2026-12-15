@@ -60,6 +60,25 @@ describe('a lookup that waits for the try of a provider packet', () => {
     warn.mockRestore()
   })
 
+  it('holds every lookup of one try to the one deadline the first began, and says it once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const holds = createHolds()
+    const joined = createJoined({ holds, providers: async () => [PROVIDER] })
+    const leave = holds.enter([PROVIDER])
+    const first = joined()
+    await vi.advanceTimersByTimeAsync(11_000)
+    const second = joined()
+    await vi.advanceTimersByTimeAsync(JOIN_WAIT_MS - 11_000 - 1)
+    expect(await settledNow(first), 'not before the bound').toBe(false)
+    expect(await settledNow(second), 'not before the first one\'s bound').toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await settledNow(first)).toBe(true)
+    expect(await settledNow(second), 'the one that began 11 s later ends with the first, not 11 s after it').toBe(true)
+    expect(warn, 'one line for the try').toHaveBeenCalledTimes(1)
+    leave()
+    warn.mockRestore()
+  })
+
   it('does not wait for the gap between two rounds', async () => {
     const holds = createHolds()
     const joined = createJoined({ holds, providers: async () => [PROVIDER] })

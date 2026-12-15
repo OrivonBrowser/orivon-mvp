@@ -225,9 +225,10 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    // A score lookup waits for a try of a packet that carries a Web3 Score provider while one is in hand, so a provider that joins as the lookup begins is counted (`../preinstalled/joining.ts`).
-    const scoreJoined = createJoined({ holds, providers: async () => (await reading).providers })
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, retriedInPass: async () => (await reading).providers })
+    // A score lookup waits for one try of a packet that carries a Web3 Score provider while it is in hand, so a provider that joins as the lookup begins is counted (`../preinstalled/joining.ts`).
+    const trying = createHolds()
+    const scoreJoined = createJoined({ holds: trying, providers: async () => (await reading).providers })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, trying, retriedInPass: async () => (await reading).providers })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()

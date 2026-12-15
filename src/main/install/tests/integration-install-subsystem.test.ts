@@ -148,13 +148,13 @@ describe('the integration install subsystem', () => {
     expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
   })
 
-  it('gives a score lookup the wait for a try of a packet that carries a score provider, which the passes it starts hold and let go', async () => {
+  it('gives a score lookup the wait for one try of a packet that carries a score provider, which the passes it starts hold and let go', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
     built.listed = { packets: [{ site: { folder: 'one' } }, { site: { folder: 'scores' } }], sites: [] }
     built.providers = ['https://scores.orivon.eth']
     let leave: (() => void) | undefined
-    vi.mocked(startPreinstalls).mockImplementationOnce((async (deps: { holds?: { enter: (origins: string[]) => () => void } }) => { leave = deps.holds?.enter(['https://scores.orivon.eth']); return [] }) as never)
+    vi.mocked(startPreinstalls).mockImplementationOnce((async (deps: { trying?: { enter: (origins: string[]) => () => void } }) => { leave = deps.trying?.enter(['https://scores.orivon.eth']); return [] }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
     const joined = ctx.integrationInstall?.scoreJoined
     expect(joined, 'the install publishes the wait').toBeDefined()

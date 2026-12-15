@@ -500,13 +500,16 @@ describe('a lookup made while the pre-install is adding a provider', () => {
     expect(mixed.mix.unlock).toBe(false)
   })
 
-  it('reads the providers after the wait for an integration and for an operation as well', async () => {
+  it('waits only for a website\'s lookup that may wait: not for an integration\'s, an operation\'s, or one that asks for no wait', async () => {
     const state = { sources: [] as ScoreSource[] }
     const order: string[] = []
     const client = joiningClient(state, async () => { order.push('joined'); state.sources = [FIRST] })
-    const integration = await client.integrationFor({ kind: 'pinned', bundleHash: `sha256:${'ab'.repeat(32)}`, declarationId: 'swap-quotes' })
+    await client.integrationFor({ kind: 'pinned', bundleHash: `sha256:${'ab'.repeat(32)}`, declarationId: 'swap-quotes' })
     await client.operationFor(undefined)
-    expect(order).toEqual(['joined', 'joined'])
-    expect(integration.verdict, 'the integration lookup asked the provider that joined').toMatchObject({ provider: { name: 'Attila' } })
+    await client.verdictFor(ID, 0)
+    expect(order, 'none of them waited').toEqual([])
+    await client.verdictFor(ID, 1_500)
+    await client.verdictFor(ID)
+    expect(order, 'a website lookup that may wait did').toEqual(['joined', 'joined'])
   })
 })

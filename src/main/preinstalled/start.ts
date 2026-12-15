@@ -35,6 +35,8 @@ export interface StartPreinstallsDeps {
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
   readonly holds?: Holds
+  /** Takes a site for the length of one try of it (`PreinstallDeps.trying`), which a score lookup waits for while the provider's packet is in hand. */
+  readonly trying?: Holds
   /** The sites whose try is made once more at the end of the pass when it was refused at once for a passing reason (`PreinstallDeps.retriedInPass`). */
   readonly retriedInPass?: () => Promise<readonly string[]>
 }
@@ -53,6 +55,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
     ...(deps.holds === undefined ? {} : { holds: deps.holds }),
+    ...(deps.trying === undefined ? {} : { trying: deps.trying }),
     ...(deps.retriedInPass === undefined ? {} : { retriedInPass: deps.retriedInPass }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },

@@ -3,6 +3,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { InstallRunResult, InstallRunner } from '../../integrations/install-runner.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
+import { createHolds } from '../holds.js'
 import { createPreinstallRecord } from '../record.js'
 import { QUICK_REFUSAL_MS, createPreinstaller } from '../run.js'
 import type { PreinstallDeps } from '../run.js'
@@ -119,5 +120,40 @@ describe('a site refused at once for a passing reason is tried once more in the 
     const priv = await pass({ [PROVIDER]: [silent, installed] }, 100, { privateSession: true })
     expect(await priv.preinstaller.run()).toEqual([])
     expect(priv.asked).toEqual([])
+  })
+})
+
+describe('a site is held for one try of it', () => {
+  it('lets a site go when its try ends, and takes it again for the try made once more', async () => {
+    const trying = createHolds()
+    const { preinstaller, asked } = await pass({ [PROVIDER]: [silent, installed] }, 100, { trying })
+    expect(await preinstaller.run()).toEqual([{ origin: PROVIDER, outcome: 'installed' }, { origin: OTHER, outcome: 'installed' }])
+    expect(asked).toEqual([PROVIDER, OTHER, PROVIDER])
+    expect([PROVIDER, OTHER].filter((origin) => trying.holds(origin)), 'nothing is held once the pass ends').toEqual([])
+    expect(trying.taken(PROVIDER), 'two tries of the provider').toBe(2)
+    expect(trying.taken(OTHER), 'one of the other').toBe(1)
+  })
+
+  it('holds only the site being tried while its install runs', async () => {
+    const trying = createHolds()
+    const heldAt: string[] = []
+    setProblemNoter(() => 'note')
+    const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    const runner: InstallRunner = {
+      install: async (request) => {
+        heldAt.push(`${request.hintedUrl ?? ''}: ${[PROVIDER, OTHER].filter((origin) => trying.holds(origin)).join(',')}`)
+        return installed
+      }
+    }
+    const preinstaller = createPreinstaller({
+      sites: [await listedFrom(made, ['trade'], { address: 'provider.example.com' }), await listedFrom(made, ['trade'], { address: 'other.example.com' })],
+      record: createPreinstallRecord({ userData: undefined, log: () => {} }),
+      privateSession: false,
+      runnerFor: () => runner,
+      trying
+    })
+    await preinstaller.run()
+    expect(heldAt).toEqual([`${PROVIDER}/: ${PROVIDER}`, `${OTHER}/: ${OTHER}`])
   })
 })

@@ -213,6 +213,18 @@ describe('a prompt drawn while the pre-install is adding a score provider', () =
     expect(answer.unlock).toBe(false)
   })
 
+  it('reads the person\'s setting again after the wait, so a prompt is not softened once the person turned it off meanwhile', async () => {
+    const state = { joined: false, enabled: true }
+    const lookup = createScoreSoftening(sources({
+      enabled: () => state.enabled,
+      shownScore: shieldOf(state),
+      joined: async () => { state.joined = true; state.enabled = false }
+    }))
+    const answer = await lookup(SITE)
+    expect(answer.level).toBeUndefined()
+    expect(answer.unlock).toBeFalsy()
+  })
+
   it('does not wait for the provider when the answer is not drawn from the shield', async () => {
     let waited = 0
     const lookup = createScoreSoftening(sources({ enabled: () => false, joined: async () => { waited += 1 } }))
