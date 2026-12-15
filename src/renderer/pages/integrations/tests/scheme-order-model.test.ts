@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimKey, dropPlace, nudgePlace, placeWords } from '../scheme-order-model.js'
+import { claimKey, dropPlace, groupWords, nudgePlace, placeWords } from '../scheme-order-model.js'
 
 const claims = [{ id: 'a#one', key: 'anet', name: 'One' }, { id: 'a#two', key: 'bnet', name: 'Two' }, { id: 'a#three', key: 'cnet', name: 'Three' }]
 
@@ -24,5 +24,15 @@ describe('the order of the schemes that share an identity: where a move lands', 
   it('says only the first is taken at its word', () => {
     expect(placeWords(0)).toBe('Taken at its word')
     expect(placeWords(1)).not.toBe(placeWords(0))
+  })
+
+  it('says of the others only what is true: they are not taken at its word while one is above them, and nothing says another is asked after', () => {
+    expect(placeWords(1)).toBe('Not taken at its word while one above is')
+    expect(placeWords(2)).toBe(placeWords(1))
+    expect(placeWords(1)).not.toMatch(/after/i)
+  })
+
+  it('titles a group by the name of its record type', () => {
+    expect(groupWords({ name: 'Swarm' })).toBe('Swarm content')
   })
 })

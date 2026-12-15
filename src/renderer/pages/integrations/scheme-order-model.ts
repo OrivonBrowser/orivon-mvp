@@ -10,6 +10,8 @@ export interface SchemeOrderClaim {
 /** The schemes served now that declare one identity, as main lists them, in the person's order. */
 export interface SchemeOrderGroup {
   readonly identity: string
+  /** What the kind of content is called (the record type's own name). */
+  readonly name: string
   readonly claims: readonly SchemeOrderClaim[]
 }
 
@@ -18,11 +20,11 @@ export const SCHEME_ORDER_TITLE = 'Schemes that serve the same content'
 /** Under the title, once: what the order is for. */
 export const SCHEME_ORDER_WORDS = 'When two schemes open the same kind of content, the first one in the list is the one taken at its word for that content, such as where the content of a mark is read from. Drag a scheme, or press Alt+Up / Alt+Down on its grip, to change which comes first.'
 
-/** What a group of schemes is called: the kind of content its addresses name. */
-export const groupWords = (identity: string): string => `${identity} content`
+/** What a group of schemes is called: the kind of content its addresses name, by the name the record type has. */
+export const groupWords = (group: Pick<SchemeOrderGroup, 'name'>): string => `${group.name} content`
 
-/** What a scheme's line says of its place: the first is taken at its word, the others come after. */
-export const placeWords = (index: number): string => index === 0 ? 'Taken at its word' : 'Asked after the ones above'
+/** What a scheme's line says of its place: the first is taken at its word, and the others are not while it is above them. */
+export const placeWords = (index: number): string => index === 0 ? 'Taken at its word' : 'Not taken at its word while one above is'
 
 /** The id a row of the list carries: its row and its scheme, which tell it apart from any other row. */
 export const claimKey = (claim: Pick<SchemeOrderClaim, 'id' | 'key'>): string => `${claim.id}\n${claim.key}`

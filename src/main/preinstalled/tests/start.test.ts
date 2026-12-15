@@ -211,6 +211,20 @@ describe('a packet added from the build\'s files', () => {
       expect(await startPreinstalls({ install: { ...made.deps, nodes: refusingNodes }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
       expect(order(made)).toEqual(['cnet', 'pnet'])
     })
+
+    it('stands ahead of it again when the package is removed and added again from its site, which is no pre-install', async () => {
+      const listed = await listedFrom(rig({ site: served, paired: PAIRED }), ['carried'])
+      const made = rig({ site: served, paired: PAIRED })
+      expect(made.integrations.install({ builtIn: false, origin: 'https://person.example', declaration: person, declarationHash: declarationHashOf(person), key: 'pnet', installedAt: 1 }).ok).toBe(true)
+      await startPreinstalls({ install: { ...made.deps, nodes: refusingNodes }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })
+      expect(order(made)).toEqual(['cnet', 'pnet'])
+      expect(made.integrations.uninstall(`${ORIGIN}#carried`).ok).toBe(true)
+      expect(order(made)).toEqual(['pnet'])
+      // As a person's Add from the site is made, over a host that tests nothing.
+      const again = await createInstallRunner({ ...made.deps, nodes: refusingNodes }).install({ hintedUrl: `${ORIGIN}/` })
+      expect(again.outcome).toBe('installed')
+      expect(order(made)).toEqual(['cnet', 'pnet'])
+    })
   })
 
   it('stays removed: once the row is removed, the next start adds nothing', async () => {

@@ -48,12 +48,13 @@ export function relandClaim (entries: readonly IntegrationEntry[], ref: EntryRef
 }
 
 /**
- * `entries` with every protocol row an installed integration from `origin` holds that names an identity placed as a row of the browser's own joins (`landingAt` with `own`), in the order they stand.
- * They are taken out of the list first and put back one by one, so the rows of one site stand together after the own rows already there, whatever stood between them before.
+ * `entries` with every protocol row that names an identity and that `own` says is the browser's own (an installed row of a package the build adds; with `origin`, only those of that site) placed as a row of the browser's own joins (`landingAt` with `own`), in the order they
+ * stand. They are taken out of the list first and put back one by one, so the rows of one site stand together after the own rows already there, whatever stood between them before. It undoes a person's move of such a row: it is
+ * for rows that have just joined, and for the one start that brings an order from before the person could move a claim.
  */
-export function landOwnClaims (entries: readonly IntegrationEntry[], origin: string, own: IsOwn): readonly IntegrationEntry[] {
+export function landOwnClaims (entries: readonly IntegrationEntry[], own: IsOwn, origin?: string): readonly IntegrationEntry[] {
   const all = entriesOfType(entries, 'protocol')
-  const rows = all.filter((row) => !row.builtIn && row.origin === origin && claimIdentityOf(row) !== undefined)
+  const rows = all.filter((row) => !row.builtIn && own(row) && (origin === undefined || row.origin === origin) && claimIdentityOf(row) !== undefined)
   if (rows.length === 0) return entries
   const taken = new Set(rows.map(refOf))
   const list = all.filter((row) => !taken.has(refOf(row)))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { isBuiltIn, landOwnClaims, moveClaim } from '../claim-order.js'
 import { claimedSchemes } from '../claimed-schemes.js'
-import { add, remove, updateDeclaration } from '../registry-edit.js'
+import { add, remove, replaceActive, setState, updateDeclaration } from '../registry-edit.js'
 import { ONE_LIST_TYPES, entriesOfType } from '../registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../registry-model.js'
 import { ORIGIN, accepted, builtIn, installed, installedId, seeded } from './fixtures.js'
@@ -65,12 +65,14 @@ describe('a claim that joins', () => {
   })
 
   it('joins after the browser\'s own when a third-party claim is removed and installed again, even after the person moved it first', () => {
-    const entries = seeded(own('shipped', 'snet', 'cid'), installed(protocolOf('person', ['pnet'], 'cid'), 'pnet'))
+    const entries = seeded(own('shipped', 'snet', 'cid'), installed(protocolOf('person', ['pnet'], 'cid'), 'pnet'), installed(protocolOf('x', ['xnet'], 'other'), 'xnet'))
     const first = accepted(moveClaim(entries, refOf('person', 'pnet'), sharing(entries, 'cid'), 0))
-    expect(schemesOf(first)).toEqual(['pnet', 'snet'])
+    expect(schemesOf(first).filter((scheme) => scheme !== 'xnet')).toEqual(['pnet', 'snet'])
     const gone = accepted(remove(first, refOf('person', 'pnet')))
     const again = accepted(add(gone, installed(protocolOf('person', ['pnet'], 'cid'), 'pnet')))
-    expect(schemesOf(again)).toEqual(['snet', 'pnet'])
+    expect(schemesOf(again).filter((scheme) => scheme !== 'xnet')).toEqual(['snet', 'pnet'])
+    // It joined its identity's rows, not the end of the list: a plain append would put it after the row of the other identity.
+    expect(entriesOfType(again, 'protocol').map((row) => row.key)).toEqual(['snet', 'pnet', 'xnet'])
   })
 
   it('stands after every row of its identity when it is not the browser\'s own, and leaves the other identities where they were', () => {
@@ -86,9 +88,9 @@ describe('a claim that joins', () => {
     const entries = seeded(own('shipped', 'snet', 'cid'), person, ...added)
     // Added as any install is, a row that is not built in stands after every row of its identity.
     expect(schemesOf(entries)).toEqual(['snet', 'pnet', 'aone', 'atwo'])
-    const landed = landOwnClaims(entries, packet, (row) => isBuiltIn(row) || row.origin === packet)
+    const landed = landOwnClaims(entries, (row) => isBuiltIn(row) || row.origin === packet, packet)
     expect(schemesOf(landed)).toEqual(['snet', 'aone', 'atwo', 'pnet'])
-    expect(landOwnClaims(landed, packet, (row) => isBuiltIn(row) || row.origin === packet)).toEqual(landed)
+    expect(landOwnClaims(landed, (row) => isBuiltIn(row) || row.origin === packet, packet)).toEqual(landed)
   })
 
   it('places a row whose update names another identity as a row joining that identity', () => {
@@ -106,5 +108,69 @@ describe('a claim that joins', () => {
     const next = { ...protocolOf('person', ['pnet'], 'cid'), name: 'Renamed' }
     const updated = accepted(updateDeclaration(first, installedId('person'), { origin: ORIGIN, declaration: next, declarationHash: 'b'.repeat(64), installedAt: 3 }))
     expect(schemesOf(updated)).toEqual(['pnet', 'snet'])
+  })
+})
+
+/** A package the build lists, which no registry row marks as built in: its rows are the browser's own by the origin they came from. */
+const PACKET = 'https://packet.orivon.eth'
+const isPacket = (row: IntegrationEntry): boolean => row.builtIn || row.origin === PACKET
+const packetRef = (scheme: string): EntryRef => ({ id: installedId('pkg', PACKET), key: scheme })
+const packetRows = (...schemes: readonly string[]) => schemes.map((scheme) => installed(protocolOf('pkg', schemes, 'cid'), scheme, { origin: PACKET }))
+
+describe('a package the build lists, whose rows are not built in', () => {
+  it('lands first when it is removed and added again, ahead of a claim a person added meanwhile', () => {
+    const added = (entries: readonly IntegrationEntry[]) => packetRows('aone', 'atwo').reduce((rows, input) => accepted(add(rows, input, isPacket)), entries)
+    const first = added([])
+    const withPerson = accepted(add(first, installed(protocolOf('person', ['pnet'], 'cid'), 'pnet')))
+    expect(schemesOf(withPerson)).toEqual(['aone', 'atwo', 'pnet'])
+    // Both of the package's rows go, and the person's claim stands alone.
+    const gone = accepted(remove(accepted(remove(withPerson, packetRef('aone'))), packetRef('atwo')))
+    expect(schemesOf(gone)).toEqual(['pnet'])
+    // Added as an install adds a row without knowing the package, it stands behind the person's claim; knowing it, it stands ahead.
+    expect(schemesOf(packetRows('aone', 'atwo').reduce((rows, input) => accepted(add(rows, input)), gone))).toEqual(['pnet', 'aone', 'atwo'])
+    expect(schemesOf(added(gone))).toEqual(['aone', 'atwo', 'pnet'])
+  })
+
+  it('lands a scheme an update adds after the browser\'s own and ahead of a person\'s, and keeps a person\'s move of another claim', () => {
+    const listed = (entries: readonly IntegrationEntry[]) => packetRows('aone').reduce((rows, input) => accepted(add(rows, input, isPacket)), entries)
+    const base = accepted(add(listed([]), installed(protocolOf('person', ['pnet'], 'cid'), 'pnet')))
+    const next = protocolOf('pkg', ['aone', 'anew'], 'cid')
+    const update = (entries: readonly IntegrationEntry[]) => accepted(updateDeclaration(entries, installedId('pkg', PACKET), { origin: PACKET, declaration: next, declarationHash: 'b'.repeat(64), installedAt: 3 }, isPacket))
+    expect(schemesOf(update(base))).toEqual(['aone', 'anew', 'pnet'])
+    // Without the predicate the update joins as a person's claim does: behind every row of its identity.
+    expect(schemesOf(accepted(updateDeclaration(base, installedId('pkg', PACKET), { origin: PACKET, declaration: next, declarationHash: 'b'.repeat(64), installedAt: 3 })))).toEqual(['aone', 'pnet', 'anew'])
+    // The person moved their claim first: the update leaves it there and adds the new scheme after the package's own claim.
+    const moved = accepted(moveClaim(base, refOf('person', 'pnet'), sharing(base, 'cid'), 0))
+    expect(schemesOf(moved)).toEqual(['pnet', 'aone'])
+    expect(schemesOf(update(moved))).toEqual(['pnet', 'aone', 'anew'])
+  })
+
+  it('lands every row when an update replaces all the schemes of the identity, as it landed them when installed', () => {
+    const base = accepted(add(packetRows('aone').reduce((rows, input) => accepted(add(rows, input, isPacket)), [] as readonly IntegrationEntry[]), installed(protocolOf('person', ['pnet'], 'cid'), 'pnet')))
+    const next = protocolOf('pkg', ['bone', 'btwo'], 'cid')
+    const updated = accepted(updateDeclaration(base, installedId('pkg', PACKET), { origin: PACKET, declaration: next, declarationHash: 'b'.repeat(64), installedAt: 3 }, isPacket))
+    expect(schemesOf(updated)).toEqual(['bone', 'btwo', 'pnet'])
+  })
+})
+
+describe('choosing another integration for a scheme', () => {
+  const same = (id: string, scheme: string, identity: string) => installed(protocolOf(id, [scheme], identity), scheme)
+
+  it('keeps that scheme\'s place in the person\'s order, and makes no other claim first', () => {
+    // The browser's own `anet` first, a person's claim of the same identity second; then another integration offers `anet` too, and starts idle.
+    const entries = seeded(own('shipped', 'anet', 'cid'), same('person', 'pnet', 'cid'), same('better', 'anet', 'cid'))
+    expect(schemesOf(entries)).toEqual(['anet', 'pnet'])
+    const picked = accepted(replaceActive(entries, { id: installedId('better'), key: 'anet' }))
+    expect(claimedSchemes(picked, none).map((claim) => [claim.scheme, claim.row])).toEqual([['anet', installedId('better')], ['pnet', installedId('person')]])
+    // Turning it on does the same.
+    const turned = accepted(setState(entries, { id: installedId('better'), key: 'anet' }, 'on'))
+    expect(claimedSchemes(turned, none).map((claim) => claim.scheme)).toEqual(['anet', 'pnet'])
+  })
+
+  it('keeps a scheme that stands first where the person put it, whatever the rows of other schemes stand between its rows', () => {
+    const entries = seeded(same('two', 'bnet', 'cid'), same('one', 'anet', 'cid'), same('other', 'bnet', 'cid'))
+    expect(schemesOf(entries)).toEqual(['bnet', 'anet'])
+    const picked = accepted(replaceActive(entries, { id: installedId('other'), key: 'bnet' }))
+    expect(claimedSchemes(picked, none).map((claim) => [claim.scheme, claim.row])).toEqual([['bnet', installedId('other')], ['anet', installedId('one')]])
   })
 })

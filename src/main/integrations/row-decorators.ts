@@ -3,6 +3,7 @@
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import type { PageList, PageRow } from './page-rows.js'
 import { recommendedLoadOrder } from './recommended-load.js'
@@ -77,7 +78,7 @@ export function schemeOrderOf (entries: readonly IntegrationEntry[], revocationO
     if (entry === undefined) continue
     groups.set(claim.identity, [...(groups.get(claim.identity) ?? []), { id: claim.row, key: claim.scheme, name: listedName(entry, entries) }])
   }
-  return [...groups].filter(([, claims]) => claims.length > 1).map(([identity, claims]) => ({ identity, claims }))
+  return [...groups].filter(([, claims]) => claims.length > 1).map(([identity, claims]) => ({ identity, name: recordTypeDefinition(identity)?.name ?? identity, claims }))
 }
 
 /** `list` with `schemeOrder` when two or more schemes served now share an identity; the same list otherwise. */

@@ -37,7 +37,7 @@ function groupList (group: SchemeOrderGroup, ctx: PageContext): HTMLElement {
   const { claims } = group
   const byKey = new Map(claims.map((claim) => [claimKey(claim), claim]))
   const list = h('ul', { className: 'rows cards', role: 'list' }, ...claims.map((claim, index) => claimRow(claim, claims, index)))
-  list.setAttribute('aria-label', groupWords(group.identity))
+  list.setAttribute('aria-label', groupWords(group))
   // One move at a time: main answers and the page draws again, which replaces this list.
   let busy = false
   const moveTo = (claim: SchemeOrderClaim, toIndex: number): void => {
@@ -90,7 +90,7 @@ function schemeOrder (ctx: PageContext): HTMLElement | null {
   return h('section', { className: 'group scheme-order' },
     h('h3', { className: 'group-head', textContent: SCHEME_ORDER_TITLE }),
     h('p', { className: 'group-note', textContent: SCHEME_ORDER_WORDS }),
-    ...groups.flatMap((group) => [h('h4', { className: 'group-head', textContent: groupWords(group.identity) }), groupList(group, ctx)]))
+    ...groups.flatMap((group) => [h('h4', { className: 'group-head', textContent: groupWords(group) }), groupList(group, ctx)]))
 }
 
 const base = typeList({ lead: schemeOrder })

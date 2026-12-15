@@ -244,10 +244,10 @@ export interface PageList {
   readonly schemeOrder?: readonly SchemeOrderGroup[]
 }
 
-/** The schemes served now that declare one identity, in the person's order. */
+/** The schemes served now that declare one identity (the record type their addresses name), in the person's order; `name` is that record type's name as a person calls it, the identity itself when none has it. */
 export interface SchemeOrderGroup {
-  /** The identity the schemes share (the record type their addresses name). */
   readonly identity: string
+  readonly name: string
   readonly claims: readonly SchemeOrderClaim[]
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WebContents } from 'electron'
 import type { Integration } from '../../../contracts/index.js'
 import { claimedSchemes } from '../../../integrations/claimed-schemes.js'
+import { recordTypeDefinition } from '../../../standards/record-types/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { PageList } from '../page-rows.js'
@@ -28,6 +29,9 @@ describe('the integrations domain: the order of the schemes that share an identi
     const { ask } = over()
     const list = await ask({ type: 'list' }) as PageList
     expect(list.schemeOrder?.map((group) => [group.identity, group.claims.map((claim) => claim.key)])).toEqual([['ipfs', ['anet', 'bnet', 'cnet']]])
+    // The group carries the name its record type has, so the page titles it by that and not by the identity's id.
+    expect(list.schemeOrder?.map((group) => group.name)).toEqual([recordTypeDefinition('ipfs')?.name])
+    expect(list.schemeOrder?.[0]?.name).toBeTruthy()
   })
 
   it('lists nothing when no two served schemes share an identity, and leaves out a scheme that is revoked', async () => {

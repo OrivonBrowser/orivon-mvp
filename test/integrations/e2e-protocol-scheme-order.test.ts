@@ -36,6 +36,9 @@ async function listed (page: Page): Promise<string[]> {
   return await page.locator('section.scheme-order ul .scheme-order-row .row-nameline').allInnerTexts().then((lines) => lines.map((line) => line.replace(/\s+/g, ' ').replace('· ', '').trim()))
 }
 
+/** Whether the page's call came back with an answer: a refused or thrown call is `{ threw }`, which would read the same as no read at all in the checks that count the content store's reads. */
+const answered = (value: unknown): boolean => !(typeof value === 'object' && value !== null && 'threw' in value)
+
 it('the schemes that share an identity are one list the person orders: the first is the one a cid mark\'s content is read through, an installed one joins after the browser\'s own, and the order survives a restart', async () => {
   await runPhase('protocol-scheme-order', async (check) => {
     let rig: Rig | undefined
@@ -82,6 +85,7 @@ it('the schemes that share an identity are one list the person orders: the first
       const before = await listed(page)
       check(`the page lists the three schemes, the installed one last (${before.join(' | ')})`, before.length === 3 && before[2] === `${NAME} ${SCHEME}://` && before.slice(0, 2).every((line) => /(ipfs|ipns):\/\/$/.test(line)))
       check('and says the first is the one taken at its word', (await page.locator('section.scheme-order').innerText()).includes('taken at its word'))
+      check('the group is titled by the name of its record type', (await page.locator('section.scheme-order .group-head').first().innerText()).trim() === 'IPFS content')
       await shoot(app, chrome, page, 'protocol-scheme-order-before')
 
       // ---- 3. the person puts the installed one first, by the keyboard on its grip ----
@@ -95,7 +99,8 @@ it('the schemes that share an identity are one list the person orders: the first
       await shoot(app, chrome, page, 'protocol-scheme-order-after')
 
       // ---- 4. a cid mark's manifest is now asked of the installed scheme, and the content store is not asked for it ----
-      await markOf('three')
+      const third = await markOf('three')
+      check(`the mark of the third content id was answered (${JSON.stringify(third)})`, answered(third))
       await delay(ABSENCE_SETTLE_MS * 2)
       check(`the content store is not asked for the manifest of a new content id (${String(reads('three'))} reads)`, reads('three') === 0)
 
@@ -110,7 +115,8 @@ it('the schemes that share an identity are one list the person orders: the first
       await openFromIndex(again, 'Protocols')
       await again.waitForSelector('section.scheme-order .scheme-order-row')
       check(`the order is kept: the installed scheme is still first (${(await listed(again)).join(' | ')})`, (await listed(again))[0] === `${NAME} ${SCHEME}://`)
-      await markOf('four')
+      const fourth = await markOf('four')
+      check(`the mark of the fourth content id was answered after the restart (${JSON.stringify(fourth)})`, answered(fourth))
       await delay(ABSENCE_SETTLE_MS * 2)
       check(`and the content store is not asked for the manifest of another content id (${String(reads('four'))} reads)`, reads('four') === 0)
     } finally {

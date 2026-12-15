@@ -9,8 +9,9 @@ import { parseStandardCode } from '../broker/policy/standard-code.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, pageKey, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
-import { commit, placeList, refOf } from './registry-commit.js'
+import { commit, placeList, refOf, takingPlace } from './registry-commit.js'
 import { claimIdentityOf, isBuiltIn, landingAt, relandClaim } from './claim-order.js'
+import type { IsOwn } from './claim-order.js'
 import { engineRowOf, leavesOtherNamesBare, newlyAboveEngine, withInstalledRow } from './engine-order.js'
 import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadRowEntryId, plainFacts } from './load-rows.js'
 
@@ -141,9 +142,10 @@ const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.b
  * engine row first when it has none. An exclusive group's new row is
  * idle unless none is active (an installed dashboard's, and one `idle` asks for, always is), an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
- * make one, or when the key is not one the declaration lists.
+ * make one, or when the key is not one the declaration lists. A protocol row that names an identity joins the schemes that share it after every row `own` says is the browser's own
+ * (`claim-order.ts`), and a row `own` says is the browser's own joins ahead of the others; `own` is what the caller can tell of a row, by default only a built-in.
  */
-export function add (entries: readonly IntegrationEntry[], input: NewEntry): RegistryEdit {
+export function add (entries: readonly IntegrationEntry[], input: NewEntry, own: IsOwn = isBuiltIn): RegistryEdit {
   const type = input.builtIn ? input.type : input.row !== undefined ? 'data-gathering' : input.declaration.type
   if (!isValidKey(type, input.key) || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
   const identity = identityOf(input, type)
@@ -152,7 +154,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   if (entries.some((entry) => entry.id === identity.id && (entry.key === input.key || entry.type !== type))) return refuse('duplicate')
   if (!input.builtIn && type === 'name-resolution' && !members.some(isEngineRow)) {
     const engine = add(entries, engineRowOf(input.key))
-    if (engine.ok) return add(engine.entries, input)
+    if (engine.ok) return add(engine.entries, input, own)
   }
   const group = groupOf(type, input.key)
   const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
@@ -178,7 +180,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     return done(placeList(entries, type, list))
   }
   // A protocol that names an identity joins the person's order of the schemes that share it after the browser's own, so what the browser carries stays first until the person moves a row.
-  const claimAt = type === 'protocol' ? landingAt(entriesOfType(entries, type), row, isBuiltIn) : undefined
+  const claimAt = type === 'protocol' ? landingAt(entriesOfType(entries, type), row, own) : undefined
   if (claimAt !== undefined) {
     const list = entriesOfType(entries, type)
     list.splice(claimAt, 0, row)
@@ -313,7 +315,8 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
   if (row.key === OTHER_NAMES_KEY && row.type === 'name-resolution' && options.enforced !== true && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(members)) return refuse('engine-needed')
   const mode = searchModeOf(row)
   if (mode !== undefined && options.enforced !== true && row.state === 'on' && state !== 'on' && !members.some((member) => member.id !== row.id && member.state === 'on' && searchModeOf(member) === mode)) return refuse(mode === 'web3' ? 'last-web3-engine' : 'last-web2-engine')
-  return done(commit(entries, row.type, row.key, rows))
+  const left = group === 'exclusive' && state === 'on' ? members.find((member) => member.id !== row.id && member.state === 'on') : undefined
+  return done(commit(entries, row.type, row.key, takingPlace(rows, row, left)))
 }
 
 /**
@@ -347,7 +350,7 @@ export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryR
     if (member.id === row.id) return member.state === 'on' ? member : { ...member, state: 'on' as const }
     return member.state === 'on' ? { ...member, state: 'idle' as const } : member
   })
-  return { ok: true, entries: commit(entries, row.type, row.key, rows), replaced }
+  return { ok: true, entries: commit(entries, row.type, row.key, takingPlace(rows, row, replaced)), replaced }
 }
 
 /**
@@ -447,9 +450,10 @@ export interface UpdatedDeclaration {
  * Moves the rows of the installed integration `id` to `next`, the declaration the person accepted in an update. A row whose key the
  * new declaration still lists stays where it is, in the state and with the answer to 'Allow in private windows' the person gave it;
  * a key it no longer lists loses its row, and a new key gets one as an install gives it. An integration that is now of another
- * type is a new integration under the same id: every row it had goes, and it is added as an install adds it.
+ * type is a new integration under the same id: every row it had goes, and it is added as an install adds it. `own` is what `add` takes: a scheme the update adds joins after the browser's own claims of its
+ * identity and ahead of the others, and the place of every row the update keeps, a person's move of it included, stays.
  */
-export function updateDeclaration (entries: readonly IntegrationEntry[], id: string, next: UpdatedDeclaration): RegistryEdit {
+export function updateDeclaration (entries: readonly IntegrationEntry[], id: string, next: UpdatedDeclaration, own: IsOwn = isBuiltIn): RegistryEdit {
   const rows = entries.filter((entry) => entry.id === id || (!entry.builtIn && declarationIdOf(entry) === id))
   const first = rows.find((entry) => entry.id === id)
   if (first === undefined) return refuse('unknown-entry')
@@ -470,20 +474,20 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   })
   for (const key of keys) {
     if (!changedType && rows.some((row) => row.id === id && row.key === key)) continue
-    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt, ...(idleKeys.includes(key) ? { idle: true as const } : {}) })
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt, ...(idleKeys.includes(key) ? { idle: true as const } : {}) }, own)
     if (!edit.ok) return edit
     current = edit.entries
   }
   for (const facts of declaredRowsOf(declaration)) {
     if (!changedType && rows.some((row) => row.id === loadRowEntryId(origin, declaration.id, facts.record, facts.rowId))) continue
-    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt, row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } })
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt, row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }, own)
     if (!edit.ok) return edit
     current = edit.entries
   }
   // A row that now names another identity joins that identity's order as a new row does.
   for (const row of rows) {
     const now = changedType ? undefined : findEntry(current, row)
-    if (now !== undefined && claimIdentityOf(now) !== claimIdentityOf(row)) current = relandClaim(current, now, isBuiltIn)
+    if (now !== undefined && claimIdentityOf(now) !== claimIdentityOf(row)) current = relandClaim(current, now, own)
   }
   return done(current)
 }
