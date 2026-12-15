@@ -27,6 +27,8 @@ export const FEED_RECORDS_FILE = 'swarm-feed-keys.json'
 /** The one file the feed carry's offer lists, and the file that records how far the move went (`../main/feed-carry.ts`, `../node/feed-carry.ts`). */
 export const FEED_CARRY_PATH = 'feed-carry.json'
 export const FEED_CARRY_STATE = 'carried-swarm-feeds.json'
+/** The small file beside it that lists, by hash, the principals whose earlier records a Delete or a removal could not drop (`../main/feed-carry.ts`). */
+export const FEED_OWED_FILE = 'owed-swarm-feeds.json'
 export const SWARM_NODE_NAME = 'Swarm node'
 export const SWARM_NODE_ENTRY = 'node.html'
 /** The picture the node is drawn with, a file of the packet. */

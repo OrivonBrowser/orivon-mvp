@@ -266,6 +266,58 @@ describe('the feeds an earlier version made, carried from the profile into the n
     expect(stateOf(profile.folder)).toEqual({ state: 'done' })
   })
 
+  it('writes the ids it moved before it forgets them, and a start after a stop between the two forgets those and no other, whoever the browser can name by then', async () => {
+    const profile = await earlierProfile()
+    const real = createCredentialVault({ path: join(profile.folder, FEED_RECORDS_FILE), storage: createFakeKeyring() })
+    const moved = [...recordsOf(profile, GARDEN), ...recordsOf(profile, SHOP)].sort()
+    expect(moved).toHaveLength(6)
+    // The browser stops after it wrote that the page kept them, and before the records went.
+    const stopping = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: real.ids, has: real.has, get: real.get, remove: async () => { throw new Error('the browser stopped') } }) })
+    const offer = await offerOf(stopping)
+    await expect(offer.imported({ ok: true, files: [{ path: FEED_CARRY_PATH, size: offer.offered.files[0]?.size ?? 0 }] })).rejects.toThrow('the browser stopped')
+    const written = stateOf(profile.folder) as { state: string, moved: string[] }
+    expect(written.state).toBe('imported')
+    expect([...written.moved].sort()).toEqual(moved)
+    expect(JSON.stringify(written)).not.toContain('example')
+    // The next start names no principal at all: what was moved goes all the same, and the stranger's records, which the move never carried, stay.
+    const next = browserOf(profile.folder, [])
+    expect(await feedCarryOffer(next.deps)()).toBeUndefined()
+    expect(next.refused).toEqual([])
+    expect(recordsOf(profile, GARDEN)).toEqual([])
+    expect(recordsOf(profile, SHOP)).toEqual([])
+    expect(recordsOf(profile, STRANGER)).toHaveLength(3)
+    expect(stateOf(profile.folder)).toEqual({ state: 'done' })
+  })
+
+  it('forgets only the ids the state lists, never a record the first offer did not carry, even one whose principal and id can be named now', async () => {
+    const profile = await earlierProfile()
+    const carried = recordsOf(profile, GARDEN)
+    writeFileSync(join(profile.folder, FEED_CARRY_STATE), JSON.stringify({ state: 'imported', moved: carried }))
+    const browser = browserOf(profile.folder, [GARDEN, SHOP])
+    expect(await feedCarryOffer(browser.deps)()).toBeUndefined()
+    expect(recordsOf(profile, GARDEN)).toEqual([])
+    expect(recordsOf(profile, SHOP)).toHaveLength(3)
+    expect(recordsOf(profile, STRANGER)).toHaveLength(3)
+    expect(stateOf(profile.folder)).toEqual({ state: 'done' })
+  })
+
+  it('forgets nothing the state lists that is no feed record, and leaves a state whose list is not a list of ids exactly as it is', async () => {
+    const profile = await earlierProfile()
+    const vault = createCredentialVault({ path: join(profile.folder, FEED_RECORDS_FILE), storage: createFakeKeyring() })
+    await vault.put('fu-0123456789ab', 'the earlier list of uploads')
+    writeFileSync(join(profile.folder, FEED_CARRY_STATE), JSON.stringify({ state: 'imported', moved: ['fu-0123456789ab', ...recordsOf(profile, GARDEN)] }))
+    expect(await feedCarryOffer(browserOf(profile.folder).deps)()).toBeUndefined()
+    expect(createCredentialVault({ path: join(profile.folder, FEED_RECORDS_FILE), storage: createFakeKeyring() }).has('fu-0123456789ab')).toBe(true)
+    expect(recordsOf(profile, GARDEN)).toEqual([])
+    for (const moved of ['everything', [1, 2], { all: true }]) {
+      const text = JSON.stringify({ state: 'imported', moved })
+      writeFileSync(join(profile.folder, FEED_CARRY_STATE), text)
+      expect(await feedCarryOffer(browserOf(profile.folder).deps)()).toBeUndefined()
+      expect(readFileSync(join(profile.folder, FEED_CARRY_STATE), 'utf8')).toBe(text)
+      expect(recordsOf(profile, SHOP)).toHaveLength(3)
+    }
+  })
+
   it('offers nothing once the move is done, and when the state it left cannot be read', async () => {
     for (const text of [JSON.stringify({ state: 'done' }), 'not json', JSON.stringify({ state: 'other' })]) {
       const profile = await earlierProfile()
