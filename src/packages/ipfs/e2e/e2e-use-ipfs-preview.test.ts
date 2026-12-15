@@ -25,7 +25,7 @@ import { activeTabId } from '../../../../test/support/web3site-data-support.js'
 import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { KEPT_SCHEME, keptSpaceOf } from '../integration/kept-address.js'
-import { readReportText } from './ipfs-publish-report-support.js'
+import { publishSectionWhere, readReportText } from './ipfs-publish-report-support.js'
 
 const CODE = 'IPFS_0_2'
 const GRANTED = [{ code: CODE, groups: ['read', 'store', 'preview'] }]
@@ -262,7 +262,10 @@ it('[app:ipfs-code-preview-kept-copy] answers the address of a copy of a folder 
   expect(await stillOpen.evaluate(() => document.body.innerText)).toContain('no longer kept')
   expect(fetched()).toBe(blocksAsked)
 
-  // (g) The report counts the copies and names no content id, address, name or site.
+  // (g) The report counts the copy made, the refusals and the copy let go of by the unpin, and names no content id, address, name or site.
+  const section = await publishSectionWhere(app, chrome, (reading) => (reading.copies['unpinned'] ?? 0) === 1)
+  expect(section.previews).toEqual({ ok: 1, invalid: 1, 'not-kept': 2 })
+  expect(section.copies).toEqual({ unpinned: 1 })
   const text = await readReportText(app, chrome)
   expect(text).not.toContain(root)
   expect(text).not.toContain(name)
