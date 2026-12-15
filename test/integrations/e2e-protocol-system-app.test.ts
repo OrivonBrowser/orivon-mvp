@@ -4,10 +4,13 @@
 // so nothing here changes the machine, and the program the system hands a scheme to is given to the test build in place of the machine's own table
 // (ORIVON_TEST_SYSTEM_LINK_APPS). Once the system's app is Orivon, a link handed over for the scheme opens in a tab, from a second start's command line as on Linux and
 // Windows and as an event as on macOS, and a link of a scheme nothing serves is dropped. The report counts the schemes, and names none.
+// Set ORIVON_UI_SHOTS_DIR to also write screenshots of the card in both colour schemes.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-system-app.test.ts
 import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
@@ -20,6 +23,7 @@ import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor } from '../support/smoke-help
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+const SHOTS_DIR = process.env['ORIVON_UI_SHOTS_DIR']
 const electronBinary = createRequire(import.meta.url)('electron') as string
 const SITE = 'https://site.example'
 const PROTOCOL: Integration = { type: 'protocol', id: 'fixture', name: 'Fixture protocol', schemes: ['fixproto', 'fixdocs'], entry: 'index.html' } as unknown as Integration
@@ -63,6 +67,17 @@ async function runToExit (args: string[], userData: string): Promise<number | nu
   })
 }
 
+/** The card as the person sees it, in both colour schemes, when a directory is given. */
+async function shoot (page: Page, name: string): Promise<void> {
+  if (SHOTS_DIR === undefined) return
+  mkdirSync(SHOTS_DIR, { recursive: true })
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await delay(300)
+    await page.locator('#section-system-app').screenshot({ path: join(SHOTS_DIR, `${name}-${scheme}.png`) })
+  }
+}
+
 let running: ElectronApplication | undefined
 afterEach(async () => { if (running !== undefined) await closeElectron(running); running = undefined })
 
@@ -77,6 +92,7 @@ it('offers a press for each scheme a protocol serves, registers nothing until it
   expect(before['fixproto']).toEqual({ words: `Your computer opens fixproto: links in ${HOLDER}.`, button: 'Make Orivon the app for fixproto: links' })
   expect(before['fixdocs']).toEqual({ words: 'Your computer does not open fixdocs: links in Orivon.', button: 'Make Orivon the app for fixdocs: links' })
   expect(await page.locator('#section-system-app .scheme-app-before').first().textContent()).toContain('leaves what your computer opens as it is')
+  await shoot(page, 'scheme-app-before')
   await delay(ABSENCE_SETTLE_MS)
   expect((await seam(app)).setDefault, 'nothing registers at start, on a read or on a draw').toEqual([])
 
@@ -86,6 +102,7 @@ it('offers a press for each scheme a protocol serves, registers nothing until it
   expect((await seam(app)).setDefault).toEqual(['fixproto'])
   const after = await blocks(page)
   expect(after.map((block) => block.words).sort()).toEqual(['Links from other apps now open here.', 'Your computer does not open fixdocs: links in Orivon.'])
+  await shoot(page, 'scheme-app-after')
   expect(after.filter((block) => block.button !== null).map((block) => block.button)).toEqual(['Make Orivon the app for fixdocs: links'])
 
   // The report says how many, and names none.
