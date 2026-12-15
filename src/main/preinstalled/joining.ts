@@ -27,7 +27,11 @@ export function createJoined (deps: { readonly holds: Holds, readonly providers:
       const late = new Promise<false>((resolve) => { timer = setTimeout(() => { resolve(false) }, waitMs) })
       const free = deps.holds.free(origins).then(() => true)
       try {
-        if (!await Promise.race([free, late])) spent = stamp
+        if (!await Promise.race([free, late])) {
+          spent = stamp
+          // The report's log shows it: a first lookup that went on without a provider is told apart from one that was never asked about it. No origin, name or address is in the line.
+          console.warn(`[preinstalled] a lookup of the score providers went on after ${String(Math.round(waitMs / 100) / 10)} s without the packet that carries one, whose try was still in hand`)
+        }
       } finally {
         clearTimeout(timer)
       }

@@ -40,6 +40,7 @@ describe('a lookup that waits for the try of a provider packet', () => {
   })
 
   it('goes on at the bound when the try does not end, and then waits for no lookup of the same try', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const holds = createHolds()
     const joined = createJoined({ holds, providers: async () => [PROVIDER] })
     const leave = holds.enter([PROVIDER])
@@ -48,6 +49,7 @@ describe('a lookup that waits for the try of a provider packet', () => {
     expect(await settledNow(first), 'not before the bound').toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(await settledNow(first), 'at the bound').toBe(true)
+    expect(warn.mock.calls.map((call) => String(call[0])), 'the log says it once, and names no origin').toEqual([`[preinstalled] a lookup of the score providers went on after ${String(JOIN_WAIT_MS / 1000)} s without the packet that carries one, whose try was still in hand`])
     expect(await settledNow(joined()), 'the second lookup of the same try does not wait again').toBe(true)
     leave()
     const next = holds.enter([PROVIDER])
@@ -55,6 +57,7 @@ describe('a lookup that waits for the try of a provider packet', () => {
     expect(await settledNow(again), 'a new try is waited for').toBe(false)
     next()
     expect(await settledNow(again)).toBe(true)
+    warn.mockRestore()
   })
 
   it('does not wait for the gap between two rounds', async () => {
