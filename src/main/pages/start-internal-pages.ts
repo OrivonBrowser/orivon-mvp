@@ -65,6 +65,7 @@ import { reportDomainFor } from '../diagnostics/report-runner.js'
 import { modelsDomainFor } from '../standards/models-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
+import { schemeAppDomainFor } from '../os/scheme-app-runner.js'
 import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
 import { isStoreInstall } from '../os/windows-store.js'
 import { onTelemetryChanged } from '../../telemetry/runner.js'
@@ -388,6 +389,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
+    schemeApp: schemeAppDomainFor(services.profiles.isPrivate, () => integrations.entries()),
     tasks: tasksDomain({
       list: () => listTasks(tasksEnv),
       end: (pid) => endProcess(tasksEnv, pid),

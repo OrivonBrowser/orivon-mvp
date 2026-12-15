@@ -89,6 +89,12 @@
 
   .private-switch { font-size: 14px; font-weight: 600; }
 
+  /* Links from other apps: one block for each scheme the integration serves, the words, the control and what it changes. */
+  .scheme-app-row { display: grid; gap: 6px; justify-items: start; padding: 4px 0; }
+  .scheme-app-row + .scheme-app-row { border-top: 1px solid var(--wborder); padding-top: 10px; }
+  .pwe-page .scheme-app-row .entry-line, .pwe-page .scheme-app-row .muted { margin: 0; }
+  .scheme-app-declined { color: var(--wdanger-text); }
+
   /* Actions: a button across the card for each. */
   .pwe-page .entry-actions { display: grid; gap: 10px; }
   .pwe-page .entry-actions .entry-remove-warning { margin: 0; color: var(--pwo-dim); font-size: 13px; }

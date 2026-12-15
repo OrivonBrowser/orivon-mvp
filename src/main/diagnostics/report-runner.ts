@@ -30,6 +30,7 @@ import { integrationScoreReadings } from './integration-score-hook.js'
 import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
+import { schemeAppsReading } from './scheme-apps-hook.js'
 import { siteLimitReading } from './site-limit-hook.js'
 import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
@@ -156,7 +157,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
       walletSends: sendReading(),
-      promptApi: promptApiReading()
+      promptApi: promptApiReading(),
+      systemSchemeApps: await schemeAppsReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),

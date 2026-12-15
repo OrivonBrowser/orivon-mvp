@@ -52,13 +52,16 @@ function pathIsSafe (rest: string): boolean {
   return !path.split('/').some((segment) => DOT_SEGMENT.test(segment))
 }
 
+/** Whether a link of `scheme` may reach the browser from another program: an integration claims the scheme now, and not for one site's pages alone. */
+export const isOpenedFromOutside = (scheme: string): boolean => BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+
 /** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`) or the address of a scheme an installed or built-in integration claims now: the claims are read when the link is, since they come and go while the browser runs. */
 function canonicalTarget (target: string): string | undefined {
   if (target === '' || FORBIDDEN_IN_TARGET.test(target)) return undefined
   const scheme = SCHEME.exec(target)?.[1]?.toLowerCase()
   if (scheme !== undefined) {
     // A claim limited to one site's tabs is that site's own address, not one another program may hand to the browser.
-    if (!BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)) return undefined
+    if (!isOpenedFromOutside(scheme)) return undefined
     const match = /^[^:]+:\/\/([^/?#]+)([/?#][^]*)?$/.exec(target)
     const name = match?.[1]
     const rest = match?.[2] ?? ''
@@ -112,13 +115,24 @@ export function openableOrivonLink (text: string): { readonly url: string, reado
   return link.flavour === undefined ? { url } : { url, flavour: link.flavour }
 }
 
-/** The addresses that the `orivon:` links among `argv` open, in order, at most `limit`. Every other argument is skipped. */
-export function orivonLinkAddresses (argv: readonly string[], limit = 8): string[] {
+/**
+ * The address a link of a scheme an integration serves opens (`<scheme>://<name>/<path>`) when the computer hands it to the browser as its app for the
+ * scheme. It is read as the target of an `orivon:open` link is, by the same rules and under the same claims, so a scheme nothing serves now, or one
+ * held for a site's pages alone, is refused; any other link is undefined.
+ */
+export function openableSchemeLink (text: string): string | undefined {
+  if (typeof text !== 'string' || text.length > MAX_ORIVON_LINK || !LINK_ALPHABET.test(text) || !SCHEME.test(text)) return undefined
+  const target = canonicalTarget(text)
+  return target === undefined ? undefined : BUILTIN_ADDRESSES.servedUrl(target)
+}
+
+/** The addresses that the links among `argv` that another program hands over open, in order, at most `limit`: `orivon:` links and links of a scheme an integration serves. Every other argument is skipped. */
+export function handedLinkAddresses (argv: readonly string[], limit = 8): string[] {
   const urls: string[] = []
   for (const argument of argv) {
     if (urls.length >= limit) break
-    const open = openableOrivonLink(argument)
-    if (open !== undefined) urls.push(open.url)
+    const open = openableOrivonLink(argument)?.url ?? openableSchemeLink(argument)
+    if (open !== undefined) urls.push(open)
   }
   return urls
 }
