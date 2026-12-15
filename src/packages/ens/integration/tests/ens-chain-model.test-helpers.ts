@@ -88,7 +88,6 @@ const abi = parseAbi([
   'function addr(bytes32 node, uint256 coinType) view returns (bytes)',
   'error UnsupportedResolverProfile(bytes4 selector)',
   'function resolve(bytes name, bytes data) view returns (bytes)',
-  'function getRecordId(bytes32 node) view returns (uint256)',
   'function REGISTRY_V1() view returns (address)'
 ])
 const addrAbi = parseAbi(['function addr(bytes32 node) view returns (address)'])
@@ -216,13 +215,6 @@ function resolverCall (world: World, spec: ResolverSpec, input: Hex, from: Addre
     if (selector === toFunctionSelector('resolve(bytes,bytes)')) {
       const [dns, inner] = decodeFunctionData({ abi, data: input }).args as [Hex, Hex]
       return data(encodeAbiParameters([{ type: 'bytes' }], [profile(spec, labelsOfDns(dns).join('.'), inner) ?? '0x']))
-    }
-    if (selector === toFunctionSelector('getRecordId(bytes32)')) {
-      const [node] = decodeFunctionData({ abi, data: input }).args as [Hex]
-      const names = Object.keys(spec.records ?? {})
-      const own = names.findIndex((one) => namehash(one) === node)
-      const id = BigInt(/^0x0+$/.test(node) ? (spec.fallback === undefined ? 0 : 1000) : own < 0 ? 0 : own + 1)
-      return data(encodeFunctionResult({ abi, functionName: 'getRecordId', result: id }))
     }
     return REVERT
   }

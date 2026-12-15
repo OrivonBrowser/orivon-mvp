@@ -167,8 +167,8 @@ The groups were built after this draft. These are the places the build showed th
   bytes, as the call the resolver's declaration lists (`contracts`: the code at the address is compared with its hash at install
   and at every sheet), and reads the value held now with the read that declaration names. It does the same for whoever asks: the
   record page asks as a site does, and the wallet answers it as it answers a site: no `use` option carries a word about the name's other records, so the sheet draws the cautious words as the browser's own. A confirmation chip is cut at 60 characters, so the warning for an address
-  this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so is the
-  one that says a name's inherited records stop applying.
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it". The words on a name's
+  inherited records are not a chip but a row of the browser's own, so no such cut applies to them.
 - After the send the answer asks the person's nodes for the receipt every few seconds, for the time the call has and at most a
   minute, and once the receipt reports a success reads the name again. When the name reads the new value it says `seen`, with
   the block the read carried (the receipt's when the read carried none) and whether every answer was proven. The record page

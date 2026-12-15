@@ -116,14 +116,12 @@ describe('what the sheet says of a name\'s other records', () => {
     for (const caller of [PRINCIPAL, SITE]) {
       const sheet = await sheetBy(caller)
       expect(noteOf(sheet), caller).toEqual({ label: 'Other records', value: MAYBE, shell: true })
-      expect(sheet.saidBy, caller).toBeUndefined()
     }
   })
 
   it('says it of a call that sets a record and of no other', async () => {
     const claim = await sheetBy(PRINCIPAL, hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
     expect(noteOf(claim)).toBeUndefined()
-    expect(claim.saidBy).toBeUndefined()
   })
 })
 
