@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { checkBind } from '../../../../broker/policy/bind.js'
 import { askedConnectPattern } from '../../../../broker/policy/ask-connect.js'
 import { checkConnect } from '../../../../broker/policy/connect.js'
+import type { ConnectDecision } from '../../../../broker/policy/connect.js'
+import { isDeclarableConnectPattern } from '../../../../broker/policy/connect-patterns.js'
+import { RESERVED_PORTS } from '../../../../broker/policy/reserved-ports.js'
+import { integrationWideningFrom } from '../../../../loader/update-route.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { QUIET_PORTS } from '../../../../main/verifier/loopback-port.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { NODE_RESOLVERS, NODE_RESOLVER_PORT } from '../../../ipfs/node/declaration.js'
 import { packet } from '../../packet.js'
-import { BEE_DEFAULT_API_PORT, SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
+import { BEE_DEFAULT_API_PORT, SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_RESOLVER_PATTERNS, SWARM_RESOLVER_PORT, SWARM_RESOLVERS, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_GUI_PAGE } from '../../gui/page.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
@@ -109,5 +114,63 @@ describe('the Swarm package\'s sockets', () => {
     const ranges = net?.udp?.bind?.network ?? []
     for (const port of [53, 123, 5353, 8080, 49_151]) expect(checkBind(ranges, port).allowed, String(port)).toBe(false)
     expect(checkBind(ranges, 49_152).allowed).toBe(true)
+  })
+})
+
+describe('the Swarm package\'s datagrams to a public resolver', () => {
+  const net = SWARM_NODE_DECLARATION.capabilities?.net
+  const declared = net?.udp?.send ?? []
+  /** `udp.send` is held as `tcp.connect` is, one datagram at a time (`authorisedSend`): every address here is a literal, so no name is resolved and a resolver that is asked is a defect. */
+  const noNames = async (): Promise<readonly string[]> => { throw new Error('a literal address is never resolved') }
+  const decide = async (patterns: readonly string[], address: string, port: number): Promise<ConnectDecision> => await checkConnect(patterns, address, port, noNames)
+  const reason = (decision: ConnectDecision): string | undefined => decision.allowed ? undefined : decision.reason
+
+  it('names each of the two resolvers the node asks with port 53, beside the wildcard', () => {
+    expect(SWARM_RESOLVERS).toEqual(['1.1.1.1', '1.0.0.1'])
+    expect(SWARM_RESOLVER_PORT).toBe(53)
+    expect(declared).toEqual(['*:*', '1.1.1.1:53', '1.0.0.1:53'])
+    expect(declared).toEqual(expect.arrayContaining([...SWARM_RESOLVER_PATTERNS]))
+  })
+
+  it('asks the two resolvers the IPFS package\'s node asks, so one list is the answer for both nodes', () => {
+    expect(SWARM_RESOLVERS).toEqual(NODE_RESOLVERS)
+    expect(SWARM_RESOLVER_PORT).toBe(NODE_RESOLVER_PORT)
+  })
+
+  it('names them as a manifest may declare them', () => {
+    for (const pattern of declared) expect(isDeclarableConnectPattern(pattern, 'udp.send'), pattern).toBe(true)
+  })
+
+  it('lets the broker send a datagram to each resolver at port 53, and to no other address at that port', async () => {
+    for (const address of SWARM_RESOLVERS) {
+      const decision = await decide(declared, address, 53)
+      expect(decision.allowed, address).toBe(true)
+      if (decision.allowed) expect(decision.addresses).toEqual([address])
+    }
+    for (const address of ['8.8.8.8', '8.8.4.4', '9.9.9.9', '1.1.1.2', '1.0.0.2', '208.67.222.222']) expect((await decide(declared, address, 53)).allowed, address).toBe(false)
+  })
+
+  it('opens no other reserved port, of a resolver or of any address, and names no reserved port by a wildcard', async () => {
+    for (const port of [...RESERVED_PORTS].filter((each) => each !== 53)) {
+      expect(reason(await decide(declared, '1.1.1.1', port)), `1.1.1.1:${String(port)}`).toBe('reserved-port')
+      expect(reason(await decide(declared, '93.184.216.34', port)), `93.184.216.34:${String(port)}`).toBe('reserved-port')
+    }
+    for (const port of RESERVED_PORTS) expect(declared, String(port)).not.toContain(`*:${String(port)}`)
+    expect(declared.filter((pattern) => pattern.startsWith('*'))).toEqual(['*:*'])
+    // The wildcard still carries the ports that are no reserved port.
+    expect((await decide(declared, '93.184.216.34', 6881)).allowed).toBe(true)
+  })
+
+  it('needs the naming: the wildcard alone is refused port 53, which is why the node\'s lookups never left', async () => {
+    const wildcardOnly = declared.filter((pattern) => !SWARM_RESOLVER_PATTERNS.includes(pattern))
+    expect(wildcardOnly).toEqual(['*:*'])
+    for (const address of SWARM_RESOLVERS) expect(reason(await decide(wildcardOnly, address, 53)), address).toBe('reserved-port')
+  })
+
+  it('asks the person again where an installed copy that held only the wildcard is updated to it, as for any datagram grant that reaches further', () => {
+    const wildcardOnly = { ...SWARM_NODE_DECLARATION, capabilities: { ...SWARM_NODE_DECLARATION.capabilities, net: { ...net, udp: { ...net?.udp, send: ['*:*'] } } } }
+    expect(integrationWideningFrom(wildcardOnly, SWARM_NODE_DECLARATION)).toMatchObject({ id: 'swarm-node', capabilities: ['udp.send'] })
+    expect(integrationWideningFrom(SWARM_NODE_DECLARATION, SWARM_NODE_DECLARATION)).toBeNull()
+    expect(integrationWideningFrom(SWARM_NODE_DECLARATION, wildcardOnly)).toBeNull()
   })
 })
