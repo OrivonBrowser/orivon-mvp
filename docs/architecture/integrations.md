@@ -1112,7 +1112,9 @@ beside the integrations allowed there.
 top-level domain, every two-letter label ISO 3166-1 holds (`ISO_3166_CODES` of `src/protocols/iso-3166-codes.ts`: the assigned
 codes, the reserved and user-assigned ones, and the withdrawn ones), the special-use names, the names networks use inside themselves
 and `.orivon` as a namespace, and any code only Orivon may define. They are built on
-`RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
+`RESERVED_TOP_LEVEL_DOMAINS` of `src/standards/reserved-top-level-domains.ts` (re-exported by `src/protocols/reserved-names.ts`), the one
+special-use list, which the rule for a written name (`nameRefusal` of `src/standards/dns-name.ts`) reads too: a manifest's `domain`, a declaration's
+`address` and `feed` and a catalogue feed's entries are refused under any of its names.
 
 ## Hosting shapes
 
