@@ -7,8 +7,7 @@ import { SHA256_PATTERN } from '../../integrations/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
-import { moveClaim } from '../../integrations/claim-order.js'
-import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import { moveServedClaim } from '../../integrations/claim-order.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, findEntry, groupOf, isDashboardChoice } from '../../integrations/registry-model.js'
@@ -284,12 +283,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
           const toIndex = request.toIndex
-          return change((entries) => {
-            const claims = claimedSchemes(entries, (row) => deps.revocationOf?.(row))
-            const identity = claims.find((claim) => claim.row === ref.id && claim.scheme === ref.key)?.identity
-            if (identity === undefined) return { ok: false, reason: 'unknown-entry' }
-            return moveClaim(entries, ref, claims.filter((claim) => claim.identity === identity).map((claim) => ({ id: claim.row, key: claim.scheme })), toIndex)
-          })
+          return change((entries) => moveServedClaim(entries, ref, toIndex, (row) => deps.revocationOf?.(row)))
         }
         case 'arrangeLoading': {
           // Modes and places for the rows named; a row the registry does not hold, and a mode the row does not allow, make the whole request fail.

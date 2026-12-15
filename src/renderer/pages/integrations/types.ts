@@ -8,6 +8,7 @@ import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { GrantIconKind } from '../shared/grant-icons.js'
 import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
+import type { SchemeOrderGroup } from './scheme-order-model.js'
 
 export type { IntegrationType }
 
@@ -227,19 +228,6 @@ export interface Snapshot {
   readonly recommendedLoad?: readonly string[]
   /** The schemes served now that share an identity, each group in the person's order (the first is taken at its word); absent when no identity is shared. */
   readonly schemeOrder?: readonly SchemeOrderGroup[]
-}
-
-/** The schemes served now that declare one identity, as main lists them. */
-export interface SchemeOrderGroup {
-  readonly identity: string
-  readonly claims: readonly SchemeOrderClaim[]
-}
-
-/** One scheme of a group: the id and key (the scheme) of its row, which a move names, and the name the row is listed by. */
-export interface SchemeOrderClaim {
-  readonly id: string
-  readonly key: string
-  readonly name: string
 }
 
 /** A file that "Start with a new list" set aside, and the copy beside it. */

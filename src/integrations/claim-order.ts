@@ -3,6 +3,8 @@
 // and how the person moves one is here, pure over the entries, so an install, an update, the pre-install and the page's move all place a claim by one rule.
 
 import type { EntryRef, IntegrationEntry } from './registry-model.js'
+import { claimedSchemes } from './claimed-schemes.js'
+import type { RevocationOf } from './claimed-schemes.js'
 import { entriesOfType, findEntry } from './registry-model.js'
 import { placeList, refOf } from './registry-commit.js'
 import type { RegistryEdit } from './registry-edit.js'
@@ -76,4 +78,12 @@ export function moveClaim (entries: readonly IntegrationEntry[], ref: EntryRef, 
   if (at < 0) return { ok: false, reason: 'unknown-entry' }
   list.splice(before ? at : at + 1, 0, row)
   return { ok: true, entries: placeList(entries, 'protocol', list) }
+}
+
+/** `moveClaim` among the schemes served now that share the identity of the one `ref` serves, as the page draws them (`claimedSchemes`); a row that serves no scheme with an identity is not there to move. */
+export function moveServedClaim (entries: readonly IntegrationEntry[], ref: EntryRef, toIndex: number, revocationOf: RevocationOf): RegistryEdit {
+  const claims = claimedSchemes(entries, revocationOf)
+  const identity = claims.find((claim) => claim.row === ref.id && claim.scheme === ref.key)?.identity
+  if (identity === undefined) return { ok: false, reason: 'unknown-entry' }
+  return moveClaim(entries, ref, claims.filter((claim) => claim.identity === identity).map((claim) => ({ id: claim.row, key: claim.scheme })), toIndex)
 }

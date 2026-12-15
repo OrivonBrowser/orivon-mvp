@@ -1,5 +1,17 @@
 // What the order of the schemes that share an identity says and where a move lands, apart from the page that draws it.
-import type { SchemeOrderClaim } from './types.js'
+
+/** One scheme of a group: the id and key (the scheme) of its row, which a move names, and the name the row is listed by. */
+export interface SchemeOrderClaim {
+  readonly id: string
+  readonly key: string
+  readonly name: string
+}
+
+/** The schemes served now that declare one identity, as main lists them, in the person's order. */
+export interface SchemeOrderGroup {
+  readonly identity: string
+  readonly claims: readonly SchemeOrderClaim[]
+}
 
 export const SCHEME_ORDER_TITLE = 'Schemes that serve the same content'
 
