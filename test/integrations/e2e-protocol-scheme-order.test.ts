@@ -36,7 +36,7 @@ async function listed (page: Page): Promise<string[]> {
   return await page.locator('section.scheme-order ul .scheme-order-row .row-nameline').allInnerTexts().then((lines) => lines.map((line) => line.replace(/\s+/g, ' ').replace('· ', '').trim()))
 }
 
-it('[app:protocol-schemes-sharing-an-identity-follow-the-persons-order] the schemes that share an identity are one list the person orders: the first is the one a cid mark\'s content is read through, an installed one joins after the browser\'s own, and the order survives a restart', async () => {
+it('the schemes that share an identity are one list the person orders: the first is the one a cid mark\'s content is read through, an installed one joins after the browser\'s own, and the order survives a restart', async () => {
   await runPhase('protocol-scheme-order', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
