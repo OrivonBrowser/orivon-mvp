@@ -80,15 +80,26 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
     const asked = content.rows.flatMap(pairsOf)
     const walletOffer = async (): Promise<ConnectOffer | undefined> => wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, asked, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
-    const offer = await walletOffer()
+    let offer = await walletOffer()
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     // Read here, not through the offer: an offer that is slow, fails or has nothing to say must not turn into a grant that is kept for a site whose switch-offs are not known.
     const thisTimeOnly = wallet !== undefined && asked.some((row) => isWalletConnectCode(row.code)) && wallet.marksUnknown(origin)
-    if (offer?.silent === true && !thisTimeOnly) {
+    const silently = async (from: ConnectOffer): Promise<CodeGrantAnswer> => {
       // Kept before the answer is returned: a page given the grant before its address choice is kept could read the wrong one.
       const groups = groupsOf(content.rows, () => true)
-      await settled(() => offer.settle('level-4', { codes: [...new Set(asked.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
+      await settled(() => from.settle('level-4', { codes: [...new Set(asked.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
       return { decision: 'remembered', groups }
+    }
+    if (offer?.silent === true && !thisTimeOnly) return await silently(offer)
+    // A question about a wallet code is drawn with every Account that can answer it: an installed Account whose first list is being read for the first time is waited for (one whose first read failed is not), and the wallet is asked for its offer again once the list is in. One that has not answered by then is left out and joins the open question (`./code-grant-follow.ts`).
+    const coming = asked.some((row) => isWalletConnectCode(row.code)) ? wallet?.firstListsEnd?.() : undefined
+    if (coming !== undefined) {
+      const ended = await within(coming, ACCOUNT_LISTS_WAIT_MS, signal)
+      if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
+      console.warn(`[consent] a wallet question waited for an installed Account's first list: ${ended ? 'it ended' : 'it did not end within the wait'}`)
+      offer = await walletOffer()
+      if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
+      if (offer?.silent === true && !thisTimeOnly) return await silently(offer)
     }
     const release = holdCaller(caller)
     try {
@@ -117,6 +128,26 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
 
 /** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is not waited for: the plain question is drawn, and the offer joins it when the question starts to listen or the wallet next says its Accounts changed. */
 const OFFER_WAIT_MS = 3_000
+
+/** The longest a question about a wallet code waits for the first list of an installed Account that is being read (`WalletConnect.firstListsEnd`): the deadline of that call. A read that answers or fails ends the wait sooner. */
+const ACCOUNT_LISTS_WAIT_MS = 10_000
+
+/** Whether `work` ended within `ms`; false when the time or the asker's end came first. Never rejects. */
+async function within (work: Promise<void>, ms: number, signal: AbortSignal): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => { resolve(false) }, ms)
+    onAbort = () => { resolve(false) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([work.then(() => true, () => true), late])
+  } finally {
+    clearTimeout(timer)
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
+  }
+}
 
 /** The offer, or undefined when the wallet failed, was slow, or the asker gave up. */
 async function withinOffer (work: Promise<ConnectOffer | undefined>, signal: AbortSignal): Promise<ConnectOffer | undefined> {
