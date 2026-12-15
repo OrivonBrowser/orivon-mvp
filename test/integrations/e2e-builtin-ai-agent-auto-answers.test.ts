@@ -1,10 +1,10 @@
 // In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except the Account's and the payment's own sheets,
 // in the real shell over the scripted models and the fixtures of the site journey (the IPFS node and a peer behind its relay, the Swarm node, a chain
 // that holds the person's name) and fixture websites. In Auto the agent reads a website, announces a folder to IPFS and points a Swarm
-// feed at a reference it did not upload with no question and no sheet: the two calls the standards mark ask the person "Allow this?" and Auto answers each; an upload to Swarm by a content id,
+// feed at a reference it did not upload with no question and no sheet: the three calls the standards mark (the announce, the making of the feed and its update) ask the person "Allow this?" and Auto answers each; an upload to Swarm by a content id,
 // which Swarm no longer takes, is told where to go and sends the node nothing; a change of the name, which the ENS resolver answers unavailable, ends as a failed call with no sheet.
 // None of those answers is kept: switched to Manual, the same website and the same folder ask again, and a website the
-// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the two marked calls, and says nothing of the site, the address or the folder.
+// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the three marked calls, and says nothing of the site, the address or the folder.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-auto-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -136,8 +136,8 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       // ---- 7. the report counts what Auto answered by fixed words, and says nothing of the websites, the folders or the token ----
       const reported = await reportedAgent(app, run.chrome)
       const asks = (reported as unknown as { asks?: Asks }).asks
-      check(`Auto answered one website read and the two calls the standards mark, the announce and the update of the feed, each by a fixed word (${JSON.stringify(asks?.autoAnswers)})`,
-        Object.entries(asks?.autoAnswers ?? {}).sort().join('|') === 'confirmed-call,2|website-read,1' && Object.keys(asks?.autoAnswers ?? {}).every((word) => (AUTO_ANSWERS as readonly string[]).includes(word)))
+      check(`Auto answered one website read and the three calls the standards mark, the announce, the making of the feed and its update, each by a fixed word (${JSON.stringify(asks?.autoAnswers)})`,
+        Object.entries(asks?.autoAnswers ?? {}).sort().join('|') === 'confirmed-call,3|website-read,1' && Object.keys(asks?.autoAnswers ?? {}).every((word) => (AUTO_ANSWERS as readonly string[]).includes(word)))
       // The report already lists the websites the page reader read, by origin and count, as its own record of reads; what these counts add is a few words and numbers.
       const preview = await reportPreview(app)
       const wordsOf = JSON.stringify(asks)
