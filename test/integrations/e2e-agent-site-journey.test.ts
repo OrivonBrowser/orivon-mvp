@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { keptSpaceOf } from '../../src/packages/ipfs/integration/kept-address.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { runCommand } from '../support/auth-support.js'
@@ -91,14 +92,17 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`the task is done in four steps: the plan allowed, one call of the agent's own tool that keeps the folder, and the preview (${JSON.stringify([keeping.card?.heading, keptCalls])})`,
         keeping.card?.heading === 'Done in 4 steps' && keptCalls.join('|') === `plan: done the person allowed it|keep_site: done kept 2 files, ${String(bytes)} bytes|IPFS_0_2 previewOpen: done|`)
       const importedAs = await lastRequestOf(journey, 3)
-      check(`the node kept one folder, and the tool told the model its content id, its files and its bytes, which is the content id the tests' own DAG builder works out from the files the build left (${kept.cid})`,
-        node.countOf('/orivon/import', 'POST') === 1 && importedAs.includes(`Kept ${FOLDER}/dist on this computer: 2 files, ${String(bytes)} bytes. Its content id is ${kept.cid}.`) && kept.cid === (await buildDag(files)).root.toString())
+      check(`the node kept one folder, and a copy of it for the preview, and the tool told the model its content id, its files and its bytes, which is the content id the tests' own DAG builder works out from the files the build left (${kept.cid})`,
+        node.countOf('/orivon/import', 'POST') === 2 && importedAs.includes(`Kept ${FOLDER}/dist on this computer: 2 files, ${String(bytes)} bytes. Its content id is ${kept.cid}.`) && kept.cid === (await buildDag(files)).root.toString())
       check('and the model was told nothing of the files: no word of the page, no name of a file, and no byte of the folder\'s CAR passed through it', !importedAs.includes('Tomatoes') && !importedAs.includes('index.html') && !importedAs.includes('style.css') && !importedAs.includes(Buffer.from(kept.car).toString('base64').slice(0, 40)))
       // The call to open the preview answered the address of a copy of the folder; the model was told it, and the person opens it as any address.
       const previewed = await lastRequestOf(journey, 4)
       const address = /ipfskept:\/\/([a-z2-7]{26})/.exec(previewed)
       check(`the call that opens the preview answered the address of a copy of the folder, which names neither the folder nor the site (${JSON.stringify(address?.[0])})`, address !== null && !previewed.includes(kept.cid) && !previewed.includes(FOLDER))
       const copy = address?.[0] ?? ''
+      const copySpace = await keptSpaceOf(address?.[1] ?? '')
+      check('and the copy is a second import, into a space of its own that no pin or announce names', node.calls.filter((call) => call.method === 'POST' && call.path === '/orivon/import' && call.partition === copySpace).length === 1 &&
+        node.calls.filter((call) => call.method === 'POST' && call.path.startsWith('/orivon/pin/')).length === 0)
       const copyUrl = `https://${address?.[1] ?? ''}.ipfskept.orivon/`
       const agentTab = (await activeTabInfo(run.chrome)).activeId as string
       await runCommand(run.chrome, 'tab.new')
