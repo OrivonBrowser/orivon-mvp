@@ -12,11 +12,11 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import type { BindScope, Datagram, OrivonErrorCode } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { BoundUdpSocket, SendOutcome } from '../broker-contracts.js'
-import type { PortRange } from '../policy/bind.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
 import { bindAddressFor } from '../policy/bind-scope.js'
 import { fail, noFreePort } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
-import { countPorts, portAt, randomStart } from './port-pick.js'
+import { countPorts, portAt, randomStart, takenPortError } from './port-pick.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 const BIND_ATTEMPTS = 64
@@ -147,6 +147,9 @@ export function readableOf (socket: DgramSocket, dropped: { count: number }, win
  * `scope` picks the interface (`bindAddressFor`): `'local'` is `127.0.0.1`, only
  * `'network'` is `0.0.0.0`.
  *
+ * A port `taken` names is tried as no other: it counts as an attempt and fails as a port
+ * another program holds does, so a named one answers `EADDRINUSE` and a random pick moves on.
+ *
  * IPv4 ONLY in v0 (`udp4`). Nothing in the corpus specifies
  * the family, and a dual-stack `udp6` socket reports IPv4 peers as
  * IPv4-mapped addresses, which would have to be un-mapped before they could be
@@ -157,6 +160,7 @@ export async function bindUdp (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
+  taken?: TakenPort,
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
@@ -177,8 +181,23 @@ export async function bindUdp (
   let lastError: unknown
   const start = randomStart(total)
   for (let attempt = 0; attempt < Math.min(BIND_ATTEMPTS, total); attempt += 1) {
+    const port = portAt(ranges, (start + attempt) % total)
+    let held = false
     try {
-      await bindOne(socket, portAt(ranges, (start + attempt) % total), bindAddress)
+      held = taken?.(port) === true
+    } catch (error) {
+      // A check that throws ends the bind: nothing is bound, and the socket is closed.
+      signal.removeEventListener('abort', onAbort)
+      await closeSocket(socket)
+      throw error
+    }
+    if (held) {
+      lastError = takenPortError()
+      if (signal.aborted) break
+      continue
+    }
+    try {
+      await bindOne(socket, port, bindAddress)
       lastError = undefined
       break
     } catch (error) {

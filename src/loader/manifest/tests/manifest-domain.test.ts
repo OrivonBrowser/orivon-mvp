@@ -23,7 +23,7 @@ function reason (result: ManifestResult): string {
 }
 
 describe('domain', () => {
-  it.each(['thelounge.orivonstack.eth', 'app.example.com', 'xn--bcher-kva.example', 'a.b', `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`])('accepts %s', (domain) => {
+  it.each(['thelounge.orivonstack.eth', 'app.example.com', 'xn--bcher-kva.com', 'a.b', `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`])('accepts %s', (domain) => {
     const result = parseManifest(minimal({ domain }))
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -51,8 +51,14 @@ describe('domain', () => {
     ['one label', 'eth'],
     ['a content-address host', 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon'],
     ['the orivon pseudo-TLD', 'x.orivon'],
+    ['a top-level domain kept for special use', 'x.example'],
+    ['a home-network top-level domain', 'x.local'],
+    ['a top-level domain that starts with a digit', 'x.1a'],
+    ['a label a URL parser refuses (invalid punycode)', 'xn--a.eth'],
+    ['ten labels', 'a.b.c.d.e.f.g.h.i.eth'],
     ['an empty label', 'a..eth'],
     ['a leading hyphen', '-a.eth'],
+    ['a trailing hyphen', 'a-.eth'],
     ['userinfo', 'u@x.eth'],
     ['whitespace', 'x .eth'],
     ['a non-ASCII spelling', 'bücher.example'],
@@ -122,6 +128,8 @@ describe('otherDomains', () => {
     ['localhost', 'localhost'],
     ['one label', 'eth'],
     ['the orivon pseudo-TLD', 'x.orivon'],
+    ['a top-level domain kept for special use', 'x.test'],
+    ['a label a URL parser refuses (invalid punycode)', 'xn--a.eth'],
     ['the empty string', '']
   ])('holds an entry to the same host rule as domain: rejects %s', (_label, entry) => {
     expect(reason(parseManifest(minimal({ domain: home, otherDomains: ['ok.example.com', entry] })))).toMatch(/^otherDomains\[1\] /)
