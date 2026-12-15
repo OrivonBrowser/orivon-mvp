@@ -1,5 +1,6 @@
 // A manifest pinned by an earlier build is read again by this one. Install-time strictness stays; the
-// re-read drops what this build would refuse in `integrations`, `standards` and `widgets`, and says so.
+// re-read drops what this build would refuse in `integrations`, `standards`, `widgets`, `domain` and
+// `otherDomains`, and says so.
 
 import { describe, expect, it } from 'vitest'
 import { effectiveHosting } from '../integrations.js'
@@ -48,6 +49,59 @@ describe('parseManifest(text, { pinned: true })', () => {
     expect(parseManifest(manifestWith({ capabilities: { fs: { quotaBytes: 'big' } } }), { pinned: true }).ok).toBe(false)
     expect(parseManifest(manifestWith({ version: 'not-a-version' }), { pinned: true }).ok).toBe(false)
     expect(parseManifest('{', { pinned: true }).ok).toBe(false)
+  })
+})
+
+describe('parseManifest(text, { pinned: true }) and the home a manifest names', () => {
+  const REFUSED_HOMES: readonly [string, string][] = [
+    ['a top-level domain kept for special use', 'x.test'],
+    ['a top-level domain that starts with a digit', 'x.2fa'],
+    ['more labels than a written name may have', 'a.b.c.d.e.f.g.h.i.eth']
+  ]
+
+  it.each(REFUSED_HOMES)('refuses %s as the domain when installing', (_label, domain) => {
+    expect(parseManifest(manifestWith({ domain })).ok).toBe(false)
+    expect(parseManifest(manifestWith({ domain }), { pinned: false }).ok).toBe(false)
+  })
+
+  it.each(REFUSED_HOMES)('reads a pinned manifest whose domain is %s, with no domain and a note', (_label, domain) => {
+    const result = parseManifest(manifestWith({ domain }), { pinned: true })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.manifest.capabilities.fs?.quotaBytes).toBe(1024)
+    expect(result.manifest.domain).toBeUndefined()
+    expect(Object.hasOwn(result.manifest, 'domain')).toBe(false)
+    expect(result.ignoredIntegrations).toHaveLength(1)
+    expect(result.ignoredIntegrations[0]).toMatch(/^domain: .*: ignored$/)
+  })
+
+  it('leaves out the other names with a home it left out, each field with its note', () => {
+    const result = parseManifest(manifestWith({ domain: 'x.test', otherDomains: ['y.fixturens'] }), { pinned: true })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.manifest.domain).toBeUndefined()
+    expect(result.manifest.otherDomains).toBeUndefined()
+    expect(result.ignoredIntegrations.map((note) => note.split(':')[0])).toEqual(['domain', 'otherDomains'])
+  })
+
+  it('keeps the domain and leaves out an other name it refuses', () => {
+    const result = parseManifest(manifestWith({ domain: 'home.fixturens', otherDomains: ['y.fixturens', 'z.test'] }), { pinned: true })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.manifest.domain).toBe('home.fixturens')
+    expect(result.manifest.otherDomains).toBeUndefined()
+    expect(result.ignoredIntegrations).toHaveLength(1)
+    expect(result.ignoredIntegrations[0]).toMatch(/^otherDomains: otherDomains\[1\] .*: ignored$/)
+    expect(parseManifest(manifestWith({ domain: 'home.fixturens', otherDomains: ['y.fixturens', 'z.test'] })).ok).toBe(false)
+  })
+
+  it('reads a home the rule accepts as an install does, with no note', () => {
+    const fields = { domain: 'home.fixturens', otherDomains: ['y.fixturens'] }
+    const result = parseManifest(manifestWith(fields), { pinned: true })
+    expect(result.ok && result.manifest.domain).toBe('home.fixturens')
+    expect(result.ok && result.manifest.otherDomains).toEqual(['y.fixturens'])
+    expect(result.ok && result.ignoredIntegrations).toEqual([])
+    expect(parseManifest(manifestWith(fields))).toEqual(result)
   })
 })
 

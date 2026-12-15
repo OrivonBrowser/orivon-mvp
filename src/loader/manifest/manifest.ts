@@ -43,7 +43,7 @@ export interface ManifestOk {
   readonly manifest: Manifest
   /** Unknown top-level field names, in manifest order: left out of `manifest`, for the caller to warn about. */
   readonly ignoredFields: readonly string[]
-  /** What was skipped inside `integrations`, `standards` and `widgets`, one note each: an unknown type, an entry past a bound, a field with too many entries. */
+  /** What was skipped inside `integrations`, `standards` and `widgets`, one note each (an unknown type, an entry past a bound, a field with too many entries), and, when pinned, a `domain` or `otherDomains` the name rule refuses. */
   readonly ignoredIntegrations: readonly string[]
 }
 
@@ -65,7 +65,8 @@ export type ManifestResult = ManifestOk | ManifestRejected
  * size bound on that path; nothing in this codebase does that yet.
  *
  * `pinned` reads a manifest an earlier build installed: what this build refuses in `integrations`,
- * `standards` and `widgets` is left out and listed, as that build ignored it, and the rest stays strict.
+ * `standards`, `widgets`, `domain` and `otherDomains` is left out and listed, and the rest stays strict.
+ * No `domain` is no home: the manifest then binds no judged level to the app.
  */
 export function parseManifest (input: unknown, options: { readonly pinned?: boolean } = {}): ManifestResult {
   try {
@@ -424,8 +425,8 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
 
   const consentGranularity = readConsentGranularity(value)
   const crossOriginIsolated = readCrossOriginIsolated(value)
-  const domain = readDomain(value)
-  const otherDomains = readOtherDomains(value, domain)
+  const { domain, ignored: ignoredDomain } = readOrIgnore(pinned, 'domain', () => ({ domain: readDomain(value), ignored: [] as readonly string[] }), { domain: undefined })
+  const { otherDomains, ignored: ignoredOtherDomains } = readOrIgnore(pinned, 'otherDomains', () => ({ otherDomains: readOtherDomains(value, domain), ignored: [] as readonly string[] }), { otherDomains: undefined })
   const support = readSupport(value)
   const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
   const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value, integrations ?? [], pinned), { info: undefined })
@@ -450,7 +451,7 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
     ...(standards !== undefined && { standards }),
     ...(widgets !== undefined && { widgets })
   }
-  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredIntegrations, ...ignoredPackage, ...ignoredStandards, ...ignoredWidgets] }
+  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredDomain, ...ignoredOtherDomains, ...ignoredIntegrations, ...ignoredPackage, ...ignoredStandards, ...ignoredWidgets] }
 }
 
 function parseJsonText (text: string): unknown {
