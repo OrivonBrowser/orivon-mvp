@@ -65,3 +65,17 @@ export function reachesLocalNode (url: string, ports: ReadonlySet<number>, front
   const parsed = toHeldPort(url, ports, front)
   return parsed !== undefined && namesThisComputer(parsed.hostname)
 }
+
+/**
+ * Whether the host of `url` is a name of this computer: the only requests `reachesLocalNode` can cancel, whatever ports are held. A URL that does not parse names none, as
+ * `reachesLocalNode` passes it. A gate that cannot read its ports asks this to tell the requests its answer depends on from the rest.
+ */
+export function namesThisComputerAt (url: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  return namesThisComputer(parsed.hostname)
+}

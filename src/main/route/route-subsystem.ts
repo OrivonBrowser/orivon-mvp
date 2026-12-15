@@ -29,7 +29,7 @@ import { hostFrontCredentials } from './host-front-credentials.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
-import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
+import { ensureSiteSession, mainFrameGuardAnswer, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
 import { foundDomainReading, foundNameJudge } from './found-domain-reading.js'
 import { foundDomains } from './tunnel-domains-subsystem.js'
@@ -230,7 +230,7 @@ export const routeSubsystem: Subsystem = {
       if (guarded.has(target)) return
       guarded.add(target)
       webRequestOwnerFor(target).onBeforeRequest(-2, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, () => true, (details, current) =>
-        details.resourceType === 'mainFrame' && mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, hasOwnPartition, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)) ? { cancel: true } : current)
+        details.resourceType !== 'mainFrame' ? current : mainFrameGuardAnswer(() => mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, hasOwnPartition, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)), current))
       // Between the hold on a profile session that is not yet pointed (-1) and the guard for names the verifier serves (-0.5), so a domain switched off is refused in the words of a domain switched off.
       foundFence.attach(target)
       holdGuard.attach(target)

@@ -17,6 +17,12 @@ describe('which tab the tunnel button\'s popover is about', () => {
     expect(forTab(snapshot(tab({ isNewTab: true, url: 'about:blank' })), shared, notApp)).toBe('t1')
   })
 
+  it('is the tab in front when its bar names an address a typed search is still loading, though the page it holds is a website', () => {
+    expect(forTab(snapshot(tab({ addressPending: true })), shared, notApp)).toBe('t1')
+    expect(forTab(snapshot(tab({ addressPending: true, url: 'http://localhost:3000/' })), shared, notApp), 'whatever the page it holds').toBe('t1')
+    expect(forTab(snapshot(tab({ addressPending: true, url: 'https://app.example/' })), shared, (origin) => origin === 'https://app.example'), 'an app\'s page it holds').toBe('t1')
+  })
+
   it('is the tab in front for a website, whether or not the tab carries a tunnel choice and the website has an entry of its own', () => {
     for (const tunnelChoice of ['nym', 'socks5', 'direct'] as const) expect(forTab(snapshot(tab({ tunnelChoice })), shared, notApp), tunnelChoice).toBe('t1')
     expect(forTab(snapshot(tab()), shared, notApp), 'no choice').toBe('t1')

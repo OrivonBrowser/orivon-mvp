@@ -135,7 +135,10 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(startup.hooks.length).toBeGreaterThan(0)
     expect(startup.hooks.every((hook) => Number.isInteger(hook.ms) && ['beforeReady', 'afterReady', 'afterWindow'].includes(hook.phase))).toBe(true)
     // Nothing has asked the browser's side of the Swarm node: its key has not been asked for, and it has counted no call. The package says it in its own section, under the packages key.
-    expect((body['diagnostics'] as { packages: { swarm?: unknown } }).packages.swarm).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
+    // Beside them it states where the node's API port stands at the broker, in one word: nothing has asked for the node, so its page has not taken the port and no integration holds it (`not-held`).
+    const { apiPort: swarmApiPort, ...swarmSection } = (body['diagnostics'] as { packages: { swarm?: Record<string, unknown> } }).packages.swarm ?? {}
+    expect(swarmApiPort).toBe('not-held')
+    expect(swarmSection).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
     // The one-time rewrite of the stored pins is done at the first start (nothing was stored in the earlier form), and the report states it as a state, tries, and three counts: no app, address or path.

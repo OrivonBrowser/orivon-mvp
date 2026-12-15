@@ -141,6 +141,11 @@ describe('bookmarking all tabs', () => {
     ])
   })
 
+  it('skips a tab whose bar names an address still loading, whose page is not the one the bar names', () => {
+    const tabs = [tab('a'), tab('p', { addressPending: true, title: 'engine.example' }), tab('c')]
+    expect(tabsToBookmark(tabs, () => null).map((saved) => saved.url)).toEqual(['https://a.example/', 'https://c.example/'])
+  })
+
   it('names the folder with the long date of the day, in the locale asked', () => {
     const day = new Date(2026, 8, 30, 12)
     expect(folderNameForToday(day, 'en-GB')).toBe('Tabs from 30 September 2026')

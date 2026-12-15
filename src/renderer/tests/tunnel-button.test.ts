@@ -81,6 +81,20 @@ describe('the tunnel button look on a new tab', () => {
   })
 })
 
+describe('the tunnel button look while the bar names the address a typed search is loading', () => {
+  const pending = { ...site, addressPending: true } as TabState
+
+  it('is about the tab, in a new tab\'s words, and never says the page the tab still holds goes through the tunnel', () => {
+    expect(tunnelButtonLook(pending, 'on', 'nym').label).toBe('Tunnels. Sites you open in this tab go through Nym')
+    expect(tunnelButtonLook(pending, 'down', 'socks5').label).toBe('Tunnels. Your tunnel is not answering, so this tab\'s traffic is stopped')
+    expect(tunnelButtonLook({ ...pending, tunnelChoice: 'direct' }, null).label).toBe(`Tunnels. ${TAB_TUNNEL_NOTES.direct}`)
+  })
+
+  it('is there, as on a new tab', () => {
+    expect(tunnelButtonLook(pending, null).hidden).toBe(false)
+  })
+})
+
 describe('the tunnel button look on a website, which the button opens the tab\'s list for whatever the tab carries (ADR-0104)', () => {
   it('says nothing of the tab for a website that has a tunnel of its own and a tab with no choice, which sets nothing for the tab', () => {
     for (const via of ['nym', 'socks5'] as const) {
@@ -228,6 +242,12 @@ describe('the tunnel button module', () => {
 
   it('opens the tunnels page for the new tab with no address, for there is none', () => {
     const { shell, listeners } = mount(newTab)
+    listeners.get('click')?.({ button: 0 })
+    expect(shell.openSiteInfo).toHaveBeenCalledExactlyOnceWith({ x: 1, y: 2, width: 3, height: 4 }, 'tunnels')
+  })
+
+  it('opens the tunnels page with no address while the bar names an address still loading, for the page the tab holds is not that address\'s', () => {
+    const { shell, listeners } = mount({ ...site, addressPending: true } as TabState)
     listeners.get('click')?.({ button: 0 })
     expect(shell.openSiteInfo).toHaveBeenCalledExactlyOnceWith({ x: 1, y: 2, width: 3, height: 4 }, 'tunnels')
   })

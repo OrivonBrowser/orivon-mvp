@@ -24,7 +24,7 @@ import type { CapabilityKind, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import type { Resolver } from '../broker/policy/connect.js'
 import { contentCid, parsePinRecord } from '../broker/policy/pin.js'
-import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
+import type { ContentAddress, ContentRead, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
 import { fetchBundle } from './fetch/bundle.js'
 import { librariesForKept } from './library-modules.js'
@@ -105,7 +105,7 @@ export interface CreateLoaderOptions {
    * up once per load: every request of that load is then pinned to its
    * root, and the pin records it; `latest` asks the name itself, never what is kept for page loads. Throws when it cannot be verified.
    */
-  readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentAddress | undefined>
+  readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentRead | undefined>
   /** Whether `origin`'s update checks are paused (an installed app whose traffic is routed): `load()` then answers `'up-to-date'` without asking anyone. A first visit is unaffected. */
   readonly updatesPaused?: (origin: string) => boolean
   /**
@@ -252,7 +252,7 @@ export interface Loader extends AppUpdateApi, FirstVisitApi {
 
 export function createLoader (options: CreateLoaderOptions): Loader {
   /** An origin's content address, or `undefined` for one not served from IPFS; a rejection when it cannot be verified. */
-  async function contentOf (origin: string | null, latest = false): Promise<ContentAddress | undefined | LoadRejected> {
+  async function contentOf (origin: string | null, latest = false): Promise<ContentRead | undefined | LoadRejected> {
     if (origin === null || options.contentAddress === undefined) return undefined
     try {
       return await options.contentAddress(origin, latest)

@@ -3,7 +3,12 @@
 // should look: the app starts and works on damaged state, the tab strip and the
 // main process never disagree about which tabs exist, one dead renderer does not
 // take the shell or its other tabs with it, and the address bar never names a
-// page the tab is not on.
+// page the tab is not on. Two addresses are the exception, both ones the person's
+// own entry started and the tab is still loading: a search typed into the bar and a
+// sign-in. The bar draws such an address as pending, with no site mark, and while it
+// is pending nothing that acts on a site (a bookmark, a link to share, a code) takes
+// the page the tab is leaving for it (src/packages/search/e2e/e2e-search-engines-explore.test.ts holds that case). A page's own
+// navigation, a link, a redirect and a script never name an address there.
 //
 // Not covered here: malformed calls to `window.orivon.*` (needs the page-script
 // and dev-grant machinery of e2e-capability-boundary.test.ts, which already

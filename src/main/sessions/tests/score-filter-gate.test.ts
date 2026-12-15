@@ -35,12 +35,12 @@ const matcher = filterMatcher(read.kind === 'ok' ? [read.filters] : [])
 
 type Handler = (details: Record<string, unknown>, current: object) => object
 
-function rig (over: { integrations?: boolean } = {}) {
+function rig (over: { integrations?: boolean, unreadable?: boolean } = {}) {
   let using = false
   const listeners = new Set<() => void>()
   const changed = vi.fn()
   const start = vi.fn()
-  const lists = { inUse: () => using, matcher: () => matcher, onChange: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }, changed, start } as unknown as ScoreFilterLists
+  const lists = { inUse: () => using, matcher: () => { if (over.unreadable === true) throw new Error('lists unread'); return matcher }, onChange: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }, changed, start } as unknown as ScoreFilterLists
   const subscribe = vi.fn()
   const settingsListeners: Array<(change: { key: string }) => void> = []
   const integrationListeners: Array<() => void> = []
@@ -162,5 +162,17 @@ describe('the block list gate', () => {
     expect(later.start).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expect(later.start).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a request the block list gate cannot judge', () => {
+  it('is cancelled and said, never passed as "no opinion"', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { setUsing } = rig({ unreadable: true })
+    setUsing(true)
+    const page = {}
+    expect(handlerOf('default')({ url: 'https://static.example/lib.js', resourceType: 'script', webContents: page }, { marker: 1 })).toEqual({ marker: 1, cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
   })
 })
