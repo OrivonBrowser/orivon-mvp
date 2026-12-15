@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { claimedSchemes } from '../../../integrations/claimed-schemes.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -193,6 +195,21 @@ describe('a packet added from the build\'s files', () => {
       chosen.integrations.change((entries) => setLinkChoice(withBuiltIns(entries), { scheme: 'bitcoin', choice: 'system' }))
       expect(await run(chosen, await listedFrom(rig({ site: linked, paired: PAIRED }), ['links'], { starts: { links: { active: true } } }))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
       expect(rowsOf(chosen)).toEqual([[askEachTimeId('bitcoin'), 'idle'], [systemRowId('bitcoin'), 'on'], [`${ORIGIN}#links`, 'idle']])
+    })
+  })
+
+  describe('a protocol row of a packet that shares an identity with a row a person added', () => {
+    const carried = { type: 'protocol', id: 'carried', name: 'Carried', schemes: ['cnet'], identity: 'ipfs', entry: 'protocol.html' } as Integration
+    const person = { type: 'protocol', id: 'person', name: 'Person', schemes: ['pnet'], identity: 'ipfs' } as Integration
+    const served = { integrations: [carried], files: { 'protocol.html': '<!doctype html><title>protocol</title>' }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+    const order = (made: Rig): string[] => claimedSchemes(made.integrations.entries(), () => undefined).map((claim) => claim.scheme)
+
+    it('stands ahead of it, since the build\'s own rows stay first until the person moves one', async () => {
+      const listed = await listedFrom(rig({ site: served, paired: PAIRED }), ['carried'])
+      const made = rig({ paired: PAIRED })
+      expect(made.integrations.install({ builtIn: false, origin: 'https://person.example', declaration: person, declarationHash: declarationHashOf(person), key: 'pnet', installedAt: 1 }).ok).toBe(true)
+      expect(await startPreinstalls({ install: { ...made.deps, nodes: refusingNodes }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(order(made)).toEqual(['cnet', 'pnet'])
     })
   })
 

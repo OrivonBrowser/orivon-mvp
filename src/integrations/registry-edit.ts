@@ -10,6 +10,7 @@ import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATE
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf } from './registry-commit.js'
+import { claimIdentityOf, isBuiltIn, landingAt, relandClaim } from './claim-order.js'
 import { engineRowOf, leavesOtherNamesBare, newlyAboveEngine, withInstalledRow } from './engine-order.js'
 import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadRowEntryId, plainFacts } from './load-rows.js'
 
@@ -174,6 +175,13 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   if (facts !== undefined) {
     const list = entriesOfType(entries, type)
     list.splice(landingIndex(list, input.key, facts.place), 0, row)
+    return done(placeList(entries, type, list))
+  }
+  // A protocol that names an identity joins the person's order of the schemes that share it after the browser's own, so what the browser carries stays first until the person moves a row.
+  const claimAt = type === 'protocol' ? landingAt(entriesOfType(entries, type), row, isBuiltIn) : undefined
+  if (claimAt !== undefined) {
+    const list = entriesOfType(entries, type)
+    list.splice(claimAt, 0, row)
     return done(placeList(entries, type, list))
   }
   return done(commit(entries, type, input.key, type === 'name-resolution' && !(input.builtIn && input.engine === true) ? withInstalledRow(members, row) : [...members, row]))
@@ -471,6 +479,11 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
     const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt, row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } })
     if (!edit.ok) return edit
     current = edit.entries
+  }
+  // A row that now names another identity joins that identity's order as a new row does.
+  for (const row of rows) {
+    const now = changedType ? undefined : findEntry(current, row)
+    if (now !== undefined && claimIdentityOf(now) !== claimIdentityOf(row)) current = relandClaim(current, now, isBuiltIn)
   }
   return done(current)
 }

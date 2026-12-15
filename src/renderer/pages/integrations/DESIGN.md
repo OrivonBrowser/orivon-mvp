@@ -164,3 +164,5 @@ again after main answers, so a refused switch goes back. A code's chosen provide
 
 **A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
 `remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
+
+**The Protocols page lists the schemes that share an identity above its groups, only where two or more are served.** `views/scheme-order.ts` draws one list for each identity the snapshot's `schemeOrder` names, in the person's order, with the grip, the drag and Alt+Up / Alt+Down the other ordered lists have; a move sends `moveClaim` with the row's id and key and the place counted among the other rows of that list. It is the generic list of the type with a lead (`typeList({ lead })`), so every scheme row keeps its controls. The words say the first of a list is the one taken at its word for that content (`scheme-order-model.ts`).

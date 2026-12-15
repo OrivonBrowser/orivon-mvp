@@ -3,7 +3,9 @@
 // recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
+import { landOwnClaims } from '../../integrations/claim-order.js'
 import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
+import { originOf } from '../integrations/install-entry-points.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
@@ -37,6 +39,19 @@ export interface StartPreinstallsDeps {
   readonly holds?: Holds
 }
 
+/** The origins the build's own sites are added from: what says a row came with the build. A site whose address is not one a site can have is left out, as the pre-install leaves it out. */
+function ownOriginsOf (sites: readonly ListedSite[]): ReadonlySet<string> {
+  const origins = new Set<string>()
+  for (const listed of sites) {
+    try {
+      origins.add(originOf(listed.site))
+    } catch {
+      continue
+    }
+  }
+  return origins
+}
+
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
 function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions, ...base } = deps.install
@@ -44,6 +59,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   const carried: SiteExtensions | undefined = siteExtensions === undefined
     ? undefined
     : { ...siteExtensions, install: async (file, caller) => await siteExtensions.install({ ...file, preinstall: { holds: base.packageNames.paired } }, caller) }
+  const ownOrigins = ownOriginsOf(deps.sites)
   return createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -54,6 +70,8 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     settle: (site, origin) => {
+      // The protocol rows the build adds are the browser's own: among the schemes that share an identity they stand after every earlier own row and ahead of any a person added.
+      base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, origin, (entry) => entry.builtIn || (entry.origin !== undefined && ownOrigins.has(entry.origin))) }))
       for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
         if (start.off !== true && start.active !== true) continue
         const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)

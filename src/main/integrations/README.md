@@ -192,7 +192,7 @@ order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts 
 built-in row gathers (`loadingGapsSource`) has a placeholder row in the list too, always Off and no source: it holds the place
 of the type until a source of it is installed (a new profile starts with it before HTTPS and HTTP, a stored order gains it last, `withBuiltIns`), `loadOrderOf` leaves it out, and `pageList` sends it as a gap. The type counts its
 `order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
-the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
+the places that key held and `moveInList` is the one edit that takes a place among all of them. The protocol type is one list too: its order is the person's order of the schemes that share an identity (`../../integrations/claim-order.ts`). A profile whose settings file
 still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are
 written to the rows (a leftover `web3.ipfsSource` is carried after it, `migrate-carried-settings.ts`), and the key
 leaves the file only once the registry has kept the result. A private window never writes it.

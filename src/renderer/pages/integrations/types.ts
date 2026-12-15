@@ -225,6 +225,21 @@ export interface Snapshot {
   readonly unpacked?: { readonly on: boolean, readonly count: number }
   /** The ids of the load order's rows the browser recommends an order for, in the order a fresh profile holds them; absent while main does not say. */
   readonly recommendedLoad?: readonly string[]
+  /** The schemes served now that share an identity, each group in the person's order (the first is taken at its word); absent when no identity is shared. */
+  readonly schemeOrder?: readonly SchemeOrderGroup[]
+}
+
+/** The schemes served now that declare one identity, as main lists them. */
+export interface SchemeOrderGroup {
+  readonly identity: string
+  readonly claims: readonly SchemeOrderClaim[]
+}
+
+/** One scheme of a group: the id and key (the scheme) of its row, which a move names, and the name the row is listed by. */
+export interface SchemeOrderClaim {
+  readonly id: string
+  readonly key: string
+  readonly name: string
 }
 
 /** A file that "Start with a new list" set aside, and the copy beside it. */
