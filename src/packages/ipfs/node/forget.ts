@@ -140,7 +140,7 @@ export function createForget (deps: ForgetDeps): Forget {
       // The list is released once the spaces are committed as pending, so a quit between the two loses none.
       await deps.kept?.release(named)
       // The copies made from the spaces are let go of beside the pins, not before the browser is answered: their own list holds them until the node has.
-      void deps.copies?.retired(named)
+      void Promise.resolve(deps.copies?.retired(named)).catch(() => { deps.log?.('[ipfs-node] the copies of a retired space could not be let go of') })
       return true
     })
   }
