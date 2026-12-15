@@ -23,7 +23,6 @@ import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import { lendCarries } from '../integration-host/install-carries.js'
 import type { RetiredSettingsPort } from '../integration-host/install-carries.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
-import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
@@ -36,7 +35,6 @@ import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './built
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
-import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProviders } from './fixture-names.js'
 import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
@@ -65,8 +63,6 @@ export interface InstallStandardsInputs {
   readonly profileFolder?: string
   /** The windows, for the question a site's spent daily limit puts to the person over the tab it began in; without it such a call is refused at once. */
   readonly windows?: Pick<WindowRegistry, 'findOwner'>
-  /** Runs a folder a site keeps or hands in in a view nobody sees; without it `previewInspect` and `previewInspectFolder` are unavailable. */
-  readonly previews?: PreviewAccess
   /** The settings file, for the settings a packet's listing says its page takes over once; without it no setting is lent. */
   readonly settings?: RetiredSettingsPort
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
@@ -88,7 +84,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, settings, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, settings, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const nameLookups = createNameLookupCounts()
@@ -103,7 +99,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
-    ...(previews !== undefined && { inspections: previews.inspect, folderInspections: previews.inspectFolder }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)
@@ -149,8 +144,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   useReaderWordRule(readerCounts)
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
-  // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
-  standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)

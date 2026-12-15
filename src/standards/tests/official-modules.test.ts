@@ -423,6 +423,18 @@ describe('IPFS_0_2', () => {
     expect(registry.checkResult('IPFS_0_3', 'previewOpen', 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa').ok).toBe(true)
     expect(registry.checkResult('IPFS_0_3', 'previewOpen', true).ok).toBe(false)
   })
+
+  it('declares no group that runs a kept folder unseen and no function that reads what it showed, in either version', () => {
+    for (const code of ['IPFS_0_2', 'IPFS_0_3']) {
+      const module = byCode(code)!
+      expect(Object.keys(module.groups), code).not.toContain('inspect')
+      expect(Object.keys(module.functions).filter((name) => /inspect/i.test(name)), code).toEqual([])
+      expect([...registry.functionsFor(code, ['inspect'])], code).toEqual([])
+      expect(registry.checkCall(code, 'previewInspect', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']).ok, code).toBe(false)
+      expect(registry.checkCall(code, 'previewInspectFolder', [new Uint8Array(8)]).ok, code).toBe(false)
+      expect(module.behaviour.text, code).not.toMatch(/inspect/i)
+    }
+  })
 })
 
 describe('IPFS_0_2 publishing', () => {

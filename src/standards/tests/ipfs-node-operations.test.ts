@@ -208,7 +208,7 @@ describe('what the group words and the behaviour tell a person and an implementa
 
   it('leave the earlier groups\' words as IPFS_0_2 has them where nothing was added, so the rows that merge versions still merge', () => {
     const earlier = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')!
-    for (const group of ['read', 'preview', 'inspect', 'publish']) expect(module3.groups[group]?.words, group).toBe(earlier.groups[group]?.words)
+    for (const group of ['read', 'preview', 'publish']) expect(module3.groups[group]?.words, group).toBe(earlier.groups[group]?.words)
   })
 })
 

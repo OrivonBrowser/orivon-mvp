@@ -209,12 +209,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_2.importBegin': 'writes',
   'IPFS_0_2.importChunk': 'writes',
   'IPFS_0_2.importEnd': 'writes',
-  // The preview group is the browser's alone: it shows a folder a site keeps and sends nothing, so this only keeps the table whole.
+  // The node page copies a folder a site keeps on this computer and answers its address: nothing is asked of the network.
   'IPFS_0_2.previewOpen': 'free',
-  // Inspecting a folder runs it with no network and answers to the page that asked: nothing leaves this computer.
-  'IPFS_0_2.previewInspect': 'free',
-  // A folder handed in is read in memory and kept nowhere, so it too only answers to the page that asked.
-  'IPFS_0_2.previewInspectFolder': 'free',
   // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
   'IPFS_0_2.provide': 'writes',
   'IPFS_0_2.unprovide': 'writes',
@@ -237,12 +233,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_3.importBegin': 'writes',
   'IPFS_0_3.importChunk': 'writes',
   'IPFS_0_3.importEnd': 'writes',
-  // The preview group is the browser's alone: it shows a folder a site keeps and sends nothing, so this only keeps the table whole.
+  // The node page copies a folder a site keeps on this computer and answers its address: nothing is asked of the network.
   'IPFS_0_3.previewOpen': 'free',
-  // Inspecting a folder runs it with no network and answers to the page that asked: nothing leaves this computer.
-  'IPFS_0_3.previewInspect': 'free',
-  // A folder handed in is read in memory and kept nowhere, so it too only answers to the page that asked.
-  'IPFS_0_3.previewInspectFolder': 'free',
   // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
   'IPFS_0_3.provide': 'writes',
   'IPFS_0_3.unprovide': 'writes',

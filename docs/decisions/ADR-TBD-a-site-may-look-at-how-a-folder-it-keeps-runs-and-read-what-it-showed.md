@@ -9,7 +9,7 @@
   (the preview: a sealed session, a policy with no network, files from the caller's own space),
   [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (minor versions add functions and groups)
 
-> Superseded in part by [ADR-TBD](ADR-TBD-a-site-opens-a-folder-it-keeps-at-an-address-the-ipfs-integration-answers.md): the preview is the IPFS integration's, an address of a copy the site opens, and no tab the browser draws.
+> Superseded by [ADR-TBD](ADR-TBD-a-site-opens-a-folder-it-keeps-at-an-address-the-ipfs-integration-answers.md): the `inspect` group is retired, since no integration can run a page nobody sees, read its console or take its picture, and the agent no longer checks a site it built by running it. The preview is the IPFS integration's, an address of a copy the site opens, and no tab the browser draws.
 
 ## Decision
 
