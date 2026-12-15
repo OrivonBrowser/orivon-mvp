@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { LINK_GATEWAY_TABLE } from '../../name-gateways/link-gateway-table.js'
 import { webLinkDiffering, webLinkFor } from '../web-link.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from './ipfs-links.test-helpers.js'
 
 const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
@@ -10,8 +14,9 @@ const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const PEER = '12D3KooWRBy97UB99e3J6hiPesre1MZeuNQvfan4gBziswrRJsNK'
 
 // `.eth` is a name the browser serves while a name resolver of `.eth` is on the integration path. The gateways in force for these tests: two for `.eth`, the first preferred, and one for a namespace an installed resolver serves.
-beforeEach(() => { routeDomains('eth'); GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }]) })
-afterEach(() => { GATEWAY_TABLE.set([]); routeNothing() })
+// The IPFS package is the integration in use for `ipfs://` and `ipns://`, with the link hosts its declaration lists.
+beforeEach(() => { routeDomains('eth'); claimIpfsWithLinks(); GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }]) })
+afterEach(() => { GATEWAY_TABLE.set([]); releaseIpfsLinks(); routeNothing() })
 
 describe('a name shown with no scheme', () => {
   it('opens through eth.limo when it is a .eth name, as the https address it opens does', () => {
@@ -84,7 +89,7 @@ describe('a .eth name', () => {
   })
 
   it('refuses what is not a name another browser could reach', () => {
-    for (const bad of ['ipfs://eth', 'ipfs://.eth', 'ipfs://a..eth', 'ipfs://-a.eth', 'ipfs://vit alik.eth', 'ipfs://vitalik.eth.', 'ipfs://vitalik.eth:8080/', 'ipfs://user@vitalik.eth/', 'https://vitalik.eth:8443/', 'https://user@vitalik.eth/', 'ipfs://vétalik.eth/']) {
+    for (const bad of ['ipfs://.eth', 'ipfs://a..eth', 'ipfs://-a.eth', 'ipfs://vit alik.eth', 'ipfs://vitalik.eth.', 'ipfs://vitalik.eth:8080/', 'ipfs://user@vitalik.eth/', 'https://vitalik.eth:8443/', 'https://user@vitalik.eth/', 'ipfs://vétalik.eth/']) {
       expect(webLinkFor(bad), bad).toBeUndefined()
     }
   })
@@ -106,23 +111,22 @@ describe('a .eth name', () => {
 })
 
 describe('an IPFS content address', () => {
-  it('opens through a dweb.link subdomain, the CID as it is when it is CIDv1 base32', () => {
+  it('opens through the host the IPFS package lists for ipfs, the CID as it is when it is CIDv1 base32', () => {
     expect(webLinkFor(`ipfs://${V1}/docs/a.html?x=1#y`)).toBe(`https://${V1}.ipfs.dweb.link/docs/a.html?x=1#y`)
     expect(webLinkFor(`ipfs://${V1}`)).toBe(`https://${V1}.ipfs.dweb.link/`)
   })
 
-  it('converts a CIDv0 to CIDv1 base32, since a subdomain is lowercase', () => {
-    expect(webLinkFor(`ipfs://${V0}/x`)).toBe(`https://${V1}.ipfs.dweb.link/x`)
+  it('has no link for a CIDv0 or an uppercase spelling: the host takes one lower-case label and the shown address is the lower-case CIDv1 base32', () => {
+    expect(webLinkFor(`ipfs://${V0}/x`)).toBeUndefined()
+    expect(webLinkFor(`ipfs://${V1.toUpperCase()}/x`)).toBeUndefined()
+    expect(webLinkFor(`ipfs://${V1.replace('bafy', 'BAFY')}/x`)).toBeUndefined()
   })
 
-  it('accepts the uppercase spelling of a base32 CID and lowers it', () => {
-    expect(webLinkFor(`ipfs://${V1.toUpperCase()}/x`)).toBe(`https://${V1}.ipfs.dweb.link/x`)
-  })
-
-  it('refuses an invalid CID, a name that is not one, and a DNSLink domain', () => {
-    for (const bad of ['ipfs://Qm123', 'ipfs://bafybeie5nqv6kd3', `ipfs://${V1}x`, 'ipfs://notacid', 'ipfs://docs.ipfs.tech/', 'ipfs://', 'ipfs:///x']) {
+  it('has no link for a name that is not one label of at most 63 characters, a DNSLink domain, or no name', () => {
+    for (const bad of ['ipfs://Qm123', 'ipfs://docs.ipfs.tech/', 'ipfs://', 'ipfs:///x', 'ipfs://-a', 'ipfs://a-', 'ipfs://a_b', 'ipfs://a%2eb', 'ipfs://name:8080/', 'ipfs://user@name/', 'ipfs://vétalik', `ipfs://${'a'.repeat(64)}`]) {
       expect(webLinkFor(bad), bad).toBeUndefined()
     }
+    expect(webLinkFor(`ipfs://${'a'.repeat(63)}/x`)).toBe(`https://${'a'.repeat(63)}.ipfs.dweb.link/x`)
   })
 
   it('refuses a CID too long for one host label', () => {
@@ -130,21 +134,82 @@ describe('an IPFS content address', () => {
     expect(canonicalCid('bafybgqd3ks3gqnwb7porhusedwpbing4mlfgo75wr5p6m2sgjovn5tn5ablw7dllllb3zsaiis35kcy4yzqdirf347h47d6avipohrrw3hrts')).toBeDefined()
     expect(webLinkFor('ipfs://bafybgqd3ks3gqnwb7porhusedwpbing4mlfgo75wr5p6m2sgjovn5tn5ablw7dllllb3zsaiis35kcy4yzqdirf347h47d6avipohrrw3hrts/x')).toBeUndefined()
   })
+
+  it('judges no identifier: a lower-case label that is no CID has a link, since the address bar shows only what the integration served', () => {
+    expect(webLinkFor('ipfs://notacid')).toBe('https://notacid.ipfs.dweb.link/')
+    // A top-level domain alone is no name of a namespace: it is a label of the scheme's own host, never of a name resolver's gateway.
+    expect(webLinkFor('ipfs://eth')).toBe('https://eth.ipfs.dweb.link/')
+  })
 })
 
 describe('an IPNS key', () => {
-  it('opens through an ipns.dweb.link subdomain', () => {
+  it('opens through the host the IPFS package lists for ipns', () => {
     expect(webLinkFor(`ipns://${KEY}/a/b?q=1#f`)).toBe(`https://${KEY}.ipns.dweb.link/a/b?q=1#f`)
   })
 
-  it('converts a bare peer ID to the libp2p-key CIDv1 in base36', () => {
-    expect(webLinkFor(`ipns://${PEER}/`)).toBe(`https://${KEY}.ipns.dweb.link/`)
-  })
-
-  it('refuses what is not a key, and a DNSLink domain', () => {
-    for (const bad of ['ipns://notakey', 'ipns://example.com/', 'ipns://k51qzi5uqu5dlvj2', 'ipns://']) {
+  it('has no link for a bare peer ID, whose spelling is mixed case, and for a DNSLink domain', () => {
+    expect(webLinkFor(`ipns://${PEER}/`)).toBeUndefined()
+    for (const bad of ['ipns://example.com/', 'ipns://']) {
       expect(webLinkFor(bad), bad).toBeUndefined()
     }
+  })
+})
+
+/** A scheme some other integration serves, with the host it lists for it. */
+const DEMO: SchemeClaim = { scheme: 'demo', followsNames: false, by: { row: 'demo1', name: 'Demo' } }
+const claimDemo = (over: Partial<SchemeClaim> = {}): void => {
+  BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes().filter((claim) => claim.scheme !== DEMO.scheme), { ...DEMO, ...over }])
+}
+
+describe('an address of a scheme another integration serves', () => {
+  it('opens through the first host that integration lists for it, and the scheme\'s name is the label', () => {
+    claimDemo()
+    LINK_GATEWAY_TABLE.set([...LINK_GATEWAY_TABLE.list(), { host: 'gateway.example', namespace: 'demo:' }, { host: 'mirror.example', namespace: 'demo:' }])
+    expect(webLinkFor('demo://alice/a/b?q=1#f')).toBe('https://alice.gateway.example/a/b?q=1#f')
+    expect(webLinkFor('DEMO://alice')).toBe('https://alice.gateway.example/')
+  })
+
+  it('has none while the scheme is not claimed, or the integration in use lists no host for it', () => {
+    LINK_GATEWAY_TABLE.set([...LINK_GATEWAY_TABLE.list(), { host: 'gateway.example', namespace: 'demo:' }])
+    expect(webLinkFor('demo://alice/')).toBeUndefined()
+    claimDemo()
+    LINK_GATEWAY_TABLE.set(LINK_GATEWAY_TABLE.list().filter((gateway) => gateway.namespace !== 'demo:'))
+    expect(webLinkFor('demo://alice/')).toBeUndefined()
+    expect(webLinkFor('bzz://alice/')).toBeUndefined()
+  })
+
+  it('has none for a name that is not one lower-case label, whatever host is listed', () => {
+    claimDemo()
+    LINK_GATEWAY_TABLE.set([...LINK_GATEWAY_TABLE.list(), { host: 'gateway.example', namespace: 'demo:' }])
+    for (const bad of ['demo://Alice/', 'demo://alice.bob/', 'demo://alice:80/', 'demo://u@alice/', 'demo://alice@evil.example/', 'demo://-alice/', `demo://${'a'.repeat(64)}/`, 'demo://', 'demo://al ice/', 'demo://alice..bob/', 'demo://evil.example%2f@x/', 'demo://a\\b/']) {
+      expect(webLinkFor(bad), bad).toBeUndefined()
+    }
+  })
+
+  it('writes the host the table lists and no other: nothing in the name, path, query or fragment moves it', () => {
+    claimDemo()
+    LINK_GATEWAY_TABLE.set([...LINK_GATEWAY_TABLE.list(), { host: 'gateway.example', namespace: 'demo:' }])
+    for (const tail of ['/', '//evil.example/', '/\\evil.example', '/@evil.example', '/x?u=//evil.example', '/x#@evil.example', '/%2f%2fevil.example', '\\evil.example']) {
+      const link = webLinkFor(`demo://alice${tail}`)
+      if (link !== undefined) expect(new URL(link).hostname, tail).toBe('alice.gateway.example')
+    }
+    expect(webLinkFor('demo://alice//evil.example/')).toBe('https://alice.gateway.example//evil.example/')
+  })
+
+  it('links a name under a top-level domain only when the scheme follows names and has a host listed, through the namespace\'s gateway as a web address does', () => {
+    claimDemo({ followsNames: true })
+    expect(webLinkFor('demo://vitalik.eth/x')).toBeUndefined()
+    LINK_GATEWAY_TABLE.set([...LINK_GATEWAY_TABLE.list(), { host: 'gateway.example', namespace: 'demo:' }])
+    expect(webLinkFor('demo://vitalik.eth/x')).toBe('https://vitalik.eth.limo/x')
+    claimDemo({ followsNames: false })
+    expect(webLinkFor('demo://vitalik.eth/x')).toBeUndefined()
+  })
+
+  it('takes the host only from the namespace `<scheme>:`: a host listed for another scheme or for a top-level domain never writes it', () => {
+    claimDemo()
+    LINK_GATEWAY_TABLE.set([{ host: 'ipfs.dweb.link', namespace: 'other:' }, { host: 'names.example', namespace: '.test' }])
+    expect(webLinkFor('demo://alice/')).toBeUndefined()
+    expect(webLinkFor('ipfs://alice/')).toBeUndefined()
   })
 })
 

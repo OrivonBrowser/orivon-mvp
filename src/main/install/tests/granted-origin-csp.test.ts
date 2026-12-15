@@ -12,7 +12,7 @@ vi.mock('../../../loader/electron/serve.js', () => ({
   liveCspHeaderFor
 }))
 
-const { defaultSessionGrantedOriginCsp, documentOriginOf, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
+const { defaultSessionGrantedOriginCsp, documentOriginOf, FALLBACK_CSP, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
 
 const ORIGIN = 'http://127.0.0.1:8874'
 const CSP = "default-src 'self'; script-src 'self'"
@@ -140,6 +140,40 @@ describe('defaultSessionGrantedOriginCsp -- the default session\'s one handler f
     expect(hasGrantsSync).not.toHaveBeenCalled()
   })
 
+  describe('a response it cannot judge', () => {
+    const failing = (): Broker => ({ app: { hasGrantsSync: () => { throw new Error(`the grants of ${ORIGIN} are unread`) }, manifest: vi.fn() } }) as unknown as Broker
+
+    it('gets the strictest policy and never none, for a document and for a worker script, beside the server\'s own', async () => {
+      served.clear()
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const handler = defaultSessionGrantedOriginCsp(failing())
+      const own = { responseHeaders: { 'content-security-policy': ["frame-ancestors 'self'"] } }
+      for (const resourceType of ['mainFrame', 'subFrame', 'object', 'script', 'other'] as const) {
+        const result = await handler(details({ resourceType }), own)
+        expect(result.cancel).toBeUndefined()
+        expect(result.responseHeaders['content-security-policy']).toEqual(["frame-ancestors 'self'", FALLBACK_CSP])
+      }
+      expect(said).toHaveBeenCalledTimes(3)
+      expect(String(said.mock.calls[0]?.[0])).not.toContain('127.0.0.1')
+      said.mockRestore()
+    })
+
+    it('leaves a response that is no document and no worker script as it came, as the handler always did', async () => {
+      served.clear()
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const handler = defaultSessionGrantedOriginCsp(failing())
+      expect(await handler(details({ resourceType: 'xhr' }), SEED)).toBe(SEED)
+      said.mockRestore()
+    })
+
+    it('holds nothing to load or connect to, and nothing to frame or post to', () => {
+      expect(FALLBACK_CSP).toContain("default-src 'none'")
+      expect(FALLBACK_CSP).toContain("frame-ancestors 'none'")
+      expect(FALLBACK_CSP).toContain("form-action 'none'")
+      expect(FALLBACK_CSP).toContain('sandbox')
+    })
+  })
+
   it('leaves a document from an origin with no grant untouched', async () => {
     served.clear()
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ hasGrant: false }))
@@ -228,11 +262,15 @@ describe('defaultSessionGrantedOriginCsp -- the default session\'s one handler f
     expect(result.responseHeaders['Content-Security-Policy']).toEqual([CSP])
   })
 
-  it('lets a failed CSP read reject -- the owner (../sessions/web-request-owner.ts) is what catches it and passes the response through unmodified, not this function', async () => {
+  it('answers a failed CSP read with the strictest policy, never a response without one: the owner would pass a handler that rejects', async () => {
     served.clear()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     liveCspHeaderFor.mockRejectedValueOnce(new Error('broker gone'))
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ hasGrant: true }))
-    await expect(handler(details({}), SEED)).rejects.toThrow('broker gone')
+    const result = await handler(details({}), SEED)
+    expect(result.responseHeaders['Content-Security-Policy']).toEqual([FALLBACK_CSP])
+    expect(said.mock.calls.flat().join(' ')).not.toContain('broker gone')
+    said.mockRestore()
   })
 })
 

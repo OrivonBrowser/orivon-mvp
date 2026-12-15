@@ -449,6 +449,21 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
     expect(read(content)?.content).not.toHaveProperty('followed')
   })
 
+  it('keeps the version a followed pin was read at, only beside the mark, only in schema 2, and only as printable text of the length an identity has', () => {
+    const version = `bah5acgza${'b'.repeat(52)}`
+    const followed = { ...content, followed: true, version }
+    if (schema === 1) {
+      expect(read(followed)).toBeNull()
+      // A version with no mark in the file is no pin, whatever the type of the content reads as.
+      expect(read({ ...content, version })).toBeNull()
+      expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true, version })).toBeNull()
+    } else {
+      expect(read(followed)?.content).toEqual({ ...held, block: 20_000_000, pointersVerified: true, followed: true, version })
+      expect(read({ ...content, followed: true })?.content).not.toHaveProperty('version')
+      for (const bad of [{ ...content, version }, { ...followed, version: '' }, { ...followed, version: 7 }, { ...followed, version: null }, { ...followed, version: 'two words' }, { ...followed, version: 'a\u202eb' }, { ...followed, version: 'v'.repeat(129) }]) expect(read(bad), JSON.stringify(bad)).toBeNull()
+    }
+  })
+
   it('reads a pin whose resolver records no row, which no reader can tie to a row of the browser', () => {
     const rowless = { ...content, resolver: { provider: 'Names', proven: true } }
     expect(read(rowless)?.content).toMatchObject({ resolver: { provider: 'Names', proven: true } })

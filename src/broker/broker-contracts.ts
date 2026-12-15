@@ -9,7 +9,7 @@ import type { CreateBrokerOptions } from './broker-options.js'
 import type { GrantsChangeScope, GrantsListenerKind } from './grants/grant-events.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
-import type { PortRange } from './policy/bind.js'
+import type { PortRange, TakenPort } from './policy/bind.js'
 import type { BrokerFsMethods } from './fs-contracts.js'
 import type { BrokerWebMethods } from './web-context-contracts.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
@@ -136,8 +136,10 @@ export interface BoundUdpSocket {
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
+ *
+ * `taken` names the ports this bind treats as taken: each is skipped as a port that fails to bind is, and a bind of one such port fails as a taken port does.
  */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope) => Promise<BoundUdpSocket>
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'

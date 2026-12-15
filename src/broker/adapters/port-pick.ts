@@ -24,6 +24,14 @@ export function randomStart (total: number): number {
   return value[0]! % total
 }
 
+/**
+ * What trying a port that `TakenPort` names fails with: the error the system gives for a port another program holds, so the bind loops read it as they read that one
+ * (`errnoCode`, `noFreePort`) and the caller gets the same answer.
+ */
+export function takenPortError (): NodeJS.ErrnoException {
+  return Object.assign(new Error('address already in use'), { code: 'EADDRINUSE' })
+}
+
 /** The `offset`-th port across `ranges`, treating them as one concatenated list. */
 export function portAt (ranges: readonly PortRange[], offset: number): number {
   let remaining = offset
