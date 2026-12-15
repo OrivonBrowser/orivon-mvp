@@ -11,7 +11,7 @@ import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration
 import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
-import { spellingOfThePackages } from './scheme-spelling.test-helpers.js'
+import { ownContentOfAddressHost, spellingOfThePackages } from './scheme-spelling.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
@@ -60,7 +60,7 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
     mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
-    resolveNameContent: async (host) => host === 'scored.eth' ? ETH_CID : undefined,
+    resolveNameContent: async (host) => host === 'scored.eth' ? ETH_CID : ownContentOfAddressHost(host),
     canonicalName: spellingOfThePackages().spell,
     manifestAt: async () => ({ kind: 'website' }),
     marksFor: () => ({ marks: MARKS, pending: false }),

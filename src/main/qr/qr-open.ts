@@ -1,6 +1,6 @@
 // When a page may be shared as a QR code, and what opens the sheet. The address is the tab's own, read in main:
 // the sheet can neither be opened by a page nor be told what to encode.
-import { handOnAddress } from '../shell/tab-address.js'
+import { addressIsPending, handOnAddress } from '../shell/tab-address.js'
 import type { TabState } from '../shell/tab-types.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 
@@ -9,10 +9,10 @@ export const QR_OVERLAY = 'qr'
 export const MAX_QR_ADDRESS = 32768
 
 /** The address to encode for `tab`, or undefined for a tab that is not showing a page: the new-tab page and the
- * shell's own pages have no address worth handing to another device, and one too long for the sheet is refused here
+ * shell's own pages have no address worth handing to another device, nor has a bar that names an address still loading (the page the tab holds is not that address's), and one too long for the sheet is refused here
  * rather than opening it empty. */
-export function qrAddressFor (tab: Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl' | 'url'> | undefined): string | undefined {
-  if (tab === undefined || tab.isNewTab || tab.isInternal || tab.displayUrl === '') return undefined
+export function qrAddressFor (tab: Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl' | 'url' | 'addressPending'> | undefined): string | undefined {
+  if (tab === undefined || tab.isNewTab || tab.isInternal || tab.displayUrl === '' || addressIsPending(tab)) return undefined
   const address = handOnAddress(tab)
   return address.length > MAX_QR_ADDRESS ? undefined : address
 }

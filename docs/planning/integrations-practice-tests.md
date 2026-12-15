@@ -10517,7 +10517,7 @@ PT-S11-48-1  A real model asked for what a group that is off does names that gro
   Status:    open
 ````
 
-### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
+### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet always says that its other records may stop applying
 
 ````
 PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
@@ -10533,14 +10533,14 @@ PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its r
 ````
 
 ````
-PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
+PT-S11-51-2  The sheet's row on a name's other records is always drawn, and what it says is true on the real resolver
   Added:     2026-11-10, S11-51, branch wip/int-S11-51
-  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
-  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
+  Check:     That every sheet that asks before a record of a name on ENSv2 is set carries the browser's own row "Other records: Any inherited address and records stop applying once sent", whole, whether or not the name has a record of its own; that for a name with no record of its own the inherited address is in fact gone after the write; and that for a name with a record of its own the address it holds stays
+  Why here:  The row is the browser's cautious words, drawn for every set-record call without reading the resolver. Only the real resolver shows that the words are true for a name that reads its address from the default record, and that a name with a record of its own keeps its address, so the words are cautious there and never false
   Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
-  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
-  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
-  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
+  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Confirm and read the address record of the second again
+  Expected:  Step 2: a row "Other records" with the words "Any inherited address and records stop applying once sent", among the browser's own rows and whole. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: the same row, with the same words. Step 5: the address record it held is unchanged and the contenthash is the new one
+  Failure:   No row at step 2 or step 4; the row cut in the middle of a word or drawn as a chip; the inherited address still resolving at step 3; the own address gone at step 5
   Evidence:  The two sheets and the address records before and after, on each system
   Status:    open
 ````

@@ -146,12 +146,6 @@ export const DELIBERATELY_DEFERRED = [
     field: 'read',
     reason: 'ADR-0032: CLIPBOARD_CAPABILITY_KEYS does not exist until the clipboard.read app door is ' +
       'built, which removes this entry.'
-  },
-  {
-    interfaceName: 'ProtocolIntegration',
-    field: 'gateways',
-    reason: 'The member is declared in the contract before the loader reads it: PROTOCOL_INTEGRATION_KEYS lists it, and this entry goes, ' +
-      'when the reading of the link gateways of a protocol is built.'
   }
 ]
 

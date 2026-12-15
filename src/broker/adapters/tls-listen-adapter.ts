@@ -258,7 +258,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
   const capsLoopback = tuning.capsLoopback === true
 
-  return async (ranges, signal, scope, tls) => {
+  return async (ranges, signal, scope, tls, taken) => {
     // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
     const probe = await probeCredentials(tls, tuning.credentialMs === undefined ? {} : { deadlineMs: tuning.credentialMs })
     if (!probe.loads) throw credentialsRefusal(tls, { code: probe.code })
@@ -267,7 +267,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
     const readCertificateFromHandshake = tls.cert === undefined
     // Paused: a byte read here, before the TLS layer owns the handle, would be one the handshake never sees.
-    const { server: bound, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true })
+    const { server: bound, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true }, taken)
 
     const accepts = createAcceptQueue<Established, AcceptedSecureDialed>(wrapEstablished)
     const waiting: Socket[] = []

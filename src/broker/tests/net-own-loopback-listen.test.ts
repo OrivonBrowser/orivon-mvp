@@ -2,7 +2,7 @@ import { createServer } from 'node:net'
 import { createSocket } from 'node:dgram'
 import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer, skippingTaken } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { bindTcpServer } from '../adapters/node-adapters.js'
@@ -36,7 +36,7 @@ describe('a port an integration declares is listened on by that integration alon
   it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port, local or network, plain or secure, and opens no listener', async (_who, holder) => {
     const listen = vi.fn(async () => okListenedServer())
     const listenSecure = vi.fn(async () => okListenedSecureServer())
-    const broker = await holders({ listen, listenSecure })
+    const broker = await holders({ listen: skippingTaken.listen(listen), listenSecure: skippingTaken.listenSecure(listenSecure) })
 
     for (const scope of ['local', 'network'] as const) {
       expect((await rejection(broker.net.listen(holder, { port: DECLARED, scope }))).code).toBe('limit')
@@ -61,7 +61,7 @@ describe('a port an integration declares is listened on by that integration alon
 
   it('serves the port to the other integrations of the declaring package (the same origin) as to the declaring one, and still refuses an integration of another origin', async () => {
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
-    const broker = await holders({ listen })
+    const broker = await holders({ listen: skippingTaken.listen(listen) })
 
     await broker.net.listen(SIBLING, { port: DECLARED, scope: 'local' })
     expect(listen).toHaveBeenCalledTimes(1)
@@ -72,7 +72,7 @@ describe('a port an integration declares is listened on by that integration alon
   it('reads the held ports live: a port held after the call is refused from then on', async () => {
     const held = new Set<number>()
     const listen = vi.fn(async () => okListenedServer())
-    const broker = await holders({ listen, ownLoopbackPort: (port) => held.has(port) })
+    const broker = await holders({ listen: skippingTaken.listen(listen), ownLoopbackPort: (port) => held.has(port) })
 
     await broker.net.listen(PEER, { port: DECLARED, scope: 'local' })
     held.add(DECLARED)
@@ -180,7 +180,7 @@ describe('a refusal of a held port reads as a port in use', () => {
 
   it('answers a datagram socket bind as it answers a datagram port a real program holds', async () => {
     const real = await realAnswer()
-    const world = createBroker(baseDeps({ ownLoopbackPort: () => true, bind: vi.fn() }))
+    const world = createBroker(baseDeps({ ownLoopbackPort: () => true, bind: skippingTaken.bind(vi.fn()) }))
     world.registerApp(APP, manifestWith({ net: { udp: { bind: { local: [String(real.port)] } } } }))
     await world.grant(APP, 'udp.bind.local', [String(real.port)])
     const refusal = await rejection(world.net.udpBind(APP, { port: real.port, scope: 'local' }))
@@ -207,7 +207,7 @@ describe('a port Orivon listens on itself is neither listened on nor dialled', (
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const listenSecure = vi.fn(async () => okListenedSecureServer())
     const dial = vi.fn()
-    const broker = createBroker(baseDeps({ ownLoopbackPort: own, listen, listenSecure, dial, resolve: async () => ['127.0.0.1'] }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort: own, listen: skippingTaken.listen(listen), listenSecure: skippingTaken.listenSecure(listenSecure), dial, resolve: async () => ['127.0.0.1'] }))
     const listening = ['23000-25999']
     broker.registerApp(APP, manifestWith({ net: { tcp: { listen: { local: listening, network: listening }, connect: OWN.map((port) => `127.0.0.1:${String(port)}`) } } }))
     await broker.grant(APP, 'tcp.listen.local', listening)

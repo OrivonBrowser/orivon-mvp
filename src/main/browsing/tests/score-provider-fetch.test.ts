@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
-import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
+import { BACKGROUND_READ_HEADER, OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { setOwnReadDecider } from '../../route/own-read-decision.js'
 import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
@@ -141,6 +141,7 @@ describe('netFetchJson while the whole browser is on the tunnel, for a provider 
     expect(asked).toEqual(['scores-tunnelled.eth'])
     expect(tunnel).toHaveBeenCalledTimes(1)
     expect(headersOf(0)[OWN_READ_HEADER]).toBe(ownReadToken())
+    expect(headersOf(0)[BACKGROUND_READ_HEADER]).toBe('1')
   })
 
   it.each([['address', 'scores-tunnel-sold.eth'], ['engine', 'scores-tunnel-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
@@ -216,6 +217,7 @@ describe('netFetchJson, for a provider the verifier serves that no front has dec
     expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
     expect(asked).toEqual(['scores-relaunched.eth'])
     expect(sentHeaders()[OWN_READ_HEADER]).toBe(ownReadToken())
+    expect(sentHeaders()[BACKGROUND_READ_HEADER]).toBe('1')
   })
 
   it('waits in the session on the system\'s proxy when the lookup is about a site set to off while the whole browser is on the tunnel', async () => {
@@ -231,6 +233,7 @@ describe('netFetchJson, for a provider the verifier serves that no front has dec
     expect(fronted).toHaveBeenCalledWith(system)
     expect(asked).toEqual(['scores-off.eth'])
     expect((vi.mocked(system.fetch).mock.calls[0]?.[1]?.headers as Record<string, string>)[OWN_READ_HEADER]).toBe(ownReadToken())
+    expect(vi.mocked(system.fetch).mock.calls[0]?.[1]?.headers).not.toHaveProperty(BACKGROUND_READ_HEADER)
   })
 
   it.each([['address', 'scores-sold.eth'], ['engine', 'scores-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
@@ -244,5 +247,6 @@ describe('netFetchJson, for a provider the verifier serves that no front has dec
 
     expect(asked).toEqual([host])
     for (const call of vi.mocked(net.fetch).mock.calls) expect((call[1]?.headers ?? {}) as Record<string, string>).not.toHaveProperty(OWN_READ_HEADER)
+    for (const call of vi.mocked(net.fetch).mock.calls) expect((call[1]?.headers ?? {}) as Record<string, string>).not.toHaveProperty(BACKGROUND_READ_HEADER)
   })
 })

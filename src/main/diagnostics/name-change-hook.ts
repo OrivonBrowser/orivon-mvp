@@ -44,8 +44,6 @@ export function nameChangesStated (reading: NameChanges): NameChanges {
 export const NAME_JUDGEMENTS = {
   /** How the answer to the declared read stands, for a call that was read: none declared, none made, or made and proven or not. */
   now: ['proven', 'unproven', 'unread', 'none'],
-  /** What the answering integration said, when it made the call, of the name's other records: they are kept, the name has records of its own, or it did not say. Counted for a call that sets a record. */
-  records: ['inherited', 'set', 'unknown'],
   /** For a signed call that sets or clears a record the browser can spell: whether the node was seen answering the new record before the browser stopped looking, or not seen yet (the names were left uncached). */
   landed: ['seen', 'not-seen-yet'],
   /** Why a call was not read. */

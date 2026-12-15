@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_FAILED, closedPortRefusal, dialRefusal, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
+import { NETWORK_FAILED, NETWORK_TIMED_OUT, closedPortRefusal, dialRefusal, dialTimedOut, endedBeforePeer, timedOutAtClosedPort, isOrivonError, mapIoError, mapTlsError } from '../io-errors.js'
 import { fail } from '../errors.js'
 
 describe('isOrivonError', () => {
@@ -173,5 +173,36 @@ describe('the words of a refused or failed dial', () => {
 
     expect(dialRefusal(timeout)).toBe(timeout)
     expect(dialRefusal(raw)).toBe(raw)
+  })
+
+  it('takes the port out of the timeout of a dial of the port kept closed, keeping its code and the system\'s word, and leaves another rejection as it came', () => {
+    const worded = timedOutAtClosedPort(fail('timeout', 'connecting to port 23999 exceeded 30000ms', undefined, 'ETIMEDOUT')) as { code: string, message: string, platformCode?: string }
+    const revoked = fail('revoked', 'the dial was abandoned')
+
+    expect([worded.code, worded.message, worded.platformCode]).toEqual(['timeout', NETWORK_TIMED_OUT, 'ETIMEDOUT'])
+    expect(NETWORK_TIMED_OUT).not.toMatch(/\d/)
+    expect(timedOutAtClosedPort(revoked)).toBe(revoked)
+  })
+
+  it('tells a dial that gave up waiting from every other rejection', () => {
+    expect(dialTimedOut(fail('timeout', 'connecting to port 23457 exceeded 30000ms'))).toBe(true)
+    expect(dialTimedOut(fail('unreachable', 'could not connect'))).toBe(false)
+    expect(dialTimedOut(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT', syscall: 'connect' }))).toBe(false)
+    expect(dialTimedOut(null)).toBe(false)
+  })
+})
+
+describe('whether a secure dial ended before a peer answered', () => {
+  it('is so for a refusal the broker or an adapter made itself, whatever its code', () => {
+    for (const code of ['invalid', 'timeout', 'revoked', 'unreachable'] as const) expect(endedBeforePeer(fail(code, 'the dial ended'))).toBe(true)
+  })
+
+  it('is so for the system\'s own failure to connect, and for none other', () => {
+    expect(endedBeforePeer(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', syscall: 'connect' }))).toBe(true)
+    expect(endedBeforePeer(Object.assign(new Error('certificate'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }))).toBe(false)
+    expect(endedBeforePeer(Object.assign(new Error('reset'), { code: 'ECONNRESET', syscall: 'read' }))).toBe(false)
+    expect(endedBeforePeer(new Error('boom'))).toBe(false)
+    expect(endedBeforePeer(null)).toBe(false)
+    expect(endedBeforePeer(undefined)).toBe(false)
   })
 })

@@ -14,8 +14,9 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
+import type { TakenPort } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
@@ -60,14 +61,15 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
    * STREAM of further handles rather than being one itself.
    *
    * `start` opens the listener (`deps.listen`, or `deps.listenSecure` with the
-   * app's credentials); `track`, when given, registers it somewhere else that
-   * must forget it on every close path, returning the forget.
+   * app's credentials), given the ports it must treat as taken; `track`, when given,
+   * registers it somewhere else that must forget it on every close path, returning
+   * the forget.
    */
   async function openListener<S extends DialedSocket> (
     origin: string,
     opts: { port: number, scope?: BindScope },
     method: 'net.listen' | 'net.listenSecure',
-    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope) => Promise<OpenedListener<S>>,
+    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, taken: TakenPort | undefined) => Promise<OpenedListener<S>>,
     track?: (listened: OpenedListener<S>, scope: BindScope) => () => void
   ): Promise<OpenedServer<S>> {
     const key = canonical(origin)
@@ -81,9 +83,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
-    // A port held for another principal is not listened on here, so a listener cannot take the place of the one it was declared for, which main and the
-    // declaring integration's own page reach. Port 0 names none, so it is checked again at the port the listener got, below.
-    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw heldPortRefusal()
+    // A port held for another principal is taken, to the adapter's bind loop, as one another program holds is: nothing is listened on there, so a listener cannot take the place
+    // of the one the port was declared for, which main and the declaring integration's own page reach. Every check below runs for a held port as for any other.
+    const taken = takenPorts(deps, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -96,7 +98,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(ranges, signal, scope)
+        listened = await start(ranges, signal, scope, taken)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -108,8 +110,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         await listened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
       }
-      // Port 0 is any port in the granted ranges, picked at random, so a caller that asks for it and closes the listener can go on until the pick lands on a held port. A listener
-      // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
+      // The adapter skips a held port, but the held ports can change while it picks, and an adapter that did not skip one would leave a listener there: a listener that landed on a
+      // held port is closed at once and refused as a taken port is, and it is never registered or handed back.
       // A check that throws closes the listener too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
@@ -210,7 +212,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
   }
 
   return {
-    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope) => await deps.listen(ranges, signal, scope)),
+    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, taken) => await deps.listen(ranges, signal, scope, taken)),
     // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
     listenSecure: async (origin, { port, scope, ...tls }) => {
       let held: typeof tls | undefined = tls
@@ -218,10 +220,10 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         origin,
         scope === undefined ? { port } : { port, scope },
         'net.listenSecure',
-        async (ranges, signal, bindScope) => {
+        async (ranges, signal, bindScope, taken) => {
           const given = held as typeof tls
           held = undefined
-          return await deps.listenSecure(ranges, signal, bindScope, given)
+          return await deps.listenSecure(ranges, signal, bindScope, given, taken)
         },
         (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
       ) as FailableSecureTcpServer

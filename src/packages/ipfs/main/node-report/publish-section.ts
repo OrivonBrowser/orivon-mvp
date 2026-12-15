@@ -5,6 +5,8 @@
 // Not tied to Electron.
 import { SECTION_LIMITS, registerReportSection } from '../../../../main/diagnostics/package-sections.js'
 import type { ReportSection } from '../../../../main/diagnostics/package-sections.js'
+import { API_PORT_WORDS } from '../../../../main/verifier/page-node.js'
+import type { ApiPortWord } from '../../../../main/verifier/page-node.js'
 import { PUNCH_FAILURES } from '../../../../protocols/ipfs-node/reach.js'
 import { MAPPING_WORDS, VIA_WORDS } from '../../node-report.js'
 import type { NodeReachReport } from '../../node-report.js'
@@ -12,7 +14,7 @@ import { KEY_WORDS, PUBLISH_GROUPS, PUBLISH_OUTCOMES, READ_ENDINGS, READ_GROUPS,
 import type { PublishGroup, PublishOutcome, PublishState, ReadEnding, ReadGroup } from '../../publish-report.js'
 
 /** Every key and every word the section may hold. */
-export const SECTION_WORDS: readonly string[] = ['reach', 'reason', 'kept', 'holds', 'any', 'roots', 'owes', 'sites', 'spaces', 'way', 'relay', 'port', 'mapping', 'via', 'fellBack', 'set', 'on', 'reads', ...PUBLISH_GROUPS, ...PUBLISH_OUTCOMES, ...READ_GROUPS, ...READ_ENDINGS, ...REACH_WORDS, ...REASON_WORDS, ...KEY_WORDS, ...MAPPING_WORDS, ...VIA_WORDS, ...PUNCH_FAILURES]
+export const SECTION_WORDS: readonly string[] = ['reach', 'reason', 'kept', 'holds', 'any', 'roots', 'owes', 'sites', 'spaces', 'way', 'relay', 'port', 'mapping', 'via', 'fellBack', 'set', 'on', 'reads', 'apiPort', ...API_PORT_WORDS, ...PUBLISH_GROUPS, ...PUBLISH_OUTCOMES, ...READ_GROUPS, ...READ_ENDINGS, ...REACH_WORDS, ...REASON_WORDS, ...KEY_WORDS, ...MAPPING_WORDS, ...VIA_WORDS, ...PUNCH_FAILURES]
 
 /** What the browser itself knows of the way to reach this computer: the page cannot say these two. */
 export interface WaySources {
@@ -20,6 +22,8 @@ export interface WaySources {
   readonly relaySet: () => boolean
   /** Whether the node's integration holds its router grant now: without it the router's port is no way to be reached. */
   readonly portOpens: () => boolean
+  /** Where the node's API port stands at the broker (`apiPort`), or none while the broker is not up: stated beside the way, so a node that cannot start because another integration holds its port is told apart from one that was not asked. */
+  readonly apiPort?: () => ApiPortWord | undefined
 }
 
 /** Until a package says, no relay is set and no port may be asked for. */
@@ -123,12 +127,14 @@ export function createPublishSection (): PublishSection {
     const counts = [...loads.values()].reduce(together, none())
     const reads = [...readLoads.values()].reduce(readsTogether, noReads())
     const { pendingSites, pendingSpaces, copies } = state
+    const apiPort = sources.apiPort === undefined ? undefined : safely(sources.apiPort, undefined)
     const fixed = {
       reach: state.reach,
       reason: state.reason,
       kept: state.kept,
       holds: { any: state.held, roots: state.roots, names: state.names, keys: state.keys, ...(copies === undefined ? {} : { copies }) },
       owes: { ...(pendingSites === undefined ? {} : { sites: pendingSites }), ...(pendingSpaces === undefined ? {} : { spaces: pendingSpaces }) },
+      ...(apiPort === undefined ? {} : { apiPort }),
       way: { relay: safely(sources.relaySet, false) ? 'set' : 'none', port: safely(sources.portOpens, false) ? 'on' : 'off', mapping: reach.mapping.state, via: reach.via, fellBack: reach.fellBack }
     }
     return withinLimits(fixed, counts, reads) as ReportSection

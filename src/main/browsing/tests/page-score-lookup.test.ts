@@ -12,7 +12,7 @@ import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
-import { spellingOfThePackages } from './scheme-spelling.test-helpers.js'
+import { ownContentOfAddressHost, spellingOfThePackages } from './scheme-spelling.test-helpers.js'
 import type { Spelling } from './scheme-spelling.test-helpers.js'
 
 const BASE = 'http://127.0.0.1:7860/score'
@@ -56,7 +56,7 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
     mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
-    resolveNameContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
+    resolveNameContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : ownContentOfAddressHost(host) },
     canonicalName: spelling.spell,
     manifestAt: async (origin, cid) => { manifestReads.push({ origin, cid }); return { kind: 'website' } },
     now: () => clock.t,
@@ -181,6 +181,55 @@ describe('createPageScoreLookup', () => {
       for (const address of [`scoped://${CID}`, `scoped://${CID_V0}`, `open://${CID}`, `OPEN://${CID}`]) expect(await h.lookup.websiteScore(CALLER_A, address), address).toEqual({ provider: 'Test provider', level: null })
       expect(h.spelled).toEqual([])
       expect(h.asked.filter((url) => url.includes('/website/'))).toEqual([])
+    })
+  })
+
+  describe('a typed address that stands at content of its own (a feed)', () => {
+    // A feed's id names a pointer that stays the same while its content moves: a score is the content's at the update now, never the pointer's.
+    const REFERENCE = 'ab'.repeat(32)
+    const FEED = referenceCid(REFERENCE)
+    const UPDATE = referenceCid('cd'.repeat(32))
+    const FEED_ORIGIN = `https://${FEED}.bzz.orivon`
+    const standingAt = (content: string | undefined) => async (host: string): Promise<string | undefined> => host === `${FEED}.bzz.orivon` ? content : ownContentOfAddressHost(host)
+
+    it('answers what is judged for the update it stands at, and nothing judged for the pointer', async () => {
+      const h = harness({ ...provided(`cid:${FEED}`, 4, ['someone.eth']), ...provided(`cid:${UPDATE}`, 3) }, { resolveNameContent: standingAt(UPDATE) })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(h.asked).toContain(`${BASE}/website/${bucketOf(`cid:${UPDATE}`, 2)}.json`)
+      expect(h.manifestReads).toEqual([{ origin: FEED_ORIGIN, cid: UPDATE }])
+    })
+
+    it('answers level null for an update no verdict names, whatever is judged for the pointer', async () => {
+      const h = harness(provided(`cid:${FEED}`, 4), { resolveNameContent: standingAt(UPDATE) })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}/index.html`)).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('counts a verdict that lists names at no name of the typed address, which is not the content\'s own address', async () => {
+      const h = harness(provided(`cid:${UPDATE}`, 4, ['someone.eth']), { resolveNameContent: standingAt(UPDATE) })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('answers level null when the address cannot be read now, even with the pointer judged', async () => {
+      const unread = harness(provided(`cid:${FEED}`, 4, ['someone.eth']), { resolveNameContent: standingAt(undefined) })
+      expect(await unread.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: null })
+      expect(unread.asked.filter((url) => url.includes('/website/'))).toEqual([])
+      const throws = harness(provided(`cid:${FEED}`, 4), { resolveNameContent: async () => { throw new Error('no reader') } })
+      expect(await throws.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('files an address whose content is its own id under that id, counted at its own address, after reading it in the caller\'s partition', async () => {
+      const seen: Array<{ host: string, partition: string }> = []
+      const h = harness(provided(`cid:${FEED}`, 4, ['someone.eth']), { resolveNameContent: async (host, partition) => { seen.push({ host, partition }); return await standingAt(FEED)(host) } })
+      expect(await h.lookup.websiteScore(CALLER_A, `bzz://${REFERENCE}`)).toEqual({ provider: 'Test provider', level: 4 })
+      expect(seen).toEqual([{ host: `${FEED}.bzz.orivon`, partition: CALLER_A }])
+    })
+
+    it('draws the mark of the update it stands at, and a neutral one for an update no verdict names', async () => {
+      const marks = harness({ ...provided(`cid:${FEED}`, 4), ...provided(`cid:${UPDATE}`, 3) }, { resolveNameContent: standingAt(UPDATE) })
+      expect(await marks.lookup.markFor(CALLER_A, `bzz://${REFERENCE}`)).toMatchObject({ why: 'judged', level: 3 })
+      const pointerOnly = harness(provided(`cid:${FEED}`, 4), { resolveNameContent: standingAt(UPDATE) })
+      expect(await pointerOnly.lookup.markFor(CALLER_A, `bzz://${REFERENCE}`)).toMatchObject({ why: 'not-judged' })
     })
   })
 

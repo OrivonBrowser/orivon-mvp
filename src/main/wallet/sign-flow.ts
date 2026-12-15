@@ -345,7 +345,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   }
 }
 
-export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy, saidBy?: string): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
   const { session, context } = common
   mustBeWanted(context)
   const place = placeOf(session.parties, deps.places)
@@ -361,7 +361,6 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
       code: common.code,
       facts,
       ...(readBy === undefined ? {} : { readBy }),
-      ...(saidBy === undefined ? {} : { saidBy }),
       operationScore,
       risk,
       ...(explained === undefined ? {} : { explained }),
@@ -376,8 +375,6 @@ export interface RequestReading {
   readonly facts: ConfirmFacts
   /** Who read `facts`: set only when the Crypto of the job answered them. */
   readonly readBy?: ReadBy
-  /** The integration whose words a line of the request's box holds: a declared name call carries the answering integration's word on the name's other records. */
-  readonly saidBy?: string
   readonly risk: ConfirmSpec['risk']
   readonly score: OperationScore
   readonly explained?: ConfirmExplained
@@ -397,7 +394,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
   // What the browser's own reading warns of is drawn as the browser's whatever the Crypto that gave the facts wrote; a request nothing could read has no such lines.
   const readingCautions = given === undefined ? [] : screening.readingWarnings ?? []
-  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), [...job.notes ?? [], ...named?.notes ?? []])
+  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
   const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = given !== undefined && screening.call !== undefined && screening.contract !== undefined
@@ -407,12 +404,9 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const words = called?.words
   const readBy = given?.readBy
   const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address)
-  // A line the request's box holds that no signed byte gave is the answering integration's own word, so the box is captioned with its name.
-  const saidBy = named?.used === true && named.nameCall !== undefined && readBy?.quoted !== true && (named.notes?.length ?? 0) > 0 ? named.nameCall.integration : undefined
   return {
     facts,
     ...(readBy === undefined ? {} : { readBy }),
-    ...(saidBy === undefined ? {} : { saidBy }),
     risk: given === undefined ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,
     ...(words?.kind === 'explained' ? { explained: words.explained } : {})
@@ -426,7 +420,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   await pinKeysFor(session, request)
   mustBeWanted(context)
   const reading = await readRequest(deps, job)
-  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy, reading.saidBy)
+  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
   const signed = await confirmed(deps, {
     session,
     context,
