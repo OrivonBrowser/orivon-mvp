@@ -210,6 +210,18 @@ describe('what the group words and the behaviour tell a person and an implementa
     const earlier = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')!
     for (const group of ['read', 'preview', 'publish']) expect(module3.groups[group]?.words, group).toBe(earlier.groups[group]?.words)
   })
+
+  it('declares no group that runs a kept folder unseen and no function that reads what it showed, in either version', () => {
+    for (const code of ['IPFS_0_2', 'IPFS_0_3']) {
+      const module = OFFICIAL_MODULES.find((each) => each.code === code)!
+      expect(Object.keys(module.groups), code).not.toContain('inspect')
+      expect(Object.keys(module.functions).filter((name) => /inspect/i.test(name)), code).toEqual([])
+      expect([...registry.functionsFor(code, ['inspect'])], code).toEqual([])
+      expect(registry.checkCall(code, 'previewInspect', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']).ok, code).toBe(false)
+      expect(registry.checkCall(code, 'previewInspectFolder', [new Uint8Array(8)]).ok, code).toBe(false)
+      expect(module.behaviour.text, code).not.toMatch(/inspect/i)
+    }
+  })
 })
 
 describe('the offline vectors of the new functions', () => {
