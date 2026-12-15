@@ -37,9 +37,11 @@ export function systemAppSectionOver (partOf: () => SchemeAppPart): EntrySection
     column: 'side',
     order: 85,
     render: (rows, ctx) => {
-      if (ctx.isPrivate) return null
+      const served = eligible(rows)
+      // Only a protocol's page reaches main: the part, and the bridge it holds, are made when there is a row to ask about.
+      if (ctx.isPrivate || served.length === 0) return null
       const part = partOf()
-      const lines = eligible(rows).flatMap((row) => {
+      const lines = served.flatMap((row) => {
         part.ensure(row, ctx.repaint)
         const view = part.viewFor(row)
         return view === undefined ? [] : [lineOf(row, view, part, ctx)]

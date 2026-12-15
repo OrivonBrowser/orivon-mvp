@@ -38,6 +38,17 @@ describe('the Links from other apps card of a protocol integration\'s page', () 
     expect(section).toMatchObject({ title: 'Links from other apps', column: 'side', order: 85 })
   })
 
+  it('never makes its part, so never reaches for the bridge, on a page that has no protocol row in use', () => {
+    const made = vi.fn(() => { throw new Error('the bridge is not there') })
+    const section = systemAppSectionOver(made)
+    const ctx = { isPrivate: false, repaint: vi.fn(), announce: vi.fn() } as unknown as PageContext
+    for (const rows of [[], [row('BTC_PRICE_0_1', { type: 'network-node' })], [row('fixproto', { state: 'idle' })], [row('fixproto', { state: 'off' })]]) {
+      expect(section.render(rows, ctx, {} as EntryDetail)).toBeNull()
+      section.remark?.(rows, ctx)
+    }
+    expect(made).not.toHaveBeenCalled()
+  })
+
   it('draws nothing until main answered, then the words and the control for the row in use', async () => {
     const page = over(() => ({ state: 'can-set', holder: 'Telegram Desktop' }))
     expect(page.render([row('fixproto')])).toBeNull()
