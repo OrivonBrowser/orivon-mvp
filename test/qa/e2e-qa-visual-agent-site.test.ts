@@ -1,5 +1,5 @@
-// Visual QA of what the person is shown while the AI agent that comes with the browser takes a site it built to the network: the sealed preview of the
-// folder it kept and the plan card for publishing it, each in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// Visual QA of what the person is shown while the AI agent that comes with the browser takes a site it built to the network: the plan card for publishing
+// the folder it kept, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The question every marked call raises after the plan has its own visual
 // spec in the IPFS package; here it is only read, to show the plan is followed by it.
 //
@@ -14,7 +14,6 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, panelFits, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { callStep } from '../integrations/builtin-agent-codes-support.js'
 import { finalStep, startAgent } from '../integrations/builtin-agent-task-support.js'
 import {
@@ -36,7 +35,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the preview of a site the agent kept and the plan card for publishing it show what the person must read (${scheme})`, async () => {
+  it(`the plan card for publishing a site the agent kept shows what the person must read (${scheme})`, async () => {
     let journey: Journey | undefined
     try {
       journey = await launchJourney({ scheme })
@@ -47,19 +46,10 @@ for (const scheme of SCHEMES) {
         const panel = await startAgent(run)
         const files = builtFiles({ [CONFIG_PATH]: CONFIG })
         const kept = await keptAs(files)
-        const bytes = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)
         await sendTask(journey!, panel, describedSite({ [CONFIG_PATH]: CONFIG }), 'Make me a small site about my garden, with a config file')
         await sendTask(journey!, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
           { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
         ])
-        const preview = await waitFor(() => findViewShowing(app, run.chrome, `https://${kept.cid}.ipfs.orivon/`) !== undefined, 30_000)
-        check('the preview of the kept folder is open', preview)
-        await findViewShowing(app, run.chrome, `https://${kept.cid}.ipfs.orivon/`)?.waitForSelector('h1')
-        await state(check, app, `agent-site-preview-${scheme}`, {
-          expected: `Three tabs: "New Tab", "Integrations", and the active one titled "Preview" followed by a short form of a content id (eight characters, three dots, six characters). In the address pill, left of the Web3 badge, an eye icon, the word "Preview" in bold, the same short form and the dim words "Not published". The page on the left is white (or near black in dark) and shows a heading "Garden notes" in large bold type and under it the line "Tomatoes in May, beans in June." in the page's own type. At the right is the side panel of the agent: the header "AI agent", the strip "Orivon AI agent Built in" with the mode button "Manual", the Full view icon button and the button "Stop", the heading "Ask the agent" and the buttons "Record", "Files", "Conversations" and "New". Under them the conversation scrolls inside the panel, so the task card's top is cut and a scroll bar runs at the right: the card's steps read "keep_site: done kept 3 files, ${String(bytes)} bytes" and "IPFS_0_2 previewOpen: done", then the words "The site is kept here and its preview is open." under "Step 4" and again in a shaded bubble labelled "Agent". At the bottom, the box with the hint "Write a message" above a filled "Send" button. No question card or sheet is on screen and nothing else is cut.`,
-          action: 'Had the agent build a small site, keep it on this computer and open its preview, and waited for the preview tab to paint.',
-          pointer: 'keep'
-        })
 
         await sendTask(journey!, panel, [
           planOf('p2', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }, { code: 'SWARM_0_2', function: 'upload', why: SWARM_WHY }, { code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),

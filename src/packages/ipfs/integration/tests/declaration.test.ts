@@ -8,8 +8,8 @@ import { NODE_API_PORT } from '../../node/declaration.js'
 import { storedSequences } from '../sequences.js'
 
 describe('the IPFS reader\'s declaration', () => {
-  it('serves ipfs and ipns, brings the two rows of one record type, and reads other integrations\' servers of that type', () => {
-    expect(IPFS_DECLARATION).toMatchObject({ type: 'protocol', hosting: 'page', schemes: ['ipfs', 'ipns'], followsNames: true, readsEndpoints: [IPFS_RECORD] })
+  it('serves ipfs, ipns and the address of a kept copy, brings the two rows of one record type, and reads other integrations\' servers of that type', () => {
+    expect(IPFS_DECLARATION).toMatchObject({ type: 'protocol', hosting: 'page', schemes: ['ipfs', 'ipns', 'ipfskept'], followsNames: true, readsEndpoints: [IPFS_RECORD] })
     expect(loadRowFactsOf(IPFS_DECLARATION)).toEqual([
       { id: NODE_ROW, record: IPFS_RECORD, place: 'early', mode: 'on' },
       { id: GATEWAYS_ROW, record: IPFS_RECORD, place: 'late', mode: 'ask' }

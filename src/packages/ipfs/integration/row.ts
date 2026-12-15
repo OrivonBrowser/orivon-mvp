@@ -22,6 +22,8 @@ import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
 import type { AddressScheme } from '../reader/address-resolver.js'
 import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from './declaration.js'
+import { KEPT_SCHEME, keptSpaceOf } from './kept-address.js'
+import { KEPT_GONE_WORDS, createKeptPins, keptAnswer, keptRefusal } from './kept-mount.js'
 import { callPatienceMs } from './patience.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
@@ -99,6 +101,13 @@ function targetOf (context: IntegrationCallContext, scheme: AddressScheme, name:
 
 const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused' | 'unverifiable'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'unverifiable', 'invalid-name': 'refused' }
 
+/** What a mount answers for a failure it names, or the failure thrown again when it is none of those. */
+function problemOf (error: unknown): unknown {
+  const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
+  if (problem === undefined) throw error
+  return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+}
+
 /** A read that asks for no bytes: nothing is held but the answer's entry, when there is one. */
 const bare = (status: number): { status: number, headers: never[], size: null, bytes: Uint8Array, end: true } => ({ status, headers: [], size: null, bytes: new Uint8Array(), end: true })
 
@@ -118,6 +127,8 @@ interface Mounted {
   readonly partition: string | undefined
   /** How the mount reaches the server of its row, when the row is one another integration brought. */
   readonly server?: ServerReads
+  /** The copy a mount of `ipfskept://` shows: its space on the node, and the one root pinned there. */
+  readonly kept?: { readonly space: string, readonly root: string }
 }
 
 /** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
@@ -207,8 +218,68 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     return new ResolutionError('unavailable', `${NODE_NAME} could not load this site: ${error.message}`)
   }
 
+  const pins = createKeptPins({ fetch, endpoint: options.node ?? NODE_ENDPOINT })
+
+  /**
+   * A copy a site kept, mounted under the copy's own key: only for the node's row (any other is refused before the node is asked anything), and only while the copy's space pins exactly one root. The mount
+   * never reads under the partition the browser hands it, and reports no identity, so no score lookup names the folder.
+   */
+  const mountKept = async (context: IntegrationCallContext, written: string): Promise<unknown> => {
+    const refusal = keptRefusal(written) ?? (context.row?.own === NODE_ROW ? undefined : 'a kept copy is read from the node on this computer, by its own row, and by no other')
+    if (refusal !== undefined) return { mountId: null, identity: null, problem: 'refused', detail: clip(refusal) }
+    try {
+      const space = await keptSpaceOf(written)
+      const roots = await pins.rootsOf(space, context.signal)
+      const root = roots.length === 1 ? roots[0] : undefined
+      if (root === undefined) return { mountId: null, identity: null, problem: 'not-found', detail: KEPT_GONE_WORDS }
+      const began = node.epoch(space)
+      const record: NameRecord = { type: 'contenthash', pointer: addressPointer(addressTarget('ipfs', root)), provenance: { via: 'address' } }
+      const site = await node.mount(root, [record], context.signal, space, { fallback: true, report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw nodeFailure(error, context.signal) })
+      if (node.epoch(space) !== began) throw new ResolutionError('unavailable', 'the space this copy was kept in was cleared while it loaded: load it again')
+      const mountId = newMountId()
+      mounts.set(mountId, { site, node: true, sizes: new Map(), partition: space, kept: { space, root } })
+      while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
+      return { mountId, identity: null, problem: null, detail: null }
+    } catch (error) {
+      return problemOf(error)
+    }
+  }
+
+  const readHeld = async (context: IntegrationCallContext, held: Mounted, path: unknown, query: unknown, offset: unknown, length: unknown, form: unknown): Promise<unknown> => {
+    const from = Number(offset)
+    const count = Number(length)
+    const where = String(path)
+    const key = `${where}?${String(query)}`
+    const known = held.sizes.get(key)
+    if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+    // A read waits for each block as long as the call has time left (`callPatienceMs`), except through the node, whose waits are its own.
+    const site = held.node ? held.site : held.site.within(callPatienceMs(context))
+    const answer = async (): Promise<unknown> => {
+      try {
+        if (form !== undefined) {
+          // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
+          const found = form === 'list' ? await site.folder?.(where, context.signal) : await site.stat?.(where, context.signal)
+          return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
+        }
+        const file = await site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
+        return await answerOf(file, where, String(query), from, count, held.sizes, key)
+      } catch (error) {
+        if (!(error instanceof ResolutionError)) throw error
+        if (error.failure === 'unverifiable') return lied(error)
+        if (error.failure !== 'not-found') throw error
+        // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
+        return bare(404)
+      }
+    }
+    return held.server === undefined ? await answer() : await held.server.serving(context, answer)
+  }
+
   return {
     canonical: async (context, scheme, name) => {
+      if (scheme === KEPT_SCHEME) {
+        const refusal = keptRefusal(String(name))
+        return refusal === undefined ? { name: String(name), refusal: null } : { name: null, refusal }
+      }
       if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       try {
         const target = targetOf(context, scheme, String(name))
@@ -221,6 +292,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     },
 
     mount: async (context, scheme, name, partition) => {
+      if (scheme === KEPT_SCHEME) return await mountKept(context, String(name))
       if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       const written = String(name)
       try {
@@ -240,9 +312,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         return { mountId, identity: `cid:${site.root.cid}`, problem: null, detail: null }
       } catch (error) {
-        const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
-        if (problem === undefined) throw error
-        return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+        return problemOf(error)
       }
     },
 
@@ -250,32 +320,13 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       const held = typeof mountId === 'string' ? mounts.get(mountId) : undefined
       if (held === undefined) throw refuse('not a mount of this protocol')
       if (form !== undefined && form !== 'list' && form !== 'stat') throw refuse('not a form of this protocol')
-      const from = Number(offset)
-      const count = Number(length)
-      const where = String(path)
-      const key = `${where}?${String(query)}`
-      const known = held.sizes.get(key)
-      if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
-      // A read waits for each block as long as the call has time left (`callPatienceMs`), except through the node, whose waits are its own.
-      const site = held.node ? held.site : held.site.within(callPatienceMs(context))
-      const answer = async (): Promise<unknown> => {
-        try {
-          if (form !== undefined) {
-            // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
-            const found = form === 'list' ? await site.folder?.(where, context.signal) : await site.stat?.(where, context.signal)
-            return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
-          }
-          const file = await site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
-          return await answerOf(file, where, String(query), from, count, held.sizes, key)
-        } catch (error) {
-          if (!(error instanceof ResolutionError)) throw error
-          if (error.failure === 'unverifiable') return lied(error)
-          if (error.failure !== 'not-found') throw error
-          // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
-          return bare(404)
-        }
+      if (held.kept === undefined) return await readHeld(context, held, path, query, offset, length, form)
+      // A copy the node page let go of is found before a block is asked: the node would fetch what it lacks from peers.
+      if (!await pins.holds(held.kept.space, held.kept.root)) {
+        node.forget(held.kept.space)
+        return keptAnswer(bare(404))
       }
-      return held.server === undefined ? await answer() : await held.server.serving(context, answer)
+      return keptAnswer(await readHeld(context, held, path, query, offset, length, form))
     },
 
     forget: async (partitions, cleared) => {

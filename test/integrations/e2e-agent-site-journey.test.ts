@@ -1,11 +1,11 @@
 // A site described to the AI agent that comes with the browser goes out under the person's name, in the real shell, over the scripted models of
 // test/apps/integrations/scripted-model/ and fixtures that stand in for the IPFS node and a peer behind its relay, the Swarm node, and the chain
 // that holds the person's name. The person describes a site; the agent starts it from a template, writes its page and builds it; keeps the built folder
-// on this computer, announced to no one, and opens its sealed preview, which the person looks at; then declares a plan the person accepts, and every
+// on this computer, announced to no one, and asks for its preview, which the IPFS integration answers with the address of a copy of the folder that the person opens and looks at; then declares a plan the person accepts, and every
 // write in it is its own sheet with the browser's facts: the announce (and the question every call the IPFS standard marks raises, "Allow this?", built
 // from the standard's own words), the Swarm upload, which the Swarm page refuses by words because Swarm takes no content id; the change of the name is asked
-// too and answered unavailable, since the ENS resolver only reads names. The bytes previewed and announced are one content id, worked out here from the
-// files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
+// too and answered unavailable, since the ENS resolver only reads names. The files the preview shows are the files of the content id that is announced, worked out here
+// from the files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
 import { readFileSync } from 'node:fs'
@@ -13,11 +13,12 @@ import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { runCommand } from '../support/auth-support.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { startAgent } from './builtin-agent-task-support.js'
 import {
@@ -93,13 +94,28 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`the node kept one folder, and the tool told the model its content id, its files and its bytes, which is the content id the tests' own DAG builder works out from the files the build left (${kept.cid})`,
         node.countOf('/orivon/import', 'POST') === 1 && importedAs.includes(`Kept ${FOLDER}/dist on this computer: 2 files, ${String(bytes)} bytes. Its content id is ${kept.cid}.`) && kept.cid === (await buildDag(files)).root.toString())
       check('and the model was told nothing of the files: no word of the page, no name of a file, and no byte of the folder\'s CAR passed through it', !importedAs.includes('Tomatoes') && !importedAs.includes('index.html') && !importedAs.includes('style.css') && !importedAs.includes(Buffer.from(kept.car).toString('base64').slice(0, 40)))
-      const previewUrl = `https://${kept.cid}.ipfs.orivon/`
-      check('the preview of that content id is open in a tab', await waitFor(() => findViewShowing(app, run.chrome, previewUrl) !== undefined, 30_000))
-      const preview = findViewShowing(app, run.chrome, previewUrl)
+      // The call to open the preview answered the address of a copy of the folder; the model was told it, and the person opens it as any address.
+      const previewed = await lastRequestOf(journey, 4)
+      const address = /ipfskept:\/\/([a-z2-7]{26})/.exec(previewed)
+      check(`the call that opens the preview answered the address of a copy of the folder, which names neither the folder nor the site (${JSON.stringify(address?.[0])})`, address !== null && !previewed.includes(kept.cid) && !previewed.includes(FOLDER))
+      const copy = address?.[0] ?? ''
+      const copyUrl = `https://${address?.[1] ?? ''}.ipfskept.orivon/`
+      const agentTab = (await activeTabInfo(run.chrome)).activeId as string
+      await runCommand(run.chrome, 'tab.new')
+      await clickAddressBarRetrying(run.chrome, copy)
+      check('the address opens in a tab of its own', await waitFor(() => findViewShowing(app, run.chrome, copyUrl) !== undefined, 30_000))
+      const preview = findViewShowing(app, run.chrome, copyUrl)
       await preview?.waitForSelector('h1')
-      check('and shows the page the agent wrote, in a page that has no orivon object', await preview?.locator('h1').textContent() === 'Garden notes' && await preview?.locator('p').textContent() === 'Tomatoes in May, beans in June.' &&
-        await preview?.evaluate(() => typeof (window as unknown as { orivon?: unknown }).orivon) === 'undefined')
+      check('and shows the page the agent wrote', await preview?.locator('h1').textContent() === 'Garden notes' && await preview?.locator('p').textContent() === 'Tomatoes in May, beans in June.')
+      // The style sheet the copy serves is the file the build left: the files the person looks at are the files of the content id announced below.
+      await clickAddressBarRetrying(run.chrome, `${copy}/style.css`)
+      const plain = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim()
+      check('and serves the style sheet the build left', await waitFor(async () => plain(await findViewShowing(app, run.chrome, `${copyUrl}style.css`)?.evaluate(() => document.body?.innerText ?? '')) === plain(files['style.css']), 30_000))
       check('and nothing is announced, uploaded or signed while the person looks', !(await peerHas(journey, kept.cid)) && provides() === 0 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0)
+      const copyTab = (await activeTabInfo(run.chrome)).activeId as string
+      await run.chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, copyTab)
+      await run.chrome.evaluate((id) => { (window as unknown as { orivonShell: { activateTab: (id: string) => void } }).orivonShell.activateTab(id) }, agentTab)
+      await waitFor(async () => (await activeTabInfo(run.chrome)).activeId === agentTab, 15_000)
 
       // ---- 3. the plan to publish, then the announce, the upload and the name, each on its sheets ----
       const published = await sendTask(journey, panel, publishSteps(kept), 'Publish it and point site.eth at it', [

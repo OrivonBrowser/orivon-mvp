@@ -1,14 +1,15 @@
 // How the package declares the IPFS reader: a `protocol` integration in the manifest of the package's bundle, declared as any site that serves an address scheme declares
-// itself. It serves `ipfs://` and `ipns://`, brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
+// itself. It serves `ipfs://` and `ipns://`, and `ipfskept://` for the copies of a kept folder a site opens (`kept-mount.ts`), brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
 // patterns. Imported by the build (which writes the manifest) and by the reader's page.
 import type { ProtocolIntegration } from '../../../contracts/index.js'
 import { IPFS_ICON, NODE_API_PORT, NODE_ENDPOINT } from '../node/declaration.js'
+import { KEPT_SCHEME } from './kept-address.js'
 
 export { NODE_ENDPOINT }
 
 export const IPFS_DECLARATION_ID = 'ipfs'
 export const IPFS_READER_NAME = 'IPFS'
-export const IPFS_SCHEMES = ['ipfs', 'ipns'] as const
+export const IPFS_SCHEMES = ['ipfs', 'ipns', KEPT_SCHEME] as const
 /** The record type its rows load: a record whose pointer names IPFS content, a DNSLink value or an IPNS name. */
 export const IPFS_RECORD = 'ipfs'
 
