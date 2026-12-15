@@ -29,17 +29,26 @@ export function parseSeamMode (raw: string | undefined): SeamMode | undefined {
 
 /** A host of an installed package that records every call and keeps its own answer. It reports the platform it runs
  * on, so the code that branches on the system (Windows only opens its settings, macOS leaves the choice to the person)
- * takes the path a real run takes. */
+ * takes the path a real run takes. The two web protocols share one answer; any other scheme keeps its own, so a press
+ * for one scheme never reads as taken for another. */
 export function recordingHost (mode: SeamMode, platform: NodeJS.Platform = process.platform): DefaultBrowserHost & { readonly recording: Recording } {
   const recording: Recording = { isDefault: [], setDefault: [], opened: 0, registered: mode === 'default' }
+  const taken = new Set<string>()
+  const isWeb = (protocol: string): boolean => protocol === 'http' || protocol === 'https'
   return {
     platform,
     launcher: 'installed',
     recording,
-    isDefault: async (protocol) => { recording.isDefault.push(protocol); return recording.registered },
+    isDefault: async (protocol) => {
+      recording.isDefault.push(protocol)
+      return isWeb(protocol) ? recording.registered : mode === 'default' || taken.has(protocol)
+    },
     setDefault: (protocol) => {
       recording.setDefault.push(protocol)
-      if (mode !== 'declined') recording.registered = true
+      if (mode !== 'declined') {
+        if (isWeb(protocol)) recording.registered = true
+        else taken.add(protocol)
+      }
       return mode !== 'declined'
     },
     openSettings: async () => { recording.opened += 1 }

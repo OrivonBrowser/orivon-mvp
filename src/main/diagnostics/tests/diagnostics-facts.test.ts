@@ -17,7 +17,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -363,6 +363,15 @@ describe('buildDiagnostics', () => {
     // A word outside the closed lists and a count that is no whole number are not stated.
     const odd = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: { state: 'https://shop.alt', attempts: -1, reason: 'a path /x', rewritten: 1.5, skipped: 'many', unfit: { pin: -1, pending: 0.5, kept: Number.NaN }, earlierRead: Number.NaN } as never } })
     expect(odd.browser.pinFormat).toEqual({ state: 'idle', attempts: 0, rewritten: 0, skipped: 0, earlierRead: 0 })
+  })
+
+  it('states for how many link schemes the computer opens Orivon, as a count and nothing else', () => {
+    expect(diagnostics.browser.systemSchemeApps).toBe(2)
+    for (const wider of [['fixproto', 'fixdocs'], 'fixproto', -1, 1.5, Number.NaN]) {
+      const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, systemSchemeApps: wider as unknown as number } })
+      expect(report.browser.systemSchemeApps, JSON.stringify(wider)).toBe(0)
+      expect(JSON.stringify(report.browser)).not.toContain('fixproto')
+    }
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

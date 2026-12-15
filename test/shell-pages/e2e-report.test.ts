@@ -143,6 +143,8 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
     // The one-time rewrite of the stored pins is done at the first start (nothing was stored in the earlier form), and the report states it as a state, tries, and three counts: no app, address or path.
     expect((body['diagnostics'] as { browser: { pinFormat: unknown } }).browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 0, skipped: 0, earlierRead: 0 })
+    // Nothing has made Orivon the computer's app for the links of a scheme: the report states how many, as one number.
+    expect((body['diagnostics'] as { browser: { systemSchemeApps: unknown } }).browser.systemSchemeApps).toBe(0)
     // The choice of servers for a light client is the package's to state (`packages.helios`): the settings block holds no copy of it, and the browser states no count of servers of their own.
     const browserBlock = (body['diagnostics'] as { browser: { settings: Record<string, unknown> } }).browser
     expect(browserBlock).not.toHaveProperty('ownServers')

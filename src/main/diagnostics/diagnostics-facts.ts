@@ -23,6 +23,7 @@ import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
+import { schemeAppsStated } from './scheme-apps-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
 import { confirmCallsStated } from './confirm-each-call-hook.js'
 import { forgetOwedStated } from './forget-owed-hook.js'
@@ -280,6 +281,8 @@ export interface DiagnosticsFacts {
     readonly pinFormat: PinFormatReading
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
+    /** For how many link schemes served by an installed integration the computer opens Orivon with their links, however it came to: a count, never which scheme or program. */
+    readonly systemSchemeApps: number
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -401,7 +404,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
