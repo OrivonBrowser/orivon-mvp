@@ -59,6 +59,11 @@ export interface SofteningSources {
   readonly connectAtLevel4?: () => boolean
   /** How long a prompt waits on `shownScore` before it is drawn without softening. */
   readonly waitMs?: number
+  /**
+   * Awaited before `shownScore` is asked, outside its wait: the pre-install's try of a score provider that is in hand ends first (`../preinstalled/joining.ts`, with its own bound), so the
+   * provider is among those the shield asks and the wait below is not spent on a row that is still being added. Never rejects.
+   */
+  readonly joined?: () => Promise<void>
 }
 
 const DEFAULT_WAIT_MS = 1_500
@@ -79,6 +84,7 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
     const forced = sources.developerOverride(origin)
     if (forced !== undefined) {
       // A developer override changes the level and not the warnings: a provider's warning still leads the question, and nothing softens under it.
+      if (badge) await sources.joined?.()
       const shown = badge ? await within((async () => await sources.shownScore(origin, asking))(), waitMs).catch(() => undefined) : undefined
       const warnings = shown?.warnings ?? []
       return { level: warnings.length > 0 ? undefined : forced, badge: { level: forced }, ...(warnings.length > 0 ? { warnings } : {}) }
@@ -86,6 +92,7 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
     const enabled = sources.enabled()
     // A surface that only draws rows at a level has no use for the shield while softening is off.
     if (!enabled && !badge) return NOTHING
+    await sources.joined?.()
     const shown = await within((async () => await sources.shownScore(origin, asking))(), waitMs).catch(() => undefined)
     if (shown === undefined) return NOTHING
     const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'

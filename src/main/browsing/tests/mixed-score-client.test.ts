@@ -472,3 +472,41 @@ describe('one integration, mixed', () => {
     expect(client.integrationKnown(SWAP)).toBeUndefined()
   })
 })
+
+describe('a lookup made while the pre-install is adding a provider', () => {
+  /** The client of `state`, which waits on `joined` before it reads the providers. */
+  function joiningClient (state: { sources: ScoreSource[] }, joined: () => Promise<void>) {
+    const files = provider(OWN_BASE, 'Attila', 4)
+    return createMixedScoreClient({ sources: () => state.sources, joined, mixOn: () => true, isDevEthName: () => false, fetchJson: async (url) => files[url] ?? { kind: 'missing' } })
+  }
+
+  it('asks a provider that joined while it waited, so the first lookup of a first start is judged by it and unlocks', async () => {
+    const state = { sources: [] as ScoreSource[] }
+    let join: () => void = () => {}
+    const client = joiningClient(state, async () => await new Promise<void>((resolve) => { join = () => { state.sources = [FIRST]; resolve() } }))
+    const asking = client.verdictFor(ID)
+    join()
+    const mixed = await asking
+    expect(mixed.verdict).toMatchObject({ status: 'judged', provider: { name: 'Attila' } })
+    expect(mixed.mix.unlock).toBe(true)
+    expect(mixed.mix.shown).toEqual({ level: 4, by: 'Attila' })
+  })
+
+  it('says no provider is on when none joined by the time the wait ends, so a site no provider judged is not unlocked', async () => {
+    const state = { sources: [] as ScoreSource[] }
+    const client = joiningClient(state, async () => {})
+    const mixed = await client.verdictFor(ID)
+    expect(mixed.verdict).toEqual({ status: 'off' })
+    expect(mixed.mix.unlock).toBe(false)
+  })
+
+  it('reads the providers after the wait for an integration and for an operation as well', async () => {
+    const state = { sources: [] as ScoreSource[] }
+    const order: string[] = []
+    const client = joiningClient(state, async () => { order.push('joined'); state.sources = [FIRST] })
+    const integration = await client.integrationFor({ kind: 'pinned', bundleHash: `sha256:${'ab'.repeat(32)}`, declarationId: 'swap-quotes' })
+    await client.operationFor(undefined)
+    expect(order).toEqual(['joined', 'joined'])
+    expect(integration.verdict, 'the integration lookup asked the provider that joined').toMatchObject({ provider: { name: 'Attila' } })
+  })
+})
