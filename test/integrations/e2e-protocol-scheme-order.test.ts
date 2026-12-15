@@ -85,7 +85,7 @@ it('the schemes that share an identity are one list the person orders: the first
       const before = await listed(page)
       check(`the page lists the three schemes, the installed one last (${before.join(' | ')})`, before.length === 3 && before[2] === `${NAME} ${SCHEME}://` && before.slice(0, 2).every((line) => /(ipfs|ipns):\/\/$/.test(line)))
       check('and says the first is the one taken at its word', (await page.locator('section.scheme-order').innerText()).includes('taken at its word'))
-      const title = (await page.locator('section.scheme-order .group-head').first().textContent())?.trim()
+      const title = (await page.locator('section.scheme-order h4.group-head').first().textContent())?.trim()
       check(`the group is titled by the name of its record type (${String(title)})`, title === 'IPFS content')
       await shoot(app, chrome, page, 'protocol-scheme-order-before')
 
