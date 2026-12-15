@@ -58,7 +58,7 @@ async function slowAccount () {
     installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
-  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow })
+  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow, firstLists: { onTheirWay: installed.firstReadsOnTheirWay, end: installed.firstReadsEnd } })
   /** The offer an open question would be drawn from now: the clock runs on in small steps until the wallet has given it, since how soon it asks the Account for its list is not the test's to say. */
   const offerNow = async () => {
     let done = false
@@ -113,5 +113,24 @@ describe('an installed Account whose first list comes in after the question was 
     expect(heard).not.toHaveBeenCalled()
     expect(first?.accounts).toBeUndefined()
     expect((await offerNow())?.accounts).toBeUndefined()
+  })
+
+  it('says its first list is on its way until it is in, and the offer made then names the Account', async () => {
+    const { connect, offerNow, give, service, triage } = await slowAccount()
+    const bare = createWalletConnect({ service, triage, connections: createConnections({ triage, log: () => {} }) })
+    expect(bare.firstListsEnd, 'a wallet built without the end of the first reads says nothing of them').toBeUndefined()
+
+    await offerNow()
+    const coming = connect.firstListsEnd?.()
+    expect(coming, 'the first list was asked for and has not come').toBeDefined()
+    let ended = false
+    void coming?.then(() => { ended = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ended).toBe(false)
+
+    await give()
+    expect(ended).toBe(true)
+    expect(connect.firstListsEnd?.(), 'the list is held now: nothing to wait for').toBeUndefined()
+    expect((await connect.offer(SITE, 'shop.example', ROWS, ASKED))?.accounts?.offers.map((choice) => choice.label)).toEqual(['Main account', 'Savings'])
   })
 })

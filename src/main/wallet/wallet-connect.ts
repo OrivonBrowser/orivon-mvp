@@ -69,6 +69,11 @@ export interface WalletConnect {
    * Only a question that is open listens, and while it does the wallet reads again an Account whose first list failed, so the listener is not one to keep. Absent, nothing is announced.
    */
   readonly onAccountsChange?: (listener: () => void) => () => void
+  /**
+   * Resolves once the first list of each installed Account whose first list is being read now has ended, as far as that read's own deadline, and is undefined when none is: the question about a wallet code
+   * waits for it before it is drawn, so the person is shown every Account that can answer. Never rejects. Absent, no question waits for an Account.
+   */
+  readonly firstListsEnd?: () => Promise<void> | undefined
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
   readonly offer: (principal: string, display: string, rows: readonly AskedRow[], facts: ConnectFacts) => Promise<ConnectOffer | undefined>
   /** What the person switched off for `principal` is not known (`Connections.marksUnknown`): the question has no answer that remembers, whether or not an offer comes, and nothing is answered unasked. */
@@ -81,6 +86,8 @@ export interface WalletConnectDeps extends ChoiceDeps {
   readonly notes?: ConnectNotes
   /** Says when an installed Account's list of accounts changed, and reads again the one whose first list failed while it is listened to (`WalletConnect.onAccountsChange`). */
   readonly accountsChanged?: (listener: () => void) => () => void
+  /** Whether the first list of an installed Account is being read now, and the end of those reads (`InstalledAccounts.firstReadsOnTheirWay`, `firstReadsEnd`): what `WalletConnect.firstListsEnd` is made from. */
+  readonly firstLists?: { readonly onTheirWay: () => boolean, readonly end: () => Promise<void> }
 }
 
 const SEPARATE_LABEL = 'Use a separate address for this site'
@@ -105,8 +112,10 @@ async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promis
 }
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
+  const { firstLists } = deps
   return {
     ...(deps.accountsChanged === undefined ? {} : { onAccountsChange: deps.accountsChanged }),
+    ...(firstLists === undefined ? {} : { firstListsEnd: () => firstLists.onTheirWay() ? firstLists.end() : undefined }),
     marksUnknown: (principal) => deps.connections.marksUnknown(principal),
     async offer (principal, display, rows, facts) {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
