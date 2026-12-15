@@ -10,6 +10,8 @@ import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../i
 import type { Integration } from '../../contracts/index.js'
 import { BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
+import { ownRowsOf } from './listed-origins.js'
+import type { ListedNames } from './listed-origins.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, isPackagePage, isPageKey, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
@@ -57,6 +59,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly relaunch: () => Promise<void>
   /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
   readonly systemApp?: SystemApp
+  /** What pairs a package name with the origin the build lists for it: a scheme the update adds to such a package joins after the browser's own claims and ahead of a person's (`ownRowsOf`). Absent, only a built-in row is the browser's own. */
+  readonly packageNames?: ListedNames
 }
 
 /** The rules of the moment of the write refuse what the person answered: thrown inside the write so everything written is put back, and the update is refused in these words. */
@@ -411,7 +415,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         if (!edit.ok) break
       }
       const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
-      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys, page })
+      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys, page }, ownRowsOf(deps.packageNames))
     }
     return edit
   })

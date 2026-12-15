@@ -3,10 +3,14 @@
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import type { PageList, PageRow } from './page-rows.js'
 import { recommendedLoadOrder } from './recommended-load.js'
 import type { CarriedList } from './recommended-load.js'
+import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
+import type { RevocationOf } from '../../integrations/claimed-schemes.js'
+import type { SchemeOrderGroup } from './page-rows.js'
 
 /** What the domain knows of the block lists of the Web3 Score providers. */
 export interface BlockListFacts {
@@ -60,4 +64,25 @@ export function withUnpacked (list: PageList, folderName: (origin: string) => st
 /** `list` with `recommendedLoad`: the load order's rows the browser itself recommends an order for, in the order a fresh profile holds them (`recommendedLoadOrder`). */
 export function withRecommendedLoad (list: PageList, entries: readonly IntegrationEntry[], packages: CarriedList | undefined): PageList {
   return { ...list, recommendedLoad: recommendedLoadOrder(entries, packages ?? {}) }
+}
+
+/**
+ * The schemes served now that declare one identity, grouped by it and kept where two or more share it, each group in the person's order (`claimedSchemes`): the order the first of which is taken at
+ * its word for that content. Read from the same claims the address table and every reader take, so the page shows what they use.
+ */
+export function schemeOrderOf (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): readonly SchemeOrderGroup[] {
+  const groups = new Map<string, SchemeOrderGroup['claims'][number][]>()
+  for (const claim of claimedSchemes(entries, revocationOf)) {
+    if (claim.identity === undefined) continue
+    const entry = entries.find((each) => each.id === claim.row && each.key === claim.scheme)
+    if (entry === undefined) continue
+    groups.set(claim.identity, [...(groups.get(claim.identity) ?? []), { id: claim.row, key: claim.scheme, name: listedName(entry, entries) }])
+  }
+  return [...groups].filter(([, claims]) => claims.length > 1).map(([identity, claims]) => ({ identity, name: recordTypeDefinition(identity)?.name ?? identity, claims }))
+}
+
+/** `list` with `schemeOrder` when two or more schemes served now share an identity; the same list otherwise. */
+export function withSchemeOrder (list: PageList, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): PageList {
+  const order = schemeOrderOf(entries, revocationOf)
+  return order.length === 0 ? list : { ...list, schemeOrder: order }
 }

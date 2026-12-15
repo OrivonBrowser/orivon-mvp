@@ -88,3 +88,18 @@ export function commit (entries: readonly IntegrationEntry[], type: IntegrationT
   for (const row of settled) if (!placed.has(row.id)) result.push(row)
   return result
 }
+
+/**
+ * `rows`, the rows of one exclusive key, with `taker` and `left` (the row it makes idle) in each other's place. In a one-list type a key's rows hold slots in the list, and what the person orders is the key's place there, so the row that
+ * serves the key now stands where the one it replaces stood: choosing another integration for a scheme never moves that scheme in the person's order, and never makes another scheme first.
+ */
+export function takingPlace (rows: readonly IntegrationEntry[], taker: IntegrationEntry, left: IntegrationEntry | undefined): readonly IntegrationEntry[] {
+  if (left === undefined || !ONE_LIST_TYPES.has(taker.type)) return rows
+  const from = rows.findIndex((member) => member.id === taker.id)
+  const to = rows.findIndex((member) => member.id === left.id)
+  if (from < 0 || to < 0) return rows
+  const next = [...rows]
+  next[from] = rows[to] as IntegrationEntry
+  next[to] = rows[from] as IntegrationEntry
+  return next
+}

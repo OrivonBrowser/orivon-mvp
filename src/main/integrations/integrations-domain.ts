@@ -7,6 +7,7 @@ import { SHA256_PATTERN } from '../../integrations/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
+import { moveServedClaim } from '../../integrations/claim-order.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, findEntry, groupOf, isDashboardChoice } from '../../integrations/registry-model.js'
@@ -46,7 +47,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, leftOutRows, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withKeptKeys, withRecommendedLoad, withVerified } from './row-decorators.js'
+import { withBlockLists, withKeptKeys, withRecommendedLoad, withSchemeOrder, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -223,7 +224,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withInStepRows(withKeptKeys(held, entries), entries, service.inStep.wordsOf)
-          const marked = withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages)
+          const marked = withSchemeOrder(withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages), entries, (row) => deps.revocationOf?.(row))
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
@@ -276,6 +277,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
           const toIndex = request.toIndex
           return change((entries) => moveInList(entries, ref, toIndex))
+        }
+        case 'moveClaim': {
+          // The place counts among the schemes served now that share the row's identity, as the page draws them.
+          const ref = refOf(request)
+          if (ref === undefined || !isPosition(request.toIndex)) return INVALID
+          const toIndex = request.toIndex
+          return change((entries) => moveServedClaim(entries, ref, toIndex, (row) => deps.revocationOf?.(row)))
         }
         case 'arrangeLoading': {
           // Modes and places for the rows named; a row the registry does not hold, and a mode the row does not allow, make the whole request fail.

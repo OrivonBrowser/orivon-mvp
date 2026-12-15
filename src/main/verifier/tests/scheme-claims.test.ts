@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { moveClaim } from '../../../integrations/claim-order.js'
+import { claimedSchemes } from '../../../integrations/claimed-schemes.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -41,6 +43,18 @@ function rig (...initial: Array<readonly IntegrationEntry[]>) {
 }
 
 describe('the schemes protocol integrations claim while the browser runs', () => {
+  it('reach the address table in the person\'s order of the schemes that share an identity, and again when the person moves one', () => {
+    const entries = [...seeded(installed(protocol('first', ['anet'], { identity: 'ipfs' }), 'anet'), installed(protocol('second', ['bnet'], { identity: 'ipfs' }), 'bnet'), installed(protocol('lone', ['lnet']), 'lnet'))]
+    const { addresses, sources } = rig(entries)
+    expect(addresses.claimedSchemes().map((claim) => claim.scheme)).toEqual(['anet', 'bnet', 'lnet'])
+    let heard = 0
+    addresses.onClaimsChanged(() => { heard += 1 })
+    const among = claimedSchemes(entries, () => undefined).filter((claim) => claim.identity === 'ipfs').map((claim) => ({ id: claim.row, key: claim.scheme }))
+    sources[0]?.change(accepted(moveClaim(entries, { id: installedId('second'), key: 'bnet' }, among, 0)))
+    expect(addresses.claimedSchemes().map((claim) => claim.scheme)).toEqual(['bnet', 'anet', 'lnet'])
+    expect(heard).toBe(1)
+  })
+
   it('are claimed at once for the rows already there, and served as a descriptor\'s scheme is', () => {
     const { addresses } = rig(rows('mynet', ['mynet'], { followsNames: true, loadingScreen: { title: 'Reading' } }))
     expect(addresses.servedUrl('mynet://thing/x')).toBe('https://mynet.orivon/thing/x')

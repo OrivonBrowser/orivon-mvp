@@ -240,6 +240,24 @@ export interface PageList {
   readonly unpacked?: { readonly on: boolean, readonly count: number }
   /** The ids of the load order's rows that the browser recommends an order for (its built-in rows and those of the packages the build carries), in the order a fresh profile holds them: what Restore puts back. Set by the domain, not by `pageList`. */
   readonly recommendedLoad?: readonly string[]
+  /** The schemes that share an identity, where two or more are served now: each group in the person's order, the first the one taken at its word. Set by the domain, not by `pageList`; absent when no identity is shared. */
+  readonly schemeOrder?: readonly SchemeOrderGroup[]
+}
+
+/** The schemes served now that declare one identity (the record type their addresses name), in the person's order; `name` is that record type's name as a person calls it, the identity itself when none has it. */
+export interface SchemeOrderGroup {
+  readonly identity: string
+  readonly name: string
+  readonly claims: readonly SchemeOrderClaim[]
+}
+
+/** One scheme of a `SchemeOrderGroup`: the row that serves it and the words the page draws it by. */
+export interface SchemeOrderClaim {
+  /** The row's id and key (its scheme), which a move names it by. */
+  readonly id: string
+  readonly key: string
+  /** The name the row is listed by. */
+  readonly name: string
 }
 
 export interface KeptSiteFacts {

@@ -7,7 +7,7 @@ import type { SchemeClaim } from '../protocols/scheme-claims.js'
 import { isReservedOrigin } from './reserved-origin.js'
 import { declarationIdOf, loadFactsOf } from './load-rows.js'
 import { isReservedScheme } from './reserved.js'
-import { activeFor } from './registry-model.js'
+import { activeFor, entriesOfType } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
 
 /** A claimed scheme and the registry row that answers it: `SchemeClaim` with the row's own id, before main makes a handle of it. */
@@ -38,17 +38,16 @@ export function listedName (entry: IntegrationEntry, entries: readonly Integrati
 export type RevocationOf = (entry: IntegrationEntry) => string | undefined
 
 /**
- * The scheme of each protocol row that is on, not revoked and not a scheme the browser or the internet keeps, in the order of the
- * rows. A scheme whose active row is revoked is claimed by nobody: one scheme, one row, never another row in its place.
+ * The scheme of each protocol row that is on, not revoked and not a scheme the browser or the internet keeps, in the person's order of the protocol rows
+ * (`claim-order.ts`), so among the schemes that share an identity the first listed is the first claim. A scheme whose active row is revoked is claimed by
+ * nobody: one scheme, one row, never another row in its place.
  */
 export function claimedSchemes (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedScheme[] {
   const claimed: ClaimedScheme[] = []
-  const seen = new Set<string>()
-  for (const entry of entries) {
-    if (entry.type !== 'protocol' || seen.has(entry.key)) continue
-    seen.add(entry.key)
+  for (const entry of entriesOfType(entries, 'protocol')) {
+    if (entry.state !== 'on') continue
     const active = activeFor(entries, 'protocol', entry.key)
-    if (active === undefined || revocationOf(active) !== undefined || isReservedScheme(active.key)) continue
+    if (active === undefined || active.id !== entry.id || revocationOf(active) !== undefined || isReservedScheme(active.key)) continue
     const declaration = active.declaration?.type === 'protocol' ? active.declaration : undefined
     claimed.push({
       scheme: active.key,

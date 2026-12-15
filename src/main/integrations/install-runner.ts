@@ -41,6 +41,7 @@ import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
 import type { Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
+import { ownRowsOf } from './listed-origins.js'
 import { liveOriginsOf } from './package-names.js'
 import { oweBeforePin } from './remove-integration.js'
 import { offerReplace } from './replace-offer.js'
@@ -253,6 +254,8 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   if (wasOwed && !dropped) return refused(notSaved())
   let written = false
   try {
+    // The package's name was kept above, so a package the build's list pairs with this site is told from a site's own claims as the rows are placed: it stands after the browser's own and ahead of a person's.
+    const own = ownRowsOf(deps.packageNames)
     const result = deps.integrations.change((rows) => {
       let edit: RegistryEdit = { ok: true, entries: rows }
       for (const input of items.flatMap((item) => item.entries)) {
@@ -261,7 +264,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
           edit = withAskEachTime(edit.entries, input.key)
           if (!edit.ok) break
         }
-        edit = add(edit.entries, startedBy(edit.entries, input, apps, deps.addedByBuild))
+        edit = add(edit.entries, startedBy(edit.entries, input, apps, deps.addedByBuild), own)
       }
       return edit
     })
