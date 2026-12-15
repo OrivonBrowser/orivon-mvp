@@ -22,12 +22,11 @@
       "privacy": "that you keep these files, and how much space they take"
     },
     "preview": {
-      "words": "Show you a preview of a site it keeps on this computer",
+      "words": "Open a preview of a site it keeps on this computer",
       "risk": 2,
       "section": "read",
-      "learns": "nothing: the browser alone answers this group, and a preview reads only files the site already keeps, in that site's own space on this computer",
-      "privacy": "that a preview of a folder it keeps opened on this computer, and nothing of what you do in it",
-      "coreAnswered": true
+      "learns": "the folder it asks to preview: the IPFS node page copies files the site already keeps, from that site's own space on this computer, and asks the network for nothing",
+      "privacy": "that a copy of a folder opens at an address only this browser serves, which anyone here holding it can open until the site lets the folder go; nothing is announced"
     },
     "inspect": {
       "words": "Look at how a site it keeps or builds on this computer runs: what it shows and the errors it reports",
@@ -325,9 +324,10 @@
         }
       ],
       "result": {
-        "kind": "boolean"
+        "kind": "string",
+        "maxLength": 128
       },
-      "deadlineMs": 15000,
+      "deadlineMs": 30000,
       "effect": "local"
     },
     "previewInspect": {

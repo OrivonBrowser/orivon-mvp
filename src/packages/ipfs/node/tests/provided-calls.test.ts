@@ -7,9 +7,12 @@ import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../../protocols/verifier-host/protocol.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
+import type { PublishGroup, PublishOutcome } from '../../publish-report.js'
 import { createAnnounced } from '../announce.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from '../imports.js'
 import type { Keeps } from '../keep.js'
+import { notKeptOf } from '../kept-copies.js'
+import type { KeptCopies } from '../kept-copies.js'
 import type { NamedReads } from '../named-reads.js'
 import { createProvided } from '../provided.js'
 import type { PublishOps } from '../publish.js'
@@ -33,7 +36,9 @@ const context = (partition: string | null = SPACE): IntegrationCallContext => ({
 
 const failed = (failure: 'refused' | 'limit' | 'unavailable' | 'not-found' | 'unverifiable', reason: string): CodeReply<never> => ({ ok: false, failure, reason })
 
-function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps>, announces?: readonly string[] } = {}): { page: ReturnType<typeof createProvided>, imports: ImportBook, lines: string[] } {
+const noted: Array<[PublishGroup, PublishOutcome]> = []
+
+function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps>, announces?: readonly string[], copies?: Pick<KeptCopies, 'make' | 'unpinned'> } = {}): { page: ReturnType<typeof createProvided>, imports: ImportBook, lines: string[] } {
   const lines: string[] = []
   const imports = new ImportBook({ log: (line) => { lines.push(line) }, error: (code, reason) => coded(code === 'invalid' ? 'invalid' : 'limit')(reason) })
   const reads = parts.reads as Reads | undefined
@@ -63,7 +68,7 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps>, announ
     unavailable: coded('unavailable'),
     unsent: coded('unavailable')
   })
-  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, announced, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable'), unsent: coded('unavailable') }), imports, lines }
+  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, announced, ...(parts.copies === undefined ? {} : { copies: parts.copies, notes: { noteRead: () => {}, note: (group: PublishGroup, outcome: PublishOutcome) => { noted.push([group, outcome]) } } }), refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable'), unsent: coded('unavailable') }), imports, lines }
 }
 
 /** The code and the words of the error a call ended with, or `answered`. */
@@ -218,6 +223,77 @@ describe('the functions of the node page', () => {
   })
 })
 
+describe('the preview of a folder a site keeps, answered by the node page', () => {
+  const ADDRESS = 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa'
+  const copiesOf = (reply: CodeReply<{ address: string }> | Error = { ok: true, address: ADDRESS }) => ({
+    make: vi.fn(async () => { if (reply instanceof Error) throw reply; return reply }),
+    unpinned: vi.fn(async () => {})
+  })
+
+  it('answers previewOpen of IPFS_0_2 and IPFS_0_3 with the address of a copy made in the caller\'s space, for a call that stays on the time the call has left', async () => {
+    const copies = copiesOf()
+    const { page } = pageOf({ copies })
+    expect(await page.IPFS_0_2.previewOpen!(context(), CID)).toBe(ADDRESS)
+    expect(await page.IPFS_0_3.previewOpen!(context(), CID)).toBe(ADDRESS)
+    expect(copies.make).toHaveBeenLastCalledWith(SPACE, CID, signal, undefined)
+    expect(Object.keys(page.IPFS_0_1)).not.toContain('previewOpen')
+    expect(Object.keys(page.IPFS_0_2)).toContain('previewOpen')
+    expect(Object.keys(page.IPFS_0_3)).toContain('previewOpen')
+  })
+
+  it('answers no previewOpen where the page was given no copies', () => {
+    const { page } = pageOf()
+    expect(Object.keys(page.IPFS_0_2)).not.toContain('previewOpen')
+    expect(Object.keys(page.IPFS_0_3)).not.toContain('previewOpen')
+  })
+
+  it('refuses text that is no content id and a call that carries no space as invalid, asking the copies nothing', async () => {
+    const copies = copiesOf()
+    const { page } = pageOf({ copies })
+    for (const bad of ['not a content id', '', 42, null, undefined, 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG']) {
+      expect(await told(async () => await page.IPFS_0_2.previewOpen!(context(), bad)), String(bad)).toMatchObject({ code: 'invalid' })
+    }
+    expect(await told(async () => await page.IPFS_0_2.previewOpen!(context(null), CID))).toMatchObject({ code: 'invalid', message: 'a node keeps content only in the space of a site that asks' })
+    expect(copies.make).not.toHaveBeenCalled()
+  })
+
+  it('tells a folder the caller does not keep as invalid, a limit as limit and a node that did not answer as unavailable', async () => {
+    const notKept = Object.assign(failed('refused', 'the site keeps no such folder'), { notKept: true as const })
+    expect(notKeptOf(notKept)).toBe(true)
+    expect(await told(async () => await pageOf({ copies: copiesOf(notKept) }).page.IPFS_0_2.previewOpen!(context(), CID))).toMatchObject({ code: 'invalid' })
+    expect(await told(async () => await pageOf({ copies: copiesOf(failed('limit', 'the folder holds more than 8192 blocks')) }).page.IPFS_0_2.previewOpen!(context(), CID))).toMatchObject({ code: 'limit' })
+    expect(await told(async () => await pageOf({ copies: copiesOf(failed('unavailable', NODE_DOWN_WORDS)) }).page.IPFS_0_2.previewOpen!(context(), CID))).toEqual({ code: 'unavailable', message: NODE_DOWN_WORDS })
+    expect(await told(async () => await pageOf({ copies: copiesOf(new Error('boom')) }).page.IPFS_0_2.previewOpen!(context(), CID))).toMatchObject({ message: 'boom' })
+  })
+
+  it('counts each opening by how it ended, under the previews group and by closed word only', async () => {
+    noted.length = 0
+    const notKept = Object.assign(failed('refused', 'the site keeps no such folder'), { notKept: true as const })
+    await told(async () => await pageOf({ copies: copiesOf() }).page.IPFS_0_2.previewOpen!(context(), CID))
+    await told(async () => await pageOf({ copies: copiesOf(notKept) }).page.IPFS_0_2.previewOpen!(context(), CID))
+    await told(async () => await pageOf({ copies: copiesOf() }).page.IPFS_0_2.previewOpen!(context(), 'nonsense'))
+    await told(async () => await pageOf({ copies: copiesOf(failed('limit', 'x')) }).page.IPFS_0_2.previewOpen!(context(), CID))
+    await told(async () => await pageOf({ copies: copiesOf(failed('unavailable', 'x')) }).page.IPFS_0_2.previewOpen!(context(), CID))
+    await told(async () => await pageOf({ copies: copiesOf(failed('unverifiable', 'x')) }).page.IPFS_0_2.previewOpen!(context(), CID))
+    await told(async () => await pageOf({ copies: copiesOf(new Error('boom')) }).page.IPFS_0_2.previewOpen!(context(), CID))
+    expect(noted).toEqual([['previews', 'ok'], ['previews', 'not-kept'], ['previews', 'invalid'], ['previews', 'limit'], ['previews', 'unavailable'], ['previews', 'failed'], ['previews', 'failed']])
+  })
+
+  it('tells the copies a pin was let go of once the node did it, and tells them nothing of one it did not let go of', async () => {
+    const copies = copiesOf()
+    const pin = vi.fn(async (): Promise<CodeReply<{ pin: { cid: string } }>> => ({ ok: true, pin: { cid: CID } }))
+    const { page } = pageOf({ copies, keeps: { pin } })
+    expect(await page.IPFS_0_2.unpin!(context(), CID)).toBe(true)
+    expect(copies.unpinned).toHaveBeenCalledWith(SPACE, CID)
+    copies.unpinned.mockClear()
+    pin.mockImplementation(async () => failed('not-found', 'no such pin') as never)
+    expect(await page.IPFS_0_2.unpin!(context(), CID)).toBe(false)
+    pin.mockImplementation(async () => failed('unavailable', 'down') as never)
+    expect(await told(async () => await page.IPFS_0_2.unpin!(context(), CID))).toMatchObject({ code: 'unavailable' })
+    expect(copies.unpinned).not.toHaveBeenCalled()
+  })
+})
+
 /** An import made whole: its three steps, the CAR in chunks. */
 async function importWhole (page: ReturnType<typeof createProvided>, id = 'folder', bytes = car, as = context()): Promise<unknown> {
   await page.IPFS_0_2.importBegin!(as, id, bytes.length)
@@ -304,14 +380,17 @@ describe('the import of a folder by the node page', () => {
     if (module === undefined) throw new Error('IPFS_0_2 is not an official module')
     const importCar = vi.fn(async () => imported)
     const pins = vi.fn(async () => ({ ok: true as const, pins: [{ cid: GOOD_ROOT }] }))
-    const { page } = pageOf({ reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1') }, keeps: { pins, importCar } })
+    const make = vi.fn(async () => ({ ok: true as const, address: 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa' }))
+    const { page } = pageOf({ reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1') }, keeps: { pins, importCar }, copies: { make, unpinned: async () => {} } })
     const report = await runConformance(module, async (fn, args) => {
       const answer = page.IPFS_0_2[fn]
       if (answer === undefined) throw coded('unavailable')('no provider can answer this call now')
       return await answer(context(null), ...args)
     })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 8, passed: 8, skipped: 18 })
+    // The vector of previewOpen runs now that the node page answers it: a text that is no content id is refused before any copy is made.
+    expect(report).toMatchObject({ ran: 9, passed: 9, skipped: 17 })
+    expect(make).not.toHaveBeenCalled()
     expect(importCar).not.toHaveBeenCalled()
     expect(pins).not.toHaveBeenCalled()
   })
@@ -345,7 +424,8 @@ describe('the import of a folder by the node page', () => {
       Buffer.from(bytes).toString('hex') === GOOD_CAR ? imported : failed('refused', 'the node would not take that CAR'))
     const { page } = pageOf({
       reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1'), stat: async () => ({ ok: true as const, kind: 'file' as const, size: 1 }) },
-      keeps: { pins: async () => ({ ok: true as const, pins: [] }), importCar }
+      keeps: { pins: async () => ({ ok: true as const, pins: [] }), importCar },
+      copies: { make: async () => { throw new Error('a refused text asks no copy') }, unpinned: async () => {} }
     })
     const report = await runConformance(module, async (fn, args) => {
       const answer = page.IPFS_0_2[fn]
@@ -353,7 +433,7 @@ describe('the import of a folder by the node page', () => {
       return await answer(context(), ...args)
     }, { includeLive: true })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 23, passed: 23, skipped: 3 })
+    expect(report).toMatchObject({ ran: 24, passed: 24, skipped: 2 })
     expect(importCar).toHaveBeenCalledTimes(2)
   })
 

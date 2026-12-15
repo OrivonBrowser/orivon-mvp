@@ -5,7 +5,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { carOf } from '../../../protocols/ipfs/car-write.js'
-import type { InspectAsk, InspectFolderAsk, PreviewAsk } from '../../preview/preview-ports.js'
+import type { InspectAsk, InspectFolderAsk } from '../../preview/preview-ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
 import { createIpfsPreviewProvider } from '../builtin-providers/ipfs-preview.js'
 import { createCallTracker } from '../call-tracker.js'
@@ -15,6 +15,7 @@ const CODE = 'IPFS_0_2'
 const SITE = 'https://site.example'
 const ROOT = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
 const never = new AbortController().signal
+const ADDRESS = 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa'
 
 const ipfs = OFFICIAL_MODULES.find((module) => module.code === CODE) as StandardModule
 
@@ -28,7 +29,7 @@ function integration () {
     codes: [CODE],
     async call (_code, fn) {
       asked.push(fn)
-      return fn === 'previewOpen' ? true : new Uint8Array([1])
+      return fn === 'previewOpen' ? ADDRESS : new Uint8Array([1])
     }
   }
   return { provider, asked }
@@ -52,40 +53,21 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 }
 
 describe('IPFS_0_2 preview group', () => {
-  it('is answered by the browser: it is a group of its own that only core providers answer, and the read and store groups are not', () => {
+  it('is no group the browser answers: an installed provider of IPFS_0_2 is asked for previewOpen and the browser\'s own provider is not', async () => {
     const registry = createStandardRegistry([ipfs]).asView()
-    expect(registry.isCoreAnswered(CODE, 'preview')).toBe(true)
-    expect(registry.isCoreAnswered(CODE, 'read')).toBe(false)
-    expect(registry.isCoreAnswered(CODE, 'store')).toBe(false)
+    expect(registry.isCoreAnswered(CODE, 'preview')).toBe(false)
     expect(ipfs.functions['previewOpen']?.group).toBe('preview')
-  })
-
-  it('never asks an installed provider that declares IPFS_0_2 for previewOpen, and asks the browser\'s own', async () => {
     const other = integration()
-    const asked: PreviewAsk[] = []
-    const env: BuiltinEnvironment = { now: Date.now, partiesOf: () => ({ caller: SITE, sender: 4 }), routedApp: () => false, previews: async (ask) => { asked.push(ask); return { ok: true } } }
+    const env: BuiltinEnvironment = { now: Date.now, partiesOf: () => ({ caller: SITE, sender: 4 }), routedApp: () => false }
     const router = setup({ ordinary: [other.provider], core: [createIpfsPreviewProvider(env)] })
-    await expect(router.call(useCall('previewOpen', [ROOT]), never)).resolves.toBe(true)
-    expect(asked).toHaveLength(1)
-    expect(other.asked).toEqual([])
-    // The groups an integration may answer are still its own.
-    await router.call(useCall('get', [ROOT]), never)
-    expect(other.asked).toEqual(['get'])
+    await expect(router.call(useCall('previewOpen', [ROOT]), never)).resolves.toBe(ADDRESS)
+    expect(other.asked).toEqual(['previewOpen'])
   })
 
-  it('is unavailable when only an installed provider offers IPFS_0_2, which is never asked', async () => {
-    const other = integration()
-    const router = setup({ ordinary: [other.provider], core: [] })
-    expect(await failure(router.call(useCall('previewOpen', [ROOT]), never))).toBe('unavailable')
-    expect(other.asked).toEqual([])
-  })
-
-  it('is unavailable from the browser\'s own provider where no preview can be shown, and an installed provider is still not asked', async () => {
-    const other = integration()
+  it('is unavailable when no installed provider offers IPFS_0_2, whatever the browser\'s own providers answer', async () => {
     const env: BuiltinEnvironment = { now: Date.now, partiesOf: () => ({ caller: SITE }), routedApp: () => false }
-    const router = setup({ ordinary: [other.provider], core: [createIpfsPreviewProvider(env)] })
+    const router = setup({ ordinary: [], core: [createIpfsPreviewProvider(env)] })
     expect(await failure(router.call(useCall('previewOpen', [ROOT]), never))).toBe('unavailable')
-    expect(other.asked).toEqual([])
   })
 })
 

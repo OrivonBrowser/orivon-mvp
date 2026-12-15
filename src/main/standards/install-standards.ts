@@ -65,7 +65,7 @@ export interface InstallStandardsInputs {
   readonly profileFolder?: string
   /** The windows, for the question a site's spent daily limit puts to the person over the tab it began in; without it such a call is refused at once. */
   readonly windows?: Pick<WindowRegistry, 'findOwner'>
-  /** Shows a folder a site keeps in a preview tab, and runs one it keeps or hands in in a view nobody sees; without it `previewOpen`, `previewInspect` and `previewInspectFolder` are unavailable. */
+  /** Runs a folder a site keeps or hands in in a view nobody sees; without it `previewInspect` and `previewInspectFolder` are unavailable. */
   readonly previews?: PreviewAccess
   /** The settings file, for the settings a packet's listing says its page takes over once; without it no setting is lent. */
   readonly settings?: RetiredSettingsPort
@@ -103,7 +103,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
-    ...(previews !== undefined && { previews, inspections: previews.inspect, folderInspections: previews.inspectFolder }),
+    ...(previews !== undefined && { inspections: previews.inspect, folderInspections: previews.inspectFolder }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)

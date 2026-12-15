@@ -21,10 +21,15 @@ import { SPACE, canonicalCid, codeFailure, readSiteFile } from './read.js'
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-/** The node pins one DAG at a time for every space and answers 429 to a second, so a site that loops pins of content nobody serves would keep the others' pins from ever reaching it. A space has one pin running or waiting, and spaces are served in the order they asked. */
+/**
+ * The node pins one DAG at a time for every space and answers 429 to a second, so a site that loops pins of content nobody serves would keep the others' pins from ever reaching it. A space has one pin running or waiting, and spaces are served in the order they asked.
+ * A space is also held (`hold`) by whatever reads the blocks its pins keep, so that no pin of it is let go of while they are read.
+ */
 export class PinTurns {
   private readonly slot = new Slots(1)
   private readonly queued = new Set<string>()
+  /** For each space held, the end of the last hold asked for it: what the next waits for. */
+  private readonly holds = new Map<string, Promise<void>>()
 
   /** The result of `pin`, run in `space`'s turn; undefined when the space already has a pin running or waiting. Gives up its place in the queue when `signal` aborts. */
   async run (space: string, pin: () => Promise<Response>, signal: AbortSignal): Promise<Response | undefined> {
@@ -34,6 +39,19 @@ export class PinTurns {
       return await this.slot.run(pin, signal)
     } finally {
       this.queued.delete(space)
+    }
+  }
+
+  /** The result of `work`, run once every earlier hold of `space` has ended and holding the space until it ends: a pin let go of (`pin` with `unpin`) waits for it, as it waits for the holds asked before it. */
+  async hold<T> (space: string, work: () => Promise<T>): Promise<T> {
+    const before = this.holds.get(space) ?? Promise.resolve()
+    const mine = before.then(work)
+    const end = mine.then(() => undefined, () => undefined)
+    this.holds.set(space, end)
+    try {
+      return await mine
+    } finally {
+      if (this.holds.get(space) === end) this.holds.delete(space)
     }
   }
 }
@@ -182,6 +200,8 @@ export interface Keeps {
   readonly importCar: (space: string, bytes: Uint8Array, cancelled?: AbortSignal) => Promise<CodeReply<{ imported: IpfsImport }>>
   readonly pin: (space: string, cid: string, unpin: boolean, cancelled?: AbortSignal, deadlineMs?: number) => Promise<CodeReply<{ pin: IpfsPin }>>
   readonly pins: (space: string, cancelled?: AbortSignal) => Promise<CodeReply<{ pins: readonly IpfsPin[] }>>
+  /** `work`, run while no pin of `space` is let go of, and holding the space until it ends: what reads the blocks the space's pins keep. A pin let go of in the meantime waits, in this one book of turns. */
+  readonly hold: <T>(space: string, work: () => Promise<T>) => Promise<T>
 }
 
 export function createKeeps (deps: KeepDeps): Keeps {
@@ -252,8 +272,8 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (full !== undefined) return full
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
-        // Only a pin takes the node's one pin slot; letting go of one does not wait for it.
-        const response = unpin ? await send() : await pinTurns.run(space, send, ready.signal)
+        // Only a pin takes the node's one pin slot; letting go of one does not wait for it, but waits for a read of the blocks of the space's pins that holds the space.
+        const response = unpin ? await pinTurns.hold(space, send) : await pinTurns.run(space, send, ready.signal)
         if (response === undefined) return fail('limit', 'this site already has a pin running or waiting: the node pins one thing at a time, and a site has one turn')
         if (!response.ok) return unpin ? await statusFailure(response, 'the content') : await pinFailure(response)
         if (unpin) { await response.body?.cancel(); return { ok: true, pin: { cid } } }
@@ -281,6 +301,8 @@ export function createKeeps (deps: KeepDeps): Keeps {
       } catch (error) {
         return codeFailure(error)
       }
-    }
+    },
+
+    hold: async (space, work) => await pinTurns.hold(space, work)
   }
 }
