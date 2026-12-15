@@ -10,7 +10,6 @@ import { createCredentialVault } from '../../../../main/standards/model-provider
 import { MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
 import { createFeedKeys, feedIdOf } from '../feed-keys.js'
 import type { FeedVault } from '../feed-keys.js'
-import { readOf } from '../page-vault.js'
 
 const SITE = 'code:https://garden.example'
 const OTHER = 'code:https://shop.example'
@@ -213,7 +212,7 @@ describe('a record this version cannot read', () => {
   })
 
   it('is also unreadable when the secret store holds it and will not give it back', async () => {
-    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, ids: () => [feedIdOf(SITE, 'site')] }
+    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'unreadable' }), ids: () => [feedIdOf(SITE, 'site')] }
     const keys = createFeedKeys(vault)
     expect((await keys.find(SITE, 'site')).state).toBe('unreadable')
     expect((await keys.create(SITE, 'site')).state).toBe('unreadable')
@@ -238,7 +237,7 @@ describe('a record this version cannot read', () => {
     const vault: FeedVault = {
       ...inner,
       put: async (id, secret) => { const kept = await inner.put(id, secret); armed = kept; return kept },
-      read: async (id) => armed ? { state: 'refused' } : await readOf(inner, id)
+      read: async (id) => armed ? { state: 'refused' } : await inner.read(id)
     }
     const keys = createFeedKeys(vault)
     const made = await keys.create(SITE, 'site')

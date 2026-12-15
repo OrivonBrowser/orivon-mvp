@@ -13,11 +13,23 @@ export const MAX_SECRET = 16_384
 const FILE_VERSION = 1
 const CONNECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
+/**
+ * What one read of a secret found: the secret; none kept; a read the system keyring did not answer just now, which is asked again later;
+ * or a secret that is kept and cannot be opened (the keyring answers and cannot decrypt it, or the file that holds the secrets could not be read).
+ */
+export type CredentialRead =
+  | { readonly state: 'ok', readonly secret: string }
+  | { readonly state: 'none' }
+  | { readonly state: 'refused' }
+  | { readonly state: 'unreadable' }
+
 export interface CredentialVault {
   /** Keeps `secret` for the connection `id`, replacing what was there. False when it could not be kept. */
   put (id: string, secret: string): Promise<boolean>
-  /** The secret of `id`, or undefined when there is none or it cannot be read. */
+  /** The secret of `id`, or undefined when there is none or it cannot be read (`read` tells the cases apart). */
   get (id: string): Promise<string | undefined>
+  /** What a read of `id` found. It returns the secret exactly when `get` does, and says why `get` returned none. */
+  read (id: string): Promise<CredentialRead>
   /** Forgets the secret of `id`, in memory and on disk. Rejects when the file could not be updated, and the secret is then still kept. */
   remove (id: string): Promise<void>
   /** Whether a secret is kept for `id`. */
@@ -67,6 +79,28 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
 
   const canPersist = async (): Promise<boolean> => loaded.status !== 'unreadable' && hasRealKeyring(storage, options.platform) && await storage.isAsyncEncryptionAvailable()
 
+  /** Whether the keyring answers now: a decryption that fails while it does not is a read to ask again, not a secret that cannot be opened. */
+  async function keyringAnswers (): Promise<boolean> {
+    try {
+      return await storage.isAsyncEncryptionAvailable()
+    } catch {
+      return false
+    }
+  }
+
+  async function read (id: string): Promise<CredentialRead> {
+    const memory = session.get(id)
+    if (memory !== undefined) return { state: 'ok', secret: memory }
+    const cipher = sealed.get(id)
+    if (cipher === undefined) return { state: loaded.status === 'unreadable' ? 'unreadable' : 'none' }
+    try {
+      return { state: 'ok', secret: (await storage.decryptStringAsync(Buffer.from(cipher, 'base64'))).result }
+    } catch {
+      console.error('[models] the system keyring could not decrypt a stored key')
+      return { state: await keyringAnswers() ? 'unreadable' : 'refused' }
+    }
+  }
+
   /** Writes the whole file after the writes before it, so two changes land in the order they were made. */
   async function save (): Promise<void> {
     const next = writing.then(() => {
@@ -102,17 +136,10 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
         return false
       }
     },
+    read,
     async get (id) {
-      const memory = session.get(id)
-      if (memory !== undefined) return memory
-      const cipher = sealed.get(id)
-      if (cipher === undefined) return undefined
-      try {
-        return (await storage.decryptStringAsync(Buffer.from(cipher, 'base64'))).result
-      } catch {
-        console.error('[models] the system keyring could not decrypt a stored key')
-        return undefined
-      }
+      const found = await read(id)
+      return found.state === 'ok' ? found.secret : undefined
     },
     async remove (id) {
       session.delete(id)

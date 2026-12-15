@@ -12,8 +12,8 @@ const MOST_RECORDS = 4096
 
 export interface FeedCarry {
   /**
-   * Keeps what the file holds. `carried`: every record is held now, as the file has it. `collided`: the others are held, and a feed the page held with another key is left as it is, so the file is not to be
-   * confirmed. `failed`: none was kept.
+   * Keeps what the file holds. `carried`: every record is held now, as the file has it. `collided`: the others are held, and a feed the page held with another key (or one it could not be asked about just now) is
+   * left as it is, so the file is not to be confirmed. `failed`: none was kept.
    */
   readonly keep: (text: string) => Promise<'carried' | 'collided' | 'failed'>
   /** Takes back the records the last `keep` wrote. */
@@ -22,7 +22,7 @@ export interface FeedCarry {
 
 /** What the carry is given: where the feeds are kept, what opens them, and who is told how many feeds were left in the earlier file because the page held another under the same id and label. */
 export interface FeedCarryDeps {
-  readonly vault: Pick<PageVault, 'put' | 'get' | 'has' | 'remove' | 'persistent' | 'ready'>
+  readonly vault: Pick<PageVault, 'put' | 'read' | 'has' | 'remove' | 'persistent' | 'ready'>
   readonly secrets: SecretsApi | undefined
   readonly left?: (count: number) => void
 }
@@ -51,16 +51,21 @@ export function createFeedCarry (deps: FeedCarryDeps): FeedCarry {
         const opened: Array<[string, string]> = []
         for (const [id, sealed] of listed) opened.push([id, new TextDecoder('utf-8', { fatal: true }).decode(await secrets.decrypt(fromBase64(sealed as string)))])
         let left = 0
+        let unsure = false
         for (const [id, record] of opened) {
           if (deps.vault.has(id)) {
-            if (!isCount(id) && await deps.vault.get(id) !== record) left += 1
+            if (isCount(id)) continue
+            const held = await deps.vault.read(id)
+            // A read nobody answered tells nothing of what the page holds: it is not a feed left, and the file is not confirmed, so the browser keeps its record and offers it again.
+            if (held.state === 'refused') unsure = true
+            else if (held.state !== 'ok' || held.secret !== record) left += 1
             continue
           }
           if (!await deps.vault.put(id, record)) throw new Error('a record could not be kept')
           written.push(id)
         }
         if (left > 0) deps.left?.(left)
-        return left > 0 ? 'collided' : 'carried'
+        return left > 0 || unsure ? 'collided' : 'carried'
       } catch {
         await undo()
         return 'failed'

@@ -130,7 +130,7 @@ describe('the writes a caller may stamp on a batch in a day', () => {
   })
 
   it('are not read from a record the secret store holds and will not give back', async () => {
-    const vault: LimitVault = { ...sealedVault(), has: () => true, get: async () => undefined }
+    const vault: LimitVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'unreadable' }) }
     expect(await createFeedLimits(vault).stamp(SITE, BATCH, NOW)).toBe('unreadable')
   })
 

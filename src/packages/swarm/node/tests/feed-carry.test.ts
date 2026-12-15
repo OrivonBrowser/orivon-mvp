@@ -98,6 +98,41 @@ describe('keeping the feeds an earlier version made, in the page', () => {
     expect(vault.has(feedIdOf(SITE, 'blog'))).toBe(false)
   })
 
+  it('does not count a feed it could not read as one left, and does not confirm the file: the browser keeps its record and offers it again', async () => {
+    const vault = vaultOf()
+    await vault.ready()
+    const held = feedIdOf(SITE, 'main')
+    const other = feedIdOf(SITE, 'blog')
+    await vault.put(held, RECORD)
+    await vault.put(other, '{"v":1,"key":"44","later":true}')
+    let refusing = true
+    const reading = { ...vault, read: async (id: string) => refusing && id === held ? { state: 'refused' as const } : await vault.read(id) }
+    const left = vi.fn()
+    const carry = createFeedCarry({ vault: reading, secrets, left })
+    expect(await carry.keep(fileOf({ [held]: RECORD }))).toBe('collided')
+    expect(left).not.toHaveBeenCalled()
+    expect(await vault.get(held)).toBe(RECORD)
+    // A feed the page does hold with another key is still counted left, beside one that could not be read.
+    expect(await carry.keep(fileOf({ [held]: RECORD, [other]: RECORD }))).toBe('collided')
+    expect(left).toHaveBeenCalledExactlyOnceWith(1)
+    // Once the read answers, the same file with the same contents is held already and is confirmed.
+    refusing = false
+    left.mockClear()
+    expect(await carry.keep(fileOf({ [held]: RECORD }))).toBe('carried')
+    expect(left).not.toHaveBeenCalled()
+  })
+
+  it('counts a feed the page holds and cannot open as left, since its record is the browser\'s only copy of that key', async () => {
+    const vault = vaultOf()
+    await vault.ready()
+    const held = feedIdOf(SITE, 'main')
+    await vault.put(held, RECORD)
+    const left = vi.fn()
+    const carry = createFeedCarry({ vault: { ...vault, read: async () => ({ state: 'unreadable' }) }, secrets, left })
+    expect(await carry.keep(fileOf({ [held]: RECORD }))).toBe('collided')
+    expect(left).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
   it('holds a record the page already has with the same contents as carried, and a site\'s count of writes the page already has as its own, with nothing left', async () => {
     const vault = vaultOf()
     await vault.ready()

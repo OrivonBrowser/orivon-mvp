@@ -1,7 +1,7 @@
 // The secrets the publisher keeps for the sites it serves (a feed's key, the count of a site's writes, the token of the node the person named), sealed by the package's `secrets` and kept as ciphertext in the
 // page's own storage. It has the surface the publisher's records were written against (`get`, `put`, `has`, `remove`, `ids`, `persistent`), so those files change only in where they take it from. With no
-// keyring (or in a private session, which seals nothing) a secret lives for this run only: `put` answers true, `persistent` says false, and nothing is written to the storage. Plain TypeScript for a
-// Chromium page; no Electron and no Node.
+// keyring (or in a private session, which seals nothing) a secret lives for this run only: `put` answers true, `persistent` says false, and nothing is written to the storage. While the browser will not say
+// whether a keyring seals, `put` answers false and `persistent` false, and the question is asked again at the next call. Plain TypeScript for a Chromium page; no Electron and no Node.
 import type { PageStore } from '../integration/page-store.js'
 import type { SecretsApi } from '../node/secret.js'
 
@@ -11,7 +11,10 @@ export const VAULT_PATH_PREFIX = 'vault/'
 /** Ids are hashes the records make, so no id names a site, a label or a node: the only text an id may hold. */
 const ID = /^[A-Za-z0-9._-]{1,128}$/
 
-/** What one read of the vault found: the secret; none kept; a read the browser refused, which is asked again once it has gone quiet; or a secret that is kept and cannot be opened. */
+/**
+ * What one read of the vault found: the secret; none kept; a read the browser or the store did not answer (refused for asking too much at once, timed out, failed), which is asked again once it has gone quiet;
+ * or a secret that is kept and cannot be opened (the browser says the bytes are not its own, or what it opened is no text).
+ */
 export type VaultRead =
   | { readonly state: 'ok', readonly secret: string }
   | { readonly state: 'none' }
@@ -19,11 +22,11 @@ export type VaultRead =
   | { readonly state: 'unreadable' }
 
 export interface PageVault {
-  /** Keeps `secret` for `id`, replacing what was there. False when it could not be kept as asked: the secret is then not held at all. */
+  /** Keeps `secret` for `id`, replacing what was there. False when it could not be kept as asked, which includes a keyring the browser would not be asked about just now: the secret is then not held at all. */
   put: (id: string, secret: string) => Promise<boolean>
   /** The secret of `id`, or undefined when there is none or it cannot be opened (`read` tells the cases apart). */
   get: (id: string) => Promise<string | undefined>
-  /** What a read of `id` found. A decryption the browser answered `limit` (it was asked for too much at once) is `refused`, never `unreadable`: the record is not the trouble. */
+  /** What a read of `id` found. Only a decryption the browser answers `invalid`, and a plain text that is not text, is `unreadable`: any other failure to read is `refused`, since the record is then not known to be the trouble. */
   read: (id: string) => Promise<VaultRead>
   /** Forgets the secret of `id`. Rejects when the store could not be updated, and the secret is then still kept. */
   remove: (id: string) => Promise<void>
@@ -31,20 +34,10 @@ export interface PageVault {
   has: (id: string) => boolean
   /** The id of every secret kept, in this run or in the store. */
   ids: () => readonly string[]
-  /** Whether secrets outlive this run: a keyring seals them and the store holds the ciphertext. */
+  /** Whether secrets outlive this run: a keyring seals them and the store holds the ciphertext. False while the browser will not say whether a keyring seals; the question is asked again at the next call. */
   persistent: () => Promise<boolean>
   /** Reads which ids the store holds; the vault answers `has` and `ids` only once it resolved. */
   ready: () => Promise<void>
-}
-
-/** A vault as the feed records read it: through `read` where the vault tells a refused read from an unreadable record, else through `get` and `has`, where a secret that is kept and does not come back is unreadable. */
-export type ReadableVault = Pick<PageVault, 'get' | 'has'> & Partial<Pick<PageVault, 'read'>>
-
-export async function readOf (vault: ReadableVault, id: string): Promise<VaultRead> {
-  if (vault.read !== undefined) return await vault.read(id)
-  const had = vault.has(id)
-  const secret = await vault.get(id)
-  return secret !== undefined ? { state: 'ok', secret } : { state: had ? 'unreadable' : 'none' }
 }
 
 export interface PageVaultOptions {
@@ -67,10 +60,21 @@ export function createPageVault ({ store, secrets, session = false, prefix = VAU
   const sealed = new Set<string>()
   const pathOf = (id: string): string => `${prefix}${id}`
   let sealing: Promise<boolean> | undefined
-  const canSeal = async (): Promise<boolean> => {
+  /**
+   * Whether a keyring seals, as the browser answered; `refused` while it would not answer. An answer is kept for the run, a refusal never: the question is asked again at the next call, so one refusal
+   * (the browser's budget of calls) does not decide for every later secret.
+   */
+  const canSeal = async (): Promise<boolean | 'refused'> => {
     if (session || secrets === undefined) return false
-    sealing ??= secrets.available().catch(() => false)
-    return await sealing
+    let asking: Promise<boolean> | undefined
+    try {
+      asking = sealing ?? secrets.available()
+      sealing = asking
+      return await asking
+    } catch {
+      if (asking !== undefined && sealing === asking) sealing = undefined
+      return 'refused'
+    }
   }
   let loaded: Promise<void> | undefined
   const ready = async (): Promise<void> => {
@@ -82,11 +86,24 @@ export function createPageVault ({ store, secrets, session = false, prefix = VAU
     if (held !== undefined) return { state: 'ok', secret: held }
     if (!sealed.has(id)) return { state: 'none' }
     if (secrets === undefined) return { state: 'unreadable' }
+    let ciphertext: Uint8Array | undefined
     try {
-      const ciphertext = await store.get(pathOf(id))
-      return ciphertext === undefined ? { state: 'unreadable' } : { state: 'ok', secret: decoder.decode(await secrets.decrypt(ciphertext)) }
+      ciphertext = await store.get(pathOf(id))
+    } catch {
+      return { state: 'refused' }
+    }
+    if (ciphertext === undefined) return { state: 'unreadable' }
+    let opened: Uint8Array
+    try {
+      opened = await secrets.decrypt(ciphertext)
     } catch (error) {
-      return { state: (error as { code?: unknown } | null)?.code === 'limit' ? 'refused' : 'unreadable' }
+      // Only the browser's `invalid` says the bytes are not its own; a limit, a timeout, a lost call or a locked keyring says nothing of the record.
+      return { state: (error as { code?: unknown } | null)?.code === 'invalid' ? 'unreadable' : 'refused' }
+    }
+    try {
+      return { state: 'ok', secret: decoder.decode(opened) }
+    } catch {
+      return { state: 'unreadable' }
     }
   }
   return {
@@ -94,10 +111,13 @@ export function createPageVault ({ store, secrets, session = false, prefix = VAU
     read,
     has: (id) => inMemory.has(id) || sealed.has(id),
     ids: () => [...new Set([...inMemory.keys(), ...sealed])],
-    persistent: async () => await canSeal(),
+    persistent: async () => await canSeal() === true,
     put: async (id, secret) => {
       if (!ID.test(id)) return false
-      if (!await canSeal() || secrets === undefined) {
+      const seals = await canSeal()
+      // A keyring the browser would not be asked about just now may seal: a secret kept for this run only here would be lost at the next start without the caller knowing, so it is not kept, and the caller asks again.
+      if (seals === 'refused') return false
+      if (!seals || secrets === undefined) {
         inMemory.set(id, secret)
         return true
       }
