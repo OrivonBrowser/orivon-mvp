@@ -16,6 +16,7 @@ import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
+import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -141,6 +142,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
+        // Before the bind, as a listener's (./net-listen.ts): an origin at its allowance opens no socket it must then release (`acquire` stays the authority).
+        assertSocketRoom(handleTable, key, socketAllowance(key))
         bound = await deps.bind(ranges, signal, scope, taken)
       } catch (error) {
         throw mapIoError(error, 'net')

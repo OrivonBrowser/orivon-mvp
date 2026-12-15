@@ -165,6 +165,34 @@ describe('a held port goes through every check of a bind as any port does', () =
     }
   })
 
+  it('reads the held set once for a bind that asks about many ports, and again for the next bind', async () => {
+    const held = new Set([DECLARED])
+    const snapshot = vi.fn((caller: string) => { const read = new Set(held); return (port: number): boolean => read.has(port) && caller !== NODE })
+    const live = vi.fn((port: number, caller: string) => held.has(port) && caller !== NODE)
+    const around = Array.from({ length: 17 }, (_, index) => DECLARED - 8 + index)
+    const asked: Record<string, boolean[]> = {}
+    const broker = await holders({
+      ownLoopbackPort: Object.assign(live, { snapshot }),
+      listen: async (_ranges, _signal, _scope, taken) => {
+        asked.listen = around.map((port) => taken?.(port) === true)
+        held.add(DECLARED + 3)
+        asked.listenAfter = [taken?.(DECLARED + 3) === true]
+        return okListenedServer()
+      },
+      bind: async (_ranges, _signal, _scope, taken) => { asked.bind = around.map((port) => taken?.(port) === true); return okUdpSocket() }
+    })
+
+    await broker.net.listen(PEER, { port: 0 })
+    expect(snapshot, '17 ports asked about, one read').toHaveBeenCalledTimes(1)
+    expect(asked.listen!.filter(Boolean)).toHaveLength(1)
+    expect(asked.listenAfter, 'a port held while the adapter picked is the landing check\'s').toEqual([false])
+    expect(live.mock.calls.map(([port]) => port), 'the live read is the landing check\'s alone').toEqual([6881])
+
+    await broker.net.udpBind(PEER, { port: 0 })
+    expect(snapshot, 'the next bind reads again').toHaveBeenCalledTimes(2)
+    expect(asked.bind!.filter(Boolean)).toHaveLength(2)
+  })
+
   it('answers a held port and a free one alike when a system proxy is configured, as denied, and opens nothing', async () => {
     const listen = vi.fn(async () => okListenedServer())
     const bind = vi.fn(async () => okUdpSocket())
@@ -199,6 +227,22 @@ describe('a held port goes through every check of a bind as any port does', () =
     expect(held.code).toBe('limit')
     expect(held.platformCode, 'the allowance answers, never a port in use').toBeUndefined()
     expect(listen).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers a held port and a free one alike from an origin at its socket allowance for udpBind, and binds nothing more', async () => {
+    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort, bind: skippingTaken.bind(bind) }))
+    broker.registerApp(PEER, manifestWith({ net: { udp: { bind: { local: RANGE } }, concurrentSockets: 1 } }))
+    await broker.grant(PEER, 'udp.bind.local', RANGE)
+    await broker.net.udpBind(PEER, { port: FREE + 1 })
+
+    const held = await rejection(broker.net.udpBind(PEER, { port: DECLARED }))
+    const free = await rejection(broker.net.udpBind(PEER, { port: FREE }))
+
+    expect(seenBy(held)).toEqual(seenBy(free))
+    expect(held.code).toBe('limit')
+    expect(held.platformCode, 'the allowance answers, never a port in use').toBeUndefined()
+    expect(bind, 'neither refusal reached the adapter').toHaveBeenCalledTimes(1)
   })
 
   it('answers credentials the runtime cannot load as invalid on a held port as on a free one', async () => {

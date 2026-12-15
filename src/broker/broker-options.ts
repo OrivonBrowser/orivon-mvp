@@ -14,6 +14,14 @@ import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ListenSecure, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
 
+/**
+ * Whether `caller` may not dial or bind `port` on this machine, read live at each ask. `snapshot`, when it has one, reads the held ports once and answers for each port from that
+ * read: a bind that tries many ports asks it once per call, not once per port, and the broker's landing check stays the live read.
+ */
+export type OwnLoopbackPort = ((port: number, caller: string) => boolean) & {
+  readonly snapshot?: (caller: string) => (port: number) => boolean
+}
+
 export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dial: Dial
   readonly dialSecure: DialSecure
@@ -27,7 +35,7 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
    * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call.
    */
-  readonly ownLoopbackPort?: (port: number, caller: string) => boolean
+  readonly ownLoopbackPort?: OwnLoopbackPort
   /**
    * Subscribes `listener` to the moment `ownLoopbackPort` may say yes where it said no: an integration installed or updated to declare a port. The broker then ends every listener another
    * principal already has on a port that is held for someone else. Returns the unsubscribe. Without it a listener opened before its port was held stays open.

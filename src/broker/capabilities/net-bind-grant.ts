@@ -32,12 +32,17 @@ export const bindRefusal = (): ReturnType<typeof fail> => fail('denied', 'the bi
 export const heldPortRefusal = (): ReturnType<typeof fail> => noFreePort('EADDRINUSE')
 
 /**
- * The ports an adapter treats as taken for a bind by `key`: those held for another principal (`ownLoopbackPort`), read for each port the adapter tries. Nothing when no port is
- * held for anyone, so a bind of one is as before.
+ * The ports an adapter treats as taken for a bind by `key`: those held for another principal (`ownLoopbackPort`). The held set is read once, when the adapter asks first, and each
+ * port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by the landing check, which reads live. A check with none is read
+ * for each port. Nothing when no port is held for anyone, so a bind of one is as before.
  */
 export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, key: string): TakenPort | undefined {
   const held = deps.ownLoopbackPort
-  return held === undefined ? undefined : (port) => held(port, key) === true
+  if (held === undefined) return undefined
+  const snapshotOf = held.snapshot
+  if (snapshotOf === undefined) return (port) => held(port, key) === true
+  let snapshot: ((port: number) => boolean) | undefined
+  return (port) => (snapshot ??= snapshotOf(key))(port) === true
 }
 
 /**
