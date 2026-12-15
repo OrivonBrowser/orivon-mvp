@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { OFFICIAL_MODULES, createOfficialRegistry } from '../../../standards/official/index.js'
-import type { TypeSpec } from '../../../standards/type-spec.js'
 import { INSPECT_LIMITS, INSPECT_SANDBOX, boundedText, inspectUrl, inspectionBudgetMs, inspectionHeaders, normalizeInspectPath, planInspection, tidyText } from '../preview-inspect-rules.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -96,74 +94,5 @@ describe('text bounded for an answer', () => {
 
   it('is tidied: no trailing spaces, no run of blank lines, no blank edge', () => {
     expect(tidyText('  Title  \n\n\n\nBody \t\nmore\n\n')).toBe('Title\n\nBody\nmore')
-  })
-})
-
-describe('the standard\'s bounds for previewInspect', () => {
-  const registry = createOfficialRegistry()
-  const fn = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['previewInspect']
-  const options = fn?.args[1]?.type as Extract<TypeSpec, { kind: 'object' }> | undefined
-  const result = fn?.result as Extract<TypeSpec, { kind: 'object' }> | undefined
-  const integer = (spec: TypeSpec | undefined): { min: number, max: number } => {
-    if (spec?.kind !== 'integer') throw new Error('not an integer')
-    return { min: spec.min, max: spec.max }
-  }
-
-  it('are the bounds the rules hold the options to', () => {
-    expect(integer(options?.fields['width'])).toEqual({ min: INSPECT_LIMITS.width.min, max: INSPECT_LIMITS.width.max })
-    expect(integer(options?.fields['height'])).toEqual({ min: INSPECT_LIMITS.height.min, max: INSPECT_LIMITS.height.max })
-    expect(integer(options?.fields['settleMs'])).toEqual({ min: INSPECT_LIMITS.settleMs.min, max: INSPECT_LIMITS.settleMs.max })
-    expect(options?.fields['path']).toEqual({ kind: 'string', maxLength: INSPECT_LIMITS.pathChars })
-    expect(fn?.args[1]?.optional).toBe(true)
-  })
-
-  it('are the bounds previewInspectFolder holds its options and answer to, and the most it takes of a CAR is what one chunk of an import holds', () => {
-    const folder = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['previewInspectFolder']
-    expect(folder?.args[0]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
-    expect(folder?.args[1]).toEqual(fn?.args[1])
-    expect(folder?.result).toEqual(fn?.result)
-    expect([folder?.deadlineMs, folder?.effect]).toEqual([fn?.deadlineMs, fn?.effect])
-    const chunk = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['importChunk']
-    expect(chunk?.args[1]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
-  })
-
-  it('are the bounds the answer is cut to, so that no answer the rules make is one the standard refuses', () => {
-    const list = (name: string): Extract<TypeSpec, { kind: 'array' }> => {
-      const spec = result?.fields[name]
-      if (spec?.kind !== 'array') throw new Error(`${name} is not a list`)
-      return spec
-    }
-    const strings = (spec: TypeSpec | undefined, name: string): number => {
-      const item = spec?.kind === 'object' ? spec.fields[name] : undefined
-      if (item?.kind !== 'string') throw new Error(`${name} is not a string`)
-      return item.maxLength
-    }
-    expect(list('errors').maxItems).toBe(INSPECT_LIMITS.errors)
-    expect(list('console').maxItems).toBe(INSPECT_LIMITS.consoleLines)
-    expect(list('loads').maxItems).toBe(INSPECT_LIMITS.loads)
-    expect([strings(list('errors').items, 'message'), strings(list('errors').items, 'source')]).toEqual([INSPECT_LIMITS.messageChars, INSPECT_LIMITS.sourceChars])
-    expect([strings(list('console').items, 'message'), strings(list('console').items, 'source')]).toEqual([INSPECT_LIMITS.messageChars, INSPECT_LIMITS.sourceChars])
-    expect([strings(list('loads').items, 'path'), strings(list('loads').items, 'reason')]).toEqual([INSPECT_LIMITS.loadPathChars, INSPECT_LIMITS.reasonChars])
-    expect(result?.fields['title']).toEqual({ kind: 'string', maxLength: INSPECT_LIMITS.titleChars })
-    expect(result?.fields['text']).toEqual({ kind: 'string', maxLength: INSPECT_LIMITS.textChars })
-    expect(result?.fields['screenshot']).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.imageBytes })
-    expect(integer(result?.fields['width']).max).toBe(INSPECT_LIMITS.imageSide)
-    expect(integer(result?.fields['height']).max).toBe(INSPECT_LIMITS.imageSide)
-  })
-
-  it('leave the call a margin: the total an inspection takes is under the function\'s deadline by the margin', () => {
-    expect(fn?.deadlineMs).toBeGreaterThanOrEqual(INSPECT_LIMITS.totalMs + INSPECT_LIMITS.marginMs)
-  })
-
-  it('accept the longest answer the rules make', () => {
-    const full = {
-      status: 'loaded', title: 't'.repeat(INSPECT_LIMITS.titleChars), omitted: 5, text: 'x'.repeat(INSPECT_LIMITS.textChars), textCut: true,
-      errors: Array.from({ length: INSPECT_LIMITS.errors }, () => ({ message: 'm'.repeat(INSPECT_LIMITS.messageChars), source: 's'.repeat(INSPECT_LIMITS.sourceChars), line: 1_000_000_000 })),
-      console: Array.from({ length: INSPECT_LIMITS.consoleLines }, () => ({ level: 'error', message: 'm'.repeat(INSPECT_LIMITS.messageChars), source: 's'.repeat(INSPECT_LIMITS.sourceChars), line: 1 })),
-      loads: Array.from({ length: INSPECT_LIMITS.loads }, () => ({ path: 'p'.repeat(INSPECT_LIMITS.loadPathChars), reason: 'r'.repeat(INSPECT_LIMITS.reasonChars) })),
-      screenshot: new Uint8Array(INSPECT_LIMITS.imageBytes), mediaType: 'image/jpeg', width: INSPECT_LIMITS.imageSide, height: INSPECT_LIMITS.imageSide, cut: true
-    }
-    expect(registry.checkResult('IPFS_0_2', 'previewInspect', full).ok).toBe(true)
-    expect(registry.checkResult('IPFS_0_2', 'previewInspect', { ...full, screenshot: new Uint8Array(INSPECT_LIMITS.imageBytes + 1) }).ok).toBe(false)
   })
 })

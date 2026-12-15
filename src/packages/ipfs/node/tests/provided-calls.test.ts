@@ -389,7 +389,7 @@ describe('the import of a folder by the node page', () => {
     })
     expect(report.failed).toEqual([])
     // The vector of previewOpen runs now that the node page answers it: a text that is no content id is refused before any copy is made.
-    expect(report).toMatchObject({ ran: 9, passed: 9, skipped: 17 })
+    expect(report).toMatchObject({ ran: 9, passed: 9, skipped: 15 })
     expect(make).not.toHaveBeenCalled()
     expect(importCar).not.toHaveBeenCalled()
     expect(pins).not.toHaveBeenCalled()
@@ -433,7 +433,7 @@ describe('the import of a folder by the node page', () => {
       return await answer(context(), ...args)
     }, { includeLive: true })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 24, passed: 24, skipped: 2 })
+    expect(report).toMatchObject({ ran: 24, passed: 24, skipped: 0 })
     expect(importCar).toHaveBeenCalledTimes(2)
   })
 
