@@ -6,6 +6,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BLANK_URL } from './tab-factory.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
 import { signalState } from './tab-signals.js'
+import { pendingOf } from './signals/pending-address.js'
 import { previewTitle } from '../preview/preview-rules.js'
 import type { TabRecord, TabState } from './tab-types.js'
 
@@ -46,8 +47,19 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
     ...(record?.tunnelChoice === undefined ? {} : { tunnelChoice: record.tunnelChoice }),
     ...(record === undefined ? {} : signalState(record, wc))
   }
+  const shown = typedSearchShown(state, record, wc)
   // The pages the tab's view does not hold are still Back and Forward (tab-outer-history.ts).
   const outer = record?.outer
-  if (outer === undefined) return state
-  return { ...state, canGoBack: state.canGoBack || outer.back.length > 0, canGoForward: state.canGoForward || outer.forward.length > 0 }
+  if (outer === undefined) return shown
+  return { ...shown, canGoBack: shown.canGoBack || outer.back.length > 0, canGoForward: shown.canGoForward || outer.forward.length > 0 }
+}
+
+/**
+ * While a search the person typed loads, the bar and the tab's title name the address it goes to, in place of the page the tab still holds. `url` stays the page's own, and
+ * nothing of the address is checked yet: the state says the address is pending, no connection mark is made for it, and the chrome draws no site mark for it until the page commits.
+ */
+function typedSearchShown (state: TabState, record: TabRecord | undefined, wc: WebContents | undefined): TabState {
+  const typed = record?.typedSearch === undefined || wc?.isLoading() !== true ? undefined : pendingOf(record.typedSearch)
+  if (typed === undefined) return state
+  return { ...state, displayUrl: BUILTIN_ADDRESSES.displayUrl(typed.url), title: typed.host, isNewTab: false, connection: 'none', addressPending: true }
 }

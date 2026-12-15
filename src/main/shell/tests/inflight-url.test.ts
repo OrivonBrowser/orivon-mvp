@@ -145,3 +145,52 @@ describe('a view the tab has swapped out', () => {
     expect(record.inflightTarget).toBe('https://slow.example/')
   })
 })
+
+describe('the search a person typed, shown while it loads', () => {
+  const SEARCH = 'https://engine.example/#/search?q=cats'
+  function typed (): { wc: EventEmitter, record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> } {
+    const wc = new EventEmitter()
+    const record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> = { typedSearch: SEARCH }
+    trackInflightUrl(wc as never, record, () => true)
+    return { wc, record }
+  }
+
+  it('is kept while its navigation starts and is under way', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start(SEARCH))
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it('is kept when the view stops loading its blank page before the search starts', () => {
+    const { wc, record } = typed()
+    wc.emit('did-stop-loading')
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+
+  it.each([
+    ['commits', 'did-navigate', [{}, SEARCH]],
+    ['stops loading', 'did-stop-loading', []],
+    ['fails in the main frame', 'did-fail-load', [{}, -105, 'x', SEARCH, true]],
+    ['is cancelled before it commits', 'did-fail-provisional-load', [{}, -3, 'ERR_ABORTED', SEARCH, true]]
+  ])('ends with the load that %s', (_label, event, args) => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start(SEARCH))
+    wc.emit(event, ...args)
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('ends when another address starts to load in its place', () => {
+    const { wc, record } = typed()
+    wc.emit('did-start-navigation', start('https://other.example/'))
+    expect(record.typedSearch).toBeUndefined()
+  })
+
+  it('is not ended by the events of a view the tab no longer shows', () => {
+    const wc = new EventEmitter()
+    const record: Pick<TabRecord, 'inflightUrl' | 'inflightTarget' | 'typedSearch'> = { typedSearch: SEARCH }
+    trackInflightUrl(wc as never, record, () => false)
+    wc.emit('did-navigate', {}, 'https://old.example/')
+    wc.emit('did-stop-loading')
+    expect(record.typedSearch).toBe(SEARCH)
+  })
+})
