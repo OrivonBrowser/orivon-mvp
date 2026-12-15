@@ -1,6 +1,5 @@
 // Visual QA of the confirmation sheet for a change of where a person's name points: the facts the wallet's decoder writes for the transaction,
-// with the new address one this browser published for the site, with one it did not (a warning line, never a block), and for a name on ENSv2 whose
-// other records would stop applying (the change made with the name written out, and the warning that says so). The same two states for a call a name system's declaration describes (a made-up contract, so the browser words it itself). Each over the page the
+// with the new address one this browser published for the site, and with one it did not (a warning line, never a block). The same two states for a call a name system's declaration describes (a made-up contract, so the browser words it itself). Each over the page the
 // wash dims, in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them).
 //
@@ -13,7 +12,7 @@ import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import type { ConfirmSpec } from '../../../main/shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, withNotes, withRows } from '../../../main/wallet/confirm-facts.js'
+import { factsFromLine, withRows } from '../../../main/wallet/confirm-facts.js'
 import type { NameCallContract } from '../../../contracts/index.js'
 import { createEthDecoder } from '../../../wallet/eth/eth-decoder.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
@@ -61,13 +60,9 @@ const ENS_ENTRY: NameCallContract = {
   chainId: 1, address: RESOLVER.toLowerCase(), codeHash: `0x${'c0'.repeat(32)}`, namespace: '.eth',
   functions: [{ signature: 'setContenthash(bytes32,bytes)', shape: 'set-record', args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }], now: { signature: 'contenthash(bytes32)', args: ['name'], returns: 'contenthash' } }]
 }
-const INHERITED = 'Its inherited address and records stop applying once sent'
 
-/**
- * The sheet of the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the generic reader of a declared contract draws it. With `otherRecords` the resolver's word on the
- * name's other records is a line of the request's box, captioned with the resolver's name.
- */
-function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec {
+/** The sheet of the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the generic reader of a declared contract draws it. */
+function sheetFor (published: boolean): ConfirmSpec {
   const data = encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hashOf(`ipns://${KEY}`)] })
   const tx = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas: 20_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, to: RESOLVER as Hex, data, value: 0n } as TransactionSerializable
   const payload = ethPayload('eth-transaction', hexToBytes(serializeTransaction(tx).slice(2)))
@@ -80,8 +75,7 @@ function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec 
     asker: { kind: 'site', origin: 'https://garden.example', scoreLevel: 3, provider: 'Attila' },
     verb: 'sign a transaction',
     code: 'ETH_0_1',
-    facts: otherRecords === undefined ? facts : withNotes(facts, [{ label: 'Other records', value: INHERITED }]),
-    ...(otherRecords === undefined ? {} : { saidBy: "Orivon's ENS resolver" }),
+    facts,
     operationScore: 'not rated',
     risk: 'high',
     body: { kind: 'shell' }
@@ -154,12 +148,6 @@ for (const scheme of SCHEMES) {
             spec: declaredSheetFor(false),
             action: 'Opened a page and put to it the confirmation the wallet raises for a call a name system declared that points garden.eth at an IPNS name this browser did not make for that site, then waited out the sheet\'s guard.',
             expected: `${DECLARED_UNPUBLISHED}${FOOT}`
-          },
-          {
-            name: `name-change-sheet-inherited-${scheme}`,
-            spec: sheetFor(true, 'inherited'),
-            action: 'Opened a page and put to it the confirmation the wallet raises for a change of where garden.eth points, made with the name written out, to an IPNS name this browser made for that site, for a name whose resolver serves its other records from a shared record, then waited out the sheet\'s guard.',
-            expected: `${COMMON}and under the headline one amber chip "Its inherited address and records stop applying once sent", whole and not cut, with nothing red but the stripe and the pill. ${ROWS}"Published here  Yes, for this site" and "Resolver  0xF29100983E058B709F3D539b0c765937B804AC15".${FOOT}`
           }
         ]
         for (const shape of shapes) {

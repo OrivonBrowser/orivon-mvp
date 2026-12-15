@@ -6,7 +6,7 @@ import { countNameChange, countNameJudgement } from '../diagnostics/name-change-
 import type { NameChangeOutcome, NameJudgementWord } from '../diagnostics/name-change-hook.js'
 import { confirmedBy } from '../../trust/operation-mix.js'
 import type { Screening } from '../../wallet/policy/sign-screening.js'
-import { INHERITED_WORDS, MAYBE_INHERITED_WORDS, NAME_CALL_CODE_CHANGED } from '../../wallet/eth/decoders/name-calls.js'
+import { MAYBE_INHERITED_WORDS, NAME_CALL_CODE_CHANGED } from '../../wallet/eth/decoders/name-calls.js'
 import type { NameCallContext } from '../../wallet/eth/decoders/name-calls.js'
 import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { originOf } from './asking-place.js'
@@ -17,7 +17,7 @@ import type { Session } from './wallet-session.js'
 
 /** What the shell says of a described call, beside the facts the bytes state. */
 export const DESCRIBED_BY = 'Described by'
-/** The label of the line that holds the answering integration's word on a name's other records. */
+/** The label of the line that holds the browser's caution on a name's other records. */
 export const OTHER_RECORDS_LABEL = 'Other records'
 /** A provider's name is cut here so that a few of them and the integration's fit one line. */
 const PROVIDER_NAME_CHARS = 24
@@ -34,19 +34,11 @@ export interface NamedCall {
   readonly changed: boolean
   /** The shell's own row naming who described the call and who checked it. */
   readonly rows: readonly ConfirmRow[]
-  /** Lines the answering integration said of the call, drawn in the request's box under its name and never as a fact the browser read. */
-  readonly notes?: readonly ConfirmRow[]
 }
 
-/** What the integration said of the name's other records, as a line of its own: nothing when it said the name has records of its own or said nothing, the cautious words when it said it does not know. */
-function otherRecordsNote (candidate: NameCallCandidate): ConfirmRow | undefined {
-  if (candidate.shape !== 'set-record' || candidate.otherRecords === 'set' || candidate.otherRecords === undefined) return undefined
-  return { label: OTHER_RECORDS_LABEL, value: candidate.otherRecords === 'inherited' ? INHERITED_WORDS : MAYBE_INHERITED_WORDS }
-}
-
-/** The browser's own line, outside what any integration said, for a call that changes a record when the integration that made it said nothing of the name's other records: the cautious words. */
-const unsaidRecordsRow = (candidate: NameCallCandidate): readonly ConfirmRow[] =>
-  candidate.shape === 'set-record' && candidate.otherRecords === undefined ? [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }] : []
+/** The browser's own line, outside what any integration said, for a call that changes a record: the cautious words, because the browser does not know whether the name's other records are inherited. */
+const otherRecordsRow = (candidate: NameCallCandidate): readonly ConfirmRow[] =>
+  candidate.shape === 'set-record' ? [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }] : []
 
 export interface NamedCallInput {
   readonly start: NameCallStart
@@ -122,9 +114,7 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
     say(`${LOG_TAG} ${candidate.shape} by ${candidate.integrationId}: now ${readWord(chain)}, code ${chain.code}`)
     countNameChange('read')
     countNameJudgement('now', readWord(chain))
-    if (candidate.shape === 'set-record') countNameJudgement('records', candidate.otherRecords ?? 'unknown')
-    const note = otherRecordsNote(candidate)
-    return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }, ...unsaidRecordsRow(candidate)], ...(note === undefined ? {} : { notes: [note] }) }
+    return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }, ...otherRecordsRow(candidate)] }
   } finally {
     context.signal.removeEventListener('abort', stop)
     // Whatever way this ends, the node is asked no more for a sheet that is drawn or gone.

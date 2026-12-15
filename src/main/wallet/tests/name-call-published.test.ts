@@ -100,45 +100,28 @@ describe('the sheet of a call that points a name at an address', () => {
   })
 })
 
-describe('what the resolver that answers for the name says of its other records', () => {
+describe('what the sheet says of a name\'s other records', () => {
   const NOTE = { label: 'Other records' }
-  const INHERITED = 'Its inherited address and records stop applying once sent'
   const MAYBE = 'Any inherited address and records stop applying once sent'
-  /** The sheet of a call the answering resolver made itself (`caller` is its principal), with the word it said, or none. */
-  const say = async (word: 'inherited' | 'set' | 'unknown' | undefined, caller: string = PRINCIPAL, data: Uint8Array = setContent('alice', MINE.address)) => {
+  /** The sheet of a call made by `caller`: the resolver that answers for the contract, or a site. */
+  const sheetBy = async (caller: string, data: Uint8Array = setContent('alice', MINE.address)) => {
     const { fixture } = await world({ published: async () => [MINE.address] })
     fixture.auto.answer = 'reject'
-    await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data }], { tab: fixture.newTab(7), caller, ...(word === undefined ? {} : { otherRecords: word }) }).catch(() => undefined)
+    await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data }], { tab: fixture.newTab(7), caller }).catch(() => undefined)
     return (await nextSheet(fixture)).spec
   }
-  const noteOf = (spec: Awaited<ReturnType<typeof say>>) => spec.facts.rows.find((row) => row.label === NOTE.label)
+  const noteOf = (spec: Awaited<ReturnType<typeof sheetBy>>) => spec.facts.rows.find((row) => row.label === NOTE.label)
 
-  it('draws the resolver\'s word as a line of the request\'s box under its name, never as a caution of the browser\'s own', async () => {
-    const inherited = await say('inherited')
-    expect(noteOf(inherited)).toEqual({ label: 'Other records', value: INHERITED, payload: true })
-    expect(inherited.saidBy).toBe(inherited.facts.rows.find((row) => row.label === 'Described by')?.value.split(',')[0])
-    expect(inherited.facts.chips.map((chip) => chip.text)).not.toContain(INHERITED)
-    expect(noteOf(await say('unknown'))?.value).toBe(MAYBE)
-  })
-
-  it('says nothing when the resolver says the name has records of its own, and the cautious words when it says nothing', async () => {
-    const own = await say('set')
-    expect(noteOf(own)).toBeUndefined()
-    expect(own.saidBy).toBeUndefined()
-    // With no word the cautious words are the browser's own row, outside the box of what the resolver said, and no one is named as having said them.
-    const unsaid = await say(undefined)
-    expect(noteOf(unsaid)).toEqual({ label: 'Other records', value: MAYBE, shell: true })
-    expect(unsaid.saidBy).toBeUndefined()
-  })
-
-  it('ignores the word of a caller that is not the resolver answering for the contract, and draws the cautious words as the browser\'s own row', async () => {
-    const site = await say('inherited', SITE)
-    expect(noteOf(site)).toEqual({ label: 'Other records', value: MAYBE, shell: true })
-    expect(site.saidBy).toBeUndefined()
+  it('draws the cautious words as the browser\'s own row for a call that sets a record, whoever asks, and names no integration as having said them', async () => {
+    for (const caller of [PRINCIPAL, SITE]) {
+      const sheet = await sheetBy(caller)
+      expect(noteOf(sheet), caller).toEqual({ label: 'Other records', value: MAYBE, shell: true })
+      expect(sheet.saidBy, caller).toBeUndefined()
+    }
   })
 
   it('says it of a call that sets a record and of no other', async () => {
-    const claim = await say('inherited', PRINCIPAL, hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
+    const claim = await sheetBy(PRINCIPAL, hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
     expect(noteOf(claim)).toBeUndefined()
     expect(claim.saidBy).toBeUndefined()
   })

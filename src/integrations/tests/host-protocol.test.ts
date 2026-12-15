@@ -108,6 +108,15 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], [field]: 'x' })).toMatchObject({ ok: false })
   })
 
+  it('refuses a request that still carries a word on a name\'s other records, as it refuses any field it does not know, and keeps its id', () => {
+    for (const word of ['inherited', 'set', 'unknown', 'always']) {
+      const refused = parseFromIntegration({ type: 'call-code', id: 9, code: CODE, fn: 'chainId', args: [], otherRecords: word })
+      expect(refused, word).toMatchObject({ ok: false, id: 9 })
+      expect((refused as { reason: string }).reason).toContain('otherRecords')
+    }
+    expect(parseFromIntegration({ type: 'call-code', id: 9, code: CODE, fn: 'chainId', args: [], proof: 'with' })).toMatchObject({ ok: true })
+  })
+
   it('refuses what is not shaped like a message', () => {
     for (const data of [null, 'x', 5, [], { type: 'nope', id: 1 }, { type: 'reply', ok: true }, { type: 'reply', id: 0, ok: true }, { type: 'reply', id: 1.5, ok: true }, { type: 'reply', id: 1, ok: true, code: 'denied' }, { type: 'reply', id: 1, ok: false, value: 1 }, { type: 'reply', id: 1 }]) {
       expect(parseFromIntegration(data).ok, JSON.stringify(data)).toBe(false)
