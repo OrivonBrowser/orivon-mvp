@@ -36,16 +36,18 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   const now = deps.now ?? Date.now
   return {
-    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], underTest = false, networks }) {
+    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], networks }) {
       const host = deps.host()
       // Before the hub is read: the hub attaches the pool's hooks when it is first made, so one made with no pool would hold none for the session.
       if (host === undefined) return { ok: false, reason: 'the pool of hosts is not published yet' }
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]), underTest)
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]))
       // Each reason is its own words: a report that says only that no host can be started leaves the person and the reader of a log to guess which part it was.
       if (hub === undefined) return { ok: false, reason: 'the channels of the hosted integrations are not published yet' }
       if (spec === null) return { ok: false, reason: 'its declaration gives no page or component to start' }
       const { principal } = spec
+      // The one principal a check starts or ends is the test principal: a spec that names any other (an installed integration's, or the site's copy of it) is refused before anything is expected, started or ended, so no path below, the failure path included, can end a host this check does not own.
+      if (parseTestPrincipal(principal) === null) return { ok: false, reason: 'its host would not run under the test principal' }
       // Given before the host is forked, which is when its channel is made.
       const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code), networks)
       const leaving = new AbortController()
@@ -59,7 +61,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       }
       try {
         // A check starts from nothing: what a crash left in the test principal's session mid-check is never reopened. Installs, updates and removals share one queue, so no other check of this principal is running.
-        if (parseTestPrincipal(principal) !== null) await host.end(principal)
+        await host.end(principal)
         const started = await host.startUnderTest(spec)
         if (!started.ok) throw new Error(started.detail ?? started.reason)
         const channel = await hub.channelFor(principal)
