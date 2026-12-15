@@ -219,6 +219,19 @@ describe('HostSupervisor', () => {
     errors.mockRestore()
   })
 
+  it('names no field of a refused reply of a kind that carries no version, even when it holds a stray version key', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const reply = supervisor.request(ASK)
+    const sent = hosts[0]?.sent[1] as { id: number }
+    // 'name-forget' promises a count; the reply is dropped for that, and its `version` key (not text) is no reason it gave.
+    hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { forgotten: 'many', version: 42 } })
+    await expect(reply).rejects.toThrow(/name-forget.*not one/)
+    expect(errors.mock.calls.map((call) => call[0])).toEqual(['[verifier] dropped a malformed name-forget reply from the host'])
+    errors.mockRestore()
+  })
+
   it('matches replies to requests', async () => {
     const { supervisor, hosts } = harness()
     supervisor.start()

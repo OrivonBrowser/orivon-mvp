@@ -217,7 +217,9 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // something only `mount` or `eth-rpc` could truthfully answer.
         if (!isHostReplyValue(pending.kind, message.value)) {
           const refused = refusedPointerOf(message.value)
-          const field = refused !== undefined ? `its pointer of ${refused} is not one a record type reads` : refusesVersion(message.value) ? 'its version is not short printable text' : undefined
+          // Only a mount or a provenance reply carries a version: a reply of another kind that holds a stray `version` key was dropped for another field, and says nothing of it.
+          const versioned = pending.kind === 'mount' || pending.kind === 'provenance'
+          const field = refused !== undefined ? `its pointer of ${refused} is not one a record type reads` : versioned && refusesVersion(message.value) ? 'its version is not short printable text' : undefined
           console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host${field === undefined ? '' : `: ${field}`}`)
           pending.reject(new Error(`the verifier host answered ${pending.kind} with something that is not one`))
           break

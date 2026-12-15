@@ -39,7 +39,7 @@ import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
-import { readPinCounts } from './pin-reading.js'
+import { readInstalledPinCounts } from './pin-reading.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
@@ -159,7 +159,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       nameLookups: nameLookupReading(),
       walletSends: sendReading(),
       promptApi: promptApiReading(),
-      installedPins: await readPinCounts(() => broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [], loader === undefined ? undefined : async (origin) => await loader.pinFor(origin))
+      installedPins: await readInstalledPinCounts(app.getPath('userData'), loader === undefined ? undefined : async (origin) => await loader.pinFor(origin))
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),

@@ -20,12 +20,12 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi', 'installedPins'])
   })
 
-  it('states how many installed apps\' pins are followed and how many are fixed, as two whole counts, and nothing a wider reading holds', () => {
-    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2 })
-    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5 }
+  it('states how many installed apps\' pins are followed, how many are fixed and how many were left unread, as three whole counts, and nothing a wider reading holds', () => {
+    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2, unread: 0 })
+    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5, unread: Number.NaN }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, installedPins: wider } })
-    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0 })
-    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed'])
+    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0, unread: 0 })
+    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed', 'unread'])
     expect(JSON.stringify(report.browser.installedPins)).not.toMatch(/private|bafy/)
   })
 
