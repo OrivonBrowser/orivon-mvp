@@ -317,8 +317,10 @@ async function run (options: PinFormatOptions): Promise<void> {
  */
 export function rewritePinFormat (options: PinFormatOptions): Promise<PinFormatReading> {
   const roots = [options.apps, ...(options.bundles === undefined ? [] : [options.bundles])].map((root) => resolve(root))
-  const running = run(options).catch(() => {}).then(() => pinFormatReading())
+  const running: Promise<PinFormatReading> = run(options).catch(() => {}).then(() => {
+    for (const root of roots) if (rewriting.get(root) === running) rewriting.delete(root)
+    return pinFormatReading()
+  })
   for (const root of roots) rewriting.set(root, running)
-  void running.finally(() => { for (const root of roots) if (rewriting.get(root) === running) rewriting.delete(root) })
   return running
 }
