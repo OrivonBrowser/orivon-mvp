@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
-import type { NameCallContract, NameCallFunction, NameCallShape, NameResolutionIntegration, OtherRecordsWord } from '../../contracts/index.js'
+import type { NameCallContract, NameCallFunction, NameCallShape, NameResolutionIntegration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
@@ -64,8 +64,6 @@ export interface NameCallCandidate {
   readonly names?: readonly string[]
   /** The names the call changes, for what the browser keeps of them: the one its arguments spell and the ones the chain that asked carries. */
   readonly changes: readonly string[]
-  /** What the integration that made the call said of the name's other records, kept only when the call is the answering integration's own. */
-  readonly otherRecords?: OtherRecordsWord
   /** Asks the node for the code and for what the call changes, once, within the deadline. Never throws. */
   read (input: NameCallInput): Promise<NameCallChain>
   /** Reads the declared `now` once more and tells whether it answers the record the call leaves. Only for a call that sets or clears a record the browser can spell; never throws. */
@@ -91,7 +89,7 @@ export interface NameCallDeps {
 
 export interface NameCalls {
   /** The declared call a payload makes, or undefined for a payload no installed declaration describes. */
-  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string, readonly names?: readonly string[], readonly otherRecords?: OtherRecordsWord }): NameCallStart | undefined
+  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string, readonly names?: readonly string[] }): NameCallStart | undefined
 }
 
 /** What a provider lists to confirm one entry of a declaration's `contracts`: `sha256:` and the digest of its canonical JSON, as a declaration's hash is made. */
@@ -168,7 +166,7 @@ async function readLanding (entry: NameCallContract, now: Uint8Array, landed: (a
 
 export function createNameCalls (deps: NameCallDeps): NameCalls {
   return {
-    start ({ payload, caller, signer, names = [], otherRecords }) {
+    start ({ payload, caller, signer, names = [] }) {
       const body = ethBody('eth-transaction', payload)
       const tx = body === null ? null : parseUnsignedTransaction(body)
       if (tx === null || tx.to === null || tx.data.length < 4 || tx.chainId > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
@@ -182,8 +180,6 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
       const siblings = (declaration.contracts ?? []).filter((one) => one !== contract && one.chainId === contract.chainId).map((one) => one.address)
       const integration = integrationSourceName(answering.row.name)
       const shell: NameCallContext = { entry: contract, siblings, integration, providers: [], signer, code: 'unproven', names }
-      // The word is the answering integration's own, kept only for a call that integration made itself: another caller's word is never drawn under its name.
-      const said = otherRecords !== undefined && fn.shape === 'set-record' && caller === answering.row.principal ? otherRecords : undefined
       const plan = planNameCall(to, tx.chainId, tx.data, tx.value, shell)
       if (!plan.ok) return { kind: 'not-read', why: plan.why }
       const { now, landed } = plan
@@ -201,7 +197,6 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           names,
           // The name the call's arguments spell is first: the browser keeps only the first few of a chain's names, so a long chain never drops the one that changed.
           changes: [...new Set([...(plan.name === undefined ? [] : [plan.name]), ...names])],
-          ...(said === undefined ? {} : { otherRecords: said }),
           read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
           ...(landing === undefined ? {} : { landed: landing }),
           reads: (context) => readNameCall(to, tx.chainId, tx.data, tx.value, NO_FEE, context) !== null

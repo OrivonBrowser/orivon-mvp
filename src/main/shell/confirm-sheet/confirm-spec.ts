@@ -92,8 +92,6 @@ export interface ConfirmSpec {
   readonly facts: ConfirmFacts
   /** Who read `facts`, when a Crypto did; absent for facts the browser wrote of a request no Crypto read. */
   readonly readBy?: ReadBy
-  /** The installed integration whose own words the request's box holds, captioned `Said by <name>`; set by main for a line an integration said of the request. */
-  readonly saidBy?: string
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   /** The provider's explanation of a call to a contract none of the wallet's readers claimed; absent when no provider explains it. */
@@ -145,7 +143,6 @@ export interface ConfirmView {
   readonly code: string
   readonly facts: ConfirmFacts
   readonly readBy?: ReadBy
-  readonly saidBy?: string
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   readonly riskWord: string
@@ -381,7 +378,6 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const risk = body.kind === 'series' ? body.steps.reduce((worst, step) => higherRisk(worst, step.risk), cleanRisk(spec.risk)) : cleanRisk(spec.risk)
   const explained = spec.explained === undefined ? undefined : cleanExplained(spec.explained)
   const readBy = spec.readBy === undefined ? undefined : cleanReadBy(spec.readBy)
-  const saidBy = spec.saidBy === undefined ? '' : cleanLine(spec.saidBy, MAX_PROVIDER)
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
@@ -393,7 +389,6 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     code: cleanLine(spec.code, MAX_CODE),
     facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips), ...(spec.facts.shellHeadline === true ? { shellHeadline: true as const } : {}) },
     ...(readBy === undefined ? {} : { readBy }),
-    ...(saidBy === '' ? {} : { saidBy }),
     operationScore: cleanOperationScore(spec.operationScore),
     risk,
     ...(explained === undefined ? {} : { explained }),
@@ -428,7 +423,6 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     code: spec.code,
     facts: spec.facts,
     ...(spec.readBy === undefined ? {} : { readBy: spec.readBy }),
-    ...(spec.saidBy === undefined ? {} : { saidBy: spec.saidBy }),
     operationScore: spec.operationScore,
     risk: spec.risk,
     riskWord: RISK_WORD[spec.risk],

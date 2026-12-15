@@ -168,7 +168,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const ready = await prepared(crypto, fn, asked, session, deps)
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
-        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text, ...(parties.names === undefined ? {} : { names: parties.names }), ...(context.otherRecords === undefined ? {} : { otherRecords: context.otherRecords }) }) : undefined
+        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text, ...(parties.names === undefined ? {} : { names: parties.names }) }) : undefined
         const answer = await confirmAndSign(deps.flow, {
           session, context, code, verb, request: ready.request, style: 'parts', crypto, finish: finishing(crypto, operationOf(fn, asked), ready, session),
           ...(rows.length === 0 ? {} : { rows }),

@@ -326,6 +326,12 @@ describe('integrationWideningFrom: capabilities and gateways', () => {
     expect(integrationWideningFrom(with_({ net: { tcp: { connect: ['a.example:443', 'b.example:443'] } } }), accepted)).toBeNull()
   })
 
+  it('lists no host for a protocol integration: its link hosts open nothing and are never asked about', () => {
+    const protocol = (gateways: readonly { host: string, namespace: string }[] | undefined): Integration => ({ type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], ...(gateways === undefined ? {} : { gateways }) }) as Integration
+    expect(integrationWideningFrom(protocol(undefined), protocol([{ host: 'one.example', namespace: 'pages:' }]))).toBeNull()
+    expect(integrationWideningFrom(protocol([{ host: 'one.example', namespace: 'pages:' }]), protocol([{ host: 'one.example', namespace: 'pages:' }, { host: 'two.example', namespace: 'pages:' }]))).toBeNull()
+  })
+
   it('lists a gateway host the accepted declaration did not list for that namespace, and nothing for the same hosts, fewer, or a rename', () => {
     const accepted = resolver([{ host: 'one.example', namespace: '.test' }, { host: 'two.example', namespace: '.test' }])
     expect(integrationWideningFrom(accepted, resolver([{ host: 'one.example', namespace: '.test' }, { host: 'three.example', namespace: '.test' }]))).toEqual({ id: 'names', gateways: ['three.example'] })

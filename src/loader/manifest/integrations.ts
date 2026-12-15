@@ -39,7 +39,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes', 'opens']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
-const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'loadRows', 'identity', 'readsEndpoints']
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'loadRows', 'identity', 'readsEndpoints', 'gateways']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
