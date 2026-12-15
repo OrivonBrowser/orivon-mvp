@@ -63,21 +63,40 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
   return new SourceHeld(at.claim.by.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and ${who} serves bytes nothing checks, so the page is held back until the person answers`, who)
 }
 
+/** Whether the word of the reader behind `row` counts as the check of the bytes it served: `ReaderWordAsker.countsNow`'s question to main, made fail closed (`failingClosed`). */
+export type WordCounts = (row: string, signal?: AbortSignal) => Promise<boolean>
+
+/**
+ * Whether the row that checked `site` lifts `held`: only a page a row checked against its address (`checks: 'verified'`, which names the row), and only while main says that row's word counts (`counts`, the
+ * question the server asks for the word a document loads under, so a reader the person's Web3 Score providers rate Level 1 lifts nothing). Asked only when a hold is on and a row checked the page. A host given no
+ * way to ask, an ask that failed and a mount stopped meanwhile are a word that does not count.
+ */
+export async function wordLiftsHold (held: SourceHeld | undefined, site: MountedSite, counts: WordCounts | undefined, signal: AbortSignal): Promise<boolean> {
+  const checker = site.servedFrom?.checks === 'verified' ? site.servedFrom.checkedBy?.id : undefined
+  return held !== undefined && checker !== undefined && counts !== undefined && await counts(checker, signal)
+}
+
 /**
  * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
  * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`). The one exception is the walk of a typed
  * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`), or the row whose word the key an address names was read through
- * (`ServedFrom.keyedBy`, the page still `unchecked`): a word of `verified` with no such row is not taken, since nothing then limits what the page shows to what that row is rated at. A `held` hold that the mount did not lift (a page nothing checked) is thrown.
+ * (`ServedFrom.keyedBy`, the page still `unchecked`): a word of `verified` with no such row is not taken, since nothing then limits what the page shows to what that row is rated at. A `held` hold is thrown unless
+ * the mount was checked by a row whose word counts (`wordCounts`, from `wordLiftsHold`; absent it does not): a page nothing checked and one a reader rated too low checked are held alike.
  */
-export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress, held?: SourceHeld): SiteRecord {
+export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress, held?: SourceHeld, wordCounts = false): SiteRecord {
   const walked = site.servedFrom
   const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
     ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'verified', checkedBy: walked.checkedBy }
     : walked?.checks === 'unchecked' && walked.keyedBy !== undefined
       ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'unchecked', keyedBy: walked.keyedBy }
       : { source: at.claim.by.row, checks: 'unchecked' }
-  if (held !== undefined && servedFrom.checks !== 'verified') throw held
+  if (held !== undefined && !(servedFrom.checks === 'verified' && wordCounts)) throw servedFrom.checks === 'verified' ? heldForWord(held, at) : held
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
+}
+
+/** The hold of a page a row checked whose word does not count: the same hold, saying so, since the reader the person's providers rate that low is what keeps it up. */
+function heldForWord (held: SourceHeld, at: SchemeHost): SourceHeld {
+  return new SourceHeld(held.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and the check ${held.server ?? 'its integration'} made of the page is rated too low to count, so the page is held back until the person answers`, held.server)
 }
 
 /** Whether `host` is the scheme's endpoint (`<scheme>.orivon`) or a name under one of `schemes`: what a change of those claims makes the host forget. */

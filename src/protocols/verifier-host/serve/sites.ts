@@ -21,9 +21,9 @@ import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
 import type { Entry } from './site-entry.js'
-import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
+import { schemeHold, schemeHostOf, schemeRecord, wordLiftsHold } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
-import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
+import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -112,7 +112,9 @@ export class Sites {
     private readonly schemes?: SchemeMounter,
     /** The names the table proves at once. */
     mounts = MAX_CONCURRENT_MOUNTS,
-    private readonly dnsRecords?: DnsRecordsOf
+    private readonly dnsRecords?: DnsRecordsOf,
+    /** Asks main whether the word of the row that checked a claimed scheme's page counts, which is what lifts the hold on it (`wordLiftsHold`). Absent: it never does. */
+    private readonly readerCounts?: WordCounts
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
     this.mounting = new Slots(mounts)
@@ -448,7 +450,7 @@ export class Sites {
         // A typed address names no row: where the mounter reads it through the person's rows it does so in this table's order, as a name's record is.
         const rows = { order, deadlineAt, consent: (row: string) => partition !== undefined && this.takeConsent(partition, row), ...(choice.from !== undefined && { prefer: choice.from }) }
         const mounted = this.schemes.through === undefined ? await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope) : await this.schemes.through(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope, rows)
-        return schemeRecord(mounted, claimed, this.now(), progress, held)
+        return schemeRecord(mounted, claimed, this.now(), progress, held, await wordLiftsHold(held, mounted, this.readerCounts, stopped))
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
