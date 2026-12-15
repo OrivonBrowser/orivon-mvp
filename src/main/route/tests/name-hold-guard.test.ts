@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { WebRequestFilter } from 'electron'
 import type { BeforeRequestHandler, WebRequestHandlerHandle } from '../../sessions/web-request-owner.js'
 import { loadRefusals } from '../load-refusals.js'
@@ -178,5 +178,31 @@ describe('the line a held load leaves in the log', () => {
     advance(60_000)
     expect(lines).toHaveLength(HELD_LOADS_LOGGED_PER_MINUTE + 1)
     expect(lines.at(-1)).toContain('3 more loads')
+  })
+})
+
+describe('a request the guard cannot judge', () => {
+  it('is cancelled and said when the question of what is held throws, though the predicate throws as well', () => {
+    const rec = recorder()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const guard = createNameHoldGuard<object>(() => { throw new Error('the fence is unread') }, rec.ownerOf, { log: () => {} })
+    guard.attach({})
+    const [entry] = rec.registered
+    expect(() => entry?.matches('https://id.orv/')).toThrow('the fence is unread')
+    expect(entry?.run(details('https://id.orv/', 'script'), { passed: true } as never)).toEqual({ cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+
+  it('says so by a closed word, naming no host, since the guard\'s own line for a held load names none', () => {
+    const rec = recorder()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const guard = createNameHoldGuard<object>(() => { throw new TypeError('the hold of https://id.orv/ is unread') }, rec.ownerOf, { log: () => {} })
+    guard.attach({})
+    const [entry] = rec.registered
+    expect(entry?.run(details('https://id.orv/', 'script'), { passed: true } as never)).toEqual({ cancel: true })
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(said.mock.calls.flat().join(' ')).not.toContain('id.orv')
+    said.mockRestore()
   })
 })

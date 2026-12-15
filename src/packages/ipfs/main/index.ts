@@ -4,6 +4,7 @@ import { loadOrderOf } from '../../../main/integrations/builtins/loading.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { SubsystemContext } from '../../../main/registry.js'
 import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../main/verifier/host-config.js'
+import { apiPortWordOf, portHolderOf } from '../../../main/verifier/page-node.js'
 import { rowSourcesOf } from '../../../main/verifier/scheme-claims.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
@@ -24,7 +25,7 @@ import { lendHostReport, lendHostValues } from '../../../main/integration-host/h
 import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
 import { IPFS_PINNING_DECLARATION_ID } from '../pinning/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
-import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
+import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../node/declaration.js'
 import { configureIpfsNode, lendIpfsNode } from './node-subsystem.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 import type { EarlierSetting } from './node-settings/node-settings.js'
@@ -70,7 +71,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
   publishing.install(IPFS_PACKET.name)
   // The relay is the person's setting, and the router's port is a way only while the node's integration holds its grant, read from the broker when the report is made, as the broker starts after the standards.
-  publishing.follow({ relaySet: () => Object.keys(relayOptions(settings.publishRelay())).length > 0, portOpens: () => node !== null && (ctx.broker?.app.heldSync(node, 'tcp.router') ?? true) })
+  publishing.follow({ relaySet: () => Object.keys(relayOptions(settings.publishRelay())).length > 0, portOpens: () => node !== null && (ctx.broker?.app.heldSync(node, 'tcp.router') ?? true), apiPort: () => node === null ? undefined : apiPortWordOf(portHolderOf(ctx.broker?.app, node, NODE_API_PORT)) })
   // The pinning page says whether a service is set, and how its own setup calls ended, through the door its host is lent.
   const pinned = integrationPrincipal(originOf(IPFS_PACKET), IPFS_PINNING_DECLARATION_ID)
   pinning.install(`${IPFS_PACKET.name}-pinning`)

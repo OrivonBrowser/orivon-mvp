@@ -13,7 +13,7 @@ import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText
 import type { Fields } from './integration-values.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './manifest.js'
 import { readNameCallContracts } from './name-call-contracts.js'
-import { readNameGateways } from './name-gateways.js'
+import { readNameGateways, readProtocolGateways } from './name-gateways.js'
 import { readLoadRows } from './load-rows.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
@@ -151,13 +151,15 @@ function protocolMembers (raw: Fields, path: string): Fields {
   for (const type of readsEndpoints ?? []) {
     if (!(rows ?? []).some((row) => row['record'] === type)) reject(`${path}.readsEndpoints lists ${type}, which none of its loadRows loads`)
   }
+  const schemes = stringList(raw, path, 'schemes', protocolScheme, true)
   return compact({
-    schemes: stringList(raw, path, 'schemes', protocolScheme, true),
+    schemes,
     followsNames: followsNames(raw, path),
     loadingScreen: loadingScreen(raw, path),
     loadRows: rows,
     identity,
-    readsEndpoints
+    readsEndpoints,
+    gateways: readProtocolGateways(raw, path, schemes ?? [])
   })
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebRequestFilter } from 'electron'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 import { foundFor, foundRowId } from '../../../protocols/found-domains.js'
@@ -453,5 +453,32 @@ describe('the judge, asked by a session that sets its own listener', () => {
     world.changing.add(proxied)
     expect(judge.mayRefuse(proxied, 'https://shop.tunnelled/'), 'the recorded route is not trusted while the session changes').toBe(true)
     expect(judge.mayRefuse({}, 'https://example.com/')).toBe(false)
+  })
+})
+
+describe('a request the guard cannot judge', () => {
+  const url = 'https://shop.tunnelled/'
+
+  it('is cancelled when reading the session\'s route throws, and said', () => {
+    const world = worldOf(viaProxy)
+    world.via = new class extends Map<object, SessionRoute> { override get (): never { throw new Error('route unread') } }()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { fence, rec } = fenceWith(world)
+    fence.attach({})
+    expect(rec.registered[0]?.run(details(url, 'script'), PASSED)).toEqual({ cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+
+  it('is cancelled when the wait for a change of the session\'s proxy fails', async () => {
+    const world = worldOf(viaProxy)
+    world.settled = async () => { throw new Error('the change outlasted the wait') }
+    const session = {}
+    world.changing.add(session)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { fence, rec } = fenceWith(world)
+    fence.attach(session)
+    await expect(rec.registered[0]?.run(details(url, 'script'), PASSED)).resolves.toEqual({ cancel: true })
+    said.mockRestore()
   })
 })

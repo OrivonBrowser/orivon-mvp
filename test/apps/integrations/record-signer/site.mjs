@@ -1,6 +1,6 @@
 // The files of a site whose name resolver answers for a namespace and declares contracts, and whose second integration signs the change of a record of a name through the person's wallet
-// when a spec asks (files/signer.js), with the word `otherRecords` when a spec gives one. The signer is a link scheme whose page never opens a link, since no name resolver may use the signing group
-// of `ETH_0_1` (an install refuses it to one, whose answers a tab loads): it is an integration of the resolver's own site that is not the resolver, so its word is the word of a caller that does not
+// when a spec asks (files/signer.js). The signer is a link scheme whose page never opens a link, since no name resolver may use the signing group
+// of `ETH_0_1` (an install refuses it to one, whose answers a tab loads): it is an integration of the resolver's own site that is not the resolver, so its call is that of a caller that does not
 // answer for the contract.
 import { fixturensResolverFiles } from '../fixturens-resolver/site.mjs'
 import { siteFiles } from '../site-files.mjs'

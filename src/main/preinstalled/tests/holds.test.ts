@@ -21,4 +21,36 @@ describe('the sites passes of the pre-install have in hand', () => {
     second()
     expect(holds.holds('https://a.example')).toBe(false)
   })
+
+  it('tell a reader that waits for a site once the last pass holding it lets it go, and at once when none does', async () => {
+    const holds = createHolds()
+    await holds.free(['https://a.example'])
+    const first = holds.enter(['https://a.example'])
+    const second = holds.enter(['https://a.example', 'https://b.example'])
+    let freed = false
+    const waiting = holds.free(['https://a.example']).then(() => { freed = true })
+    first()
+    await Promise.resolve()
+    expect(freed, 'a second pass still holds it').toBe(false)
+    second()
+    await waiting
+    expect(freed).toBe(true)
+  })
+
+  it('wait for none of the sites it is not asked about', async () => {
+    const holds = createHolds()
+    const leave = holds.enter(['https://a.example'])
+    await holds.free(['https://b.example'])
+    leave()
+  })
+
+  it('count the times a site was taken, so two tries of it can be told apart', () => {
+    const holds = createHolds()
+    expect(holds.taken('https://a.example')).toBe(0)
+    holds.enter(['https://a.example'])()
+    const second = holds.enter(['https://a.example'])
+    expect(holds.taken('https://a.example')).toBe(2)
+    second()
+    expect(holds.taken('https://a.example'), 'letting go takes nothing back').toBe(2)
+  })
 })

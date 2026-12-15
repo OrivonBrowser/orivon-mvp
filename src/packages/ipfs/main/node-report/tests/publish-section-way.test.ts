@@ -104,4 +104,26 @@ describe('the way to reach this computer, in the package\'s section of the repor
     section.reached({ mapping: { state: 'mapped', port: 51234 }, via: 'port', fellBack: 'none' })
     expect(JSON.stringify(packageSections().ipfs)).not.toMatch(/51234|\/ip4|\/dns|12D3Koo|:\/\//)
   })
+
+  it('states where the node\'s API port stands at the broker in the closed words, and nothing while the broker says nothing or what it reads from throws', () => {
+    const section = createPublishSection()
+    section.install('ipfs')
+    expect(packageSections().ipfs).not.toHaveProperty('apiPort')
+    let word: 'held' | 'taken' | 'not-held' | undefined = 'taken'
+    section.follow({ relaySet: () => false, portOpens: () => false, apiPort: () => word })
+    expect(packageSections().ipfs?.['apiPort']).toBe('taken')
+    word = 'held'
+    expect(packageSections().ipfs?.['apiPort']).toBe('held')
+    word = 'not-held'
+    expect(packageSections().ipfs?.['apiPort']).toBe('not-held')
+    word = undefined
+    expect(packageSections().ipfs).not.toHaveProperty('apiPort')
+    section.follow({ relaySet: () => false, portOpens: () => false, apiPort: () => { throw new Error('no broker') } })
+    expect(packageSections().ipfs).not.toHaveProperty('apiPort')
+    expect(packageSections().ipfs?.['way']).toBeDefined()
+  })
+
+  it('declares the key and the three words, so the section is not left out whole for stating them', () => {
+    expect(SECTION_WORDS).toEqual(expect.arrayContaining(['apiPort', 'held', 'taken', 'not-held']))
+  })
 })

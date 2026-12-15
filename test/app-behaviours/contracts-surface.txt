@@ -414,7 +414,6 @@ export { PAY_LIMITS } from './pay.js'
 export type {
   StandardCode,
   UseOptions,
-  OtherRecordsWord,
   CodeHandle,
   CodeStream,
   UseResult,
@@ -1216,11 +1215,9 @@ export interface SecureTcpServer extends TcpServer {
 }
 == standards.ts
 export type StandardCode = string
-export type OtherRecordsWord = 'inherited' | 'set' | 'unknown'
 export interface UseOptions {
   readonly groups?: readonly string[]
   readonly proof?: 'with' | 'only'
-  readonly otherRecords?: OtherRecordsWord
 }
 export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
   readonly result: Promise<Final>

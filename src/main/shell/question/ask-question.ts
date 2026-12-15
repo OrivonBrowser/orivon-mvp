@@ -32,7 +32,7 @@ export interface AskOptions {
   /** What the question's link does when the person presses it; the question stays open. Without it the link is not drawn. */
   readonly onLink?: (() => void) | undefined
   /**
-   * Called once with `change`, the way to change the words and list of the question while it is open (`QuestionChange`); it returns what stops following. `change` says
+   * Called once with `change`, the way to change the words, the list and the switch of the question while it is open (`QuestionChange`); it returns what stops following. `change` says
    * whether the open question took the change: false once the question was answered or ended, so an asker that settles an answer against what it last changed it to is
    * never settling against a question the person did not see. Left out, the question is as it was asked.
    */
@@ -151,7 +151,8 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       // What the asker changes before the panel is up is drawn at its show, and what it changes after is drawn again in the panel.
       stopFollowing = options.follow?.((next) => {
         if (settled) return false
-        spec = normaliseSpec(changedSpec(asked, next))
+        // A switch the question has, from the asker or from an earlier change, is the one the person was shown, so it stays whatever this change says.
+        spec = normaliseSpec(changedSpec(spec.checkboxLabel === undefined ? asked : { ...asked, checkboxLabel: spec.checkboxLabel }, next))
         if (id !== undefined) updateQuestion(id, spec)
         return true
       })

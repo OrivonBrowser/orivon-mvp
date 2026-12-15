@@ -62,6 +62,25 @@ describe('the owner\'s observer events', () => {
         }
       })
 
+      it('runs the handlers after one whose predicate throws, and never throws out of the listener', () => {
+        const { session, webRequest } = fakeSession()
+        const owner = webRequestOwnerFor(session)
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+          const skipped = vi.fn()
+          const after = vi.fn()
+          owner[event](FILTER_A, () => { throw new Error('predicate boom') }, skipped)
+          owner[event](FILTER_A, () => true, after)
+          const listener = webRequest[event].mock.calls.at(-1)?.[1] as (details: unknown) => void
+          expect(() => { listener({ url: 'https://x.a.example/' }) }).not.toThrow()
+          expect(after).toHaveBeenCalledTimes(1)
+          expect(skipped).not.toHaveBeenCalled()
+          expect(errorSpy).toHaveBeenCalledTimes(1)
+        } finally {
+          errorSpy.mockRestore()
+        }
+      })
+
       it('lets a handler leave from inside its own call without skipping the next one', () => {
         const { session, webRequest } = fakeSession()
         const owner = webRequestOwnerFor(session)

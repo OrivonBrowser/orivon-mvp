@@ -196,7 +196,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   try {
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
-  const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
+  const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames, () => ctx.integrationInstall?.scoreJoined)
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarksWhenServed(currentDefaultProfileDir(), (url) => sanitizeBrowserUrl(url) !== null) : undefined),
@@ -238,7 +238,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     scoreSources,
     scoreFilters: createScoreFilterLists({ sources: scoreSources.list, off: () => filterOffIds(settings.get(FILTER_OFF_SETTING)), isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
     scoreMarks: createProviderMarksLists({ sources: scoreSources.list, isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
-    scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
+    scoreProvider: createMixedScoreClient({ sources: scoreSources.list, joined: scoreSources.joined, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),
       onChange: (listener) => ctx.appUpdates?.onChange(listener) ?? (() => {})
