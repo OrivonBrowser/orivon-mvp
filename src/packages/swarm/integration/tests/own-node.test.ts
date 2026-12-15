@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.js'
 import type { OwnNodeKeeperDeps } from '../own-node.js'
-import { KEEP_WORDS, STATE_WORDS } from '../../publisher/own-node/words.js'
+import { KEEP_WORDS, NODE_WORDS, STATE_WORDS } from '../../publisher/own-node/words.js'
 import { createPageVault } from '../../publisher/page-vault.js'
+import type { VaultRead } from '../../publisher/page-vault.js'
 import type { SecretsApi } from '../../node/secret.js'
 import { createMemoryStore } from '../page-store.js'
 
@@ -11,10 +12,12 @@ const TOKEN = 'tok-9f2c7a1e0001'
 
 interface Seen { readonly url: string, readonly authorization: string | null, readonly body: string }
 
-function world (options: { token?: string, health?: unknown } = {}): { deps: OwnNodeKeeperDeps, seen: Seen[], saved: string[], secrets: Map<string, string> } {
+function world (options: { token?: string, health?: unknown } = {}): { deps: OwnNodeKeeperDeps, seen: Seen[], saved: string[], secrets: Map<string, string>, refusing: { now: boolean } } {
   const seen: Seen[] = []
   const saved: string[] = []
   const secrets = new Map<string, string>()
+  /** While `now` is set the vault answers every read as one the browser refused. */
+  const refusing = { now: false }
   const send = async (url: string, init?: RequestInit): Promise<Response> => {
     const authorization = new Headers(init?.headers).get('authorization')
     seen.push({ url, authorization, body: typeof init?.body === 'string' ? init.body : '' })
@@ -27,7 +30,7 @@ function world (options: { token?: string, health?: unknown } = {}): { deps: Own
     storage: { get: () => saved.at(-1) ?? null, set: (text) => { saved.push(text) }, remove: () => { saved.length = 0 } },
     vault: {
       put: async (id, secret) => { secrets.set(id, secret); return true },
-      get: async (id) => secrets.get(id),
+      read: async (id) => refusing.now ? { state: 'refused' } : secrets.has(id) ? { state: 'ok', secret: secrets.get(id) ?? '' } : { state: 'none' },
       remove: async (id) => { secrets.delete(id) },
       has: (id) => secrets.has(id),
       persistent: async () => true,
@@ -35,7 +38,7 @@ function world (options: { token?: string, health?: unknown } = {}): { deps: Own
     },
     send
   }
-  return { deps, seen, saved, secrets }
+  return { deps, seen, saved, secrets, refusing }
 }
 
 describe('the node the person named, kept by the page', () => {
@@ -88,6 +91,44 @@ describe('the node the person named, kept by the page', () => {
     expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
     await keeper.check({ url: 'http://127.0.0.1:41634' })
     expect(secrets.has(TOKEN_ID)).toBe(false)
+  })
+
+  it('never reads a token it could not read as no token: a check is not made, no request is sent, and the token stays kept', async () => {
+    const { deps, seen, secrets, refusing } = world({ token: TOKEN })
+    const ended: string[] = []
+    const keeper = createOwnNodeKeeper({ ...deps, checked: (outcome) => { ended.push(outcome) } })
+    expect((await keeper.check({ url: ADDRESS, token: TOKEN })).ok).toBe(true)
+    await keeper.choose('own')
+    const upload = keeper.handle()
+    seen.length = 0
+    ended.length = 0
+    refusing.now = true
+    const refused = await keeper.check({ url: ADDRESS })
+    expect(refused).toMatchObject({ ok: false, words: NODE_WORDS.tokenRead, view: { tokenKept: true, named: true } })
+    expect(NODE_WORDS.tokenRead.length).toBeLessThanOrEqual(80)
+    expect(refused.words).not.toContain(TOKEN)
+    // The node was not asked without its token, and the check is not counted as one the node refused.
+    expect(seen).toEqual([])
+    expect(ended).toEqual([])
+    // A request of an upload is not made either: the node would answer a request with no token as one that lacks it.
+    expect(await upload?.node.stamps(new AbortController().signal)).toEqual({ ok: false })
+    expect(await upload?.ready()).toBeDefined()
+    expect(seen).toEqual([])
+    refusing.now = false
+    expect((await keeper.check({ url: ADDRESS })).ok).toBe(true)
+    expect(seen.map((each) => each.authorization)).toEqual([`Bearer ${TOKEN}`, `Bearer ${TOKEN}`])
+    expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
+  })
+
+  it('reads a token that is kept and cannot be opened as none: the node answers as it answers any request without one', async () => {
+    const { deps, seen } = world({ token: TOKEN })
+    const ended: string[] = []
+    expect((await createOwnNodeKeeper(deps).check({ url: ADDRESS, token: TOKEN })).ok).toBe(true)
+    seen.length = 0
+    const unopened = createOwnNodeKeeper({ ...deps, vault: { ...deps.vault, read: async () => ({ state: 'unreadable' }) }, checked: (outcome) => { ended.push(outcome) } })
+    expect((await unopened.check({ url: ADDRESS })).ok).toBe(false)
+    expect(ended).toEqual(['token'])
+    expect(seen.every((each) => each.authorization === null)).toBe(true)
   })
 
   it('chooses a node of the person\'s own only once one is named, and forgets address and token together', async () => {
@@ -193,7 +234,7 @@ describe('the node the person named, kept by the page', () => {
       const { deps, seen, secrets } = world()
       const gate: { open?: () => void } = {}
       let armed = false
-      const gated = { ...deps, vault: { ...deps.vault, get: async (id: string) => { if (armed) await new Promise<void>((resolve) => { gate.open = resolve }); return secrets.get(id) } } }
+      const gated = { ...deps, vault: { ...deps.vault, read: async (id: string): Promise<VaultRead> => { if (armed) await new Promise<void>((resolve) => { gate.open = resolve }); const held = secrets.get(id); return held === undefined ? { state: 'none' } : { state: 'ok', secret: held } } } }
       const keeper = createOwnNodeKeeper(gated)
       await keeper.check({ url: ADDRESS, token: TOKEN })
       await keeper.choose('own')

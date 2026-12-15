@@ -127,6 +127,41 @@ describe('the secrets of the connections', () => {
     expect(await createCredentialVault({ path, storage: createFakeKeyring() }).get('conn-1')).toBe(SECRET)
   })
 
+  it('says what a read found: the secret, none kept, a keyring that did not answer, or a secret it cannot open', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    expect(await vault.read('conn-1')).toEqual({ state: 'ok', secret: SECRET })
+    expect(await vault.read('conn-9')).toEqual({ state: 'none' })
+    const session = createCredentialVault({ path: join(dir, 'session.json'), storage: SESSION_ONLY_STORAGE })
+    await session.put('conn-3', SECRET)
+    expect(await session.read('conn-3')).toEqual({ state: 'ok', secret: SECRET })
+    // The keyring answers and cannot decrypt what is kept: the secret is unreadable. It does not answer: the read is asked again later.
+    const failing = (answers: () => Promise<boolean>): ReturnType<typeof createFakeKeyring> => ({ ...createFakeKeyring(), isAsyncEncryptionAvailable: answers, decryptStringAsync: async () => { throw new Error('could not decrypt') } })
+    expect(await createCredentialVault({ path, storage: failing(async () => true) }).read('conn-1')).toEqual({ state: 'unreadable' })
+    expect(await createCredentialVault({ path, storage: failing(async () => false) }).read('conn-1')).toEqual({ state: 'refused' })
+    expect(await createCredentialVault({ path, storage: failing(async () => { throw new Error('the keyring is not up') }) }).read('conn-1')).toEqual({ state: 'refused' })
+  })
+
+  it('reads a secret as unreadable, never as none, when the file that holds the secrets could not be read', async () => {
+    writeFileSync(path, '{ not json')
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    expect(await vault.read('conn-1')).toEqual({ state: 'unreadable' })
+    await vault.put('conn-1', SECRET)
+    expect(await vault.read('conn-1')).toEqual({ state: 'ok', secret: SECRET })
+  })
+
+  it('gives the secret through `get` exactly when `read` found it, and none for every other state, and logs and returns nothing of the secret', async () => {
+    const vault = createCredentialVault({ path, storage: createFakeKeyring() })
+    await vault.put('conn-1', SECRET)
+    const broken = createCredentialVault({ path, storage: { ...createFakeKeyring(), decryptStringAsync: async () => { throw new Error(SECRET) } } })
+    for (const [reading, id] of [[vault, 'conn-1'], [vault, 'conn-9'], [broken, 'conn-1']] as const) {
+      const found = await reading.read(id)
+      expect(await reading.get(id)).toBe(found.state === 'ok' ? found.secret : undefined)
+    }
+    expect(JSON.stringify(await broken.read('conn-1'))).not.toContain(SECRET)
+    expect(vi.mocked(console.error).mock.calls.flat().join(' ')).not.toContain(SECRET)
+  })
+
   it('serialises two changes, so the file holds both', async () => {
     const vault = createCredentialVault({ path, storage: createFakeKeyring() })
     await Promise.all([vault.put('conn-1', 'first-secret'), vault.put('conn-2', 'second-secret')])

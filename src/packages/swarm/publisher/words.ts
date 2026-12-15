@@ -140,5 +140,5 @@ export const NOT_READABLE = 'Leave this feed as it is: its key was written by an
 export const NOT_KEPT = 'Try again later: Orivon could not keep a key for this feed here.'
 export const NOT_NOTED = 'Try again later: Orivon could not note this feed\'s progress here.'
 export const NO_END = 'Try again in a moment: the network did not say where this feed ends.'
-/** A read of the feed's key or of the site's count of writes that the browser refused for asking too much at once, whether it came before a write or after one: nothing is wrong with the record, and the same call answers once it has gone quiet. */
-export const READ_REFUSED = 'Try again in a moment: Orivon is being asked for too much at once.'
+/** A read of the feed's key or of the site's count of writes that the browser or the store did not answer (too much asked at once, a timeout, a failed read), whether it came before a write or after one: nothing is known to be wrong with the record, and the same call answers once the read does. */
+export const READ_REFUSED = 'Try again in a moment: Orivon could not read what it keeps for this site.'
