@@ -47,7 +47,9 @@ capability moves here
 ### `net.ts`: `netOn` gives a host instance its own route, loopback rule and answer check
 `createBroker` builds `net` once for every principal, and `netOn({ routeFor, loopbackGate })` builds another over the same grants, handles, allowance and listeners for a host
 instance: its connections leave by `routeFor`'s route, never by a test's stand-in server (`testServer`), and `loopbackGate(port)` refusing a loopback port makes `connect`,
-`connectSecure` and a UDP send to it `denied` before anything is dialled. The gate answers for a port another route's host listens on.
+`connectSecure` and a UDP send to it answer as one to a closed port does, in code, words, the system's word and time: a connection is dialled at the port the broker keeps closed
+(`CreateBrokerOptions.closedPort`) in the held port's place, on the addresses that reach this computer, and for a datagram an empty one is sent from the same socket to that port and the system's answer returned (the payload is dropped). The gate answers for a port another route's host listens on, and the same answer is given for a
+port Orivon or an installed integration holds (`ownLoopbackPort`).
 
 ### `net-connect-secure.ts`: an option that unbinds the name adds the address check
 
