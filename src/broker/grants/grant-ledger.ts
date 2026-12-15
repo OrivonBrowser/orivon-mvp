@@ -295,6 +295,13 @@ export class GrantLedger {
     return this.#origins.get(origin)?.manifest
   }
 
+  /** The integration principals that hold a capability kind: a live grant, or a stored file that lists one. Never a site's or an extension's; one the disk will not list is left out. */
+  integrationPrincipals (): readonly string[] {
+    const held = new Set<string>()
+    for (const [origin, record] of this.#origins) if (record.grants.size > 0 && principalKind(origin) === 'integration') held.add(origin)
+    for (const origin of this.#storage?.listPersistedOrigins() ?? []) if (principalKind(origin) === 'integration' && Object.keys(this.#storage?.readPersistedApp(origin)?.grants ?? {}).length > 0) held.add(origin)
+    return [...held]
+  }
 
   /** T19's floor: the highest version ever installed for this origin, `'0.0.0'`
    * if never registered nor persisted. The rules live in ./update-safety.ts. */

@@ -19,7 +19,7 @@ import { confirmGone } from '../../../../test/support/confirm-support.js'
 import { PUBLIC_V2_RESOLVER, RESOLVER, V2_RESOLVER, ZERO, startEnsChain } from '../../../../test/support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../../../../test/support/ens-chain-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
@@ -164,7 +164,10 @@ it('[app:names-code-set-record-points-to-the-record-page] answers unavailable fo
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
   servers.push(opened.site)
   expect(await useAnswersOnce(opened.site, opened.view, 'SWARM_0_2', ['publish'])).toBe(true)
-  const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
+  // Making a feed is asked about at the gate, at every call, on every Swarm code: the person says yes before the page makes it.
+  const making = runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
+  await answerQuestion(app, 'Allow')
+  const made = await making
   const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest
   expect(await setRecord(opened.site, opened.view, ['second.eth', 'contenthash', `bzz://${manifest}`])).toEqual(UNAVAILABLE)
   await nothingHappened('second.eth', OLD_HEX, mined, before)

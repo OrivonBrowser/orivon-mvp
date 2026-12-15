@@ -71,16 +71,19 @@ export interface QuestionSpec {
 
 /**
  * What an asker may change in a question while it is open: the lines and the list of which one is picked, because they follow a fact that was
- * still arriving when the question was drawn. The buttons, the rows, the guard and the origin are never in it. A field stated as `undefined` leaves the question.
+ * still arriving when the question was drawn, and the switch for a choice of the person's own, which a change may add and never take away or
+ * reword: the person may have ticked it already, and an answer is read against the switch they were shown. The buttons, the rows, the guard and
+ * the origin are never in it. A field stated as `undefined` is taken out of the question; `checkboxLabel` is never taken out, and `undefined` there changes nothing.
  */
 export interface QuestionChange {
   readonly detail: string | undefined
   readonly facts: readonly string[] | undefined
   readonly options: readonly QuestionOption[] | undefined
   readonly optionsLabel: string | undefined
+  readonly checkboxLabel: string | undefined
 }
 
-/** `spec` with the words and list of `change` in place of its own, for `normaliseSpec` to clean. */
+/** `spec` with the words and list of `change` in place of its own, for `normaliseSpec` to clean. The switch `spec` has stays as it is; a switch `change` names is added only to a `spec` that has none. */
 export function changedSpec (spec: QuestionSpec, change: QuestionChange): QuestionSpec {
   const { detail: _detail, facts: _facts, options: _options, optionsLabel: _label, ...kept } = spec
   return {
@@ -88,7 +91,8 @@ export function changedSpec (spec: QuestionSpec, change: QuestionChange): Questi
     ...(change.detail === undefined ? {} : { detail: change.detail }),
     ...(change.facts === undefined ? {} : { facts: change.facts }),
     ...(change.options === undefined ? {} : { options: change.options }),
-    ...(change.optionsLabel === undefined ? {} : { optionsLabel: change.optionsLabel })
+    ...(change.optionsLabel === undefined ? {} : { optionsLabel: change.optionsLabel }),
+    ...(spec.checkboxLabel !== undefined || change.checkboxLabel === undefined ? {} : { checkboxLabel: change.checkboxLabel })
   }
 }
 

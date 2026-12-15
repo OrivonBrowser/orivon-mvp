@@ -104,7 +104,7 @@ function factsStrip (view: ConfirmView): HTMLElement {
       shellRows.length === 0 && payloadRows.length === 0 && said.length === 0 && view.agentWords === undefined && view.explained === undefined ? null : h('div', { className: 'cs-facts-scroll' },
         shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
         view.explained === undefined ? null : explainBlock(view.explained, !detailsShown(view)),
-        payloadRows.length === 0 && folded.length === 0 && said.length === 0 ? null : h('div', { className: payloadRows.length === 0 && said.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, view.readBy?.quoted === true ? `Said by ${view.readBy.name}` : view.saidBy !== undefined ? `Said by ${view.saidBy}` : 'From the request'),
+        payloadRows.length === 0 && folded.length === 0 && said.length === 0 ? null : h('div', { className: payloadRows.length === 0 && said.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, view.readBy?.quoted === true ? `Said by ${view.readBy.name}` : 'From the request'),
           payloadRows.length === 0 && folded.length === 0 ? null : h('dl', { className: 'cs-rows cs-payload-rows' }, ...payloadRows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]), ...folded),
           saidChips(view.facts.chips)),
         view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))

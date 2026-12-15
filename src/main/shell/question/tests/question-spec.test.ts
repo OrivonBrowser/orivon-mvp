@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_ORIGIN } from '../../../../builtin-agent/declaration.js'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import type { ProviderLook } from '../../../../trust/provider-look.js'
-import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
+import { changedSpec, cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChange, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
 
@@ -410,5 +410,26 @@ describe('the rows a question may carry', () => {
   it('hands the view the icon main kept, and none otherwise', () => {
     expect(viewOf('q', normaliseSpec(spec()))).not.toHaveProperty('icon')
     expect(viewOf('q', normaliseSpec(spec({ icon: 'data:image/png;base64,AAAA' }))).icon).toBe('data:image/png;base64,AAAA')
+  })
+})
+
+describe('what an asker may change in an open question', () => {
+  const SWITCH = 'Use a separate address for this site'
+  const NONE: QuestionChange = { detail: undefined, facts: undefined, options: undefined, optionsLabel: undefined, checkboxLabel: undefined }
+
+  it('adds the switch of a choice of the person\'s own to a question drawn without one, cleaned as it is when asked', () => {
+    const changed = normaliseSpec(changedSpec(spec(), { ...NONE, checkboxLabel: `${SWITCH}\u202e` }))
+    expect(changed.checkboxLabel).toBe(`${SWITCH}\\u{202e}`)
+    expect(viewOf('q', changed).checkboxLabel).toBe(`${SWITCH}\\u{202e}`)
+  })
+
+  it('never takes a switch away: the question that has one keeps it, and its words, whatever the change says', () => {
+    const asked = spec({ checkboxLabel: SWITCH })
+    expect(changedSpec(asked, NONE).checkboxLabel).toBe(SWITCH)
+    expect(changedSpec(asked, { ...NONE, checkboxLabel: 'Another words' }).checkboxLabel).toBe(SWITCH)
+  })
+
+  it('adds no switch when the change names none', () => {
+    expect(changedSpec(spec(), NONE)).not.toHaveProperty('checkboxLabel')
   })
 })

@@ -68,7 +68,7 @@ interface Started {
   readonly passes: Promise<unknown>[]
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean, readonly held?: readonly string[], readonly install?: true, readonly file?: string } = {}): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean, readonly held?: readonly string[], /** The principals that hold capability kinds, which the broker lists apart from the code grants. */ readonly kinds?: readonly string[], readonly install?: true, readonly file?: string } = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
   writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), seats.file ?? JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
@@ -87,7 +87,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { identity: 'cid:bafyroot', type: 'ipfs', via: 'content', pointersVerified: true } } } as never)
   publishStandards(ctx, (seats.standards ?? {}) as never)
   if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
-  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet, integrationPrincipals: () => seats.held ?? [] }), forgetOrigin: async (principal: string) => { origins.push(principal) } }) as never)
+  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet, integrationPrincipals: () => seats.held ?? [] }), forgetOrigin: async (principal: string) => { origins.push(principal) }, integrationPrincipalsWithKinds: async () => (seats.kinds ?? []).filter((principal) => !origins.includes(principal)) }) as never)
   if (seats.install === true) publishIntegrationInstall(ctx, { betweenInstalls: async (run: () => Promise<unknown>) => { const pass = run(); passes.push(pass); return await pass } } as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts, origins, passes }
@@ -412,6 +412,13 @@ describe('the grants the broker holds for an integration no row lists, at the st
     await Promise.all(passes)
     expect(forgotten.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
     expect(origins.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
+  })
+
+  it('take back an integration that holds capability kinds and no code grant, and never one a row lists', async () => {
+    const { forgotten, origins, passes } = await started([], ['price'], ['listed'], [], { held: [], kinds: [GONE, LISTED, PRICE, OTHER_SITE], install: true })
+    await Promise.all(passes)
+    expect(origins.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
+    expect(forgotten.slice().sort()).toEqual([GONE, OTHER_SITE].sort())
   })
 
   it('wait for the install to be there: with none published, nothing is asked of the broker\'s list and nothing is forgotten', async () => {

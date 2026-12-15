@@ -48,14 +48,14 @@ pending, and the next update asks the network where the feed ends rather than gu
 cannot read is left as it is and never signs. "Clear cached data" never reaches a feed key; deleting a site asks, and says the address stops
 being updated.
 
-A feed write stamps chunks on the person's batch with no sheet of its own, so two bounds stand (`feed-limits.ts`; the numbers are provisional and named constants there):
+A feed write stamps chunks on the person's batch with no sheet of the page's own, so two bounds stand (`feed-limits.ts`; the numbers are provisional and named constants there):
 
 - A caller has at most eight feeds. A ninth label is `unavailable`, in words that name the eight, and makes no key and posts nothing.
 - A caller stamps at most 48 writes (a manifest or an update) on one batch in any day, kept with the keys so a restart does not reset it. The write
   after that is `unavailable`, in words that name the bound, with no mark, no index moved and nothing posted. A count this version cannot read refuses
   the write rather than start from zero.
 
-The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedUpdate` is a function every Swarm code that has feeds marks, with the reference as its address, so the person is asked before the call reaches the page and a No ends it there. The page asks nothing of its own.
+The person's yes to pointing a feed at a reference is the browser's confirm-each-call gate: `feedCreate` and `feedUpdate` are functions every Swarm code that has feeds marks, so the person is asked before the call reaches the page and a No ends it there. `feedUpdate` has the reference as its address, so a yes is kept for the site and reference; `feedCreate` has none, so the person is asked at every creation and a yes is never kept for the next. The page asks nothing of its own.
 
 ## The report
 
@@ -72,7 +72,7 @@ line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's se
   `../node-protocol/upload-clock.ts`, never a failure while chunks may still move.
 - **No chequebook is built.** The node runs without one (`../node-protocol/README.md`, What an upload costs before a chequebook); an
   upload fails only at the ceiling or when the node says so.
-- **One gate for the yes.** The person's yes to an upload and to a feed update is the browser's confirm-each-call gate, kept in the gate's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
+- **One gate for the yes.** The person's yes to an upload, to a feed creation and to a feed update is the browser's confirm-each-call gate, kept in the gate's `YesBook` per site, standard and address, so a Delete of a site retires every yes it gave.
 - **Feed keys in the vault, not the node.** The node's key and a feed's key have different owners: a node that was compromised or replaced must not
   be able to sign for a site's address.
 - **The pending mark.** The index is moved only after a post is known to have landed. After a post of unknown end the mark stays, and the next
@@ -80,4 +80,4 @@ line each outcome writes (`[swarm-publish] upload: <outcome>`). The package's se
 - **A write is counted before it is made, and a count that cannot be read refuses it.** Whether a post that did not answer reached the network is not
   known, so it counts as made; the count is written before the post so a crash cannot lose it. A record of a later version is left as it is and
   stops the caller's feed writes until its feeds are removed, because a count that starts again from zero is the bound not holding.
-- **A read the browser refuses is told as refused, wherever it falls.** A read of a key or of the count that the browser stopped for asking too much at once (`limit`, from the secret store) says nothing of the record: before a write the call answers `limit` and writes nothing, after a post it answers `unavailable` (the post may have landed), both in words that say to try again in a moment, and both counted `refused`. A key just made is not read back, so its own put cannot be told as a key that could not be kept.
+- **A read the browser refuses is told as refused, wherever it falls.** A read of a key or of the count that the browser or the store did not answer (it stopped the call for asking too much at once, timed out, or failed: any answer but `invalid`) says nothing of the record: only an `invalid` decryption, or a text that does not parse, is a key written by another Orivon version. Before a write the call answers `limit` and writes nothing, after a post it answers `unavailable` (the post may have landed), both in words that say to try again in a moment, and both counted `refused`. A key just made is not read back, so its own put cannot be told as a key that could not be kept.

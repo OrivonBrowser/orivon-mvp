@@ -96,7 +96,7 @@ export function asOrivonError (error: unknown): OrivonError {
 
 /** What a failed feed post means to the person, in words that say what to do. */
 export function feedFailedWords (because: PostFailure, node: NodeKind = 'builtin'): string {
-  if (node === 'own') return ownFailedWords(because, 'update')
+  if (node === 'own' || because === 'token-unread') return ownFailedWords(because, 'update')
   switch (because) {
     case 'refused': return `The node refused the update. ${TO_PACKAGE} to see its storage.`
     case 'too-big': return 'The node could not take the update.'
@@ -110,7 +110,7 @@ export function feedFailedWords (because: PostFailure, node: NodeKind = 'builtin
 
 /** What a failed upload means to the person, for the node it went to. */
 export function uploadFailedWords (because: FailedBecause, node: NodeKind = 'builtin'): string {
-  return node === 'own' ? ownFailedWords(because, 'upload') : failedWords(because)
+  return node === 'own' || because === 'token-unread' ? ownFailedWords(because, 'upload') : failedWords(because)
 }
 
 /** The failure of a request to the node the person named: every sentence names that node, never the browser's own, and says what to do about it. */
@@ -123,6 +123,7 @@ function ownFailedWords (because: FailedBecause, what: 'upload' | 'update'): str
     case 'unreachable': return NODE_WORDS.unreachable
     case 'unauthorized': return NODE_WORDS.token
     case 'unverified': return NODE_WORDS.notAgain
+    case 'token-unread': return NODE_WORDS.tokenRead
   }
 }
 
@@ -140,5 +141,5 @@ export const NOT_READABLE = 'Leave this feed as it is: its key was written by an
 export const NOT_KEPT = 'Try again later: Orivon could not keep a key for this feed here.'
 export const NOT_NOTED = 'Try again later: Orivon could not note this feed\'s progress here.'
 export const NO_END = 'Try again in a moment: the network did not say where this feed ends.'
-/** A read of the feed's key or of the site's count of writes that the browser refused for asking too much at once, whether it came before a write or after one: nothing is wrong with the record, and the same call answers once it has gone quiet. */
-export const READ_REFUSED = 'Try again in a moment: Orivon is being asked for too much at once.'
+/** A read of the feed's key or of the site's count of writes that the browser or the store did not answer (too much asked at once, a timeout, a failed read), whether it came before a write or after one: nothing is known to be wrong with the record, and the same call answers once the read does. */
+export const READ_REFUSED = 'Try again in a moment: Orivon could not read what it keeps for this site.'

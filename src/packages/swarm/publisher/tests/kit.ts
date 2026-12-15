@@ -37,7 +37,7 @@ export interface FakeNode extends NodeApi {
   stampsNow: Stamp[]
   stampsOk: boolean
   /** Why the next listing fails when `stampsOk` is false: a node that refuses the token says so. */
-  stampsBecause: 'unauthorized' | undefined
+  stampsBecause: 'unauthorized' | 'token-unread' | undefined
   /** How the next upload ends; the default is a reference. A promise the test settles holds the upload open. */
   uploadAnswer: () => Promise<PostedReference>
   updateAnswer: () => Promise<Posted>

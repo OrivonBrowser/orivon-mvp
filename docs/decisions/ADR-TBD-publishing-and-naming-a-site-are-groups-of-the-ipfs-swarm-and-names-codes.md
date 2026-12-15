@@ -159,17 +159,16 @@ The groups were built after this draft. These are the places the build showed th
   nothing or over 63 bytes, no terminating zero, bytes after it, more than 255 bytes in all) is not a name change.
 - A write to a name that has no record of its own on a resolver that serves a default record (the permissioned resolver of ENSv2 keeps
   one for names without their own) gives the name a record of its own that holds the contenthash alone, so its inherited address
-  and other records stop applying. The browser asks the resolver whether the name has a record of its own and the sheet warns, in fixed
-  words, when it has none and a default exists, and in other fixed words when the resolver does not say. A name whose resolver does not
+  and other records stop applying. The browser does not know whether the name has a record of its own, so the sheet warns, in fixed
+  words and as a row of its own, that any inherited address and records stop applying once sent. A name whose resolver does not
   accept its owner (an ENSv2 public resolver that has never seen the name, or a permissioned resolver that lists no role for the
   account) is `unavailable`, in a sentence that says the resolver does not accept the change from this account.
 - The wallet draws its own sheet for the transaction. The decoder reads the name and the new value from the transaction's own
   bytes, as the call the resolver's declaration lists (`contracts`: the code at the address is compared with its hash at install
   and at every sheet), and reads the value held now with the read that declaration names. It does the same for whoever asks: the
-  record page asks as a site does, and the wallet answers it as it answers a site, except that the word about the name's other records (`otherRecords`) is taken only from a call the answering
-  integration made itself, so the page's word is dropped and the sheet draws the cautious words as the browser's own. A confirmation chip is cut at 60 characters, so the warning for an address
-  this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
-  that say a name's inherited records stop applying.
+  record page asks as a site does, and the wallet answers it as it answers a site: no `use` option carries a word about the name's other records, so the sheet draws the cautious words as the browser's own. A confirmation chip is cut at 60 characters, so the warning for an address
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it". The words on a name's
+  inherited records are not a chip but a row of the browser's own, so no such cut applies to them.
 - After the send the answer asks the person's nodes for the receipt every few seconds, for the time the call has and at most a
   minute, and once the receipt reports a success reads the name again. When the name reads the new value it says `seen`, with
   the block the read carried (the receipt's when the read carried none) and whether every answer was proven. The record page
@@ -321,7 +320,7 @@ service on the IPFS package's page, by its API address and a token made at the s
 - **A visitor learns the node's identity**, and the address or the relay it dials it by.
 - **Sealing the keys does not change any of this.** It protects the keys at rest, not what the network sees.
 - **A private window** keeps its keys and identity in memory for the run, so nothing published from one is linked to a later run, and the node there is not held.
-- **Where the person is told:** the publish sheet carries the lines "Reachable" and "Linkable" and one that says whose address visitors see, and the help of the relay setting and of the switches say the facts.
+- **Where the person is told:** the publish sheet of the IPFS standard says, in its privacy line, who may see this computer's network address, that a relay the person names sees every visit and that every site published from this browser shares one identity, and the help of the relay setting and of the switches say the facts.
 
 ## Reversibility
 

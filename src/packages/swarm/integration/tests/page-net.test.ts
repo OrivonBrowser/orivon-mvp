@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { WasiTerminated } from '@orivon/shim/wasi/termination.js'
 import type { Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../../../contracts/index.js'
-import { SWARM_API_PORT, SWARM_P2P_PORT } from '../declaration.js'
+import { checkConnect } from '../../../../broker/policy/connect.js'
+import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_P2P_PORT, SWARM_RESOLVERS } from '../declaration.js'
 import { swarmNodeNet } from '../page-net.js'
 import type { PageNet } from '../page-net.js'
 
@@ -77,6 +78,28 @@ describe('the node\'s sockets over the page\'s net', () => {
     expect((await reader.read()).done).toBe(true)
     expect(socketOf.droppedInbound).toBe(1)
     expect(socketOf.droppedOutbound).toBe(2)
+  })
+
+  it('reaches each declared resolver at port 53 through the grants, and no other public address at that port, which only the grants refuse', async () => {
+    const send = SWARM_NODE_DECLARATION.capabilities?.net?.udp?.send ?? []
+    const noNames = async (): Promise<readonly string[]> => { throw new Error('a literal address is never resolved') }
+    /** The broker's send of a datagram: the grant's patterns decide it one datagram at a time (`authorisedSend` over `checkConnect`), and a refused datagram is dropped. */
+    const wire = (patterns: readonly string[]): { net: PageNet, onTheWire: () => string[] } => {
+      const sent: string[] = []
+      const bound = datagrams([])
+      const granted: UdpSocket = { ...bound, writable: new WritableStream<Datagram>({ async write (datagram) { if ((await checkConnect(patterns, datagram.address, datagram.port, noNames)).allowed) sent.push(`${datagram.address}:${String(datagram.port)}`) } }) }
+      return { net: { ...rig().net, udpBind: async () => granted }, onTheWire: () => sent }
+    }
+    const lookups = async (patterns: readonly string[]): Promise<string[]> => {
+      const { net, onTheWire } = wire(patterns)
+      const socketOf = await swarmNodeNet(net).net.udpBind({ port: 0 })
+      const writer = socketOf.writable.getWriter()
+      for (const address of [...SWARM_RESOLVERS, '8.8.8.8', '9.9.9.9']) await writer.write({ address, port: 53, data: new Uint8Array([1]), family: 'IPv4' })
+      return onTheWire()
+    }
+    expect(await lookups(send)).toEqual(['1.1.1.1:53', '1.0.0.1:53'])
+    // The wildcard alone: the node's own rule lets each datagram pass, and the grant drops every one.
+    expect(await lookups(['*:*'])).toEqual([])
   })
 
   it('on stop closes what is open and ends the node at its next call', async () => {
