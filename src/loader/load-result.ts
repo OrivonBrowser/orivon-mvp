@@ -190,6 +190,13 @@ export interface LoadUpdateAvailable {
    */
   readonly fromCid: string
   readonly toCid: string
+  /** `toCid` is a version of content that moves under one identity (a feed), not a content id the name records. */
+  readonly followed?: true
+  /**
+   * With `followed`: the content id a Web3 score of the offered version is filed under, which its reader's word names only while that word counts (a reader a provider rates Level 1 names none), so a score is
+   * asked about a version only when this is set. Absent: nothing may be asked.
+   */
+  readonly scored?: string
   /** The text record of the name the offered version comes from, when it is not the owner's contenthash. */
   readonly record?: ContentAddress['record']
   readonly manifest: Manifest

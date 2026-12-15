@@ -115,8 +115,16 @@ const cidId = (cid: string): string | undefined => {
 }
 
 /**
+ * The identifier the Web3 Score providers file an offered update under: its content id, or, for a version of content that moves under one identity (a feed), the content id the version's reader named while its word
+ * counts (`LoadUpdateAvailable.scored`). A version no counted word names is asked about under nothing, and reads "not judged yet".
+ */
+const offeredIdOf = (result: LoadUpdateAvailable): string | undefined =>
+  result.followed === true ? (result.scored !== undefined && canonicalContentId(result.scored) === canonicalContentId(result.toCid) ? cidId(result.scored) : undefined) : cidId(result.toCid)
+
+/**
  * The identifier the Web3 Score providers file an installed app's pinned content under: its content id, or, when its address follows content to versions of its own (`ContentAddress.followed`, a feed), the hash of
- * the bundle the pin kept, since the address's own id names a pointer and a verdict on one update is none on the next.
+ * the bundle the pin kept. The address's own id names a pointer, and the version the pin records (`ContentAddress.version`) answers whether the feed moved, not what the pin holds: it is the reader's word at the install,
+ * and the bundle was fetched under the feed's identity, so only the hash of the files kept names them.
  */
 const pinnedIdOf = (pin: Pick<PinRecord, 'bundleHash'>, content: ContentAddress): string | undefined =>
   content.followed === true ? scoreIdOf({ kind: 'bundle-hash', value: pin.bundleHash }) : cidId(contentCid(content))
@@ -134,9 +142,9 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
 
   async function judge (result: LoadUpdateAvailable): Promise<UpdateOffer> {
     const origin = result.canonicalOrigin
-    const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
+    const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(offeredIdOf(result))])
     const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(pinnedIdOf(pin, pin.content))
-    const at = shownAt(origin, cidId(result.toCid), false)
+    const at = shownAt(origin, offeredIdOf(result), false)
     const unproven = unprovenByOf(result, deps.resolverWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({
       verdict,

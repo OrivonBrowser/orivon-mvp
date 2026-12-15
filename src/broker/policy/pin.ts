@@ -122,6 +122,14 @@ export interface ContentAddress {
   readonly version?: string
 }
 
+/**
+ * A content address as an origin's name gives it now: what a pin may keep of it (`ContentAddress`), and, for content followed to a version of its own, the content id a Web3 score of that version is filed under. The id is
+ * set only while the word of the reader that named the version counts (a reader a provider rates Level 1 names none), and is never written into a pin.
+ */
+export interface ContentRead extends ContentAddress {
+  readonly scored?: string
+}
+
 /** The content id of a pin's content: the value of its `cid` form; none for no content. */
 export function contentCid (content: Pick<ContentAddress, 'identity'>): string
 export function contentCid (content: Pick<ContentAddress, 'identity'> | undefined): string | undefined
@@ -170,7 +178,8 @@ export function parseContentAddress (raw: unknown, schema: 1 | 2 = PIN_SCHEMA_VE
   const followed = ownProperty(raw, 'followed', (v): v is true => v === true)
   if (Object.hasOwn(raw, 'followed') && (followed === undefined || schema === 1 || named.via === 'key')) return null
   const version = ownProperty(raw, 'version', isString)
-  if (Object.hasOwn(raw, 'version') && (version === undefined || followed === undefined || !IDENTITY_TEXT.test(version))) return null
+  // Read only beside a `followed` mark the file holds itself (a schema 1 pin never wrote one, whatever its type reads as), and only as text of an identity's form.
+  if (Object.hasOwn(raw, 'version') && (version === undefined || followed === undefined || schema === 1 || !IDENTITY_TEXT.test(version))) return null
   return { identity: named.identity, type: named.type, via: named.via, pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(followed === undefined ? {} : { followed }), ...(version === undefined ? {} : { version }), ...(named.record === undefined ? {} : { record: named.record }) }
 }
 

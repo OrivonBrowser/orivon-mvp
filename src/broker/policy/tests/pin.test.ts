@@ -454,6 +454,9 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
     const followed = { ...content, followed: true, version }
     if (schema === 1) {
       expect(read(followed)).toBeNull()
+      // A version with no mark in the file is no pin, whatever the type of the content reads as.
+      expect(read({ ...content, version })).toBeNull()
+      expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true, version })).toBeNull()
     } else {
       expect(read(followed)?.content).toEqual({ ...held, block: 20_000_000, pointersVerified: true, followed: true, version })
       expect(read({ ...content, followed: true })?.content).not.toHaveProperty('version')

@@ -98,7 +98,7 @@ export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | Se
 /** A `.eth` site's content, as the verifier served it now or as an installed app's pin recorded it. */
 export interface CidEvidence {
   readonly source: 'live' | 'pinned'
-  /** The content id of what was checked: the content's own hash. For an address that follows content to versions of its own (`followed`), the version the reader found when the evidence is live, and the address's own id when it is a pin's, which holds no version. */
+  /** The content id of what was checked: the content's own hash. For an address that follows content to versions of its own (`followed`), the version the reader found when the evidence is live, and the address's own id when it is a pin's: the version a pin records is the reader's word at the install and is not tied to the files the pin kept, so a pinned page is known by the hash of its bundle. */
   readonly cid: string
   /** Whether every pointer from the name to the CID was proven: false through a DNSLink, or when a node or name resolver that did not prove its answer said where the name points. */
   readonly pointersVerified: boolean

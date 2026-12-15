@@ -78,7 +78,8 @@ function rig (options: {
   const capabilityPrompt = vi.fn(async () => true)
   const deps: AppUpdatesDeps = {
     outcome: { broker: fakeBroker({ versionFloor: options.floor ?? '1.0.0', grants: [grant()] }), loader, capabilityPrompt },
-    verdictFor: async (id) => { options.asked?.push(id); return options.verdict ?? judged(3) },
+    // As the providers' client answers an identifier there is none for: nothing is assessable.
+    verdictFor: async (id) => { options.asked?.push(id); return id === undefined ? { status: 'not-assessable', address: 'x' } : options.verdict ?? judged(3) },
     prompts,
     coverTabs: (origin, offer) => {
       events.push('cover')
@@ -111,6 +112,27 @@ describe('the verdict on the version in use', () => {
     await rig({ asked, pin: FOLLOWED_PIN }).updates.offered(available())
     expect(asked).toEqual([`cid:${TO}`, FOLLOWED_PIN.bundleHash])
     expect(asked).not.toContain(`cid:${FROM}`)
+  })
+})
+
+describe('the verdict on an offered version of content that moves under one identity', () => {
+  it('is asked under the content id the reader named while its word counts', async () => {
+    const asked: (string | undefined)[] = []
+    const r = rig({ asked })
+    await r.updates.offered(available({ followed: true, scored: TO }))
+    expect(asked).toEqual([`cid:${TO}`, `cid:${FROM}`])
+    expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, verified: true, level: 3 })
+  })
+
+  it('is asked under nothing, and is never verified, when the reader\'s word does not count, or names another content than the offer', async () => {
+    for (const offer of [available({ followed: true }), available({ followed: true, scored: FROM })]) {
+      const asked: (string | undefined)[] = []
+      const r = rig({ asked })
+      await r.updates.offered(offer)
+      expect(asked[0]).toBeUndefined()
+      expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, verified: false })
+      expect(r.updates.pending(APP)?.level).toBeUndefined()
+    }
   })
 })
 

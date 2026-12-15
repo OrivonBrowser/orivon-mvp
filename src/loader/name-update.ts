@@ -6,7 +6,7 @@
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { contentCid } from '../broker/policy/pin.js'
-import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
+import type { ContentAddress, ContentRead, PinRecord } from '../broker/policy/pin.js'
 import type { Manifest } from '../contracts/index.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadContext } from './index.js'
@@ -60,12 +60,14 @@ interface ReadOffer {
 }
 
 /** The offer for `content`, the name's answer now: the record it came by, who answered and whether its pointers were proven are read from that answer, whatever an earlier offer of the same root held. */
-function offerOf (origin: string, read: ReadOffer, content: ContentAddress): UpdateOffered {
+function offerOf (origin: string, read: ReadOffer, content: ContentRead): UpdateOffered {
   return {
     outcome: 'update-available',
     canonicalOrigin: origin,
     fromCid: read.fromCid,
     toCid: read.toCid,
+    ...(content.followed === true ? { followed: true as const } : {}),
+    ...(content.followed === true && content.scored !== undefined ? { scored: content.scored } : {}),
     ...(content.record === undefined ? {} : { record: content.record }),
     manifest: read.manifest,
     pointersVerified: content.pointersVerified,
@@ -120,7 +122,7 @@ export interface NameUpdates {
 
 export function createNameUpdates (
   options: CreateLoaderOptions,
-  contentOf: (origin: string) => Promise<ContentAddress | undefined | Extract<LoadResult, { outcome: 'rejected' }>>,
+  contentOf: (origin: string) => Promise<ContentRead | undefined | Extract<LoadResult, { outcome: 'rejected' }>>,
   decideAndRoute: DecideAndRoute
 ): NameUpdates {
   const checkedAt = new Map<string, number>()
@@ -144,8 +146,18 @@ export function createNameUpdates (
     return await comparedToPin(hintedUrl, origin, pin, content, context)
   }
 
+  /**
+   * Whether `content` still stands at `name` now that files read through its root are in hand. The root a feed is read through is its own identity whichever update it stands at, so the files may be a later
+   * update's than the one that was offered or said yes to: they are taken only when the name still names that update. Content a root fixes is always the one that was read.
+   */
+  async function stillAt (origin: string, content: ContentRead, name: string): Promise<boolean> {
+    if (content.followed !== true) return true
+    const after = await contentOf(origin)
+    return after !== undefined && !('outcome' in after) && named(after) === name
+  }
+
   /** What `content`, the name's content now, means for the pin. */
-  async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentAddress, context: LoadContext): Promise<LoadResult> {
+  async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentRead, context: LoadContext): Promise<LoadResult> {
     if (leadsToPinned(pin.content, content)) {
       const previous = await loadCheckRecord(options.storage, origin)
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), previous?.validators, previous?.manifestLeaf ?? await pinnedManifestLeaf(options.storage, origin)))
@@ -166,8 +178,9 @@ export function createNameUpdates (
     if (await sameManifest(origin, pin, read.bytes)) {
       const fetched = await fetchBundle(pinnedToRoot(options.fetch, nowCid), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
       if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
-      if (fetched.tree.root === pin.bundleHash) {
-        return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
+      if (fetched.tree.root === pin.bundleHash && await stillAt(origin, content, toName)) {
+        const { scored: _gate, ...address } = content
+        return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, address, context)
       }
       await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
     }
@@ -184,7 +197,12 @@ export function createNameUpdates (
     if (named(content) !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
     const fetched = await fetchBundle(pinnedToRoot(options.fetch, contentCid(content)), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
-    return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
+    if (!await stillAt(origin, content, toCid)) {
+      await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
+      return { outcome: 'rejected', reason: `${origin} moved again while the update was fetched; it will be offered again`, movedAgain: true }
+    }
+    const { scored: _gate, ...address } = content
+    return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, address, context)
   }
 
   return { check, apply }

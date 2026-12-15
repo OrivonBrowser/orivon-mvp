@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ContentAddress } from '../../broker/policy/pin.js'
+import type { ContentAddress, ContentRead } from '../../broker/policy/pin.js'
 import { CONTENT_ROOT_HEADER } from '../fetch/content-root.js'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
@@ -32,7 +32,7 @@ function site (html: string, manifest: Record<string, unknown> = {}): { fetch: F
   return { seen, fetch: async (url, pinned, signal, headers) => { seen.push({ url, root: headers?.[CONTENT_ROOT_HEADER] }); return await inner(url, pinned, signal, headers) } }
 }
 
-function loaderOver (storage: MemoryStorage, fetch: Fetch, address: () => ContentAddress, clock: { now: number } = { now: 1_700_000_000_000 }): ReturnType<typeof createLoader> {
+function loaderOver (storage: MemoryStorage, fetch: Fetch, address: () => ContentRead, clock: { now: number } = { now: 1_700_000_000_000 }): ReturnType<typeof createLoader> {
   return createLoader({ fetch, storage, now: () => clock.now, resolve: PUBLIC_RESOLVER, updateCheckIntervalMs: 60 * MINUTE, contentAddress: async () => address() })
 }
 
@@ -116,6 +116,46 @@ describe('createLoader: an installed app at a feed address', () => {
     const refused = await loaderOver(storage, moved.fetch, () => feedAt(U3)).applyUpdate(ORIGIN, U2, NO_GRANTS)
     expect(refused).toMatchObject({ outcome: 'rejected', movedAgain: true })
     expect(moved.seen).toEqual([])
+  })
+
+  it('names an offer of a moved feed as one of followed content, with the content id the reader named for a score, only when it named one', async () => {
+    const storage = memoryStorage()
+    await installedAt(storage, feedAt(U1))
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    const named = await loaderOver(storage, next.fetch, () => ({ ...feedAt(U2), scored: U2 })).load(ORIGIN, NO_GRANTS)
+    expect(named).toMatchObject({ outcome: 'update-available', followed: true, scored: U2 })
+    const unnamed = await loaderOver(storage, next.fetch, () => feedAt(U2)).load(ORIGIN, NO_GRANTS)
+    expect(unnamed).toMatchObject({ outcome: 'update-available', followed: true })
+    expect(unnamed).not.toHaveProperty('scored')
+  })
+
+  it('refuses the offered update as moved again, installs nothing and keeps the pin, when the feed moves on while the files are fetched', async () => {
+    const storage = memoryStorage()
+    await installedAt(storage, feedAt(U1))
+    const next = site('<!doctype html>v3', { version: '1.0.2' })
+    let reads = 0
+    const refused = await loaderOver(storage, next.fetch, () => feedAt(++reads === 1 ? U2 : U3)).applyUpdate(ORIGIN, U2, NO_GRANTS)
+    expect(refused).toMatchObject({ outcome: 'rejected', movedAgain: true })
+    expect(next.seen.length).toBeGreaterThan(0)
+    expect(reads).toBe(2)
+    expect((await loaderOver(storage, next.fetch, () => feedAt(U1)).pinFor(ORIGIN))?.content).toEqual(feedAt(U1))
+  })
+
+  it('installs the offered update when the feed still stands at it once the files are in hand, and keeps nothing of the content id a score is asked under on the pin', async () => {
+    const storage = memoryStorage()
+    await installedAt(storage, feedAt(U1))
+    const next = site('<!doctype html>v1')
+    expect((await loaderOver(storage, next.fetch, () => ({ ...feedAt(U2), scored: U2 })).applyUpdate(ORIGIN, U2, NO_GRANTS)).outcome).toBe('installed')
+    expect((await loaderOver(storage, next.fetch, () => feedAt(U1)).pinFor(ORIGIN))?.content).toEqual(feedAt(U2))
+  })
+
+  it('does not move the pin silently over the same files when the feed has moved on since, and offers the update it was read at', async () => {
+    const storage = memoryStorage()
+    await installedAt(storage, feedAt(U1))
+    let reads = 0
+    const result = await loaderOver(storage, site('<!doctype html>v1').fetch, () => feedAt(++reads === 1 ? U2 : U3)).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', fromCid: U1, toCid: U2 })
+    expect((await loaderOver(storage, site('').fetch, () => feedAt(U1)).pinFor(ORIGIN))?.content).toEqual(feedAt(U1))
   })
 
   it('cannot tell a pin that holds no update from a moved feed, so it reads the feed once: the same files take the update, other files are offered', async () => {

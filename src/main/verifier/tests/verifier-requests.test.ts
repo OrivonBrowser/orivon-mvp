@@ -187,6 +187,41 @@ describe('verifierNameContentCid', () => {
   })
 })
 
+describe('verifierContentAddress, for the content a name leads to now', () => {
+  const FEED = 'bah5acgza3ujh6kocl5rkvfvb2xsdbnf5izjsempqppvos36heebtnky2iqnq'
+  const UPDATE = 'bah5acgzak4cqwouzzalomy7vbw7stlnngd4gq4tuzag7giqm5ht67mffvv2q'
+  const mounted = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => ({
+    host: 'feed.eth', resolver: 'ens', root: { identity: `cid:${FEED}` },
+    pointers: [{ step: 'contenthash', name: 'feed.eth', pointer: swarmContent(FEED), provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
+    ddoc: { status: 'met', refusals: [] }, mountedAt: 0, servedFrom: checkedByReader('bzz'), ...overrides
+  })
+  const addressOf = async (reply: SiteProvenance, latest: boolean) => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async (): Promise<unknown> => reply)
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    return await requests.verifierContentAddress('https://feed.eth', undefined, latest)
+  }
+  afterEach(() => { useReaderWordRule(async () => false) })
+
+  it('names the content id a version of a feed is scored under, beside the address, only for the check of the name and only while the reader\'s word counts', async () => {
+    useReaderWordRule(async () => true)
+    expect(await addressOf(mounted({ version: UPDATE }), true)).toMatchObject({ followed: true, version: UPDATE, scored: UPDATE })
+    expect(await addressOf(mounted({ version: UPDATE }), false)).not.toHaveProperty('scored')
+    useReaderWordRule(async () => false)
+    const unscored = await addressOf(mounted({ version: UPDATE }), true)
+    expect(unscored).toMatchObject({ followed: true, version: UPDATE })
+    expect(unscored).not.toHaveProperty('scored')
+  })
+
+  it('names nothing beside the address of a version that is no content id, or of content the name records outright', async () => {
+    useReaderWordRule(async () => true)
+    expect(await addressOf(mounted({ version: 'update-2' }), true)).not.toHaveProperty('scored')
+    expect(await addressOf(mounted(), true)).not.toHaveProperty('scored')
+  })
+})
+
 describe('verifierNameRecords', () => {
   it('asks the host for the name on the route of the origin, once the host is up, and hands the cancel signal on', async () => {
     const gate = new ListeningGate(10_000)

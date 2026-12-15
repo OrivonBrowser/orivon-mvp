@@ -1,7 +1,7 @@
 // The requests the loader and the shell make of the verifier host: wait for it to listen, then ask. Split out of
 // ./verifier-subsystem.ts, which owns the host's state and hands this factory the reads it needs.
 
-import type { ContentAddress } from '../../broker/policy/pin.js'
+import type { ContentAddress, ContentRead } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
@@ -117,7 +117,7 @@ export interface VerifierRequestInputs {
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
-  verifierContentAddress: (origin: string, partition?: string, latest?: boolean) => Promise<ContentAddress | undefined>
+  verifierContentAddress: (origin: string, partition?: string, latest?: boolean) => Promise<ContentRead | undefined>
   verifierNameContentCid: (host: string, partition: string) => Promise<string | undefined>
   /**
    * How the integration that serves `scheme` spells `name`, asked of the host as its own loads ask it (the integration on, the name in the shape a row is asked about, the tunnel of `partition`'s profile),
@@ -182,8 +182,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * own, so what it asks never warms a name for anyone else (A256). An origin whose pin names a record is mounted from that record only, and only for the loader's own calls (no `partition`): a caller's lookup never follows the person's pin.
    * `latest` asks the name itself, not what a mounted site holds: the check of whether an installed app's name moved.
    */
-  async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
-    return (await mountedContent(origin, partition, latest))?.address
+  async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentRead | undefined> {
+    const read = await mountedContent(origin, partition, latest)
+    // The content id a version is scored under rides beside the address of an update check, which asks the providers about it only while the reader's word counts; a pin never keeps it.
+    return read?.address === undefined || !latest || read.address.followed !== true || read.scored === undefined ? read?.address : { ...read.address, scored: read.scored }
   }
 
   /** What a mount of `origin` gave: the content address (`verifierContentAddress`) and the content id a score of it is filed under (`scoredCidOf`). */
