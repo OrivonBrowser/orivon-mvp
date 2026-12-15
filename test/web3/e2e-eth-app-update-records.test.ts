@@ -24,8 +24,8 @@ it('[app:installed-app-follows-its-record] follows the record an app was install
     const check = (name: string, pass: boolean): void => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}`); record(name, pass) }
     const rig = await startRig({
       a: updateApp({ version: '1.0.0', build: 'A', net: true }),
-      b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'home.example' }),
-      c: updateApp({ version: '1.0.2', build: 'C', net: true, domain: 'home.example' })
+      b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'home.fixturens' }),
+      c: updateApp({ version: '1.0.2', build: 'C', net: true, domain: 'home.fixturens' })
     }, { a: 3, b: 3, c: 3 }, { b: ['app.eth'], c: ['app.eth'] })
     const rootA = rig.gateway.roots['a']!
     const rootB = rig.gateway.roots['b']!
