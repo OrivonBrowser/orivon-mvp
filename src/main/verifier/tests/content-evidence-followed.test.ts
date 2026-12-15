@@ -102,7 +102,8 @@ describe('a page whose address follows content to versions of its own, filed und
 
   it('files nothing for a followed identity that is not a content id, and the identity as a source reported it when it is not followed', () => {
     const id = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'
-    const report = (overrides: Partial<SiteProvenance>): SiteProvenance => feed({ root: { identity: `arw:${id}` }, pointers: [{ step: 'contenthash', name: 'x', pointer: arweaveContent(id), provenance: { via: 'address' } }], servedFrom: undefined, ...overrides })
+    const { servedFrom: _checked, ...bare } = feed()
+    const report = (overrides: Partial<SiteProvenance>): SiteProvenance => ({ ...bare, root: { identity: `arw:${id}` }, pointers: [{ step: 'contenthash', name: 'x', pointer: arweaveContent(id), provenance: { via: 'address' } }], ...overrides })
     const fixed = contentOf(report({}), true)
     const followed = contentOf(report({ version: 'update-2' }), true)
     expect(fixed).toEqual({ source: 'live', identity: `arw:${id}`, pointersVerified: true })
@@ -120,7 +121,7 @@ describe('a page whose address follows content to versions of its own, filed und
   it('files a typed address a reader checked under the version it found, as a name is', () => {
     const typed = feed({ version: U2, pointers: [{ step: 'contenthash', name: FEED, pointer: swarmContent(FEED), provenance: { via: 'address' } }] })
     expect(checkedAddressContent(typed)).toEqual({ content: { source: 'live', cid: U2, pointersVerified: true }, pointersVerified: true })
-    expect(checkedAddressContent({ ...typed, version: undefined })?.content).toEqual({ source: 'live', cid: FEED, pointersVerified: true })
+    expect(checkedAddressContent(feed({ pointers: typed.pointers }))?.content).toEqual({ source: 'live', cid: FEED, pointersVerified: true })
   })
 })
 
