@@ -209,9 +209,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_2.importBegin': 'writes',
   'IPFS_0_2.importChunk': 'writes',
   'IPFS_0_2.importEnd': 'writes',
-  // The node page copies a folder a site keeps on this computer and answers its address: nothing is asked of the network.
+  // A preview answers the address of a copy kept on this computer: nothing is asked of the network.
   'IPFS_0_2.previewOpen': 'free',
-  // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
+  // The publish and address groups put a folder and a name on the network from this computer.
   'IPFS_0_2.provide': 'writes',
   'IPFS_0_2.unprovide': 'writes',
   'IPFS_0_2.published': 'writes',
@@ -233,9 +233,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_3.importBegin': 'writes',
   'IPFS_0_3.importChunk': 'writes',
   'IPFS_0_3.importEnd': 'writes',
-  // The node page copies a folder a site keeps on this computer and answers its address: nothing is asked of the network.
+  // A preview answers the address of a copy kept on this computer: nothing is asked of the network.
   'IPFS_0_3.previewOpen': 'free',
-  // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
+  // The publish and address groups put a folder and a name on the network from this computer.
   'IPFS_0_3.provide': 'writes',
   'IPFS_0_3.unprovide': 'writes',
   'IPFS_0_3.published': 'writes',
