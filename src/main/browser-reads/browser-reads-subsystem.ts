@@ -5,6 +5,7 @@ import { parsePinRecord } from '../../broker/policy/pin.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { liveInstallId } from '../../telemetry/runner.js'
+import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import type { Subsystem } from '../registry.js'
 import { publishClientId, publishInstalledIntegrations } from '../registry-browser-reads.js'
@@ -31,7 +32,8 @@ export const browserReadsSubsystem: Subsystem = {
           },
           protocols: BUILTIN_PROTOCOLS,
           pinOf: async (origin) => parsePinRecord(await bundles.readPin(origin).catch(() => undefined)),
-          claims: BUILTIN_ADDRESSES.claimedSchemes()
+          claims: BUILTIN_ADDRESSES.claimedSchemes(),
+          shippedSites: new Set((ctx.preinstalledAdds ?? []).flatMap((add) => offeringSite({ origin: add.origin }) ?? []))
         })
       }
     }))

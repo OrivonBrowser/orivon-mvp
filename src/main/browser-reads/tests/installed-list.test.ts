@@ -40,10 +40,10 @@ const CLAIMS: readonly SchemeClaim[] = [claim('ipfs', 'ipfs'), claim('ipns', 'ip
 
 const pins = (held: Record<string, PinFacts>): ((origin: string) => Promise<PinFacts | null>) => async (origin) => held[origin] ?? null
 
-async function listOf (service: IntegrationsService, records: readonly PackageRecord[], held: Record<string, PinFacts> = {}, claims: readonly SchemeClaim[] = CLAIMS) {
+async function listOf (service: IntegrationsService, records: readonly PackageRecord[], held: Record<string, PinFacts> = {}, claims: readonly SchemeClaim[] = CLAIMS, shippedSites: ReadonlySet<string> = new Set()) {
   const names = createPackageNames({ userData: undefined })
   for (const record of records) names.keep(record, () => true)
-  return await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: pins(held), claims })
+  return await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: pins(held), claims, shippedSites })
 }
 
 const PRICES_RECORD: PackageRecord = { origin: PRICES, name: 'com.example.prices', title: 'Prices' }
@@ -64,7 +64,7 @@ describe('the installed list: a built-in package', () => {
   it('never asks for a pin', async () => {
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: open().entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS })
+    await listInstalled({ entries: open().entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
     expect(asked).toEqual([])
   })
 })
@@ -119,6 +119,19 @@ describe('the installed list: a package a site offered', () => {
     const offered = claim('foo', 'ipfs', { by: { row: 'rfoo', name: 'Serves foo', site: 'https://evil.example' } })
     expect(await sourceUnder([offered, claim('ipfs', 'ipfs')])).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
     expect(await sourceUnder([offered])).toBe(PRICES)
+  })
+
+  it('names a scheme a packet the build adds serves as the browser\'s own, and never one another site offered, whichever is listed first', async () => {
+    const service = open()
+    install(service, node('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    const held = { [PRICES]: { version: '1.0.0', bundleHash: `sha256:${HASH}`, content: { identity: 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' as const, type: 'ipfs', via: 'content' as const, pointersVerified: true } } }
+    const sourceUnder = async (claims: readonly SchemeClaim[], shipped: readonly string[]): Promise<string | undefined> => (await listOf(service, [PRICES_RECORD], held, claims, new Set(shipped))).find((each) => each.package === 'com.example.prices')?.source
+    const offered = claim('foo', 'ipfs', { by: { row: 'rfoo', name: 'Serves foo', site: 'evil.example' } })
+    const packet = claim('ipfs', 'ipfs', { by: { row: 'ripfs', name: 'Serves ipfs', site: 'ipfs.example' } })
+    expect(await sourceUnder([offered, packet], ['ipfs.example'])).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
+    expect(await sourceUnder([packet, offered], ['ipfs.example'])).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
+    expect(await sourceUnder([offered], ['ipfs.example'])).toBe(PRICES)
+    expect(await sourceUnder([offered, packet], [])).toBe(PRICES)
   })
 
   it('names the origin as its source when the bundle was not fetched from content, and the version and hash when the pin holds them', async () => {
@@ -180,7 +193,7 @@ describe('the installed list as a whole', () => {
     install(service, crypto('xmr'), 'XMR_0_1', PRICES)
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS })
+    await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
     expect(asked).toEqual([PRICES])
   })
 })
