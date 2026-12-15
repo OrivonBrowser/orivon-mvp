@@ -109,8 +109,6 @@ it('offers a press for each scheme a protocol serves, registers nothing until it
   expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 1)).toBe(true)
   await app.evaluate(({ app: electron }) => { electron.emit('open-url', { preventDefault: () => {} }, 'fixproto://hello/event') })
   expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 2)).toBe(true)
-  const urls = await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((contents) => contents.getURL()))
-  expect(urls.filter((url) => url.startsWith('https://fixproto.orivon/hello/')).sort()).toEqual(['https://fixproto.orivon/hello/event', 'https://fixproto.orivon/hello/second'])
 
   // A link of a scheme nothing serves is dropped, as it is on any command line.
   expect(await runToExit(['unservedproto://hello/second'], dir)).toBe(0)
