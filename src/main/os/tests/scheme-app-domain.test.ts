@@ -6,7 +6,7 @@ import { schemeAppDomain, schemeOfRow } from '../scheme-app-domain.js'
 import type { SchemeAppDeps } from '../scheme-app-domain.js'
 
 const protocol = (schemes: string[]): Integration => ({ type: 'protocol', id: 'fixture', name: 'Fixture protocol', schemes, entry: 'index.html' }) as unknown as Integration
-const row = (key: string, over: Partial<IntegrationEntry> = {}): IntegrationEntry =>
+const row = (key: string, over: { [K in keyof IntegrationEntry]?: IntegrationEntry[K] | undefined } = {}): IntegrationEntry =>
   ({ id: 'https://site.example#fixture', type: 'protocol', key, origin: 'https://site.example', builtIn: false, name: 'Fixture protocol', scope: 'browser', state: 'on', order: 0, installedAt: 1, declaration: protocol(['fixproto', 'fixdocs']), ...over }) as IntegrationEntry
 const REF = { id: 'https://site.example#fixture', key: 'fixproto' }
 

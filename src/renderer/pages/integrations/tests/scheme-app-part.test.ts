@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { SchemeAppPart } from '../scheme-app-part.js'
 import { BEFORE_THE_PRESS, pressLabel, schemeAppWords } from '../scheme-app-words.js'
 
 const ROW = { id: 'https://site.example#fixture', key: 'fixproto' }
 
-function over (answer: (command: { type: string }) => unknown): { part: SchemeAppPart, calls: Array<Record<string, unknown>>, changed: ReturnType<typeof vi.fn> } {
+function over (answer: (command: { type: string }) => unknown): { part: SchemeAppPart, calls: Array<Record<string, unknown>>, changed: Mock<() => void> } {
   const calls: Array<Record<string, unknown>> = []
   const bridge = { request: async (domain: string, command: unknown) => { expect(domain).toBe('schemeApp'); calls.push(command as Record<string, unknown>); return answer(command as { type: string }) } } as unknown as OrivonInternal
-  return { part: new SchemeAppPart(bridge), calls, changed: vi.fn() }
+  return { part: new SchemeAppPart(bridge), calls, changed: vi.fn<() => void>() }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
