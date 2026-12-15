@@ -4,10 +4,10 @@
 import type { OrivonInternal } from '../shared/bridge.js'
 
 export type SchemeAppState = 'default' | 'can-set' | 'unavailable'
-export type SchemeAppWhy = 'source' | 'appimage' | 'platform' | 'private' | 'not-served' | 'not-offered' | 'unread'
+export type SchemeAppWhy = 'source' | 'appimage' | 'platform' | 'private' | 'not-served' | 'not-offered' | 'kept' | 'unread'
 
 const STATES: readonly SchemeAppState[] = ['default', 'can-set', 'unavailable']
-const REASONS: readonly SchemeAppWhy[] = ['source', 'appimage', 'platform', 'private', 'not-served', 'not-offered', 'unread']
+const REASONS: readonly SchemeAppWhy[] = ['source', 'appimage', 'platform', 'private', 'not-served', 'not-offered', 'kept', 'unread']
 const MAX_HOLDER = 100
 
 /** The row a request names. */

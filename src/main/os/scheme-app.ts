@@ -4,11 +4,12 @@
 
 import { SETTLE_MS, unavailableReason } from './default-browser.js'
 import type { DefaultBrowserHost } from './default-browser.js'
+import { namesFileClass } from './windows-scheme-class.js'
 
 export type SchemeAppState = 'default' | 'can-set' | 'unavailable'
 
-/** Why nothing can be done for a scheme: the places a registration is never made from (`source`, `appimage`, `platform`), `private`, a scheme no active row serves or one the browser keeps, or a system that could not be read. */
-export type SchemeAppWhy = 'source' | 'appimage' | 'platform' | 'private' | 'not-served' | 'not-offered' | 'unread'
+/** Why nothing can be done for a scheme: the places a registration is never made from (`source`, `appimage`, `platform`), `private`, a scheme no active row serves or one the browser keeps, a name the system keeps for its own classes (`kept`), or a system that could not be read. */
+export type SchemeAppWhy = 'source' | 'appimage' | 'platform' | 'private' | 'not-served' | 'not-offered' | 'kept' | 'unread'
 
 export interface SchemeAppAnswer {
   readonly state: SchemeAppState
@@ -39,10 +40,14 @@ export const isOfferableScheme = (scheme: unknown): scheme is string => typeof s
 export async function readSchemeApp (host: DefaultBrowserHost, scheme: string, served: ServedScheme): Promise<SchemeAppAnswer> {
   if (!isOfferableScheme(scheme)) return { state: 'unavailable', reason: 'not-offered' }
   if (!served(scheme)) return { state: 'unavailable', reason: 'not-served' }
+  if (namesFileClass(scheme)) return { state: 'unavailable', reason: 'kept' }
   const reason = unavailableReason(host)
   if (reason !== undefined) return { state: 'unavailable', reason }
   try {
-    return { state: await host.isDefault(scheme) ? 'default' : 'can-set' }
+    if (await host.isDefault(scheme)) return { state: 'default' }
+    // Where the system keeps one table for schemes and for file types, a registration that would write over a file type's entry is never offered.
+    if (host.mayRegister !== undefined && !await host.mayRegister(scheme)) return { state: 'unavailable', reason: 'kept' }
+    return { state: 'can-set' }
   } catch (error) {
     console.error('[os] could not read the computer\'s app for a scheme', error)
     return { state: 'unavailable', reason: 'unread' }
@@ -66,7 +71,7 @@ export async function makeSchemeApp (host: DefaultBrowserHost, scheme: string, s
 /** How many of `schemes` Orivon is the computer's app for, for the report: a count, never which. A system that cannot say counts none. */
 export async function countSchemeApps (host: DefaultBrowserHost, schemes: readonly string[]): Promise<number> {
   if (unavailableReason(host) !== undefined) return 0
-  const asked = [...new Set(schemes)].filter(isOfferableScheme)
+  const asked = [...new Set(schemes)].filter((scheme) => isOfferableScheme(scheme) && !namesFileClass(scheme))
   let count = 0
   for (let from = 0; from < asked.length; from += COUNT_BATCH) {
     const answers = await Promise.all(asked.slice(from, from + COUNT_BATCH).map(async (scheme) => await host.isDefault(scheme).catch(() => false)))

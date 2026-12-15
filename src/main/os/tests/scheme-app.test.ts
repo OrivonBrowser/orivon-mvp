@@ -7,14 +7,15 @@ const everything = (): boolean => true
 const nothing = (): boolean => false
 
 /** A host whose system keeps a set of schemes registered: `setDefault` adds one unless the system declines. */
-function host (over: { platform?: NodeJS.Platform, launcher?: Launcher, declines?: boolean, held?: string[] } = {}): DefaultBrowserHost & { isDefault: ReturnType<typeof vi.fn>, setDefault: ReturnType<typeof vi.fn> } {
+function host (over: { platform?: NodeJS.Platform, launcher?: Launcher, declines?: boolean, held?: string[], mayRegister?: (scheme: string) => Promise<boolean> } = {}): DefaultBrowserHost & { isDefault: ReturnType<typeof vi.fn>, setDefault: ReturnType<typeof vi.fn> } {
   const held = new Set(over.held ?? [])
   return {
     platform: over.platform ?? 'linux',
     launcher: over.launcher ?? 'installed',
     isDefault: vi.fn(async (scheme: string) => held.has(scheme)),
     setDefault: vi.fn((scheme: string) => { if (over.declines !== true) held.add(scheme); return over.declines !== true }),
-    openSettings: vi.fn(async () => {})
+    openSettings: vi.fn(async () => {}),
+    ...(over.mayRegister === undefined ? {} : { mayRegister: over.mayRegister })
   }
 }
 
@@ -52,6 +53,48 @@ describe('reading the computer\'s app for a scheme', () => {
     broken.isDefault.mockRejectedValue(new Error('no tool'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await readSchemeApp(broken, 'fixproto', everything)).toEqual({ state: 'unavailable', reason: 'unread' })
+  })
+})
+
+describe('a scheme the system keeps for its own classes', () => {
+  it('is never offered, and never registered, when the system says registering it would write over another class', async () => {
+    const system = host({ platform: 'win32', mayRegister: async () => false })
+    expect(await readSchemeApp(system, 'fixproto', everything)).toEqual({ state: 'unavailable', reason: 'kept' })
+    expect(await makeSchemeApp(system, 'fixproto', everything, noWait)).toEqual({ state: 'unavailable', reason: 'kept', ok: false })
+    expect(system.setDefault).not.toHaveBeenCalled()
+  })
+
+  it('is offered when the system says it may be registered', async () => {
+    const system = host({ platform: 'win32', mayRegister: async (scheme) => scheme === 'fixproto' })
+    expect(await readSchemeApp(system, 'fixproto', everything)).toEqual({ state: 'can-set' })
+    expect(await makeSchemeApp(system, 'fixproto', everything, noWait)).toEqual({ state: 'default', ok: true })
+    expect(await makeSchemeApp(system, 'fixother', everything, noWait)).toEqual({ state: 'unavailable', reason: 'kept', ok: false })
+    expect(system.setDefault.mock.calls).toEqual([['fixproto']])
+  })
+
+  it('reads a system that cannot say as unread, and registers nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const system = host({ platform: 'win32', mayRegister: async () => { throw new Error('no registry') } })
+    expect(await makeSchemeApp(system, 'fixproto', everything, noWait)).toEqual({ state: 'unavailable', reason: 'unread', ok: false })
+    expect(system.setDefault).not.toHaveBeenCalled()
+  })
+
+  it('refuses a name Windows gives a file type on every system, before any call to the system', async () => {
+    for (const platform of ['linux', 'win32', 'darwin'] as const) {
+      for (const scheme of ['exefile', 'folder', 'lnkfile', 'chromehtml', 'msedgehtm', 'htmlfile']) {
+        const system = host({ platform })
+        expect(await readSchemeApp(system, scheme, everything), `${platform} ${scheme}`).toEqual({ state: 'unavailable', reason: 'kept' })
+        expect(await makeSchemeApp(system, scheme, everything, noWait), `${platform} ${scheme}`).toEqual({ state: 'unavailable', reason: 'kept', ok: false })
+        expect(system.isDefault).not.toHaveBeenCalled()
+        expect(system.setDefault).not.toHaveBeenCalled()
+      }
+    }
+  })
+
+  it('is not counted, and the system is not asked about it', async () => {
+    const system = host({ held: ['exefile', 'fixproto'] })
+    expect(await countSchemeApps(system, ['exefile', 'fixproto'])).toBe(1)
+    expect(system.isDefault.mock.calls).toEqual([['fixproto']])
   })
 })
 

@@ -27,6 +27,14 @@ describe('the scheme an active row serves', () => {
     expect(schemeOfRow([row('fixproto')], 'no-such-row', 'fixproto')).toBeUndefined()
   })
 
+  it('names no scheme for a row that is on while another row answers the same scheme', () => {
+    const first = row('fixproto', { id: 'https://one.example#fixture', order: 0 })
+    const second = row('fixproto', { id: 'https://two.example#fixture', order: 1 })
+    expect(schemeOfRow([first, second], first.id, 'fixproto')).toBe('fixproto')
+    expect(schemeOfRow([first, second], second.id, 'fixproto')).toBeUndefined()
+    expect(schemeOfRow([second, { ...first, state: 'off' }], second.id, 'fixproto'), 'the next row answers when the first is off').toBe('fixproto')
+  })
+
   it('refuses ids and keys that are not text of a bounded size', () => {
     for (const id of [undefined, null, 5, {}, '', 'x'.repeat(1025)]) expect(schemeOfRow([row('fixproto')], id, 'fixproto')).toBeUndefined()
     for (const key of [undefined, null, 5, {}, '', 'x'.repeat(129)]) expect(schemeOfRow([row('fixproto')], REF.id, key)).toBeUndefined()

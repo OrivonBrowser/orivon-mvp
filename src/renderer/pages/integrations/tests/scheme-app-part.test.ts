@@ -35,6 +35,13 @@ describe('what the page knows of the computer\'s app for a scheme', () => {
     }
   })
 
+  it('keeps the reason main gives for a scheme the computer keeps its own app for', async () => {
+    const { part, changed } = over(() => ({ state: 'unavailable', reason: 'kept' }))
+    part.ensure(ROW, changed)
+    await settle()
+    expect(part.viewFor(ROW)).toMatchObject({ state: 'unavailable', reason: 'kept' })
+  })
+
   it('draws again only when what it says changed', async () => {
     let answer: unknown = { state: 'can-set' }
     const { part, changed } = over(() => answer)
@@ -114,6 +121,8 @@ describe('the words', () => {
     expect(schemeAppWords('fixproto', view({ holder: 'Telegram Desktop' }))).toBe('Your computer opens fixproto: links in Telegram Desktop.')
     expect(schemeAppWords('fixproto', view({}))).toBe('Your computer does not open fixproto: links in Orivon.')
     expect(BEFORE_THE_PRESS).toContain('leaves what your computer opens as it is')
+    expect(BEFORE_THE_PRESS, 'what the press replaces, and where to change it back').toContain('replaces the app your computer opens these links with now')
+    expect(BEFORE_THE_PRESS).toContain('choose another app for them in your computer\'s settings')
     expect(pressLabel('fixproto')).toBe('Make Orivon the app for fixproto: links')
   })
 
@@ -128,6 +137,7 @@ describe('the words', () => {
     expect(schemeAppWords('fixproto', view({ state: 'unavailable', reason: 'appimage' }))).toContain('AppImage')
     expect(schemeAppWords('fixproto', view({ state: 'unavailable', reason: 'platform' }))).toContain('cannot be asked')
     expect(schemeAppWords('fixproto', view({ state: 'unavailable', reason: 'unread' }))).toContain('could not be asked')
+    expect(schemeAppWords('fixproto', view({ state: 'unavailable', reason: 'kept' }))).toBe('Your computer keeps its own app for these links.')
     for (const reason of ['private', 'not-served', 'not-offered'] as const) expect(schemeAppWords('fixproto', view({ state: 'unavailable', reason }))).toBeUndefined()
   })
 })

@@ -1,7 +1,7 @@
 // What the Integrations page may ask about the computer's app for the links of a scheme a protocol row serves, and to make Orivon that app. The
 // scheme is read from the row a request names, never taken from the request: only an active protocol row's declared scheme, and only one an
 // integration serves now, is ever handed to the system. A private session changes nothing outside its own directory, so it answers "unavailable".
-import { findEntry } from '../../integrations/registry-model.js'
+import { activeFor, findEntry } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { makeSchemeApp, readSchemeApp } from './scheme-app.js'
@@ -33,12 +33,13 @@ export interface SchemeAppReply extends SchemeAppAnswer {
 
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
 
-/** The scheme an active protocol row serves, by that row's own declaration; undefined for any other row, or a row that is not the one in use. */
+/** The scheme an active protocol row serves, by that row's own declaration; undefined for any other row, or a row that is not the one that answers the scheme (two rows that are on for one scheme are answered by the first). */
 export function schemeOfRow (entries: readonly IntegrationEntry[], id: unknown, key: unknown): string | undefined {
   if (!text(id, MAX_ID) || !text(key, MAX_KEY)) return undefined
   const row = findEntry(entries, { id, key })
   if (row === undefined || row.type !== 'protocol' || row.state !== 'on') return undefined
-  return row.declaration?.type === 'protocol' && row.declaration.schemes.includes(row.key) ? row.key : undefined
+  if (row.declaration?.type !== 'protocol' || !row.declaration.schemes.includes(row.key)) return undefined
+  return activeFor(entries, 'protocol', row.key)?.id === row.id ? row.key : undefined
 }
 
 const clipped = (words: string): string => words.length > MAX_HOLDER ? `${words.slice(0, MAX_HOLDER - 1)}…` : words

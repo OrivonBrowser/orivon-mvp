@@ -277,7 +277,7 @@ export interface DiagnosticsFacts {
     readonly walletSends: SendCounts
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
-    /** For how many link schemes the computer opens Orivon with their links, after the person made it so: a count, never which scheme or program. */
+    /** For how many link schemes served by an installed integration the computer opens Orivon with their links, however it came to: a count, never which scheme or program. */
     readonly systemSchemeApps: number
   }
   readonly networks: readonly NetworkReading[]

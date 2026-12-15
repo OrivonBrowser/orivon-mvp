@@ -19,7 +19,7 @@ import { entryPath, installedRow, openIntegrations, seedGrant, seedInstalled } f
 import { withoutPackets } from '../support/preinstalled-packets.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { readReportPreview } from '../support/report-preview.js'
-import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -34,8 +34,9 @@ afterAll(() => { noPackets.dispose() })
 
 interface Seam { isDefault: string[], setDefault: string[], opened: number, registered: boolean }
 
-async function launch (mode: 'can-set' | 'declined'): Promise<{ app: ElectronApplication, chrome: Page }> {
+async function launch (mode: 'can-set' | 'declined', args: string[] = []): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
+    args,
     seedProfile: (dir: string) => {
       seedInstalled(dir, [installedRow(PROTOCOL, 'fixproto', SITE), installedRow(PROTOCOL, 'fixdocs', SITE)], [], [])
       seedGrant(dir, PROTOCOL, { grants: [{ id: 'protocol', risk: 5, optional: false, on: true }] }, SITE)
@@ -122,10 +123,15 @@ it('offers a press for each scheme a protocol serves, registers nothing until it
   // A link of the scheme the computer hands over opens in a tab: from a second start's command line, and as the event macOS sends.
   const tabs = (await tabIds(chrome)).length
   const dir = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+  // Each link opens the address it was handed, in a tab of its own, as the address bar shows it.
   expect(await runToExit(['fixproto://hello/second'], dir)).toBe(0)
   expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 1)).toBe(true)
+  const second = await waitForTab(chrome, { address: 'fixproto://hello/second' })
+  expect(second.ok, JSON.stringify(second.info)).toBe(true)
   await app.evaluate(({ app: electron }) => { electron.emit('open-url', { preventDefault: () => {} }, 'fixproto://hello/event') })
   expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 2)).toBe(true)
+  const event = await waitForTab(chrome, { address: 'fixproto://hello/event' })
+  expect(event.ok, JSON.stringify(event.info)).toBe(true)
 
   // A link of a scheme nothing serves is dropped, as it is on any command line.
   expect(await runToExit(['unservedproto://hello/second'], dir)).toBe(0)
@@ -134,6 +140,15 @@ it('offers a press for each scheme a protocol serves, registers nothing until it
   expect((await tabIds(chrome)).length).toBe(tabs + 2)
   expect(mainOutput(app)).not.toContain('uncaught exception')
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('opens a link of a served scheme that the first start was handed, in a tab at the address it names', async () => {
+  const { app, chrome } = await launch('can-set', ['fixproto://hello/first'])
+  running = app
+  const first = await waitForTab(chrome, { address: 'fixproto://hello/first' }, 60_000)
+  expect(first.ok, JSON.stringify(first.info)).toBe(true)
+  expect((await seam(app)).setDefault, 'nothing registers because a link arrived').toEqual([])
+  expect(mainOutput(app)).not.toContain('uncaught exception')
+}, QA_TEST_TIMEOUT_MS)
 
 it('says so when the system did not take it, keeps the press for another try and counts nothing', async () => {
   const { app, chrome } = await launch('declined')

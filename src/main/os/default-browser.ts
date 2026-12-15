@@ -39,6 +39,8 @@ export interface DefaultBrowserHost extends DefaultBrowserFacts {
   /** Whether Orivon is the program the system opens `protocol` links with: `http` and `https` for the browser, the scheme of a row for `scheme-app.ts`. */
   isDefault: (protocol: string) => Promise<boolean>
   setDefault: (protocol: string) => boolean | Promise<boolean>
+  /** Windows: whether registering `scheme` would leave every other class of the system as it is (it names no file type's entry). Absent where a registration never reaches another entry. */
+  mayRegister?: (scheme: string) => Promise<boolean>
   /** Linux: makes Orivon the program that opens `mimeType`. Absent where the system asks the person instead. */
   setDocumentDefault?: (mimeType: string) => Promise<boolean>
   /** Windows lets only the person choose a default browser: this opens the page where they do. */
