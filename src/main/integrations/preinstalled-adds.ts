@@ -8,3 +8,14 @@ export interface PreinstalledAdd {
   /** The ids of the declarations the build adds from the site. */
   readonly ids: readonly string[]
 }
+
+/**
+ * Whether the build itself adds the declaration `declarationId` from the site `origin`: the build's list names both. What the build adds is the browser's own, so a row of it is not
+ * held back for what the system does with a scheme's links (`scheme-holder.ts`); a declaration the person adds from any other site, or one the list does not name, is not the build's.
+ */
+export type AddedByBuild = (origin: string, declarationId: string) => boolean
+
+/** The question over `adds`, the build's own list. */
+export function addedByBuildOf (adds: readonly PreinstalledAdd[]): AddedByBuild {
+  return (origin, declarationId) => adds.some((add) => add.origin === origin && add.ids.includes(declarationId))
+}

@@ -19,6 +19,7 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { forgetPrincipalFiles } from '../integrations/principal-files.js'
 import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
@@ -112,7 +113,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
-    publishPreinstalledAdds(ctx, addsOf(listed.packets))
+    const adds = addsOf(listed.packets)
+    publishPreinstalledAdds(ctx, adds)
     // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
     const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
@@ -146,6 +148,8 @@ export const integrationInstallSubsystem: Subsystem = {
       connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
       ask: askCaller,
       systemApp,
+      // What the build adds is the browser's own: its protocol rows serve their schemes whatever program the system hands the links to.
+      addedByBuild: addedByBuildOf(adds),
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
       // Read at the moment of the offer: the wallet's codes are installed after the standards.
       replaceOffer: async (rows, caller, signal) => {

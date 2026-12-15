@@ -45,7 +45,8 @@ import { liveOriginsOf } from './package-names.js'
 import { oweBeforePin } from './remove-integration.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
-import { heldSchemes, readSystemApps } from './scheme-holder.js'
+import { heldSchemesOfRow, readSystemApps } from './scheme-holder.js'
+import type { AddedByBuild } from './preinstalled-adds.js'
 import type { SystemApp, SystemApps } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
@@ -87,6 +88,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
   readonly systemApp?: SystemApp
+  /** Whether the build itself adds a declaration from a site: the protocol rows of one start in use whatever program the system hands the scheme's links to. Absent, no row is the build's. */
+  readonly addedByBuild?: AddedByBuild
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
@@ -167,7 +170,8 @@ const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | un
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
-  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined ? [input.key] : []))
+  // The system is not asked about a row the build adds: no program of the system holds its schemes (`heldSchemesOfRow`).
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined && deps.addedByBuild?.(input.origin, input.declaration.id) !== true ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -253,7 +257,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
           edit = withAskEachTime(edit.entries, input.key)
           if (!edit.ok) break
         }
-        edit = add(edit.entries, startedBy(edit.entries, input, apps))
+        edit = add(edit.entries, startedBy(edit.entries, input, apps, deps.addedByBuild))
       }
       return edit
     })
@@ -455,10 +459,13 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
-/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. */
-function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps): NewEntry {
+/**
+ * `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. A row the build adds
+ * itself is never idle for a program of the system (`heldSchemesOfRow`).
+ */
+function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps, addedByBuild: AddedByBuild | undefined): NewEntry {
   if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemes(entries, [input.key], apps).length === 0) return input
+  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemesOfRow(entries, [input.key], apps, addedByBuild?.(input.origin, input.declaration.id) === true).length === 0) return input
   return { ...input, idle: true }
 }
 

@@ -26,7 +26,8 @@ import type { LeftOffUse } from './left-off-uses.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { refusedCodesNow, refusedNow } from './rules-at-write.js'
-import { heldSchemes, readSystemApps } from './scheme-holder.js'
+import { heldSchemesOfRow, readSystemApps } from './scheme-holder.js'
+import type { AddedByBuild } from './preinstalled-adds.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
@@ -57,6 +58,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly relaunch: () => Promise<void>
   /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
   readonly systemApp?: SystemApp
+  /** Whether the build itself adds a declaration from a site: the protocol rows of one an update adds start in use whatever program the system hands the scheme's links to, as an install's do. */
+  readonly addedByBuild?: AddedByBuild
 }
 
 /** The rules of the moment of the write refuse what the person answered: thrown inside the write so everything written is put back, and the update is refused in these words. */
@@ -360,7 +363,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
     const declaration = item.next?.declaration
-    return declaration?.type === 'protocol' ? declaration.schemes : []
+    return declaration?.type === 'protocol' && deps.addedByBuild?.(origin, declaration.id) !== true ? declaration.schemes : []
   }))
   // The codes whose grants go once the update is saved: a standard that is gone, and one whose groups changed meaning.
   const forgotten = new Set(retired)
@@ -410,7 +413,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }
         if (!edit.ok) break
       }
-      const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
+      const idleKeys = declaration.type === 'protocol' ? heldSchemesOfRow(edit.entries, declaration.schemes, apps, deps.addedByBuild?.(origin, declaration.id) === true) : []
       edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys, page })
     }
     return edit

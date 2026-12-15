@@ -115,6 +115,93 @@ describe('a protocol row added for a scheme an app opens the links of', () => {
   })
 })
 
+/** The build's list names the integration `chat` of the site, and nothing else. */
+const builds = (origin: string, id: string): boolean => origin === ORIGIN && id === 'chat'
+/** A site the build's list does not name. */
+const OTHER_SITE = 'https://elsewhere.example'
+
+describe('a protocol row the build adds itself', () => {
+  it('starts in use for a scheme a program of the system opens the links of, with nothing asked and the system not read for it', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    const read = vi.fn(systemApp)
+    const asked: QuestionSpec[] = []
+    const replace = createProtocolReplace({ service: made.integrations, turnedOff: () => false, systemApp: read })
+    const replaceOffer: NonNullable<Parameters<typeof updatesRig>[1]>['replaceOffer'] = async (rows) => { await replace.offer(rows, async (spec) => { asked.push(spec); return pressed(1) }) }
+    const up = updatesRig(made, { nodes, replaceOffer, systemApp: read, addedByBuild: builds })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'on'], ['chatnet', 'on']])
+    expect(asked.map((spec) => spec.title)).toEqual([])
+    expect(read).not.toHaveBeenCalledWith('tg')
+  })
+
+  it('starts in use when the system cannot say which program opens the scheme', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    const cannotSay = async (): Promise<string | undefined> => { throw new Error('xdg-mime: not found') }
+    expect(await updatesRig(made, { nodes, systemApp: cannotSay, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'on'], ['chatnet', 'on']])
+  })
+
+  it('still starts idle where the person has the browser ask about the scheme each time: what the person chose in the browser holds', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    expect(made.integrations.change((rows) => add(rows, askEachTimeRow('tg'))).ok).toBe(true)
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
+  })
+
+  it('is only the declaration the build lists: a row another declaration of the site adds, or another site\'s, starts idle for the program of the system', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet'), firstProtocol('tg')], files } })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made, 'chat')).toEqual([['chatnet', 'on']])
+    expect(rowsOf(made, 'first')).toEqual([['tg', 'idle']])
+    const other = start({ site: { integrations: [protocol('tg')], files } })
+    expect(await updatesRig(other, { nodes, systemApp, addedByBuild: (origin) => origin === OTHER_SITE }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(other)).toEqual([['tg', 'idle']])
+  })
+
+  it('starts in use beside another declaration of the site that asks the system about the same scheme and starts idle', async () => {
+    const made = start({ site: { integrations: [firstProtocol('tg'), protocol('tg')], files } })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made, 'first')).toEqual([['tg', 'idle']])
+    expect(rowsOf(made)).toEqual([['tg', 'on']])
+  })
+
+  it('is added idle, as before, when no list says the build adds it', async () => {
+    const made = start({ site: { integrations: [protocol('tg')], files } })
+    expect(await updatesRig(made, { nodes, systemApp }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'idle']])
+  })
+})
+
+describe('an update of a protocol the build adds itself', () => {
+  it('adds the row it brings for a scheme a program of the system opens in use, and keeps the row already in use in use', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet', 'tg')], files } })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on']])
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg', 'otpauth')], files })
+    const read = vi.fn(async (scheme: string): Promise<string | undefined> => scheme === 'tg' || scheme === 'otpauth' ? 'Some app' : undefined)
+    expect(await updatesRig(made, { nodes, systemApp: read, addedByBuild: builds }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'on'], ['otpauth', 'on']])
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('still adds the row for a scheme the person has the browser ask about each time idle', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet')], files } })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(made.integrations.change((rows) => add(rows, askEachTimeRow('tg'))).ok).toBe(true)
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg')], files })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: builds }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
+  })
+
+  it('adds the row for a scheme a program of the system opens idle when the build does not add the integration', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet')], files } })
+    expect(await updatesRig(made, { nodes, systemApp }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg')], files })
+    expect(await updatesRig(made, { nodes, systemApp, addedByBuild: (origin) => origin === OTHER_SITE }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
+  })
+})
+
 describe('an update that makes a protocol serve another scheme', () => {
   it('adds the row for a scheme an app opens the links of idle, and offers only the scheme it added', async () => {
     const made = start({ site: { integrations: [protocol('chatnet')], files } })
