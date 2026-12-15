@@ -75,9 +75,9 @@ type Standing = { readonly tries: number, readonly retried: boolean } | 'passing
 const standingOf = (code: string, tries: number, retried: boolean): Standing => isPassingRefusal(code) ? 'passing' : { tries, retried }
 
 /**
- * A try refused for a passing reason within this long answered at once: a source that was not served yet, not one that is silent or slow. Such a try is made once more at the end of the pass for the sites
- * `PreinstallDeps.retriedInPass` names, when every site before it is in; a source that took longer is left to the background rounds, so a start never waits twice for one that hangs. Provisional: a measured
- * first start's refusals took 0.2 to 0.35 s.
+ * A try refused for a passing reason within this long answered at once, as a source that is not up yet does and a silent or slow one does not. Such a try is made once more at the end of the pass for the
+ * sites `PreinstallDeps.retriedInPass` names, once every site before it is in; a source that took longer is left to the background rounds, so a start never waits twice for one that hangs. Provisional:
+ * the refusals of first starts measured 0.2 to 0.35 s.
  */
 export const QUICK_REFUSAL_MS = 2_000
 
@@ -247,8 +247,8 @@ async function tryOnce (deps: PreinstallDeps, listed: ListedSite, origin: string
 const refusedAtOnce = (tried: Tried): boolean => tried.outcome.startsWith('refused-') && isPassingOutcome(tried.outcome) && tried.tookMs < QUICK_REFUSAL_MS
 
 /**
- * Makes once more, in the order they were first tried, each try of the first pass that was refused at once for a passing reason and whose site `deps.retriedInPass` names: every site of the pass is in
- * by now, so what the refusal waited for (a reader another site of the pass adds) is there. A site that is not added now is left to the background rounds as it always was.
+ * Makes once more, in the order they were first tried, each try of the first pass that was refused at once for a passing reason and whose site `deps.retriedInPass` names, after the last site of
+ * the pass: the rows the other sites add are in the registry by then. A site that is still not added is left to the background rounds.
  */
 async function retryAtOnce (deps: PreinstallDeps, refused: readonly { readonly listed: ListedSite, readonly origin: string }[], results: PreinstallResult[], timings: string[]): Promise<void> {
   if (refused.length === 0 || deps.retriedInPass === undefined || deps.quit?.quitting() === true) return
