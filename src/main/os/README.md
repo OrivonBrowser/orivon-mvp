@@ -81,7 +81,7 @@ an address `<scheme>://<label>/x` of a scheme an integration serves becomes `htt
 that integration, while it is the one in use for the scheme, lists for it (`ProtocolIntegration.gateways`, read from
 `LINK_GATEWAY_TABLE`, never from the table that opens addresses as names). Path, query and fragment are kept as written.
 The label is built into a fixed `https://` address through the URL parser, and only a name that is one lower-case DNS label of
-at most 63 characters has one: a name in another spelling (a CIDv0, an uppercase CID) or with a dot, a DNSLink domain, a scheme
+at most 63 characters has one: a name in another spelling (an upper-case or a legacy form of an identifier) or with a dot (a domain written as the name), a scheme
 with no host listed, Orivon pages and `file:` have no web link, and their row is not offered (greyed with the reason in the
 main menu). Nothing is requested: the address is only copied, and it says nothing of the page being verified, which only Orivon does. The
 tab menu, the main menu and a link's right-click menu carry it, labelled `WEB_LINK_LABEL`.

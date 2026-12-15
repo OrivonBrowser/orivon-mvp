@@ -1,6 +1,6 @@
 // The `gateways` member of a name resolver and of a protocol integration (contracts/name-gateways.ts carries the meaning of each): read into exactly the members the
-// contract names. This is the form only. Whether a host may be declared (a public suffix, or another integration's) is the install's to decide
-// (src/main/integrations/gateway-claims.ts, link-gateway-refusal.ts), so a refusal there reads in words and none of its limits is restated here.
+// contract names. This is the form only. Whether a host may be declared is the install's to decide (a resolver's in src/main/integrations/gateway-claims.ts, a
+// protocol's link hosts in link-gateway-refusal.ts), so a refusal there reads in words and none of its limits is restated here.
 import type { Fields } from './integration-values.js'
 import { describeValue, reject } from './manifest.js'
 import { listOf, strict, text } from './name-call-contracts.js'
