@@ -494,3 +494,30 @@ describe('what the node page gives the browser to call at a retirement, and at a
     await expect(forgetHandler(refusing)([SPACE])).rejects.toThrow('the retired spaces could not be written down')
   })
 })
+
+describe('the copies of kept folders at a retirement and at a clear', () => {
+  const copiesOf = (cleared = true) => { const told = { retired: [] as string[][], cleared: 0 }; return { told, copies: { retired: async (spaces: readonly string[]) => { told.retired.push([...spaces]) }, cleared: async () => { told.cleared++; return cleared } } } }
+
+  it('tells the copies which spaces were retired once they are written down, and not when they could not be', async () => {
+    const held = node({})
+    const { told, copies } = copiesOf()
+    const pending = storage()
+    expect(await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending, copies }).record([SPACE, OTHER])).toBe(true)
+    expect(told.retired).toEqual([[SPACE, OTHER]])
+    pending.breakWrites = true
+    expect(await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending, copies }).record([SPACE])).toBe(false)
+    expect(told.retired).toEqual([[SPACE, OTHER]])
+  })
+
+  it('has the copies write their list empty at a clear, after the store was deleted, and reports the clear as unfinished when they could not', async () => {
+    const held = node({})
+    const events: string[] = []
+    const { told, copies } = copiesOf()
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), copies, emptyStore: async () => { events.push('deleted') } }).record([], true)).toBe(true)
+    expect(told.cleared).toBe(1)
+    expect(events).toEqual(['deleted'])
+    const stuck = copiesOf(false)
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), copies: stuck.copies, emptyStore: noStore }).record([], true)).toBe(false)
+    expect(stuck.told.cleared).toBe(1)
+  })
+})

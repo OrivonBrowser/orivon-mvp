@@ -396,22 +396,32 @@ describe('IPFS_0_2', () => {
     expect(registry.checkResult('IPFS_0_2', 'importChunk', { received: 33_554_432 }).ok).toBe(true)
   })
 
-  it('keeps previewOpen in a group of its own that only the browser answers, at a low risk, so no installed provider can be given it', () => {
+  it('keeps previewOpen in a group of its own that no core provider answers, at a low risk, so the integration that provides the code answers it', () => {
     expect([...registry.functionsFor('IPFS_0_2', ['preview'])]).toEqual(['previewOpen'])
-    expect(registry.isCoreAnswered('IPFS_0_2', 'preview')).toBe(true)
-    expect(registry.isCoreAnswered('IPFS_0_2', 'store')).toBe(false)
-    expect(registry.isCoreAnswered('IPFS_0_2', 'read')).toBe(false)
+    expect(registry.isCoreAnswered('IPFS_0_2', 'preview')).toBe(false)
+    expect(registry.isCoreAnswered('IPFS_0_3', 'preview')).toBe(false)
     expect(registry.riskOf('IPFS_0_2', 'preview')).toBe(2)
     expect(registry.riskOf('IPFS_0_2', 'preview') as number).toBeLessThan(registry.riskOf('IPFS_0_2', 'store') as number)
   })
 
-  it('opens a preview of a content id with no confirmation and answers a boolean', () => {
+  it('opens a preview of a content id with no confirmation and answers the address of a copy, a string of at most 128 characters', () => {
     expect(registry.needsConfirmation('IPFS_0_2', 'previewOpen')).toBe(false)
     expect(registry.checkCall('IPFS_0_2', 'previewOpen', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']).ok).toBe(true)
     expect(registry.checkCall('IPFS_0_2', 'previewOpen', []).ok).toBe(false)
     expect(registry.checkCall('IPFS_0_2', 'previewOpen', ['x'.repeat(201)]).ok).toBe(false)
-    expect(registry.checkResult('IPFS_0_2', 'previewOpen', true).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa').ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', 'x'.repeat(128)).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', 'x'.repeat(129)).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', true).ok).toBe(false)
     expect(registry.checkResult('IPFS_0_2', 'previewOpen', { opened: true }).ok).toBe(false)
+  })
+
+  it('declares the same preview in IPFS_0_3', () => {
+    expect([...registry.functionsFor('IPFS_0_3', ['preview'])]).toEqual(['previewOpen'])
+    expect(registry.riskOf('IPFS_0_3', 'preview')).toBe(2)
+    expect(registry.needsConfirmation('IPFS_0_3', 'previewOpen')).toBe(false)
+    expect(registry.checkResult('IPFS_0_3', 'previewOpen', 'ipfskept://aaaaaaaaaaaaaaaaaaaaaaaaaa').ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_3', 'previewOpen', true).ok).toBe(false)
   })
 })
 

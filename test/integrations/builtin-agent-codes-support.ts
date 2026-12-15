@@ -65,7 +65,7 @@ export const callStep = (id: string, name: string, args: Record<string, unknown>
 /** The words of the groups the first question offers for the four codes that only read: they start on. */
 export const READS = [
   'Read web pages as text', 'Look up names such as bisq.eth and what they point to',
-  'Read files from IPFS', 'Show you a preview of a site it keeps on this computer',
+  'Read files from IPFS', 'Open a preview of a site it keeps on this computer',
   'Read files from Swarm'
 ]
 /** The words of those that write, change a name, keep files or publish: they start off. */

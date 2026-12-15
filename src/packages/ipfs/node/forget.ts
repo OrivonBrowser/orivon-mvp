@@ -3,10 +3,11 @@
 // and they leave it only when the node let go of everything it held there, so
 // a node that cannot be asked (it is not up yet, or answers badly) leaves them pending and they are let go of when it next can be: after the page's node is held, and after the next health
 // check that passes (`retry`). A page that was closed first reads them at its next start. A clear retires every space at once and is not that: the node's store is deleted (`clear-store.ts`) and both lists
-// are written empty, whatever they held and whether the node answers. Only the handler the page gives the browser throws (`forgetHandler`), when it could not record, so the browser keeps owing it.
+// are written empty, whatever they held and whether the node answers. The copies of kept folders that sites open (`kept-copies.ts`) are let go of with the space they were made from, and a clear writes their list empty beside the others. Only the handler the page gives the browser throws (`forgetHandler`), when it could not record, so the browser keeps owing it.
 import { KEYED_CARRY_VERSION } from '../keyed-principals-file.js'
 import type { DurableList } from './durable-list.js'
 import type { Keeps } from './keep.js'
+import type { KeptCopies } from './kept-copies.js'
 import type { KeptSpaces } from './kept-spaces.js'
 
 /** What the browser makes an id of: 43 characters of base64url. */
@@ -27,6 +28,8 @@ export interface ForgetDeps {
   readonly pending: PendingStore
   /** The spaces this page asked the node to keep something in: written empty at a clear. */
   readonly kept?: KeptSpaces
+  /** The copies of kept folders made from a space are let go of with it, and at a clear their list is written empty. */
+  readonly copies?: Pick<KeptCopies, 'retired' | 'cleared'>
   /** Stops the node, deletes its block and pin store and lets it start again (`clear-store.ts`); rejects when it could not, so the browser keeps owing the clear. */
   readonly emptyStore: () => Promise<void>
   /** Told first of each space the node is to let go of: the announces under it are withdrawn before the pins are let go of. False leaves the space pending. */
@@ -124,7 +127,7 @@ export function createForget (deps: ForgetDeps): Forget {
   async function clear (): Promise<boolean> {
     try { deps.reader.forgetAll() } catch { deps.log?.('[ipfs-node] the reader could not drop what it kept') }
     try { await deps.emptyStore() } catch { deps.log?.('[ipfs-node] the node\'s store could not be deleted'); return false }
-    return await serial(async () => await write([]) && (await deps.kept?.empty() ?? true))
+    return await serial(async () => await write([]) && (await deps.kept?.empty() ?? true) && (await deps.copies?.cleared() ?? true))
   }
 
   async function record (named: readonly string[], cleared?: boolean): Promise<boolean> {
@@ -136,6 +139,8 @@ export function createForget (deps: ForgetDeps): Forget {
       told = true
       // The list is released once the spaces are committed as pending, so a quit between the two loses none.
       await deps.kept?.release(named)
+      // The copies made from the spaces are let go of beside the pins, not before the browser is answered: their own list holds them until the node has.
+      void deps.copies?.retired(named)
       return true
     })
   }

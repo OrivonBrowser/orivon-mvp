@@ -9,6 +9,7 @@ import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration
 import { emptyStore } from './clear-store.js'
 import { durableLists } from './durable-list.js'
 import { PENDING_SITES, createForget, createSiteForget, PENDING_FORGETS, siteForgetHandler, storeEmptiedAfter, takeEndedIds } from './forget.js'
+import { KEPT_COPIES, createKeptCopies } from './kept-copies.js'
 import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { createKeeps } from './keep.js'
@@ -136,7 +137,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
   // The page tells the browser's side what it keeps (the settings the main side keeps a copy of) and where the node stands in being reached, and what it counts of its calls and holds.
-  const notes = createPublishNotes({ kept: () => names.count(), held: told.holds })
+  const notes = createPublishNotes({ kept: () => names.count(), held: told.holds, copies: () => copies.count() })
   const reporter = createReporter({
     notes,
     settings,
@@ -208,8 +209,11 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry() }, kept: kept.note }
+  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
+  const namedReads = createNamedReads({ node: keepDeps, reader, sequences })
+  // The copies of kept folders that sites open: their spaces are listed in the page's own durable storage, and what an earlier run listed is let go of once the page has taken in what an earlier node left.
+  const copies = createKeptCopies({ keeps, named: namedReads, lines: createKeptSpaces(lists(KEPT_COPIES)), kept, after: held, note: (ending) => { notes.note('copies', ending) }, log: (line) => { console.log(line) } })
   // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unsent(reason) })
   // The publish and address groups: a folder the sites keep announced from this computer and the names they make. A site's names and keys are under its id, which a Clear of its data leaves; the book of the names kept put again is in the page's own durable storage.
@@ -248,13 +252,13 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     unavailable: host.unavailable,
     unsent: host.unsent
   })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), announced, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
+  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
   host.provide('IPFS_0_1', provided.IPFS_0_1)
   host.provide('IPFS_0_2', provided.IPFS_0_2)
   host.provide('IPFS_0_3', provided.IPFS_0_3)
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
-  const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), counted: (spaces) => { notes.owing({ spaces }) }, before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
+  const forget = createForget({ keeps, reader, kept, copies, pending: lists(PENDING_FORGETS), counted: (spaces) => { notes.owing({ spaces }) }, before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
   // The browser stops owing the spaces once they are committed, and keeps owing any the storage could not take; letting go of the pins is the retry's.
   // A Delete ends the ids of the sites it deletes: the names they kept put again and the keys the node made for them go with them, and the ids are written down until the node has let go of them.
   const sites = createSiteForget({ pending: lists(PENDING_SITES), counted: (sites) => { notes.owing({ sites }) }, letGo: async (id, space) => await siteLetGo({ publishOps, forgetNames: async (ended) => await names.forget(ended), changed: () => { void refreshHeld() } }, id, space), log: (line) => { console.log(line) } })

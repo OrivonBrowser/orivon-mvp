@@ -1,7 +1,7 @@
-// IPFS_0_2's and IPFS_0_3's preview and inspect groups answered by the browser itself, for the page that asked: a folder the caller keeps, shown in a tab
-// of its own that is not published, or run in a view nobody sees and described, as is a folder the caller hands in as a CAR and keeps no
-// part of. It is registered as a core provider, so the router asks it and no installed integration, whichever integrations declare
-// IPFS_0_2 or IPFS_0_3: what a preview opens and reads is the browser's own business (`../../preview/`), reached through the environment.
+// IPFS_0_2's and IPFS_0_3's inspect group answered by the browser itself, for the page that asked: a folder the caller keeps, run in a view nobody sees and
+// described, as is a folder the caller hands in as a CAR and keeps no part of. It is registered as a core provider, so the router asks it and no installed
+// integration, whichever integrations declare IPFS_0_2 or IPFS_0_3: what an inspection runs and reads is the browser's own business (`../../preview/`),
+// reached through the environment. The preview group is the IPFS integration's, answered by its node page.
 
 import { fail } from '../../../broker/errors.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
@@ -20,28 +20,16 @@ export function createIpfsPreviewProvider (env: BuiltinEnvironment): CodeProvide
     name: "Orivon's previews",
     where: 'this computer',
     codes: ['IPFS_0_2', 'IPFS_0_3'],
-    groups: { IPFS_0_2: ['preview', 'inspect'], IPFS_0_3: ['preview', 'inspect'] },
+    groups: { IPFS_0_2: ['inspect'], IPFS_0_3: ['inspect'] },
     async call (code, fn, args, context) {
-      if ((code !== 'IPFS_0_2' && code !== 'IPFS_0_3') || (fn !== 'previewOpen' && fn !== 'previewInspect' && fn !== 'previewInspectFolder')) throw fail('unavailable', 'no provider can answer this call now')
+      if ((code !== 'IPFS_0_2' && code !== 'IPFS_0_3') || (fn !== 'previewInspect' && fn !== 'previewInspectFolder')) throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
       const who = { caller: parties.caller, origin: routeOriginOf(parties), sender: parties.sender, ms: msLeft(env, context), signal: context.signal }
       if (fn === 'previewInspectFolder') return await inspectFolder(env, who, args[0], args[1])
       const cid = typeof args[0] === 'string' ? canonicalContentId(args[0]) : undefined
-      // Text that is no content id is invalid whether or not a tab could be opened.
+      // Text that is no content id is invalid.
       if (cid === undefined || cid.length > MAX_HOST_LABEL) throw fail('invalid', 'the request was refused')
-      const ask = { cid, ...who }
-      if (fn === 'previewInspect') return await inspect(env, ask, args[1])
-      const previews = env.previews
-      if (previews === undefined) throw fail('unavailable', 'no provider can answer this call now')
-      const outcome = await previews(ask)
-      if (outcome.ok) return true
-      // A folder the caller does not keep is `invalid`, as one it never imported is.
-      switch (outcome.why) {
-        case 'not-kept': return failedWith('invalid')
-        case 'limit': return failedWith('limit')
-        case 'no-window': return failedWith('unavailable')
-        default: return failedWith(codeFailureCode(outcome.failure))
-      }
+      return await inspect(env, { cid, ...who }, args[1])
     }
   }
 }
