@@ -44,6 +44,14 @@ export const SWARM_P2P_PORT = 14_634
 export const BEE_DEFAULT_API_PORT = 1633
 /** The range the node's datagram sockets bind an ephemeral port in, for the replies of a public resolver. */
 export const SWARM_UDP_PORTS = '49152-65535'
+/**
+ * The two public resolvers the node's own DNS client asks over UDP for its bootnodes' `/dnsaddr` records: Cloudflare's, the pair the node falls back to where it has no resolver configuration of this computer to read,
+ * which a WASI program never has. They are the two the IPFS package's node asks for the names in its peers' addresses (a unit holds the lists equal). Port 53 is a reserved port, which no wildcard grant reaches, so the
+ * declaration names each resolver with it: the grant is these two addresses at this port and nothing else of it. *Provisional*: the live run of the node (`ORIVON_SWARM_NODE_LIVE=1`) settles that these are the servers it asks.
+ */
+export const SWARM_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']
+export const SWARM_RESOLVER_PORT = 53
+export const SWARM_RESOLVER_PATTERNS: readonly string[] = SWARM_RESOLVERS.map((address) => `${address}:${String(SWARM_RESOLVER_PORT)}`)
 /** The most sockets the node holds at once: its peers (`TARGET_PEERS` of them, and the dials that balance its neighbourhood) and its API's connections. */
 export const SWARM_CONCURRENT_SOCKETS = 300
 
@@ -76,7 +84,7 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
         askConnect: true,
         listen: { local: [`${String(SWARM_API_PORT)}-${String(SWARM_P2P_PORT)}`] }
       },
-      udp: { bind: { local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] }, send: ['*:*'] },
+      udp: { bind: { local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] }, send: ['*:*', ...SWARM_RESOLVER_PATTERNS] },
       concurrentSockets: SWARM_CONCURRENT_SOCKETS
     },
     secrets: {}
