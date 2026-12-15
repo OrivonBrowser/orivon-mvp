@@ -7,7 +7,13 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { chosenRow, linkChoiceOf } from './link-scheme-rows.js'
-import type { AddedByBuild } from './preinstalled-adds.js'
+
+/**
+ * Whether the build's own pre-install adds a protocol row for `scheme` from the declaration `declarationId` of the site `origin`: the packet it carries lists that scheme for that declaration.
+ * What the build adds from its own files is the browser's own, so such a row is not held back for what the system does with the scheme's links (`startedBy` below); a row a person adds,
+ * an update's new row, and a scheme the packet does not list are not the build's.
+ */
+export type AddedByBuild = (origin: string, declarationId: string, scheme: string) => boolean
 
 /** What a question calls a program the system hands links to when the system could not be asked or gave no name to show. */
 export const AN_APP_ON_THIS_COMPUTER = 'an app on this computer'
