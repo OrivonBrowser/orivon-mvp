@@ -322,6 +322,8 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
   const began = Date.now()
   try {
     const init = { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: clock.signal } as const
+    // A lookup about no website (an install's check of a score provider, a list's refresh) is made for no tab: the verifier is told so on the read, and the lookups it makes for it are no page's.
+    const forNoTab = origin === undefined ? { background: true as const } : {}
     // With no route and the whole browser on the tunnel, the default session is the tunnel's: a site set to off is asked about on the system's proxy.
     // A lookup about no origin (an install, an update check) follows the default, as Orivon's own requests do: through the tunnel while it is on.
     const direct = routed === undefined && origin !== undefined ? directLookupSession() : undefined
@@ -333,14 +335,14 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
         await decideBeforeOwnRead(direct, target)
       }
       // Read from the verifier, as the provider's name is, never answered by the handler of an app that happens to be served at that name.
-      const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers))) }
+      const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers)), forNoTab) }
       return direct !== undefined ? await direct.fetch(target, sent) : await fetchSigningInToNames(async (url, init) => await net.fetch(url, init))(target, sent)
     }
     // `ownFetch` leaves by the tunnel's own fetch while the browser is on the tunnel, which never calls `ordinary`: a read about no origin is handed the mark in its headers, once the default session's front (the tunnel's then) has decided a name nobody has.
     const marked = async (target: string, options: RequestInit): Promise<RequestInit> => {
       if (!servedByVerifier(target)) return options
       await decideBeforeOwnRead(undefined, target)
-      return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers))) }
+      return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers)), forNoTab) }
     }
     const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await ordinary(url, init)
     clock.progress()

@@ -102,6 +102,13 @@ export const PARTITION_HEADER = 'x-orivon-partition'
 export const OWN_READ_HEADER = 'x-orivon-own-read'
 
 /**
+ * Set to `1`, beside `OWN_READ_HEADER`, on a read the main process makes for no tab (a score provider's file read for an install or a list, about no website): the lookups the verifier makes
+ * for it are no page's, so the report counts none of them. Honoured only on a request that carries the run's own-read secret and names no page's partition, and set only by `asOwnRead` for a
+ * read about no origin: a page that sends it is not believed, and a server that is not the verifier's never receives it (`withoutVerifierMarks`).
+ */
+export const BACKGROUND_READ_HEADER = 'x-orivon-background-read'
+
+/**
  * Set to `1` by the verifier's server, and by nothing else, on every response the shell answered for a request it relayed: the
  * shell's own headers never carry it (the server drops a copy the shell wrote, and an upstream's headers are never copied to a
  * response), so a document that has it was answered by the shell's handler and by no gateway or network page.

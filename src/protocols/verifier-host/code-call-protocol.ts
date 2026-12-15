@@ -37,6 +37,8 @@ export type CodeCallLane = 'page'
  * Main answers with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider. `progress: true`: the host shows the provider's lines of
  * what it is doing for this call, so main sends them as `call-progress`. `lane: 'page'`: main keeps room for the call beside the calls it counts apart; the provider is never told. `route`: the call
  * is made for the load of a website in that tunnel's profile, so main serves it, and every call made inside it, as it serves that website (`ServedParties.tunnel`); absent: the load is not in a tunnel's profile.
+ * `background: true`: the load is a read main made for no tab (a score provider's file read for an install), so main makes the call as work no tab caused, which the report's lookup counts leave out;
+ * absent or `false`: it is not. Only a read that carries the run's own-read secret makes the host say it.
  */
 export interface CodeCallMessage {
   readonly type: 'code-call'
@@ -50,6 +52,7 @@ export interface CodeCallMessage {
   readonly progress?: true
   readonly lane?: CodeCallLane
   readonly route?: TunnelRoute
+  readonly background?: boolean
 }
 
 /** The host no longer waits for the answer to `code-call` `id`: main stops that call. */

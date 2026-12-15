@@ -138,7 +138,8 @@ export class Sites {
    * step in them and ends them. One served from a mount whose load already ended, or whose mount no page load claimed was over for longer than `JUST_OVER_MS`, starts a load of its own, with no step but its page's.
    * `lane` is `'page'` for a page the person asked to open: the mount it starts proves the name in the places kept for it, and asks an installed
    * resolver for room as such. A request for a page that joins a mount still waiting for one of the places of the other mounts takes it over,
-   * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
+   * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with. `'background'` is a read the shell made for no tab (only an `unspaced` one is): the mount it
+   * starts is for no page, takes none of the places kept for pages, and asks an installed resolver as work no tab caused.
    * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
    * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it is served a fresh mount of the site, joining one still running, or a stale good record, which it never re-proves, and with none to serve it is mounted as a load with no partition is, once and keeping nothing: it never starts a mount in the site's space, nor leaves a failure under the site's key, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
