@@ -52,14 +52,18 @@ function overlap (host: string, claimed: string): 'equal' | 'under' | 'over' | u
   return undefined
 }
 
-/** Why `host` may not be declared beside the hosts in `claimed`: it is a public suffix, or equal to, under or over one of them. Undefined when it may. */
-export function hostRefusal (host: string, claimed: readonly ClaimedGateway[]): GatewayRefusal | undefined {
-  if (isPublicSuffix(host)) return { kind: 'public-suffix' }
+/** Why `host` may not be declared beside the hosts in `claimed`: it is equal to, under or over one of them. Undefined when it may. */
+export function overlapRefusal (host: string, claimed: readonly ClaimedGateway[]): GatewayRefusal | undefined {
   for (const other of claimed) {
     const kind = overlap(host, other.host)
     if (kind !== undefined) return { kind, by: other.by }
   }
   return undefined
+}
+
+/** Why a name resolver's gateway `host` may not be declared beside the hosts in `claimed`: it is a public suffix, or overlaps one of them. Undefined when it may. */
+export function hostRefusal (host: string, claimed: readonly ClaimedGateway[]): GatewayRefusal | undefined {
+  return isPublicSuffix(host) ? { kind: 'public-suffix' } : overlapRefusal(host, claimed)
 }
 
 /** Why the first gateway of `declaration` that may not be declared is refused, or undefined when each may be: none is a public suffix, and none overlaps a host in `claimed`. */

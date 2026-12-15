@@ -76,8 +76,14 @@ describe('the link hosts in force', () => {
     expect(inForce(seeded(installed(crypto, 'XMR_0_1')))).toEqual([])
   })
 
+  it('include a host that is a public suffix: the integration in use for the scheme chooses where a link it writes points', () => {
+    const rows = seeded(...rowsOf(protocol('pages', [link('co.uk'), link('github.io'), link('ipfs.dweb.link')])))
+    const left = vi.fn()
+    expect(inForce(rows, [], left)).toEqual([link('co.uk'), link('github.io'), link('ipfs.dweb.link')])
+    expect(left).not.toHaveBeenCalled()
+  })
+
   it.each([
-    ['a public suffix', 'co.uk', 'it is a public suffix, so every site under it would be a gateway'],
     ['a host under Orivon\'s own', 'gateway.orivon', 'it is under .orivon or .localhost, which only Orivon or this computer answers'],
     ['a host under localhost', 'gateway.localhost', 'it is under .orivon or .localhost, which only Orivon or this computer answers'],
     ['a host a name resolver lists', 'names.example', 'Names lists it already'],

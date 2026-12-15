@@ -20,9 +20,10 @@ They write links and nothing else:
   has no such link.
 - Declaring one grants nothing and opens nothing in Orivon: an address under the host is never opened as the name, the browser never fetches from the host, the member adds nothing
   to what the integration may reach, and the install asks nothing about it.
-- It claims nothing: it refuses no other integration's install, and two protocol integrations may list the same host. A host is refused when it is a public suffix, equal to, under
-  or over a host a name resolver or the browser lists as a gateway (so a copied link never opens as a name in Orivon), or under `.orivon` or `.localhost`, which only Orivon or the
-  reader's own machine answers.
+- It claims nothing: it refuses no other integration's install, and two protocol integrations may list the same host. A host is refused when it is equal to, under
+  or over a host a name resolver or the browser lists as a gateway (so a copied link never opens as a name in Orivon, a different name than the content copied), or under
+  `.orivon` or `.localhost`, which only Orivon or the reader's own machine answers (a shared link would point its recipient at their own computer). Any other host is the
+  integration's choice, a public suffix included: the IPFS package's own link hosts are public suffixes of the private section.
 - The two holders of the type read it apart. For a resolver, `<labels>.<host>` stands for the name `<labels><namespace>` and opens as it; for a protocol, `<label>.<host>` is only
   where a link to `<scheme>://<label>` points, and is never read back.
 
@@ -48,6 +49,9 @@ contracts text names the rule they read once they read the claims, so a release 
 - **Hold a link host to the resolver's claim rule** (not equal to, under or over any host another installed integration declares). A protocol integration could then take any host
   with no question, and a resolver installed later would be refused its own gateway; a second implementation of a scheme could not list the public gateway the first lists. A link host
   claims nothing, so it is held only against the hosts that open as names.
+- **Refuse a link host that is a public suffix**, as a resolver's gateway is. A resolver's gateway opens every address under it as a name, so a suffix would make every site under it a
+  gateway; a link host opens nothing and is never read back, so the suffix list says nothing about a link, and an integration that adds support for a protocol may point its links
+  at whatever host serves it. The IPFS package's own link hosts are public suffixes of the list's private section.
 - **A second type for link hosts**, with the same two members. One more shape to read, to keep in step with the manifest parity check and to document. It would show at every
   reader that `namespace` is a `<scheme>:` here and a top-level domain there, with a different join and a one-label rule on the name; the reuse trades that for one reader and one parity
   row, and states the difference in the contract of each holder. This is the open call above: a differently named member costs a name in a contract no app has used yet.

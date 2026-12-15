@@ -37,9 +37,8 @@ const refusalOf = (result: InstallRunResult): { readonly code: string, readonly 
 
 describe('the link hosts a protocol integration may list', () => {
   it.each([
-    ['a public suffix of ICANN', 'co.uk', 'it is a public suffix, so every site under it would be a gateway'],
-    ['a private public suffix', 'github.io', 'it is a public suffix, so every site under it would be a gateway'],
     ['a host the browser lists', 'eth.limo', 'the browser lists it already'],
+    ['a host under one the browser lists, which the public suffix list holds too', 'names.eth.link', 'it is under a host the browser lists'],
     ['a host under Orivon\'s own', 'gateway.orivon', 'it is under .orivon or .localhost, which only Orivon or this computer answers'],
     ['a host deep under Orivon\'s own', 'a.b.gateway.orivon', 'it is under .orivon or .localhost, which only Orivon or this computer answers'],
     ['a host under localhost', 'gateway.localhost', 'it is under .orivon or .localhost, which only Orivon or this computer answers'],
@@ -51,6 +50,18 @@ describe('the link hosts a protocol integration may list', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     expect(made.integrations.grants.list()).toEqual([])
     expect(made.asked).toEqual([])
+  })
+
+  it.each([
+    ['a public suffix of ICANN', 'co.uk'],
+    ['a private public suffix', 'github.io'],
+    ['a private public suffix a content gateway serves every address under', 'ipfs.dweb.link']
+  ])('adds a protocol whose link host is %s, and asks nothing about it: where a person sends others is the integration\'s choice', async (_what, host) => {
+    const { made, run } = install([protocolWith([host])])
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
+    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration).toMatchObject({ gateways: [link(host)] })
+    expect(made.integrations.grants.list().flatMap((record) => record.grants.map((item) => item.id))).not.toContain('name-gateways')
+    expect(JSON.stringify(made.asked)).not.toContain(host)
   })
 
   it.each([
@@ -111,7 +122,10 @@ describe('linkHostRefusal', () => {
     expect(linkHostRefusal('gateway.orivon', [{ host: 'gateway.orivon', by: 'the browser' }])).toEqual({ kind: 'reserved' })
     expect(linkHostRefusal('gateway.example', [{ host: 'example.org', by: 'Other' }])).toBeUndefined()
     expect(linkHostRefusal('gateway.example')).toBeUndefined()
-    expect(linkHostRefusal('co.uk')).toEqual({ kind: 'public-suffix' })
+    expect(linkHostRefusal('co.uk')).toBeUndefined()
+    expect(linkHostRefusal('github.io')).toBeUndefined()
+    expect(linkHostRefusal('ipfs.dweb.link', [{ host: 'eth.link', by: 'the browser' }])).toBeUndefined()
+    expect(linkHostRefusal('names.eth.link', [{ host: 'eth.link', by: 'the browser' }])).toEqual({ kind: 'under', by: 'the browser' })
     expect(linkHostRefusal('a.example', [{ host: 'example', by: 'Other' }])).toEqual({ kind: 'under', by: 'Other' })
     expect(linkHostRefusal('notorivon.example')).toBeUndefined()
     expect(linkHostRefusal('orivon.example')).toBeUndefined()

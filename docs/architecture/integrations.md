@@ -895,9 +895,10 @@ host, has no such link, so a name a page chooses never moves the link to another
 Declaring one grants nothing and opens nothing in Orivon. An address under the host is never opened as the name or as anything else, a gateway of a
 protocol never enters the rule that opens gateway addresses as names, the browser never fetches from the host, and the member adds nothing to what the
 integration may reach (`capabilities.net`). The install asks nothing about it, and it claims nothing: it refuses no other integration's install, and two
-protocol integrations may list the same host. The browser refuses the install when a host is a public suffix, or equal to, under or over a host a name resolver or
-the browser lists as a gateway (so a copied link never opens as a name in Orivon), or under `.orivon` or `.localhost`, which only Orivon or the reader's
-own machine answers.
+protocol integrations may list the same host. The browser refuses the install when a host is equal to, under or over a host a name resolver or
+the browser lists as a gateway (so a copied link never opens as a name in Orivon, which would be a different name than the content copied), or under `.orivon` or
+`.localhost`, which only Orivon or the reader's own machine answers (a shared link would point its recipient at their own computer). Any other host, a public suffix
+included (`ipfs.dweb.link` is one), is the integration's choice: it is where the integration sends the people it shares a link with.
 
 **The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
 resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
