@@ -244,10 +244,10 @@ export function createKeptCopies (deps: KeptCopiesDeps): KeptCopies {
     if (!walked.ok) return { reply: walked }
     const name = newKeptName()
     const space = await keptSpaceOf(name)
-    // The space is written down before the node is asked to keep anything in it, so a quit between the two loses no copy to let go of.
-    if (!await lines.note(space)) return { reply: failUnsent('unavailable', 'the node page cannot list another copy: the list is full or cannot be written') }
+    // The space is not let go of by a sweep while the copy is made in it, and is written down before the node is asked to keep anything in it, so a quit between the two loses no copy to let go of.
     making.add(space)
     try {
+      if (!await lines.note(space)) return { reply: failUnsent('unavailable', 'the node page cannot list another copy: the list is full or cannot be written') }
       const left = Math.max(1, endsAt - Date.now())
       const signal = cancelled === undefined ? AbortSignal.timeout(left) : AbortSignal.any([cancelled, AbortSignal.timeout(left)])
       const imported = await keeps.importCar(space, walked.car, signal)
