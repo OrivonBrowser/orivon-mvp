@@ -26,6 +26,8 @@ import { nameLookupsStated } from './name-lookup-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
 import { confirmCallsStated } from './confirm-each-call-hook.js'
 import { forgetOwedStated } from './forget-owed-hook.js'
+import { pinCountsStated } from './pin-reading.js'
+import type { PinCounts } from './pin-reading.js'
 import type { ForgetOwedReading } from './forget-owed-hook.js'
 import type { ConfirmCallCounts } from './confirm-each-call-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
@@ -276,6 +278,8 @@ export interface DiagnosticsFacts {
     readonly walletSends: SendCounts
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
+    /** How many installed apps' pins follow the latest version their address's source found and how many are fixed to the content's own hash: two counts, never which app, address or content id. */
+    readonly installedPins: PinCounts
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -397,7 +401,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),

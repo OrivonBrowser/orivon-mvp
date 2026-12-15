@@ -5,7 +5,7 @@
 import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { refusedPointerOf } from './content-pointer-check.js'
-import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue, refusesVersion } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
 import { MAX_REPLIED_NAMES, NO_REPLIES, creditsUnaskedRow, handleForm, heldToReplied } from './reader-claims.js'
 import type { RepliedClaims, Unreplied } from './reader-claims.js'
@@ -217,7 +217,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // something only `mount` or `eth-rpc` could truthfully answer.
         if (!isHostReplyValue(pending.kind, message.value)) {
           const refused = refusedPointerOf(message.value)
-          console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host${refused === undefined ? '' : `: its pointer of ${refused} is not one a record type reads`}`)
+          const field = refused !== undefined ? `its pointer of ${refused} is not one a record type reads` : refusesVersion(message.value) ? 'its version is not short printable text' : undefined
+          console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host${field === undefined ? '' : `: ${field}`}`)
           pending.reject(new Error(`the verifier host answered ${pending.kind} with something that is not one`))
           break
         }

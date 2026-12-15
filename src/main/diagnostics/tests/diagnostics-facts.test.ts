@@ -17,7 +17,16 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi', 'installedPins'])
+  })
+
+  it('states how many installed apps\' pins are followed and how many are fixed, as two whole counts, and nothing a wider reading holds', () => {
+    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2 })
+    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5 }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, installedPins: wider } })
+    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0 })
+    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed'])
+    expect(JSON.stringify(report.browser.installedPins)).not.toMatch(/private|bafy/)
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {

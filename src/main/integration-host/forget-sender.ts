@@ -66,7 +66,7 @@ export const COMPACT_AFTER = 4096
 
 /** What a sender owes its hosts: counts only, never a host, a stamp or a site (`orivon://report` states them). */
 export interface OwedCounts {
-  /** The hosts that have not heard a retirement they were owed, whether the spaces one by one or the one clear. */
+  /** The hosts that have not heard a retirement they were owed, whether the spaces one by one, the one clear or an id a Delete ended. */
   readonly hosts: number
   /** The retired spaces owed one by one, over every host: a clear is told in addition to them, so a host owed the clear counts its spaces here too, and a host that owes more spaces than the sender keeps a list of is owed the clear alone and counts none. */
   readonly spaces: number
@@ -471,6 +471,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
         spaces += spacesOf.size
         if (spacesOf.size > 0) hosts.add(host)
       }
+      // A host owed only an id a Delete ended is owed too: the ids themselves are not counted, so a report names no site.
+      for (const host of endedIds?.hosts() ?? []) hosts.add(host)
       return { hosts: hosts.size, spaces }
     },
     owesAsleep (spaces) {

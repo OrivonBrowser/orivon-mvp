@@ -14,6 +14,7 @@ import { GNOSIS_VALUE, SETTINGS_VALUE } from '../integration/carry.js'
 import { HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { isReached, linesOf } from '../integration/server-checks.js'
 import type { PendingField } from '../integration/servers.js'
+import { noteCarry } from './report-section.js'
 
 /** The browser's settings an earlier version kept for Helios. They stay in its schema as long as this carry reads them. */
 export type EarlierKey = 'web3.ethServers' | 'web3.ethRpcs' | 'web3.ethBeacon' | 'web3.gnosisServers' | 'web3.gnosisRpcs' | 'web3.gnosisBeacon' | 'web3.lightClient' | 'web3.nodeLightClient' | 'web3.lightClientCarried'
@@ -202,13 +203,27 @@ export interface SwitchDeps {
  * Carries the earlier switch: the light client was switched off, or Gnosis Chain's was, so the package's rows are. One row answers both chains, so either "off" switches it, and nothing a person did not
  * switch off is left running for them. The earlier settings are not reset and nothing writes them. That the carry happened is recorded apart, once every row of the package is off, which is what makes it happen once (a row the person turns on later is never switched off again);
  * a profile whose packet is not added yet records nothing, and the next start carries it. Before the settings file is read every setting reads as its default (the light client on), so nothing
- * is carried and nothing recorded until it is: a carry that ran earlier would leave the rows on for a person who had them off.
+ * is carried and nothing recorded until it is: a carry that ran earlier would leave the rows on for a person who had them off. What it found is told to the package's section of the report in one closed word
+ * (`noteCarry`): `none` when no earlier "off" is known, `pending` when one is and the package has no row yet, `carried`, or `refused` when the registry would not switch a row off.
  */
 export function carryEarlierSwitch (deps: SwitchDeps): void {
-  if (!deps.settings.loaded() || deps.settings.get('web3.lightClientCarried') === true) return
+  noteCarry('none')
+  if (!deps.settings.loaded()) return
+  if (deps.settings.get('web3.lightClientCarried') === true) {
+    noteCarry('carried')
+    return
+  }
   if (deps.settings.get('web3.lightClient') !== false && deps.settings.get('web3.nodeLightClient') !== false) return
   const rows = deps.rows().filter((row) => row.origin === deps.origin && !row.builtIn)
-  if (rows.length === 0 || !rows.every((row) => deps.switchOff(row))) return
+  if (rows.length === 0) {
+    noteCarry('pending')
+    return
+  }
+  if (!rows.every((row) => deps.switchOff(row))) {
+    noteCarry('refused')
+    return
+  }
   deps.settings.set('web3.lightClientCarried', true)
+  noteCarry('carried')
   deps.say('[orivon][helios] the earlier switch was carried: the package starts off')
 }

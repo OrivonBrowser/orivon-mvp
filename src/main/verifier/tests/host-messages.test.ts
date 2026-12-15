@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord, refusesVersion } from '../host-messages.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
@@ -614,5 +614,26 @@ describe('isFromHost, for a question about the addresses of a name', () => {
     ['a host longer than any name', { host: `${'a'.repeat(254)}` }]
   ])('refuses a question with %s', (_what, fields) => {
     expect(isFromHost({ type: 'address-lookup', id: 3, host: 'gateway.example', ...fields })).toBe(false)
+  })
+})
+
+describe('the version of a mount reply', () => {
+  const reply = (version: unknown): unknown => ({ host: 'a.eth', resolver: 'ens', ...(version === undefined ? {} : { version }), pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 })
+
+  it('is refused unless it is short printable text without a space or a quote, and the check that says so is the one the guard uses', () => {
+    for (const version of ['1', 'v1.2.3', 'a'.repeat(128), '0xabc']) {
+      expect(refusesVersion(reply(version)), String(version)).toBe(false)
+      expect(isHostReplyValue('mount', reply(version)), String(version)).toBe(true)
+    }
+    for (const version of ['', 'a'.repeat(129), 'two words', 'a"b', 7, null, { a: 1 }]) {
+      expect(refusesVersion(reply(version)), JSON.stringify(version)).toBe(true)
+      expect(isHostReplyValue('mount', reply(version)), JSON.stringify(version)).toBe(false)
+    }
+  })
+
+  it('is never refused when the reply names none, and a value that is not a reply names no version', () => {
+    expect(refusesVersion(reply(undefined))).toBe(false)
+    expect(refusesVersion(null)).toBe(false)
+    expect(refusesVersion('text')).toBe(false)
   })
 })
