@@ -30,7 +30,6 @@ import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { hostForker } from '../diagnostics/host-fork.js'
 import { HOST_LOGIN_FORK } from './host-login-fork.js'
-import { TrafficLedger } from './traffic-ledger.js'
 import type { IdleCause, ProcessInfo } from './process-supervisor.js'
 import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
@@ -49,7 +48,6 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
-import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
 import { loadsInFlight } from './loads-in-flight.js'
@@ -64,7 +62,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureLocalNodes, eachLocalNode, followLocalNodes, localNode, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
+import { configureLocalNodes, eachLocalNode, followLocalNodes, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
@@ -77,7 +75,7 @@ import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute, nodeServingChanged, nodeRouteDecidedBySystem } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
-import { followNode } from './node-notices.js'
+import { followNode } from './follow-node.js'
 export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
@@ -307,11 +305,6 @@ export const hostedSiteIds: EndedIds & Pick<SiteIds, 'released' | 'endOwn'> = {
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, asleep: (stamps) => retiredSpaces.asleep(stamps) })
 export const { principalsKeepingFor, forgetCodeFiles, forgetCodeFilesForDelete, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf } = kept
 
-/** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
-const ledger = new TrafficLedger({ has: (node) => localNode(node) !== undefined })
-
-export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } { return ledger.read(node) }
-
 /** The verifier host's process while it runs, for the popup's memory and uptime rows. */
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
@@ -360,7 +353,6 @@ export const verifierSubsystem: Subsystem = {
       events: stoppingLoads({
         starting: () => {
           resetFirstContacts()
-          ledger.open()
           hostAsks.hostStarting()
           hostAsleep = false
           listeningGate.starting()
@@ -368,7 +360,6 @@ export const verifierSubsystem: Subsystem = {
         },
         idle: () => {
           resetFirstContacts()
-          ledger.fold()
           fingerprint = undefined
           hostDown = undefined
           hostAsks.hostGone()
@@ -391,7 +382,6 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         down: (reason) => {
-          ledger.fold()
           fingerprint = undefined
           hostAsks.hostGone()
           hostAsleep = false
@@ -403,19 +393,16 @@ export const verifierSubsystem: Subsystem = {
         },
         ...hostKeeps({ store: verifierStore }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
-        nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
         sourceHeld: (notice) => { uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) }) },
         relay: (message) => { responder.receive(message) },
         servesApplied: noteServesApplied,
-        abandoned: () => { responder.abortAll() },
-        nodeWanted: (name) => { asks.wanted(name) }
+        abandoned: () => { responder.abortAll() }
       })
     })
     supervisor = host
     const responder = serveShell(host)
-    const asks = createNodeAsks(localNode, (notice) => { host.send(notice) })
-    followLocalNodes((name, node) => followNode(name, node, host, changed))
+    followLocalNodes((_name, node) => followNode(node, host, changed))
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

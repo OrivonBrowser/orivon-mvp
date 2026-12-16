@@ -5,8 +5,7 @@
 // would learn from how fast it answers what other sites this computer has opened. Every
 // request to such a port, from any tab, app or frame in a session the web-request owner covers, is cancelled before
 // it connects, so a page's own request to such an address does not connect where `orivon.net` is refused (`local-node-ports.ts` names the residual). A load through a front
-// names the site and never the front's port, so it is not a request to that port: the front is only the proxy it travels by. The verifier host reads the node from a utility process, which is no
-// session, so it is unaffected, and an integration reaches a listener through the broker, under the grants it holds. Registered through the web-request owner, never a raw
+// names the site and never the front's port, so it is not a request to that port: the front is only the proxy it travels by. An integration reaches a listener through the broker, under the grants it holds. Registered through the web-request owner, never a raw
 // `session.webRequest.onBeforeRequest`, which would replace a sibling's listener. A session that sets its own listener asks the same question (`own-port-question.ts`) in it: the embedded-page
 // session does, before anything else. The internal-pages session refuses every request to the network, and an isolated WebContext refuses http and ws and sends https through the broker's own-port check.
 // Match patterns name hosts one by one and cannot say every spelling of an address, so it takes

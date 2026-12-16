@@ -103,21 +103,17 @@ describe('HostSupervisor', () => {
     expect(waits).toEqual(['start 1 NAMES_0_1 load of bisq.eth', 'end 1 NAMES_0_1 load of bisq.eth'])
   })
 
-  it('tells the events which node a mount needs, and posts main\'s answer to the host', () => {
-    const wanted: string[] = []
+  it('posts what main says to the host only while one is running', () => {
     const hosts: FakeHost[] = []
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, nodeWanted: (node) => wanted.push(node) }
+      events: { listening: () => {}, down: () => {}, ipnsSequence: () => {}, nameScheme: () => {} }
     })
-    expect(supervisor.send({ type: 'node', node: 'ipfs-node', state: 'ready' })).toBe(false)
+    expect(supervisor.send({ type: 'name-schemes', schemes: {} })).toBe(false)
     supervisor.start()
-    hosts[0]?.answer({ type: 'node-wanted', node: 'ipfs-node' })
-    hosts[0]?.answer({ type: 'node-wanted', node: 'swarm-node' })
-    expect(wanted).toEqual(['ipfs-node', 'swarm-node'])
-    expect(supervisor.send({ type: 'node', node: 'ipfs-node', state: 'ready' })).toBe(true)
-    expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'node', node: 'ipfs-node', state: 'ready' })
+    expect(supervisor.send({ type: 'name-schemes', schemes: {} })).toBe(true)
+    expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'name-schemes', schemes: {} })
   })
 
   it('forks no host for a start that was queued behind one still leaving when the host is put to sleep again', () => {

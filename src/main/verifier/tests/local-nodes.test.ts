@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNode, localNodeChoicesFlipped, localNodeInputs, eachLocalNode, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
-import { createPageNode, declaredNodeOf } from '../page-node.js'
+import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNodeChoicesFlipped, localNodeEndpoint, localNodeInputs, eachLocalNode, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
+import { createPageNode, declaredNodeOf, NOWHERE } from '../page-node.js'
 import type { EthTestSeam } from '../test-seam.js'
 
 afterEach(() => { resetLocalNodes() })
@@ -20,8 +20,9 @@ describe('the list of local nodes', () => {
     stop()
     addLocalNode({ name: 'third', node: nodeOf() })
     expect(heard).toEqual(['first', 'second'])
-    expect(['first', 'second', 'third', 'fourth'].map((name) => localNode(name) !== undefined)).toEqual([true, true, true, false])
     expect(eachLocalNode()).toHaveLength(3)
+    expect(eachLocalNode()[0]).toBe(first)
+    expect(localNodeEndpoint('fourth'), 'a name no node is known under').toBe(NOWHERE)
   })
 
   it('reads every node again when the rows or the port holders it is given change, and says whether any answer changed', () => {
@@ -79,7 +80,8 @@ describe('the list of local nodes', () => {
     addLocalNode({ name: 'a', node: one })
     addLocalNode({ name: 'a', node: one })
     addLocalNode({ name: 'a', node: two })
-    expect(localNode('a')).toBe(two)
+    expect(eachLocalNode()).toHaveLength(1)
+    expect(eachLocalNode()[0]).toBe(two)
     expect(followed).toEqual(['a:one', 'a:two'])
     expect(stopped).toEqual(['a:one'])
   })

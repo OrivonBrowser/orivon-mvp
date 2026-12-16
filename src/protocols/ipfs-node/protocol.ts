@@ -6,9 +6,6 @@ import type { NodeIdentity } from '../local-node/kind.js'
 
 export const IPFS_NODE_IDENTITY: NodeIdentity = { name: 'ipfs-node', noun: 'IPFS node' }
 
-/** What the verifier host tells the person when an IPFS mount waits on the node and it does not come. */
-export const IPFS_NODE_WORDS = { content: 'IPFS content', starting: "Orivon's IPFS node is still starting. Try again in a moment." } as const
-
 /**
  * How the node finds who holds a block. `auto` asks its lookup services and the IPFS network at the same time and
  * uses the first answer; `light-dht` asks the network only, so no lookup service learns what is looked up.

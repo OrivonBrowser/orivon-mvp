@@ -45,9 +45,10 @@ describe('the Swarm node as the list of nodes core follows knows it', () => {
     const list = await import('../../../../main/verifier/local-nodes.js')
     let rowOn = true
     swarm.configureSwarmNode({ enabled: () => rowOn })
-    expect(list.localNode('swarm-node')).toBeUndefined()
+    expect(list.eachLocalNode()).toHaveLength(0)
     swarm.lendSwarmNode()
-    expect(list.localNode('swarm-node')).toBe(swarm.swarmNode)
+    expect(list.eachLocalNode()).toHaveLength(1)
+    expect(list.eachLocalNode()[0]).toBe(swarm.swarmNode)
     const endpoint = swarm.swarmNode.endpoint()
     expect(list.lentEndpointRows(undefined)).toEqual([{ label: 'Swarm node, on this computer', urls: [endpoint] }])
     expect(list.lentEndpointNames(undefined)).toEqual({ [endpoint]: "Orivon's Swarm node" })

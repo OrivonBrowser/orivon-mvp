@@ -3,8 +3,8 @@ import { concat } from 'viem'
 import { BlockCache } from '../../gateways/cache.js'
 import type { BlockMemory } from '../../gateways/cache.js'
 import type { MountedSite } from '../../resolution/providers.js'
+import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
-import { NodeUnavailable } from '../../verifier-host/node-link.js'
 import { feedUpdateAddress } from '../chunk.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import type { SwarmGathererOptions } from '../gatherer.js'
@@ -18,7 +18,7 @@ const PARTITION = 'https://one.example'
 const OWNER = ownerOf(TEST_KEY)
 const OTHER_KEY = `0x${'33'.repeat(32)}` as const
 const FEED: FeedId = { owner: OWNER, topic: TOPIC }
-const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
+const REFUSAL = new ResolutionError('unavailable', 'Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
   return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }

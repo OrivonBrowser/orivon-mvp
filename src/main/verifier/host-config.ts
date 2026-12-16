@@ -85,7 +85,7 @@ export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowF
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
 
-/** The node's trustless-gateway endpoint the IPFS protocol reads from: where the list of local nodes says the node the host asks for by that name listens. */
+/** Where the list of local nodes says the IPFS node listens: the address Settings lists while the node's row is used (`verifier-view.ts`). */
 export const ipfsNodeEndpoint = (): string => localNodeEndpoint(IPFS_NODE_IDENTITY.name)
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
@@ -135,7 +135,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
-    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt() } }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),

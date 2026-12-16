@@ -24,7 +24,6 @@ import { gatherRows } from './integration-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import type { HostConfig } from './protocol.js'
-import type { NodeLinks } from './node-link.js'
 import type { HostDeps } from './service.js'
 import { routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
@@ -124,7 +123,7 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 }
 
 /** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
-export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),

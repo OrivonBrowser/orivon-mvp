@@ -85,7 +85,7 @@ export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: strin
   const bytes = new Uint8Array(total)
   let at = 0
   for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
-  return { ok: true, bytes, servedPath: file.servedPath, ...(file.contentType !== undefined && { contentType: file.contentType }) }
+  return { ok: true, bytes, ...(file.contentType !== undefined && { contentType: file.contentType }) }
 }
 
 /** What a read that threw means for the caller, `signal` being the read's own: a read that was stopped says only that, and a lie found meanwhile still says so. */

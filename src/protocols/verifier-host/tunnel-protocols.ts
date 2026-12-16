@@ -17,7 +17,6 @@ import { dnsRecordsReader, dnsValueReader, withGatherSources } from './protocols
 import type { DnsRecordsOf } from './serve/scheme-mount.js'
 import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { SharedStores } from './protocols.js'
-import type { NodeLinks } from './node-link.js'
 import type { HostDeps } from './service.js'
 import { routeFor } from './pace.js'
 import { TunnelLatch } from './tunnel-latch.js'
@@ -45,7 +44,7 @@ export function tunnelCcipDeps (fetch: HostDeps['fetch']): CcipDeps {
 }
 
 /** The protocols of the websites of the profile of `tunnel`, which the person's names are loaded through as every other website's are. */
-export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, _nodes: NodeLinks, tunnel: TunnelRoute, reads: () => SchemeReads = () => NO_SCHEME_READS): TunnelProtocols {
+export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, tunnel: TunnelRoute, reads: () => SchemeReads = () => NO_SCHEME_READS): TunnelProtocols {
   const latch = new TunnelLatch()
   const fetch = latch.watching(deps.routedFetch(tunnel))
   const route = routeFor(true)

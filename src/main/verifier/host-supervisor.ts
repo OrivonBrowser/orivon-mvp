@@ -17,8 +17,6 @@ export type { HostProcess }
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
   ipnsSequence: (key: string, sequence: string) => void
-  /** A mount needs the local node of a kind, by its name. */
-  nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
   /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
   sourceHeld?: (notice: SourceHeldNotice) => void
@@ -34,8 +32,6 @@ export interface SupervisorEvents extends ProcessEvents {
   protocolCall?: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
   /** The host no longer waits for the answer to a `protocol-call`. */
   protocolCancel?: (id: number) => void
-  /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
-  nodeTraffic?: (node: string, active: number, bytes: number) => void
   /** The host asks an Ethereum node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
   codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
@@ -185,8 +181,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
-      case 'node-wanted': events.nodeWanted?.(message.node); break
-      case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break

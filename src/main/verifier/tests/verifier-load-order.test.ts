@@ -85,8 +85,6 @@ describe('the verifier subsystem and the load order', () => {
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
-    forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-    await vi.advanceTimersByTimeAsync(0)
     const state = ipfsNode.state()
     expect(state).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
     expect(state.state === 'off' ? state.reason : '').not.toContain('public gateways')
@@ -100,8 +98,6 @@ describe('the verifier subsystem and the load order', () => {
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
-    forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-    await vi.advanceTimersByTimeAsync(0)
     const reason = (): string => { const state = ipfsNode.state(); return state.state === 'off' ? state.reason ?? '' : '' }
     expect(reason()).toContain('public gateways')
     order = setMode(order, IPFS_GATEWAYS, 'ask')
@@ -124,9 +120,8 @@ describe('the verifier subsystem and the load order', () => {
     }
     const sentOrders = (): unknown[] => (forks()[0]?.sent as Array<{ type: string }>).filter((message) => message.type === 'load-order')
 
-    it('puts the host to sleep and stops the node when the IPFS node row flips to Off, and the next start has no node', async () => {
+    it('puts the host to sleep and stops the node when the IPFS node row flips to Off', async () => {
       const { loadOrderChanged, set } = await launchOrdered(DEFAULT_WITH_IPFS)
-      expect(started(0)?.config).toHaveProperty('ipfsNode')
       set(withIpfsRows(DEFAULT_WITH_IPFS, 'gateways'))
       loadOrderChanged()
       expect(forks()[0]?.killed).toBe(true)
@@ -152,7 +147,6 @@ describe('the verifier subsystem and the load order', () => {
     it('tells the host the order it was configured with, the test seam\'s conversion included', async () => {
       seamOf.current = { fixtures: {}, dnsOverHttps: undefined }
       const { loadOrderChanged, set } = await launchOrdered(DEFAULT_WITH_IPFS)
-      expect(started(0)?.config).not.toHaveProperty('ipfsNode')
       const changed = setMode(DEFAULT_WITH_IPFS, 'https', 'ask')
       set(changed)
       loadOrderChanged()
