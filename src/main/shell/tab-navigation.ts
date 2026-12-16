@@ -20,8 +20,6 @@ export interface NavigationEnv {
   readonly openInternal: (page: InternalPageId, path: string) => void
   /** The source of an http(s) address in a tab beside the active one. False when none opened. */
   readonly viewSource: (url: string) => boolean
-  /** An address in a new tab in front, right of tab `id`. */
-  readonly openBeside?: (id: string, url: string) => void
   readonly searchUrl: ((query: string) => string | undefined) | undefined
   /** The address of the name a gateway address opens as, when it does (../name-gateways/gateway-redirect.ts). Absent in tests. */
   readonly gatewayTarget?: (url: string) => string | undefined
@@ -56,11 +54,6 @@ export function navigateTab (env: NavigationEnv, id: string, rawInput: string): 
   const source = viewSourceTarget(rawInput)
   if (source !== null && env.viewSource(source)) return
   const { target, search } = resolveTarget(env, rawInput)
-  // A preview stays on its own files: what is typed opens in a tab of its own.
-  if (record.preview !== undefined && env.openBeside !== undefined) {
-    if (target !== BLANK_URL) env.openBeside(id, target)
-    return
-  }
   // A search the person typed shows its address from now on: the page of a name can wait seconds for the name's proof, and the bar
   // keeps no earlier address meanwhile. Only text read as a search; a typed address, a link and a page's own navigation never do.
   if (search && pendingOf(target) !== undefined) record.typedSearch = target

@@ -1,23 +1,18 @@
-// What a page's code asks of IPFS and Swarm through a standard code (`IPFS_0_1.get`, `SWARM_0_1.get`): the bytes of one file of
-// content it names, read through the same verifying gatherers a website is mounted with, in a partition of the asking
-// principal's own, so nothing it reads warms a name for a website or for another principal (the partition rule of `serve/sites.ts`).
-// Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
+// What a page's code asks the host to read through the person's rows (`record-fetch.ts`): the bytes of one file of the content a record names, read through the same
+// verifying readers a website is mounted with, in a partition of the asking principal's own, so nothing it reads warms a name for a website or for another principal
+// (the partition rule of `serve/sites.ts`). Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
-import { CID } from 'multiformats/cid'
 import type { MountedSite } from '../resolution/providers.js'
 import { ResolutionError } from '../resolution/records.js'
-import type { SiteSource } from './serve/sites.js'
-import { MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, clipMessage } from './protocol.js'
-import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
+import { MAX_CODE_READ_BYTES, clipMessage } from './protocol.js'
+import type { CodeReply } from './protocol.js'
 import type { ServedFile } from './served-file.js'
-
-type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
 export const MAX_CODE_PATH = 1024
 /** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. A principal is at most 200 characters, behind a profile's name (`socks5:`, `direct:`) of at most 7. */
-export const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
+const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
 
 export const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
@@ -100,44 +95,6 @@ export function readFailure (error: unknown, signal: AbortSignal): CodeReply<nev
   return codeFailure(error)
 }
 
-/** The file with its path and type only where a reply of the host may carry them: one past the bounds is left out, never a reason to lose the file. */
-function boundedFile ({ bytes, servedPath, contentType }: ServedFile): ServedFile {
-  return {
-    bytes,
-    ...(servedPath !== undefined && servedPath.length <= MAX_CODE_PATH && { servedPath }),
-    ...(contentType !== undefined && contentType.length <= MAX_CONTENT_TYPE && /^[\x20-\x7e]+$/.test(contentType) && { contentType })
-  }
-}
-
-/** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
-export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<ServedFile>> {
-  try {
-    const { site } = await sites.get(host, partition, route, undefined, undefined, undefined, undefined, signal)
-    const read = await readSiteFile(site, path, maxBytes, signal)
-    return read.ok ? { ok: true, ...boundedFile(read) } : read
-  } catch (error) {
-    return readFailure(error, signal)
-  }
-}
-
-/** The CID in the one spelling a host label can carry: base32 CIDv1, lowercase. */
-export function canonicalCid (text: string): string | undefined {
-  try {
-    const cid = CID.parse(text)
-    return cid.version === 1 && cid.toString() === text ? text : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** The read's own deadline, and the end of the shell's interest when it is given: a read nobody waits for fetches nothing more. */
 export const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
   cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])
-
-export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<ServedFile>> {
-  const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
-  if (refusal !== undefined) return refuse(refusal)
-  const cid = canonicalCid(request.cid)
-  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
-}

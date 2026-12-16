@@ -35,23 +35,21 @@ function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (ori
   return { gate, request, requests }
 }
 
-/** Every read and keep made for a page at `origin`, and the partition and route each was sent with. */
+/** Every read made for a page at `origin`, and the partition and route each was sent with. */
 async function sentFor (origin: string, entries: Readonly<Record<string, Profile>>, choice: TabTunnelChoice | undefined): Promise<Array<{ kind: string, partition?: string, route?: string }>> {
   const { request, requests } = wired(entries, { choice: (shown) => shown === origin ? choice : undefined })
-  await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, origin)
-  await requests.verifierIpfsGet(APP, READ_CID, undefined, 10, 1_000, origin)
-  await requests.verifierIpfsPins(APP, 1_000, origin)
+  await requests.verifierRecordFetch(APP, 'arw', 'A'.repeat(43), undefined, 10, 1_000, origin)
+  await requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, origin)
   await requests.verifierNameRecords(origin, 'vitalik.eth', 1_000)
   return (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([sent]) => ({ kind: sent.kind, ...(sent.partition !== undefined && { partition: sent.partition }), ...(sent.route !== undefined && { route: sent.route }) }))
 }
 
 describe('the reads made for a page in a tab that carries a tunnel choice', () => {
-  it('read and keep in the tunnel\'s partition and leave by its route, though the website\'s own entry is off', async () => {
+  it('read in the tunnel\'s partition and leave by its route, though the website\'s own entry is off', async () => {
     const sent = await sentFor(SITE, { [SITE]: 'direct' }, 'nym')
     expect(sent).toEqual([
-      { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'ipfs-pins', partition: `code:nym:${APP}`, route: 'nym' },
+      { kind: 'record-fetch', partition: `code:nym:${APP}`, route: 'nym' },
+      { kind: 'record-fetch', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'name-records', route: 'nym' }
     ])
   })
@@ -88,17 +86,17 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const plain = await sentFor(SITE, {}, undefined)
     expect(plain.every((sent) => sent.route === undefined && (sent.partition === undefined || sent.partition === `code:${APP}`))).toBe(true)
     const { request, requests } = wired({}, { choice: (origin) => origin === SITE ? 'nym' : undefined })
-    await requests.verifierIpfsPins(APP, 1_000, 'https://elsewhere.example')
-    await requests.verifierIpfsPins(APP, 1_000)
-    expect(request).toHaveBeenNthCalledWith(1, { kind: 'ipfs-pins', partition: `code:${APP}` }, 1_000, undefined)
-    expect(request).toHaveBeenNthCalledWith(2, { kind: 'ipfs-pins', partition: `code:${APP}` }, 1_000, undefined)
+    await requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, 'https://elsewhere.example')
+    await requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000)
+    expect(request).toHaveBeenNthCalledWith(1, expect.objectContaining({ kind: 'record-fetch', partition: `code:${APP}` }), 1_000, undefined)
+    expect(request).toHaveBeenNthCalledWith(2, expect.objectContaining({ kind: 'record-fetch', partition: `code:${APP}` }), 1_000, undefined)
+    expect((request.mock.calls as unknown as Array<[object]>).every(([sent]) => !('route' in sent))).toBe(true)
   })
 
   it('fail for this computer\'s own pages in a tab with a tunnel choice, which cannot carry them, and are never sent direct', async () => {
     const local = 'http://localhost:3000'
     const { request, requests } = wired({}, { choice: (origin) => origin === local ? 'nym' : undefined })
-    await expect(requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, local)).rejects.toThrow(/unavailable/)
-    await expect(requests.verifierIpfsPins(APP, 1_000, local)).rejects.toThrow(/unavailable/)
+    await expect(requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, local)).rejects.toThrow(/unavailable/)
     await expect(requests.verifierNameRecords(local, 'vitalik.eth', 1_000)).rejects.toThrow(/unavailable/)
     expect(request).not.toHaveBeenCalled()
   })
@@ -120,22 +118,22 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
   it('keep the partition and the route the tab had when the call started, though its choice goes while the call waits for the host', async () => {
     let choice: TabTunnelChoice | undefined = 'nym'
     const { gate, request, requests } = wired({}, { choice: () => choice }, false)
-    const asked = requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE)
+    const asked = requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, SITE)
     choice = undefined
     gate.listening()
     await asked
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', partition: `code:nym:${APP}`, maxBytes: 10, route: 'nym' }, 1_000, undefined)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'record-fetch', partition: `code:nym:${APP}`, maxBytes: 10, route: 'nym' }), 1_000, undefined)
   })
 
   it('follow the tab of the page that asked, never another tab that shows the same website', async () => {
     const tabs = { choice: () => 'socks5' as const, ofContents: (id: number) => id === 7 ? 'socks5' as const : undefined }
     const { request, requests } = wired({}, tabs)
-    await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 8)
+    await requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, SITE, undefined, 8)
     await requests.verifierNameRecords(SITE, 'vitalik.eth', 1_000, undefined, 8)
-    await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 7)
+    await requests.verifierRecordFetch(APP, 'ipfs', READ_CID, undefined, 10, 1_000, SITE, undefined, 7)
     await requests.verifierRecordFetch(APP, 'arw', 'A'.repeat(43), undefined, 10, 1_000, SITE, undefined, 7)
     const sent = (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([one]) => one)
-    expect(sent[0]).toMatchObject({ kind: 'ipfs-get', partition: `code:${APP}` })
+    expect(sent[0]).toMatchObject({ kind: 'record-fetch', partition: `code:${APP}` })
     expect(sent[0]?.route).toBeUndefined()
     expect(sent[1]?.route).toBeUndefined()
     expect(sent[2]).toMatchObject({ partition: `code:socks5:${APP}`, route: 'socks5' })

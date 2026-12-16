@@ -5,14 +5,14 @@ import { installDownloads } from '../install-downloads.js'
 
 class FakeSession extends EventEmitter {}
 
-function setup (discardHeldAtQuit = false, previews = new Set<WebContents>()) {
+function setup (discardHeldAtQuit = false) {
   const app = new EventEmitter()
   const discardHeldFiles = vi.fn()
   const defaultSession = new FakeSession()
   const track = vi.fn()
   const tabs = new Set<WebContents>()
   installDownloads(app as never, {
-    windows: { findTab: (contents) => tabs.has(contents) ? { window: { tabs: { record: () => previews.has(contents) ? { preview: { cid: 'c', short: 'c' } } : {} } } as never, tabId: 't' } : null },
+    windows: { findTab: (contents) => tabs.has(contents) ? { window: {} as never, tabId: 't' } : null },
     downloads: { track, discardHeldFiles },
     defaultSession: defaultSession as unknown as Session,
     discardHeldAtQuit
@@ -66,16 +66,6 @@ describe('installDownloads', () => {
     expect(appSession.listenerCount('will-download')).toBe(1)
     appSession.emit('will-download', {}, {}, undefined)
     expect(track).toHaveBeenCalledTimes(1)
-  })
-
-  it('gives the session of a preview no handler: the preview refuses downloads itself', () => {
-    const previews = new Set<WebContents>()
-    const { create } = setup(false, previews)
-    const previewSession = new FakeSession()
-    const contents = create('window', previewSession, true)
-    previews.add(contents)
-    vi.runAllTimers()
-    expect(previewSession.listenerCount('will-download')).toBe(0)
   })
 
   it('leaves the session of a page that is not a tab to its own handler', () => {

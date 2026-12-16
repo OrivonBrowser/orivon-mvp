@@ -36,9 +36,14 @@ const RESOLVER_SITE = 'slow-resolver.eth'
 const RESOLVER_FOLDER = 'fixturens'
 const SLOW_NAME = 'slow-name.fixturens'
 const RESOLVER_OWNER = { kind: 'owner' as const, owner: `0x${'a1'.repeat(20)}` }
-/** Two valid CIDs, so the second ask is not answered from what the first one learned. */
-const FIRST_ADDRESS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const SECOND_ADDRESS = 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
+/**
+ * Two pages of a fixture gateway, so the second ask is not answered from what the first one learned. A score is asked about the content a typed address stands at now, which the reader has to
+ * read: an address nothing serves names nothing and is answered at once, without asking the provider, so each is served.
+ */
+const PAGES = {
+  first: { 'index.html': '<!doctype html><meta charset="utf-8"><title>first scored page</title><body>first</body>' },
+  second: { 'index.html': '<!doctype html><meta charset="utf-8"><title>second scored page</title><body>second</body>' }
+}
 /** The answer reaches the chrome through a state push. */
 const HIDES_WITHIN_MS = 500
 
@@ -125,7 +130,10 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
   })
   servers.push(provider)
   const address = `${provider.origin}/score`
+  const gateway = await startNamedGateway(PAGES)
+  servers.push(gateway)
   const { app, chrome } = await launchShell({
+    env: ipfsGatewayEnv(gateway),
     seedProfile: async (dir: string) => {
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': address } }))
@@ -152,7 +160,7 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
     expect(await allowed.outcome).toMatchObject({ handles: [{ code: 'WEB3_SCORE_0_1' }] })
     await recordChip(chrome)
 
-    const slowCall = askScore(site, view, FIRST_ADDRESS)
+    const slowCall = askScore(site, view, `ipfs://${gateway.roots['first']!}`)
     expect(await chipShows(chrome, SCORE_WORDS)).toBe(true)
 
     // The chip sits before the level mark in the pill, so the spinner is on the mark's left.
@@ -181,7 +189,7 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
 
     // A quick answer is over before the chip would show: nothing appears, not even for a frame.
     slow = false
-    const quick = await askScore(site, view, SECOND_ADDRESS)
+    const quick = await askScore(site, view, `ipfs://${gateway.roots['second']!}`)
     expect(quick.settled - quick.started).toBeLessThan(SHOW_AFTER_MS)
     await delay(SHOW_AFTER_MS + 300)
     expect((await chipLog(chrome)).length, `the chip changed for a quick call (provider asked: ${asked.join(', ')})`).toBe(2)

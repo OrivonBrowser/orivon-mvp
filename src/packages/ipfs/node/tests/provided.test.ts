@@ -2,9 +2,9 @@
 // reached (a file past the read limit, the pin turn, the site's own cap, the imports it holds itself) is `limit`; a refusal is the request's fault; a bound every site shares is `unavailable` with no words, so a site never learns what others hold; any other failure leaves the next provider to try.
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { NODE_DOWN_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
+import { NODE_DOWN_WORDS } from '../../integration/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
-import { SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
+import { SPACE_FULL_WORDS } from '../../integration/keep-words.js'
 import { IPFS_NODE_DECLARATION } from '../declaration.js'
 import { ImportBook, MAX_OPEN_IMPORTS } from '../imports.js'
 import type { Keeps } from '../keep.js'

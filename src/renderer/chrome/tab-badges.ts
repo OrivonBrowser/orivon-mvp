@@ -27,7 +27,6 @@ export function sharingLabel (tab: TabState): string | null {
 /** A tab's tooltip: the page's title, then where it is from, then what is true of it. The new-tab page is only "New tab". */
 export function tabTooltip (tab: TabState): string {
   if (tab.isNewTab) return 'New tab'
-  if (tab.preview !== undefined) return `${tab.title}\nA folder kept on this computer, not published`
   const silenced = tab.muted || tab.siteMuted === true
   const state = [tab.audible && !silenced ? 'playing audio' : null, tab.siteMuted === true ? 'muted by site settings' : tab.muted ? 'muted' : null].filter((part) => part !== null)
   const where = tab.displayUrl === '' ? '' : hostOf(tab.displayUrl)

@@ -469,16 +469,12 @@ describe('isNameRecord', () => {
   })
 })
 
-describe('isHostReplyValue, for a read or a keep for a principal\'s code', () => {
+describe('isHostReplyValue, for a read for a principal\'s code', () => {
   const cid = `b${'a'.repeat(58)}`
   const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }
 
-  it('accepts the bytes of a file within the limit, and a failure of each kind', () => {
-    for (const kind of ['ipfs-get'] as const) {
-      expect(isHostReplyValue(kind, { ok: true, bytes: new Uint8Array(4) })).toBe(true)
-      expect(isHostReplyValue(kind, failed)).toBe(true)
-    }
-    for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
+  it('accepts a failure of each kind', () => {
+    for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('record-fetch', { ok: false, failure, reason: 'why' })).toBe(true)
   })
 
   it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
@@ -499,22 +495,19 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     for (const servedBy of ['', 'two\nlines', 'a'.repeat(121), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, servedBy }), String(servedBy)).toBe(false)
   })
 
-  it('refuses bytes past the limit, bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {
-    expect(isHostReplyValue('ipfs-get', { ok: true, bytes: new Uint8Array(4 * 1024 * 1024 + 1) })).toBe(false)
-    expect(isHostReplyValue('ipfs-get', { ok: true, bytes: 'abc' })).toBe(false)
-    expect(isHostReplyValue('ipfs-get', { ok: true })).toBe(false)
-    expect(isHostReplyValue('ipfs-get', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
-    expect(isHostReplyValue('ipfs-get', { ok: false, failure: 'limit', reason: 'x'.repeat(1025) })).toBe(false)
-    expect(isHostReplyValue('ipfs-get', null)).toBe(false)
+  it('refuses bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {
+    const fetched = { identity: `cid:${cid}` }
+    expect(isHostReplyValue('record-fetch', { ok: true, bytes: 'abc', ...fetched })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: true, ...fetched })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: false, failure: 'limit', reason: 'x'.repeat(1025) })).toBe(false)
+    expect(isHostReplyValue('record-fetch', null)).toBe(false)
   })
 
-  it('accepts a list of pins with their counts, and refuses a malformed one', () => {
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: 3, bytes: 900 }] })).toBe(true)
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid, blocks: -1 }] })).toBe(false)
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid: 'x' }] })).toBe(false)
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid }, { cid, bytes: 5 }] })).toBe(true)
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
-    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)
+  it('takes no reply to a read of IPFS content or of what the node keeps: the host answers neither request, so each is an unknown kind whatever it carries', () => {
+    for (const kind of ['ipfs-get', 'ipfs-pins'] as const) {
+      for (const value of [{ ok: true, bytes: new Uint8Array(4) }, { ok: true, pins: [{ cid }] }, failed, null]) expect(isHostReplyValue(kind as never, value), `${kind} ${JSON.stringify(value)}`).toBe(false)
+    }
   })
 })
 

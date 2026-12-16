@@ -16,7 +16,7 @@ import { lengthened } from './limits.js'
 import type { IpfsLimits } from './limits.js'
 import type { PieceTally } from '../resolution/piece-tally.js'
 
-/** What the exporter's view and a path's read need of a source of blocks: the limits, and a block that is already verified. A source of gateways is one (`BlockSource`); so is a folder held in memory (`car-blocks.ts`). */
+/** What the exporter's view and a path's read need of a source of blocks: the limits, and a block that is already verified. A source of gateways is one (`BlockSource`). */
 export interface BlockReader {
   readonly limits: IpfsLimits
   get: (cid: CID, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>

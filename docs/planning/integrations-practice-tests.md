@@ -1027,11 +1027,11 @@ PT-S1-11b-1  A real IPFS_0_1.get through the live node, and the limit
 PT-S1-11b-2  The rebuilt node's add, pin and pins through the host
   Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
   Check:     against the rebuilt node, add answers a CID whose bytes read back equal, pin and pins agree, and the released node answers unavailable
-  Why here:  the fixture node answers the shapes this host expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
+  Why here:  the fixture node answers the shapes the node page expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
   Setup:     the released node, then the rebuilt node from the build that adds /orivon/add, /orivon/pin and /orivon/pins and advertises add,pin in x-orivon-node-features
   Steps:     1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
   Expected:  step 1 answers { ok: false, failure: 'unavailable' } and the node logs no /orivon request; step 2 answers the CID, then a pin with blocks and bytes, a list holding it, and an empty list after the unpin
-  Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one this host reads (fix code in ipfs-keep.ts or the node); unverifiable on the add means the node named other bytes
+  Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one the node page reads (fix code in `src/packages/ipfs/node/keep.ts` or the node); unverifiable on the add means the node named other bytes
   Evidence:  the replies and the node's log
   Status:    open
 
@@ -6725,7 +6725,7 @@ PT-S11-19b-4  The sheet that asks for the yes is read at the system's text size,
   Expected:  Step 1 and 2: the facts, the link and both buttons are visible and nothing is cut. Step 3: the focus starts on Not now, and Publish does not answer inside its guard. Step 4: the preview opens beside the site's tab, and the sheet is there when the site's tab is in front again. Step 5: the sheet is where it was and its guard starts again. Step 6: the call returns declined and nothing is announced
   Failure:   A button below the window's edge with no way to reach it: the card's height is not bounded. A sheet gone after the preview: the question does not follow its tab. Escape that publishes: the way out is not Not now
   Evidence:  Screenshots of each step in light and dark on each system, the screen reader's reading of the sheet, and the values returned
-  Status:    open
+  Status:    obsolete: the sheet's link to a preview and the preview tab it opened are gone: the browser draws no preview tab, and a site opens a kept folder at an address the IPFS integration answers
 
 PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave nothing announced that the person did not choose to keep, and say so
   Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
@@ -10187,7 +10187,7 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Expected:  Every spec passes on both systems; the journey's content id check holds with the files the build leaves; the six states look as the expected lines say, with the preview's tab and the two cards drawn without cut text
   Failure:   A content id that differs on one system: the build or the copy changed bytes there (note the line endings). A sheet whose button the key press does not reach. A card that wraps or cuts text at the system's font
   Evidence:  The runner's log and the screenshots for each system
-  Status:    open
+  Status:    obsolete: the preview's tab and its visual state are gone: the browser draws no preview tab, so no state pictures one, and the agent no longer runs a check of a site it built
 ````
 
 ### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts

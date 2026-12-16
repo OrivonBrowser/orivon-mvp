@@ -1,7 +1,7 @@
 // What the node's page lets go of in the node for what the browser retired: the announces under a retired space (withdrawn before the pins under it are let go of, `forget.ts`), and the names a site
 // kept put again and the keys the node made for an id a Delete ended (`createSiteForget`'s `letGo`). Each answers false when the node could not be asked or did not let go of everything, so the
 // space or the id stays written down and is let go of again when the node next can be asked; a node that announces nothing, or that refuses the space, holds none. Plain TypeScript: the calls come in.
-import { lacksWords } from '../../../protocols/verifier-host/keep-words.js'
+import { lacksWords } from '../integration/keep-words.js'
 import type { PublishOps } from './publish.js'
 
 /** How long the node is given for each ask. */

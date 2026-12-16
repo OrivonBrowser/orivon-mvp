@@ -81,7 +81,7 @@ export function gatherFacts (tabs: TabManager, id: string, env: SleepEnv, addres
     crashed: record.crashed != null || wc.isCrashed(),
     devtools: wc.isDevToolsOpened(),
     newTab: record.isDashboardTab || url === '' || url === 'about:blank',
-    internal: record.internalPage !== null || record.reader != null || record.preview !== undefined || url.startsWith('orivon:'),
+    internal: record.internalPage !== null || record.reader != null || url.startsWith('orivon:'),
     app: appTabViews.has(record.view),
     partitioned: record.partition !== undefined,
     loading: wc.isLoading(),

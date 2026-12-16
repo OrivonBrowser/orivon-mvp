@@ -7,8 +7,8 @@ import { startFixtureGateway } from '../../../../../test/apps/ipfs-gateway/gatew
 import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
 import { carOfDag } from '../../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { MAX_ADD_BYTES } from '../../integration/keep-protocol.js'
-import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
+import { MAX_ADD_BYTES, MAX_PINS } from '../../integration/keep-protocol.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../integration/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { LIST_FULL_WORDS, PinTurns, createKeeps, unsentOf } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
@@ -204,6 +204,19 @@ describe('pinning on the node', () => {
     expect(node.requests).toEqual([])
     const lacking = await started({ features: 'add' })
     expect(failure(await lacking.keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
+  })
+
+  it('says a list the node answered with something that is no list of pins is unexpected, and passes on at most MAX_PINS pins of a longer one', async () => {
+    let answer: unknown = { pins: [] }
+    const { keeps } = await started({ features: 'add,pin', intercept: async (url) => url.pathname === '/orivon/pins' ? new Response(JSON.stringify(answer)) : undefined })
+    const cid = await added(keeps, 'keep me')
+    for (const unexpected of ['pins', { pins: 'none' }, { pins: [{ cid: 'nonsense' }] }, { pins: [{ cid, blocks: -1 }] }, { pins: [null] }]) {
+      answer = unexpected
+      expect(failure(await keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('something unexpected') })
+    }
+    answer = { pins: Array.from({ length: MAX_PINS + 5 }, () => ({ cid })) }
+    const listed = await keeps.pins(SPACE)
+    expect(listed.ok && listed.pins).toHaveLength(MAX_PINS)
   })
 
   it('gives a space one pin at a time, and lists pins while that pin runs', async () => {

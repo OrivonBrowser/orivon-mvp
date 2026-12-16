@@ -127,8 +127,6 @@ export function rememberOpenedFrom (record: TabRecord, snapshot: TabSnapshot): v
  * page that is gone, and any address a tab would refuse to open (`view-source:`, a blob, `about:blank`).
  */
 export function snapshotOf (record: TabRecord, wc: WebContents): TabSnapshot | null {
-  // A preview lives in a session that is emptied when it closes: there is nothing to bring back.
-  if (record.preview !== undefined) return null
   const pinned = record.pinned === true
   // A sleeping tab's view is blank, so what the page was comes from what sleeping kept.
   if (record.sleeping != null) {

@@ -19,13 +19,11 @@ import { buildTabState, type TabStateEnv } from './tab-state.js'
 import { openTypedViewSource } from '../page-tools/view-source.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import { exitHtmlFullscreen, goBack, goForward, navigateTab, reloadTab, type NavigationEnv } from './tab-navigation.js'
-import { openBeside } from './tab-commands.js'
 import { TabOpener } from './tab-open.js'
 import { KeyboardWaiters, watchFreshTab } from './new-tab-focus.js'
 import { TabPanes } from './tab-panes.js'
 import { setTabTunnelChoice } from './tab-tunnel-choice.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
-import type { PreviewMark } from '../preview/preview-tab.js'
 import { deferUntilWebReady } from '../startup/web-ready.js'
 
 export type { TabState, TabsSnapshot, ShellState, Bounds } from './tab-types.js'
@@ -177,7 +175,6 @@ export class TabManager {
       liveWebContents: (id) => this.liveWebContents(id),
       openInternal: (page, path) => { this.openInternal(page, path) },
       viewSource: (url) => openTypedViewSource(this, url),
-      openBeside: (id, url) => { openBeside(this, id, url) },
       searchUrl: shell?.searchUrl,
       gatewayTarget: (url) => gatewayRedirectFor(shell?.services?.settings, url)
     }
@@ -250,9 +247,8 @@ export class TabManager {
   /** A popup Chromium already built, as a tab of this window: the first tab of a window a shift-click opened. */
   adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void { this.opener.adoptPopup(view, partition, active, tunnelChoice) }
 
-  /** Shows one of the shell's own pages, in the tab that has it or a new one; and a preview in front, its view made by ../preview/. */
+  /** Shows one of the shell's own pages, in the tab that has it or a new one. */
   openInternal (page: InternalPageId, path = '/'): void { this.opener.openInternal(page, path) }
-  openPreview (view: WebContentsView, mark: PreviewMark, partition: string, target: string): string | undefined { return this.opener.openPreview(view, mark, partition, target) }
 
   /** Runs a way of opening a tab a page asked for, and tells `afterOpen` which tab was in front when it did. */
   private openedByPage (open: () => string): string {

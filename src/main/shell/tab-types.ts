@@ -21,7 +21,6 @@ import type { TunnelMark } from '../route/tunnel-mark.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { SleepingTab, TabGroupState } from './tab-extra-types.js'
-import type { PreviewMark } from '../preview/preview-tab.js'
 
 export interface TabState {
   id: string
@@ -57,10 +56,8 @@ export interface TabState {
   isNewTab: boolean
   /** The tab shown beside this one in a split, or null. */
   splitWith: string | null
-  /** One of the shell's own pages (Settings, History, ...), or a preview. It has no site: no shield, no permissions, nothing to bookmark. */
+  /** One of the shell's own pages (Settings, History, ...). It has no site: no shield, no permissions, nothing to bookmark. */
   isInternal: boolean
-  /** Set on a preview of a folder kept on this computer and not published: the frame draws the word Preview and `short` in place of a site's name. Absent on every other tab. */
-  preview?: { readonly short: string }
   /** What the address bar may say about the connection: a warning, a mark for a local file, or nothing (browsing/connection.ts). */
   connection: Connection
   /** Set while the address bar shows the address a typed search is loading, not the page the tab still holds (`TabRecord.typedSearch`): the chrome draws no mark for that address, since nothing of it has been checked, and no command that acts on a site takes the tab for one (tab-address.ts's `addressIsPending`). Absent when not. */
@@ -345,8 +342,6 @@ export interface TabRecord {
   /** The shell's own page this tab was opened as, or null. Set only by
    * `TabManager.openInternal`; cleared when the tab navigates to a website. */
   internalPage: InternalPageId | null
-  /** Set only on a preview's tab (`../preview/`), for as long as it lives: it never becomes a website's tab, is not filed in history, restored or put to sleep. */
-  preview?: PreviewMark
   /** The views this tab has left, emptied to about:blank and kept, keyed by
    * `parkKeyFor` (tab-parking.ts): one per app, and one for the websites of the
    * shared session. Coming back reuses it: a page's sessionStorage lives in its

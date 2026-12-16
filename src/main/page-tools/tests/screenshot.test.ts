@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { captureFullPage, captureHeld, captureVisible, densityOf, fullPageAvailable, fullPageClip, MAX_FULL_PAGE_AREA, MAX_FULL_PAGE_PIXELS } from '../screenshot.js'
+import { captureFullPage, captureVisible, densityOf, fullPageAvailable, fullPageClip, MAX_FULL_PAGE_AREA, MAX_FULL_PAGE_PIXELS } from '../screenshot.js'
 import type { CaptureContents } from '../screenshot.js'
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
@@ -154,39 +154,6 @@ describe('captureFullPage', () => {
     const wc = contents()
     wc.debugger.detach.mockImplementation(() => { throw new Error('gone') })
     await expect(captureFullPage(wc)).resolves.toBeDefined()
-  })
-})
-
-describe('captureHeld', () => {
-  const held = (commands: Commands = {}, extra: Partial<CaptureContents> = {}): ReturnType<typeof contents> => {
-    const wc = contents(commands, extra)
-    ;(wc.debugger as { isAttached: () => boolean }).isAttached = () => true
-    return wc
-  }
-
-  it('takes the visible area through the debugger the caller holds, and neither attaches nor detaches', async () => {
-    const wc = held()
-    const shot = await captureHeld(wc, undefined)
-    expect(Array.from(shot.png)).toEqual(Array.from(png))
-    expect(shot.truncated).toBe(false)
-    expect(wc.calls).toEqual([['Page.captureScreenshot', { format: 'png' }]])
-    expect(wc.debugger.attach).not.toHaveBeenCalled()
-    expect(wc.debugger.detach).not.toHaveBeenCalled()
-  })
-
-  it('takes the whole page cut at the limits it is given, still leaving the debugger as it found it', async () => {
-    const wc = held({ 'Page.getLayoutMetrics': { cssContentSize: { width: 1280, height: 9000 } } })
-    const shot = await captureHeld(wc, { side: 4096, area: 8_000_000 })
-    expect(shot.truncated).toBe(true)
-    expect(wc.calls.at(-1)).toEqual(['Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1280, height: 4096, scale: 1 } }])
-    expect(wc.debugger.attach).not.toHaveBeenCalled()
-    expect(wc.debugger.detach).not.toHaveBeenCalled()
-  })
-
-  it('refuses a page whose debugger is not held, or that has crashed, and an empty answer', async () => {
-    await expect(captureHeld(contents(), undefined)).rejects.toThrow('no debugger')
-    await expect(captureHeld(held({}, { isCrashed: () => true }), undefined)).rejects.toThrow('crashed')
-    await expect(captureHeld(held({ 'Page.captureScreenshot': { data: '' } }), undefined)).rejects.toThrow('empty')
   })
 })
 

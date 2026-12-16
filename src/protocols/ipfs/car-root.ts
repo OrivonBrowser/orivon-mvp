@@ -23,7 +23,7 @@ export type CarRoot =
 const refuse = (reason: string): CarRoot => ({ ok: false, reason })
 
 /** A varint of at most five bytes, and the offset after it. */
-export function varint (bytes: Uint8Array, from: number): { readonly value: number, readonly next: number } | undefined {
+function varint (bytes: Uint8Array, from: number): { readonly value: number, readonly next: number } | undefined {
   let value = 0
   for (let at = 0; at < 5; at += 1) {
     const byte = bytes[from + at]

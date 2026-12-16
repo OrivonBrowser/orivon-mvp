@@ -27,7 +27,6 @@ const SITE = 'https://bisq.eth'
 const never = new AbortController().signal
 /** The cryptocurrencies whose rows are on in every profile, by code: the wallet package's Bitcoin, Ethereum and Nostr. */
 const WALLET_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
-const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
 
 /** The two answers of the route hub that decide whether an origin is a routed app. */
 function routesOf (apps: readonly string[], routed: readonly string[]): RouteService {
@@ -77,8 +76,6 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierCodePartition: vi.fn(() => 'code:test'),
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
-    verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
-    verifierIpfsPins: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
@@ -173,7 +170,7 @@ describe('installing the standards', () => {
     expect(await code(routed.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
-    expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
+    expect(routed.verifier.verifierRecordFetch).not.toHaveBeenCalled()
     const direct = setup(undefined, routesOf([APP], []))
     expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
     const website = setup(undefined, routesOf([], [SITE]))

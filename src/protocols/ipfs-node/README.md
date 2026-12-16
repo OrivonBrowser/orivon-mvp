@@ -23,7 +23,7 @@ the IPFS package's `main/node-subsystem.ts`.
 
 **It reads, and keeps what a site asks it to keep, in that site's partition, and announces a kept folder only after the person's yes.** The node serves what it has
 found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
-`add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
+`add` and `pin`, through the IPFS package's node page), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
 announced to no one, until a site's announce has passed the checks of the node's page (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
@@ -49,8 +49,8 @@ arguments does not start and so does not read either. `nodeArguments` passes `--
 and a build that does not declare `punch` is given `--p2p-port` as before. A relay the person names counts toward the node's two relay reservations. A build without both features
 is started as before, because a build that does not seal would keep the keys in plain. The pinned build declares both. The manifest's words are Orivon's own and say which flags a build is given
 (`publish` for `--publish`, `sealed-keys`, `punch` for `--punch-port`); the node's header says which requests it answers (`provide`, `ipns`, `sealed-keys`, `relay`, `punch`). The two lists are
-not compared in code: both come from the pinned build, so a manifest that names `punch` is a build that accepts `--punch-port`, and the unit test of the manifest pins the list. The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
-`unavailable` when the running node lacks it (asked by the node's page, `packages/ipfs/node/publish.ts`). The node announces
+not compared in code: both come from the pinned build, so a manifest that names `punch` is a build that accepts `--punch-port`, and the unit test of the manifest pins the list. The node's page reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
+`unavailable` when the running node lacks it (`packages/ipfs/node/publish.ts`). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
@@ -83,8 +83,8 @@ listens, with announcing off, or that follows a tunnel has none, and a port equa
 `nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
-`importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
-and hands the CAR to the verifier host, which posts it whole to the node's `/orivon/import`. The node reads the CAR, checks every block against its content id,
+`importBegin`, `importChunk` and `importEnd`), the node's page keeps the chunks until every declared byte is here, checks that the header names one root
+and posts the CAR whole to the node's `/orivon/import`. The node reads the CAR, checks every block against its content id,
 walks the DAG from the root and refuses a CAR that lacks a block the root reaches, carries one it does not reach, names no root or several,
 or holds a block that is neither raw nor dag-pb; it counts what the import adds against the site's cap and the shared budget before it stores anything, and pins the DAG
 in the site's partition. A node built without the import does not advertise `car`, and the host answers `unavailable` without sending it the CAR.

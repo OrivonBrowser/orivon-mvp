@@ -118,14 +118,3 @@ export async function captureFullPage (wc: CaptureContents, displayScale = 1, li
     try { wc.debugger.detach() } catch { /* already detached: the page went away */ }
   }
 }
-
-/**
- * Either picture of a page whose debugger the caller holds (and lets go of): the visible area, or the whole page cut at `whole`. A page
- * no window holds has no size of its own, so its caller holds the debugger to give it one, and a capture through the contents
- * (`capturePage`) finds nothing there.
- */
-export async function captureHeld (wc: CaptureContents, whole: FullPageLimits | undefined): Promise<Shot> {
-  if (!wc.debugger.isAttached() || wc.isCrashed()) throw new Error('the page cannot be captured: it has no debugger or has crashed')
-  if (whole !== undefined) return await wholePage(wc, 1, whole)
-  return pictureOf(await command(wc, 'Page.captureScreenshot', { format: 'png' }), false)
-}
