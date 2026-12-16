@@ -1,7 +1,7 @@
-// One race across sources for one answer, shared by block fetches, IPNS
+// One race across sources for one answer, shared by block fetches, name-record
 // lookups and the light client's execution-server requests: the first source
 // is asked, a second hedges it after a delay, the first verified answer wins
-// and the rest are cancelled. An answer that has a version (an IPNS record)
+// and the rest are cancelled. An answer that has a version (a name record)
 // asks for `Settle`, which keeps the race open a little after the first one.
 
 import { ResolutionError } from '../resolution/records.js'

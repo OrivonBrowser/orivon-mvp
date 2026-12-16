@@ -1,5 +1,5 @@
 // The words a held load is asked in: who said where the name points without proving it. An installed name resolver is named as it is shown.
-// A name resolver of a package the build itself carries reads through the person's Ethereum nodes, so the question names the nodes its reads
+// A name resolver of a package the build itself carries reads through the person's own nodes, so the question names the nodes its reads
 // went through, as it named the node before such a resolver was a package, and the resolver only when no node is known. It is never described
 // as one the person installed.
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'

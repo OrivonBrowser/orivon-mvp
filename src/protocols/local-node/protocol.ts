@@ -8,7 +8,7 @@ export interface PinnedFile {
 }
 
 export interface LocalNodeConfig {
-  /** Which kind of node to run: the kind's `name`, which is also its resources folder (`swarm-node`). */
+  /** Which kind of node to run: the kind's `name`, which is also its resources folder (`example-node`). */
   readonly kind: string
   /** The loopback port the node's HTTP API listens on. */
   readonly apiPort: number
@@ -22,9 +22,9 @@ export interface LocalNodeConfig {
   readonly files: readonly PinnedFile[]
   /** The DNS-over-HTTPS endpoints the node resolves names with before the system resolver, the same list the verifier uses. Absent or empty: the system resolver only. */
   readonly dohEndpoints?: readonly string[]
-  /** What the person chose that the kind turns into arguments (the IPFS node's routing mode): plain strings, set by main, read by the kind. Absent for a kind with none. */
+  /** What the person chose that the kind turns into arguments (a node's routing mode): plain strings, set by main, read by the kind. Absent for a kind with none. */
   readonly options?: Readonly<Record<string, string>>
-  /** The secret a kind turns into an argument or a file for this start (the Swarm node's key password). Absent for a kind with none, and for a start that was handed none: the kind then makes one that lives for the run. */
+  /** The secret a kind turns into an argument or a file for this start (a node's key password). Absent for a kind with none, and for a start that was handed none: the kind then makes one that lives for the run. */
   readonly secret?: NodeSecret
   /**
    * Present when the node must reach the network through a tunnel and nothing else: every connection, datagram and name lookup
@@ -59,7 +59,7 @@ export function failure (stage: FailureStage, message: string): FromNode {
 
 /**
  * How a call main made for a node ended, spelt as the browser's error codes. Main is asked for the chain by a kind whose component imports it
- * (the Swarm node's `orivon:node/chain`); every other kind never asks.
+ * (`orivon:node/chain`); every other kind never asks.
  */
 export const CHAIN_FAILURES = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'] as const
 export type ChainFailure = typeof CHAIN_FAILURES[number]
@@ -104,7 +104,7 @@ export type LocalNodeState =
   | { readonly state: 'ready', readonly peers: number }
   | { readonly state: 'failed', readonly reason: string }
 
-/** The environment variable a kind's setting is read from: `ORIVON_SWARM_NODE_DIR` for the kind `swarm-node` and the suffix `DIR`. */
+/** The environment variable a kind's setting is read from: `ORIVON_EXAMPLE_NODE_DIR` for the kind `example-node` and the suffix `DIR`. */
 export function envName (kind: string, suffix: string): string {
   return `ORIVON_${kind.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_${suffix}`
 }

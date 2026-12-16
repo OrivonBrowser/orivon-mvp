@@ -7,7 +7,7 @@
 // Values convert as the standard's provider does, in reverse: a quantity of a request that the standard types as an integer (gas, nonce)
 // becomes a number and data becomes bytes, and an answer's integers and bytes become quantities and hexadecimal.
 
-import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../../../protocols/local-node/chain-limits.js'
+import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from './chain-limits.js'
 import { CHAIN_FAILURES } from '../../../protocols/local-node/protocol.js'
 import type { ChainFailure, ChainResult } from '../../../protocols/local-node/protocol.js'
 

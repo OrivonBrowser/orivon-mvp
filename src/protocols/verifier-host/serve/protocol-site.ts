@@ -1,5 +1,5 @@
 // A mount of a claimed scheme's row as a `MountedSite`: the pages of `<name>.<scheme>.orivon` are read from the row one 1 MiB chunk at a time, so the
-// server path that serves an IPFS site (the cache, the page steps, the ranges, the buffer budget) serves it too. Everything the row answers is checked
+// server path that serves a content-addressed site (the cache, the page steps, the ranges, the buffer budget) serves it too. Everything the row answers is checked
 // first (`protocol-answer.ts`); the bytes themselves stay the row's word. Rationale: README.md's Design notes.
 
 import { ResolutionError } from '../../resolution/records.js'

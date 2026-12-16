@@ -15,7 +15,7 @@ export const verifierNetworkServiceSubsystem: Subsystem = {
       noteCertificateCheck()
     })
     // The host's own `net` context ended with the service and is not rebuilt: its next gateway, RPC and DNS-over-HTTPS fetches
-    // stall for seconds or fail until the process is replaced. Asleep, its next request starts one, and the IPFS and Swarm
+    // stall for seconds or fail until the process is replaced. Asleep, its next request starts one, and the local
     // nodes stop with it (they start again at the next ask).
     reapplyAfterNetworkServiceRestart('verifier host', () => {
       idleHost()
