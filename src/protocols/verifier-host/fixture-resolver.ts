@@ -33,11 +33,11 @@ async function whileAskingResolver<T> (post: (message: FromHost) => void, name: 
   }
 }
 
-/** The fixture key that names the account that controls the name (`name-owner`), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. A name that names one stands for a chain that proved its records too, so a read of who publishes a site is as proven as a chain's; any other fixture name's records are never proven. */
+/** The fixture key that names the account that controls the name (the owner answer of the names standard), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. A name that names one stands for a chain that proved its records too, so a read of who publishes a site is as proven as a chain's; any other fixture name's records are never proven. */
 export const OWNER_KEY = 'owner'
 export const FIXTURE_OWNER = `0x${'f1'.repeat(20)}`
 
-/** The fixture keys that name the account the name is paid to on a coin (`name-pay-to`): `addr.<coinType>`, the coin type in decimal, as the account's text. */
+/** The fixture keys that name the account the name is paid to on a coin (the pay-to answer of the names standard): `addr.<coinType>`, the coin type in decimal, as the account's text. */
 const ACCOUNT_KEY = /^addr\.(0|[1-9][0-9]*)$/
 
 /** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `addr.<coinType>`, `delayMs` and `owner`. */
@@ -92,7 +92,7 @@ export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string
   return { owner }
 }
 
-/** The account a fixture name is paid to on `coinType` in its canonical text, null when it names none: what a test build answers `name-pay-to` with, proving nothing a chain would. */
+/** The account a fixture name is paid to on `coinType` in its canonical text, null when it names none: what a test build answers a pay-to question with, proving nothing a chain would. */
 export function fixtureRecipientOf (entry: FixtureRecords, coinType: number): string | null {
   const text = typeof entry === 'string' ? undefined : entry[`addr.${String(coinType)}`]
   if (text === undefined) return null
