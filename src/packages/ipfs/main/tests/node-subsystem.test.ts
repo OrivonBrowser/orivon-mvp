@@ -59,7 +59,7 @@ describe('the IPFS node while its row of the load order is Off', () => {
 })
 
 describe('the IPFS node as the list of nodes core follows knows it', () => {
-  it('is lent under its name, with the words a site\'s evidence gives its endpoint and no row of its own in the popover, and a flip of the person\'s choice reaches the list', async () => {
+  it('is lent under its name, with the words a site\'s evidence gives its endpoint and the row Settings gives it, and a flip of the person\'s choice reaches the list', async () => {
     const ipfs = await subsystem()
     const list = await import('../../../../main/verifier/local-nodes.js')
     let rowUsed = true
@@ -69,7 +69,7 @@ describe('the IPFS node as the list of nodes core follows knows it', () => {
     expect(list.eachLocalNode()).toHaveLength(1)
     expect(list.eachLocalNode()[0]).toBe(ipfs.ipfsNode)
     expect(list.lentEndpointNames(undefined)).toEqual({ [ipfs.ipfsNode.endpoint()]: "Orivon's IPFS node" })
-    expect(list.lentEndpointRows(undefined), 'the popover draws the node\'s row itself, while the node row is not Off').toEqual([])
+    expect(list.lentEndpointRows(undefined), 'Settings lists where the node listens, as it does for every node that lends a row').toEqual([{ label: 'IPFS node, on this computer', urls: [ipfs.ipfsNode.endpoint()] }])
     expect(list.localNodeEndpoint('ipfs-node')).toBe(ipfs.ipfsNode.endpoint())
     expect(list.localNodeChoicesFlipped()).toBe(false)
     rowUsed = false
