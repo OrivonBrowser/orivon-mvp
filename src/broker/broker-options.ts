@@ -40,6 +40,8 @@ export type BindHeldPort = ((port: number, caller: string) => boolean) & {
  */
 export type OwnLoopbackPort = ((port: number, caller: string) => boolean) & {
   readonly forBind?: BindHeldPort
+  /** The check of a datagram: this check, with the UDP sockets of other principals where it reads the TCP listeners of them for a connection. With none, this check answers a datagram too. */
+  readonly forDatagram?: (port: number, caller: string) => boolean
 }
 
 export interface CreateBrokerOptions extends RouteBrokerOptions {
@@ -53,8 +55,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /**
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
-   * is that integration and no listener of another principal runs there: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A bind reads `forBind`: the
-   * listeners Orivon runs, and a declared port only once something listens on it.
+   * is that integration and no listener of another principal runs there: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A datagram reads
+   * `forDatagram`, which asks for UDP sockets where this asks for TCP listeners; a bind reads `forBind`: the listeners Orivon runs and the port kept closed, and no declaration (the listeners of other principals the broker records are added by `takenPorts`).
    */
   readonly ownLoopbackPort?: OwnLoopbackPort
   /**

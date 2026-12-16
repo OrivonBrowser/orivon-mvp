@@ -27,10 +27,12 @@ export interface OwnLoopbackSources {
   /** The loopback port the broker keeps free of every listener, which a held port is dialled as (`CreateBrokerOptions.closedPort`), or none while none is picked. */
   readonly closed?: () => number | undefined
   /**
-   * The ports the listeners of every principal but `caller` and the integrations of its package hold now (the broker's own record of listeners). A declared port is open to a dial from its integration and
-   * its package only while none of these listens there. Without it, a declared port is open to them whoever listens there.
+   * The TCP ports the listeners of every principal but `caller` and the integrations of its package hold now (the broker's own record of listeners). A declared port is open to a connection from its
+   * integration and its package only while none of these listens there. Without it, a declared port is open to them whoever listens there.
    */
   readonly listenedByOthers?: (caller: string) => ReadonlySet<number>
+  /** The same for UDP: the ports the sockets of every principal but `caller` and its package hold now, which decide whether a datagram of the declaring integration may reach a declared port. Kept apart from `listenedByOthers`: a TCP listener holds no UDP port. */
+  readonly boundByOthers?: (caller: string) => ReadonlySet<number>
 }
 
 /**
@@ -41,7 +43,8 @@ export interface OwnLoopbackSources {
  * included (its pick avoids every declared range), so nobody can listen on it and watch the dials to it arrive.
  *
  * A declaration holds a port against a dial and against nothing else. A dial to a declared port from its integration or its package reaches only a listener of theirs: where a listener of another principal
- * runs (a bind may have taken the port, since a declaration holds nothing for a bind) the dial is held too (`listenedByOthers`). A bind reads `forBind`, which holds only the listeners Orivon itself runs and the
+ * runs (a bind may have taken the port, since a declaration holds nothing for a bind) the dial is held too (`listenedByOthers`), and a datagram of theirs is held while a UDP socket of another principal holds
+ * the port (`forDatagram`, `boundByOthers`): a TCP listener makes no UDP port held, nor a UDP socket a TCP port. A bind reads `forBind`, which holds only the listeners Orivon itself runs and the
  * closed port, so a port a declaration lists and nothing has opened is free to every caller to listen on; the ports another principal's listener really holds are the broker's own record of listeners (`takenPorts`).
  *
  * `forBind.snapshot(caller)` reads the verifier's ports and the nodes' once and answers for any number of ports from that read (a route front and the closed port are asked per
@@ -49,14 +52,16 @@ export interface OwnLoopbackSources {
  * port taken as a dial to it is told it is held.
  */
 export function ownLoopbackPortCheck (sources: OwnLoopbackSources): OwnLoopbackPort {
-  const dial = (port: number, caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(sources.declared(), port, caller, sources.listenedByOthers)
+  const heldFor = (othersHold: OwnLoopbackSources['listenedByOthers']) => (port: number, caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(sources.declared(), port, caller, othersHold)
+  const dial = heldFor(sources.listenedByOthers)
+  const forDatagram = heldFor(sources.boundByOthers)
   const forBind = (port: number, _caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port
   const snapshot = (_caller: string): ((port: number) => boolean) => {
     const verifier = sources.verifier()
     const nodes = sources.nodes()
     return (port) => verifier.has(port) || nodes.has(port) || sources.routeFront(port) || sources.closed?.() === port
   }
-  return Object.assign(dial, { forBind: Object.assign(forBind, { snapshot }) })
+  return Object.assign(dial, { forBind: Object.assign(forBind, { snapshot }), forDatagram })
 }
 
 /**

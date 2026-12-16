@@ -88,42 +88,42 @@ describe('udpBind reads a declared port as free until a listener is on it', () =
     expect(bind).toHaveBeenCalledTimes(1)
   })
 
-  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it once the declaring integration listens on it, and binds nothing', async (_who, holder) => {
-    const bind = vi.fn(async () => okUdpSocket({ localPort: DECLARED }))
-    const broker = await holders({ listen: async (ranges) => okListenedServer({ localPort: ranges[0]!.lo }), bind: skippingTaken.bind(bind) })
-    await broker.net.listen(NODE, { port: DECLARED })
+  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it once the declaring integration has bound it, and binds nothing', async (_who, holder) => {
+    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
+    const broker = await holders({ bind: skippingTaken.bind(bind) })
+    await broker.net.udpBind(NODE, { port: DECLARED })
+    expect(bind).toHaveBeenCalledTimes(1)
 
     const error = await rejection(broker.net.udpBind(holder, { port: DECLARED }))
     expect(error.code).toBe('limit')
     expect(error.platformCode).toBe('EADDRINUSE')
-    expect(bind).not.toHaveBeenCalled()
+    expect(bind).toHaveBeenCalledTimes(1)
   })
 
-  it('serves the principal that listens on a port the same number on another protocol, and refuses another principal', async () => {
-    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
-    const broker = await holders({ listen: async (ranges) => okListenedServer({ localPort: ranges[0]!.lo }), bind: skippingTaken.bind(bind) })
+  it('reads a TCP listener on a port as no UDP socket of its number, and a UDP socket as no TCP listener, so the same number may be held in each kind by another principal', async () => {
+    const broker = await holders({ listen: async (ranges) => okListenedServer({ localPort: ranges[0]!.lo }), bind: async (ranges) => okUdpSocket({ localPort: ranges[0]!.lo }) })
     await broker.net.listen(NODE, { port: DECLARED })
+    await broker.net.udpBind(NODE, { port: DECLARED + 1 })
 
-    expect((await broker.net.udpBind(NODE, { port: DECLARED })).localPort, 'the listener\'s own principal').toBe(DECLARED)
-    expect(bind).toHaveBeenCalledTimes(1)
-    await rejection(broker.net.udpBind(PEER, { port: DECLARED }))
-    expect(bind).toHaveBeenCalledTimes(1)
+    expect((await broker.net.udpBind(PEER, { port: DECLARED })).localPort).toBe(DECLARED)
+    expect((await broker.net.listen(PEER, { port: DECLARED + 1 })).localPort).toBe(DECLARED + 1)
   })
 
   it('serves the declaring integration its own port, and every caller the ports next to it', async () => {
-    const ports = [DECLARED, DECLARED + 1, DECLARED + 1]
+    const ports = [DECLARED, DECLARED + 1, DECLARED + 2]
     const bind = vi.fn(async (_ranges: unknown, _signal: unknown, _scope: unknown) => okUdpSocket({ localPort: ports.shift() ?? 0 }))
     const broker = await holders({ bind })
 
     expect((await broker.net.udpBind(NODE, { port: DECLARED })).localPort).toBe(DECLARED)
-    for (const holder of [APP, PEER]) expect((await broker.net.udpBind(holder, { port: DECLARED + 1 })).id).toEqual(expect.any(String))
+    for (const [index, holder] of [APP, PEER].entries()) expect((await broker.net.udpBind(holder, { port: DECLARED + 1 + index })).id).toEqual(expect.any(String))
     expect(bind).toHaveBeenCalledTimes(3)
   })
 
-  it('closes a socket the system put on a port the declaring integration listens on when it was asked for any port, and says the port is in use', async () => {
+  it('closes a socket the system put on a port the declaring integration has bound when it was asked for any port, and says the port is in use', async () => {
     const destroy = vi.fn()
-    const broker = await holders({ listen: async () => okListenedServer({ localPort: DECLARED }), bind: async () => okUdpSocket({ localPort: DECLARED, destroy }) })
-    await broker.net.listen(NODE, { port: DECLARED })
+    const broker = await holders({ bind: async () => okUdpSocket({ localPort: DECLARED, destroy }) })
+    await broker.net.udpBind(NODE, { port: DECLARED })
+    destroy.mockClear()
 
     const error = await rejection(broker.net.udpBind(APP, { port: 0 }))
     expect(error.code).toBe('limit')

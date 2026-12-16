@@ -41,7 +41,7 @@ export function bindCheckOf (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>)
 }
 
 /**
- * The ports the listeners of other principals hold now, at either scope and plain or secure: those of every holder but `key` and the integrations of its package (same origin), which
+ * The ports the listeners of other principals hold now in `listeners`, the record of the kind bound (TCP listeners at either scope and plain or secure, or UDP sockets): those of every holder but `key` and the integrations of its package (same origin), which
  * the broker's own record of listeners knows. The system refuses a port a listener holds on the same address, but a listener on the other address family, or on another interface
  * of the same port, can sit beside it, so a port another principal listens on is taken here whatever the system says. A dial of `key` to a port its declaration lists reads it too
  * (`Broker.app.listenedByOthersSync`).

@@ -116,10 +116,12 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
+  // The UDP sockets each principal holds, kept beside the TCP listeners and apart from them: a port the system lets a TCP listener and a UDP socket share is one in each record.
+  const udpSockets = createListenerRegistry()
   // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended, as one opened there later is refused. A declaration holds
   // no port for a bind, so an integration installed or updated to declare one ends no listener.
   deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, socketAllowance: socketAllowanceSync })
   /**
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
    * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
@@ -133,6 +135,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       ledger,
       canonical,
       listeners,
+      udpSockets,
       socketAllowance: socketAllowanceSync
     })
   }
@@ -401,7 +404,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), onListenersChanged: listeners.onChange },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

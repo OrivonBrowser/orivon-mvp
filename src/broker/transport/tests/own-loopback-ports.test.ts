@@ -199,6 +199,21 @@ describe('a port an installed integration declares, with a listener of another p
     expect([24_451, 24_452].flatMap((port) => [NODE, SIBLING].map((caller) => held(port, caller)))).toEqual([false, false, false, false])
   })
 
+  it('reads the TCP listeners for a connection and the UDP sockets for a datagram, each held in its own kind only', () => {
+    const tcp = new Set<number>()
+    const udp = new Set<number>()
+    const both = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_452 }], routeFront: () => false, listenedByOthers: () => tcp, boundByOthers: () => udp })
+    const datagram = both.forDatagram!
+
+    expect([both(24_451, NODE), datagram(24_451, NODE)], 'nothing holds it').toEqual([false, false])
+    tcp.add(24_451)
+    expect([both(24_451, NODE), datagram(24_451, NODE)], 'a TCP listener of another principal holds the connection and not the datagram').toEqual([true, false])
+    tcp.clear()
+    udp.add(24_452)
+    expect([both(24_452, NODE), datagram(24_452, NODE)], 'a UDP socket of another principal holds the datagram and not the connection').toEqual([false, true])
+    expect([both(24_452, SITE), datagram(24_452, SITE)], 'every other caller is held in both as before').toEqual([true, true])
+  })
+
   it('asks the record only for a port a declaration lets the caller through, so every other port is answered as before', () => {
     let asked = 0
     const counting = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_451 }], routeFront: () => false, listenedByOthers: () => { asked += 1; return new Set([24_451, 30_000]) } })

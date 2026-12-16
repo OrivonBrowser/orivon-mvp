@@ -142,7 +142,8 @@ export const brokerIpcSubsystem: Subsystem = {
         declared: () => declaredListensOf(ctx),
         routeFront,
         closed: () => closedPort.current(),
-        listenedByOthers: (caller) => ctx.broker?.app.listenedByOthersSync(caller) ?? NO_PORTS
+        listenedByOthers: (caller) => ctx.broker?.app.listenedByOthersSync(caller) ?? NO_PORTS,
+        boundByOthers: (caller) => ctx.broker?.app.boundByOthersSync(caller) ?? NO_PORTS
       }),
       closedPort,
       now: realNow,
