@@ -4,6 +4,9 @@
 // nobody rated is "not rated", not the lowest level.
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 
+/** Who rates what the browser ships, as the person reads it beside a level Orivon gave. */
+export const RATER = 'Orivon'
+
 /** The score levels, 1 to 4. */
 export type ConnectionLevel = 1 | 2 | 3 | 4
 

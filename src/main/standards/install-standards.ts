@@ -14,9 +14,11 @@ import { installConfirmEachCall } from './confirm-each-call/install-confirm-each
 import type { ForgetNotices } from './confirm-each-call/install-confirm-each-call.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
+import { describeBuiltins } from '../integrations/builtins/index.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { packageAnswered } from '../integrations/package-use.js'
+import { builtinEnv } from '../integrations/seed-builtins.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
@@ -29,8 +31,8 @@ import { createNetworkNodes, registerNodeConditions } from '../network-nodes/bui
 import { installIpfsPackage, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
 import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
+import { WALLET_PROVIDER_BY_CODE } from '../wallet/builtins.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
-import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
@@ -38,7 +40,7 @@ import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProviders } from './fixture-names.js'
 import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
-import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
+import { RATER, isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
@@ -146,7 +148,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
-  rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, integrationScores))
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
@@ -163,7 +164,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id); packageAnswered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [], registry: standards.view })
-    for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
+    // A built-in row of the build names the provider that answers for it in its own description, so a row and its provider never part.
+    for (const row of describeBuiltins(builtinEnv(ctx.integrations))) if (row.provider !== undefined) table.bind(row.id, row.provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
     const installed = models === undefined ? undefined : installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
     standards.providers.govern(installed === undefined ? table : installed.forSites(table))
