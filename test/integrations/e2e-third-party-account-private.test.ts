@@ -70,13 +70,16 @@ async function connect (launched: Launched, steps: Parameters<typeof runCode>[3]
   const panel = await waitQuestion(launched.app)
   await panel.waitForSelector('.q:not(.arming)')
   if (pick !== undefined) {
-    // The question is drawn once the Account's host has answered its first list, so the Account's row is on the list at the first draw, and the wait for the question to arm above is the only one it needs.
+    // The question waits up to ten seconds for the Account's first list before it is drawn (`ACCOUNT_LISTS_WAIT_MS`). A host that takes longer to start, as on a loaded machine, joins the question after it was drawn, and a question that changed is guarded again: a pick before that is not taken.
     const row = panel.locator('.q .q-option').nth(pick)
+    await row.waitFor({ timeout: 30_000 })
+    await panel.waitForSelector('.q:not(.arming)')
     await row.click()
     expect(await row.getAttribute('aria-checked'), 'the row picked is the one on').toBe('true')
   } else if (alone) {
-    // The Account is the only one that can answer, so no list of Accounts is drawn; the question's rows are there at the first draw, as the Account's first list was waited for before it.
-    expect(await panel.locator('.q .q-choice').count(), 'the question is drawn with its rows').toBeGreaterThan(0)
+    // The Account is the only one that can answer, so no list of Accounts is drawn. A host slower to start than the question's wait for its first list joins it after it was drawn, and the question is guarded again.
+    await panel.waitForSelector('.q .q-choice', { timeout: 30_000 })
+    await panel.waitForSelector('.q:not(.arming)')
   }
   await answerQuestion(launched.app, 'Allow on this site')
   return await pending
