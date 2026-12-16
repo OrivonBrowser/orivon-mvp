@@ -9,7 +9,6 @@ import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
-const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })

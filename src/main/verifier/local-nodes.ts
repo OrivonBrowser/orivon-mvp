@@ -4,7 +4,6 @@
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthTestSeam } from './test-seam.js'
-import { NOWHERE } from './page-node.js'
 import type { PageNode, PortHolder } from './page-node.js'
 
 export interface LocalNodeEntry {
@@ -38,9 +37,6 @@ export const localNodeInputs: LocalNodeInputs = {
   entries: () => inputs.entries?.() ?? [],
   holder: (principal, port) => inputs.holder?.(principal, port)
 }
-
-/** The endpoint of the node known as `name`: where its page listens, or a port nothing listens on while no node of that name is known. */
-export const localNodeEndpoint = (name: string): string => known.get(name)?.node.endpoint() ?? NOWHERE
 
 /** Every node known now. */
 export const eachLocalNode = (): PageNode[] => [...known.values()].map((entry) => entry.node)

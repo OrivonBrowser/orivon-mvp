@@ -9,7 +9,6 @@ import { GATEWAYS_ROW_ID, NODE_ROW_ID, startHostOverIpfs } from '../../../packag
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
-const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
 const PAGE = 'https://pick.eth'
 const running: RunningHost[] = []

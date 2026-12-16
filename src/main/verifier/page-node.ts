@@ -188,7 +188,7 @@ export interface PageNode {
 }
 
 /** The endpoint a node reports while no installed integration declares it: a port nothing listens on. */
-export const NOWHERE = 'http://127.0.0.1:0'
+const NOWHERE = 'http://127.0.0.1:0'
 
 export function createPageNode (spec: PageNodeSpec): PageNode {
   const listeners = new Set<() => void>()

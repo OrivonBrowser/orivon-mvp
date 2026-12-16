@@ -51,8 +51,8 @@ export const web3: Section = {
     {
       id: 'web3-servers',
       label: 'Servers it asks',
-      help: 'Asked while the node or light client behind each runs, and they learn which addresses and content you look up. Their answers are checked before use, except a DNSLink record, which is used as given and marked unverified.',
-      keywords: ['servers', 'endpoints', 'rpc', 'gateway', 'beacon', 'dns', 'privacy'],
+      help: "Asked while the node or light client behind each runs, and they learn which addresses and content you look up. Their answers are checked before use, except a DNSLink record, which is used as given and marked unverified. An integration's servers are listed on its own page in Integrations.",
+      keywords: ['servers', 'endpoints', 'rpc', 'beacon', 'dns', 'privacy'],
       control: { type: 'info', text: (state) => (state.web3.status?.view.endpoints ?? []).map((group) => `${group.label}: ${group.urls.join(', ')}`).join('\n') }
     }
   ]
