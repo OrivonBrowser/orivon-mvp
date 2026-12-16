@@ -65,7 +65,8 @@ describe('the port the broker keeps closed', () => {
   })
 })
 
-describe('ownLoopbackPortCheck snapshot', () => {
+// What a bind reads (`forBind`): the listeners Orivon runs and the port kept closed, and no declaration. `forBind.snapshot` reads them once for a bind that asks about many ports.
+describe('ownLoopbackPortCheck forBind', () => {
   const reads = { verifier: 0, nodes: 0, declared: 0 }
   const live = { verifier: new Set([23_001]), nodes: new Set([24_001]), declared: [{ principal: NODE, lo: 24_451, hi: 24_452 }] as DeclaredListenRange[], fronts: new Set([25_001]) }
   const held = ownLoopbackPortCheck({
@@ -74,39 +75,44 @@ describe('ownLoopbackPortCheck snapshot', () => {
     declared: () => { reads.declared += 1; return [...live.declared] },
     routeFront: (port) => live.fronts.has(port)
   })
+  const forBind = held.forBind!
 
-  it('answers each port as the check does, for every caller', () => {
+  it('answers each port as its own check does, for every caller, and holds no port a declaration lists', () => {
     for (const caller of [SITE, NODE, OTHER]) {
-      const snapshot = held.snapshot!(caller)
-      for (const port of [80, 23_001, 24_001, 24_451, 24_452, 24_453, 25_001, 25_002]) expect(snapshot(port), `${caller} ${String(port)}`).toBe(held(port, caller))
+      const snapshot = forBind.snapshot!(caller)
+      for (const port of [80, 23_001, 24_001, 24_451, 24_452, 24_453, 25_001, 25_002]) expect(snapshot(port), `${caller} ${String(port)}`).toBe(forBind(port, caller))
+      expect([23_001, 24_001, 25_001].map(snapshot), caller).toEqual([true, true, true])
+      expect([24_451, 24_452].map(snapshot), `${caller}: a declared port nothing listens on`).toEqual([false, false])
+      expect([24_451, 24_452].map((port) => held(port, caller)), `${caller}: the check of a dial still holds it for every caller but its integration`).toEqual(caller === NODE ? [false, false] : [true, true])
     }
   })
 
-  it('reads the verifier, the nodes and the declarations once however many ports it is asked about, and sees none that changed after', () => {
+  it('reads the verifier and the nodes once however many ports it is asked about, reads no declaration, and sees none that changed after', () => {
     reads.verifier = reads.nodes = reads.declared = 0
-    const snapshot = held.snapshot!(SITE)
+    const snapshot = forBind.snapshot!(SITE)
     for (let port = 1_024; port < 1_024 + 200; port += 1) snapshot(port)
-    expect(reads).toEqual({ verifier: 1, nodes: 1, declared: 1 })
+    expect(reads).toEqual({ verifier: 1, nodes: 1, declared: 0 })
 
     const before = [snapshot(24_001), snapshot(24_452)]
     live.nodes.add(24_002)
     live.declared.push({ principal: NODE, lo: 24_900, hi: 24_900 })
-    expect(before).toEqual([true, true])
+    expect(before).toEqual([true, false])
     expect([snapshot(24_002), snapshot(24_900)], 'held after the read').toEqual([false, false])
-    expect([held(24_002, SITE), held(24_900, SITE)], 'the live check sees them').toEqual([true, true])
+    expect([forBind(24_002, SITE), forBind(24_900, SITE)], 'the live check sees the node, and never a declaration').toEqual([true, false])
+    expect([held(24_002, SITE), held(24_900, SITE)], 'the check of a dial sees both').toEqual([true, true])
     live.nodes.delete(24_002)
     live.declared.pop()
   })
 
   it('asks a route front for each port, live', () => {
-    const snapshot = held.snapshot!(SITE)
+    const snapshot = forBind.snapshot!(SITE)
     expect(snapshot(25_003)).toBe(false)
     live.fronts.add(25_003)
     expect(snapshot(25_003)).toBe(true)
     live.fronts.delete(25_003)
   })
 
-  it('answers the port the broker keeps closed as the check does, for every caller, the integration whose declared range covers it included, and follows it when it moves', () => {
+  it('answers the port the broker keeps closed as its own check does, for every caller, the integration whose declared range covers it included, and follows it when it moves', () => {
     let kept: number | undefined = 24_050
     const withClosed = ownLoopbackPortCheck({
       verifier: () => new Set(),
@@ -115,13 +121,15 @@ describe('ownLoopbackPortCheck snapshot', () => {
       routeFront: () => false,
       closed: () => kept
     })
+    const bind = withClosed.forBind!
     for (const caller of [SITE, NODE, OTHER, '']) {
-      const snapshot = withClosed.snapshot!(caller)
+      const snapshot = bind.snapshot!(caller)
       expect(snapshot(24_050), `${caller} the closed port`).toBe(true)
-      expect([24_049, 24_051, 26_500].map(snapshot), `${caller} the ports beside it`).toEqual([24_049, 24_051, 26_500].map((port) => withClosed(port, caller)))
+      expect(bind(24_050, caller), `${caller} the closed port, live`).toBe(true)
+      expect([24_049, 24_051, 26_500].map(snapshot), `${caller} the ports beside it`).toEqual([false, false, false])
     }
-    const snapshot = withClosed.snapshot!(NODE)
-    expect([snapshot(24_050), snapshot(24_051)], 'held for the integration whose range covers it, and no port beside it').toEqual([true, false])
+    const snapshot = bind.snapshot!(NODE)
+    expect([snapshot(24_050), snapshot(24_051)], 'held for the integration whose range covers it, and no port beside it, a declared one included').toEqual([true, false])
     kept = 26_500
     expect([snapshot(24_050), snapshot(26_500)], 'it moved after the read: the snapshot follows it, as the check does').toEqual([false, true])
     kept = undefined
@@ -157,6 +165,62 @@ describe('a port an installed integration declares its page listens on', () => {
     })
     expect([both(30_001, NODE), both(30_001, OTHER), both(30_001, SITE), both(30_001, '')]).toEqual([false, false, true, true])
     expect([both(30_000, NODE), both(30_000, OTHER)]).toEqual([false, true])
+  })
+})
+
+describe('a port an installed integration declares, with a listener of another principal on it', () => {
+  const SIBLING = 'integration:https://nodes.example#reader'
+  const listening = new Map<string, Set<number>>()
+  /** The broker's own record, as `Broker.app.listenedByOthersSync` reads it: every principal's listeners but the caller's and its package's. */
+  const othersOf = (caller: string): ReadonlySet<number> => new Set([...listening].filter(([principal]) => principal !== caller && !(principal.split('#')[0] === caller.split('#')[0] && caller.startsWith('integration:'))).flatMap(([, ports]) => [...ports]))
+  const held = ownLoopbackPortCheck({
+    verifier: () => new Set(),
+    nodes: () => new Set(),
+    declared: () => [{ principal: NODE, lo: 24_451, hi: 24_452 }],
+    routeFront: () => false,
+    listenedByOthers: othersOf
+  })
+
+  it('is held against the integration that declared it and the others of its package while it is held by a listener that is none of theirs, and is open to them again once it is gone', () => {
+    listening.clear()
+    expect([NODE, SIBLING].map((caller) => held(24_451, caller)), 'nothing listens').toEqual([false, false])
+    listening.set(OTHER, new Set([24_451]))
+    expect([NODE, SIBLING].map((caller) => held(24_451, caller)), 'a listener of another principal').toEqual([true, true])
+    expect([NODE, SIBLING].map((caller) => held(24_452, caller)), 'the port beside it').toEqual([false, false])
+    expect([SITE, OTHER].map((caller) => held(24_451, caller)), 'every other caller is held, the listener itself included: a caller that listens on a declared port cannot dial its own listener').toEqual([true, true])
+    listening.clear()
+    expect(held(24_451, NODE)).toBe(false)
+  })
+
+  it('is open to the integration that declared it and its package while the listener is one of theirs', () => {
+    listening.clear()
+    listening.set(NODE, new Set([24_451]))
+    listening.set(SIBLING, new Set([24_452]))
+    expect([24_451, 24_452].flatMap((port) => [NODE, SIBLING].map((caller) => held(port, caller)))).toEqual([false, false, false, false])
+  })
+
+  it('reads the TCP listeners for a connection and the UDP sockets for a datagram, each held in its own kind only', () => {
+    const tcp = new Set<number>()
+    const udp = new Set<number>()
+    const both = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_452 }], routeFront: () => false, listenedByOthers: () => tcp, boundByOthers: () => udp })
+    const datagram = both.forDatagram!
+
+    expect([both(24_451, NODE), datagram(24_451, NODE)], 'nothing holds it').toEqual([false, false])
+    tcp.add(24_451)
+    expect([both(24_451, NODE), datagram(24_451, NODE)], 'a TCP listener of another principal holds the connection and not the datagram').toEqual([true, false])
+    tcp.clear()
+    udp.add(24_452)
+    expect([both(24_452, NODE), datagram(24_452, NODE)], 'a UDP socket of another principal holds the datagram and not the connection').toEqual([false, true])
+    expect([both(24_452, SITE), datagram(24_452, SITE)], 'every other caller is held in both').toEqual([true, true])
+  })
+
+  it('asks the record only for a port a declaration lets the caller through, so every other port is answered without it', () => {
+    let asked = 0
+    const counting = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_451 }], routeFront: () => false, listenedByOthers: () => { asked += 1; return new Set([24_451, 30_000]) } })
+    expect([counting(30_000, NODE), counting(30_000, SITE), counting(24_451, SITE)]).toEqual([false, false, true])
+    expect(asked).toBe(0)
+    expect(counting(24_451, NODE)).toBe(true)
+    expect(asked).toBe(1)
   })
 })
 

@@ -16,7 +16,7 @@ import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import type { TakenPort } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
@@ -83,9 +83,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
-    // A port held for another principal is taken, to the adapter's bind loop, as one another program holds is: nothing is listened on there, so a listener cannot take the place
-    // of the one the port was declared for, which main and the declaring integration's own page reach. Every check below runs for a held port as for any other.
-    const taken = takenPorts(deps, key)
+    // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is listened on there.
+    // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
+    const taken = takenPorts(deps, listeners, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -110,12 +110,12 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         await listened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
       }
-      // The adapter skips a held port, but the held ports can change while it picks, and an adapter that did not skip one would leave a listener there: a listener that landed on a
-      // held port is closed at once and refused as a taken port is, and it is never registered or handed back.
+      // The adapter skips a taken port, but the taken ports can change while it picks, and an adapter that did not skip one would leave a listener there: a listener that landed on a
+      // taken port is closed at once and refused as a taken port is, and it is never registered or handed back.
       // A check that throws closes the listener too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = deps.ownLoopbackPort?.(listened.localPort, key) === true
+        landedHeld = landedOnTaken(deps, listeners, listened.localPort, key)
       } catch (error) {
         await listened.destroy('failed')
         throw error

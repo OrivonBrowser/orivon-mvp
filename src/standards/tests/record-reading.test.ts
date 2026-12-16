@@ -14,7 +14,7 @@ import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { ContentPointer } from '../../protocols/resolution/records.js'
 import { referenceCid } from '../../protocols/swarm/reference.js'
 import { SWARM_ETH } from '../../protocols/swarm/tests/live-vectors.js'
-import { MAX_TEXT_RECORD_LENGTH, contentOf, contenthashCodeOf, dnslinkTypeOf, keyCodecOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, readsDnsNames, textKeyOf, writtenOf } from '../record-reading.js'
+import { MAX_TEXT_RECORD_LENGTH, contentOf, fixesContentId, namesContentByAddress, readsFromNodeOnly, contenthashCodeOf, dnslinkTypeOf, keyCodecOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, readsDnsNames, textKeyOf, writtenOf } from '../record-reading.js'
 import type { RecordPointer } from '../record-reading.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES, recordTypeDefinition } from '../record-types/index.js'
 import { matchIdentifier } from '../record-type.js'
@@ -177,6 +177,16 @@ describe('the text keys and names the data gives', () => {
   it('say only the types whose content a source that hashes every block itself checks', () => {
     expect(RECORD_TYPES.filter((definition) => readerChecks(definition.recordType)).map((definition) => definition.recordType)).toEqual(['ipfs', 'bzz'])
     expect(readerChecks('gopher')).toBe(false)
+  })
+})
+
+describe('the facts a record type gives the host about its content', () => {
+  it('name the types a bare value can name content of, those whose content id a record fixes, and those read from a node alone', () => {
+    const of = (test: (type: string) => boolean): string[] => RECORD_TYPES.map((definition) => definition.recordType).filter(test)
+    expect(of(namesContentByAddress)).toEqual(['ipfs', 'bzz', 'arw', 'magnet'])
+    expect(of(fixesContentId)).toEqual(['ipfs', 'bzz'])
+    expect(of(readsFromNodeOnly)).toEqual(['bzz'])
+    for (const type of ['gopher', 'ddoc', 'link', 'contenthash']) expect([namesContentByAddress(type), fixesContentId(type), readsFromNodeOnly(type)], type).toEqual([false, false, false])
   })
 })
 

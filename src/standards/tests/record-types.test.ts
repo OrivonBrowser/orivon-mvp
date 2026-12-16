@@ -179,6 +179,32 @@ describe('validateRecordType, the fields that say how its records read', () => {
     refuses((definition) => { definition.readerChecks = false }, 'readerChecks')
   })
 
+  it('takes the fields of a fetch by address and of a read from a node, and refuses what is not bounded text, a key told of with no key, and a node read of a type no reader checks', () => {
+    const fixture = { format: RECORD_TYPE_FORMAT, recordType: 'gopher', identifierForms: [], readerChecks: true, readsFromNodeOnly: true, addressWords: { refusal: 'that is no gopher id', notAWord: 'a gopher id is one word' } }
+    expect(errors(fixture)).toEqual([])
+    refuses((definition) => { definition.addressWords = { refusal: '' } }, 'addressWords.refusal')
+    refuses((definition) => { definition.addressWords = { refusal: 'x'.repeat(161) } }, 'addressWords.refusal')
+    refuses((definition) => { definition.addressWords = { refusal: 'a\u202eb' } }, 'addressWords.refusal')
+    refuses((definition) => { definition.addressWords = { notAWord: 'x' } }, 'addressWords')
+    refuses((definition) => { definition.addressWords.other = 'x' }, 'unknown field')
+    refuses((definition) => { definition.addressWords = { refusal: 'x', ofKey: 'a key' } }, 'addressWords.ofKey', 'arw')
+    refuses((definition) => { definition.readsFromNodeOnly = false }, 'readsFromNodeOnly', 'bzz')
+    refuses((definition) => { definition.readsFromNodeOnly = true }, 'readsFromNodeOnly', 'arw')
+  })
+
+  it('says, in the data, how each type tells a page of a value that names none of its content, and which types are read from a node alone', () => {
+    const words = Object.fromEntries(RECORD_TYPES.flatMap((definition) => definition.addressWords === undefined ? [] : [[definition.recordType, definition.addressWords]]))
+    expect(words).toEqual({
+      ipfs: { refusal: 'that is not a content id', notAWord: 'an IPFS record is a content id and nothing else: no path, no name and no key', ofKey: 'a key names something that is looked up, not content' },
+      bzz: { refusal: 'a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id' },
+      arw: { refusal: 'an Arweave record is a transaction id of 43 characters' },
+      magnet: { refusal: 'a torrent record is an info-hash, bare or in a magnet link' },
+      https: { refusal: 'a page reaches the web through its own network grants, never through a fetch by address' },
+      http: { refusal: 'a page reaches the web through its own network grants, never through a fetch by address' }
+    })
+    expect(RECORD_TYPES.filter((definition) => definition.readsFromNodeOnly === true).map((definition) => definition.recordType)).toEqual(['bzz'])
+  })
+
   it('refuses a spelling that is not on the list, a parameter out of range and a field the spelling does not have', () => {
     refuses((definition) => { definition.content = { spelling: 'cid2' } }, 'content.spelling')
     refuses((definition) => { definition.content = { spelling: 'cid', bytes: 32 } }, 'unknown field')

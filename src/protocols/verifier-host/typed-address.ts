@@ -5,6 +5,7 @@
 import { CID } from 'multiformats/cid'
 import { recordIdentity } from '../../standards/record-identity.js'
 import { contentOf, keyOf, readsDnsNames } from '../../standards/record-reading.js'
+import type { RecordTypeDefinition } from '../../standards/record-type.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { ProtocolAddresses } from '../address.js'
 import { dnsName } from '../resolution/dns-name.js'
@@ -15,26 +16,19 @@ import type { SchemeClaim } from '../scheme-claims.js'
 /** What a content id is written with; the only text any spelling of one holds. */
 const WORD = /^[A-Za-z0-9]{1,128}$/
 
-const NOT_THE_WEB = 'a page reaches the web through its own network grants, never through a fetch by address'
-
-/** Why `value` names no content of `recordType`: the words a page that asked is told. */
-function refusalOf (recordType: string, value: string): string {
-  switch (recordType) {
-    case 'ipfs': {
-      if (!WORD.test(value)) return 'an IPFS record is a content id and nothing else: no path, no name and no key'
-      try {
-        if (CID.parse(value).code === recordTypeDefinition(recordType)?.key?.codec) return 'a key names something that is looked up, not content'
-      } catch {
-        // Not a content id at all.
-      }
-      return 'that is not a content id'
+/** Why `value` names no content of the record type `definition` (undefined: a type this build does not define): the words a page that asked is told, as the type's data words them. */
+export function refusalWords (definition: Pick<RecordTypeDefinition, 'addressWords' | 'key'> | undefined, recordType: string, value: string): string {
+  const words = definition?.addressWords
+  if (words === undefined) return `a ${recordType.slice(0, 32)} record is not content a fetch by address can read`
+  if (words.notAWord !== undefined && !WORD.test(value)) return words.notAWord
+  if (words.ofKey !== undefined && definition?.key !== undefined) {
+    try {
+      if (CID.parse(value).code === definition.key.codec) return words.ofKey
+    } catch {
+      // Not a content id at all.
     }
-    case 'bzz': return 'a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id'
-    case 'arw': return 'an Arweave record is a transaction id of 43 characters'
-    case 'magnet': return 'a torrent record is an info-hash, bare or in a magnet link'
-    case 'https': case 'http': return NOT_THE_WEB
-    default: return `a ${recordType.slice(0, 32)} record is not content a fetch by address can read`
   }
+  return words.refusal
 }
 
 /** What a record type's own spelling of `value` names, as a walk takes it: the pointer, the name it is kept under, and the identity of the content. */
@@ -48,7 +42,7 @@ export interface FixedPointer {
 export function fixedPointerOf (recordType: string, value: string): FixedPointer | string {
   const made = contentOf(recordType, value)
   const identity = made === undefined ? undefined : recordIdentity(made)
-  if (made === undefined || identity === undefined) return refusalOf(recordType, value)
+  if (made === undefined || identity === undefined) return refusalWords(recordTypeDefinition(recordType), recordType, value)
   return { pointer: made, name: identity.slice(identity.indexOf(':') + 1), identity }
 }
 
