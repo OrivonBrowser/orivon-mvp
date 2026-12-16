@@ -4,7 +4,7 @@
 // and the forks. A fork names a child node by a prefix of at most 30 bytes.
 
 import { bytesToHex, keccak256, toBytes } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { REFERENCE_BYTES } from './chunk.js'
 
 const KEY_BYTES = 32

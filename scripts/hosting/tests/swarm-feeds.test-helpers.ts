@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hexToBytes, keccak256 } from 'viem'
-import { feedUpdateAddress, verifySoc } from '../../../src/protocols/swarm/chunk.js'
+import { feedUpdateAddress, verifySoc } from '../../../src/packages/swarm/library/chunk.js'
 import { run } from '../swarm-feeds.mjs'
 
 /** secp256k1 private key 1: a test key, never used for anything else. */

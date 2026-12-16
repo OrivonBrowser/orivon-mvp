@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { MountedSite } from '../../resolution/providers.js'
-import type { NameRecord } from '../../resolution/records.js'
-import { SWARM_SOURCE_NAME } from '../../../packages/swarm/integration/declaration.js'
+import type { MountedSite } from '../../../../protocols/resolution/providers.js'
+import type { NameRecord } from '../../../../protocols/resolution/records.js'
+import { SWARM_SOURCE_NAME } from '../../integration/declaration.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import { referenceCid } from '../reference.js'
-import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedIndexStore } from '../feed.js'
 import { A, fakeSwarm } from './swarm.test-helpers.js'
-import { swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const SITE = { 'index.html': '<h1>home</h1>', 'style.css': 'body{}', 'app.js': 'run()' }
 const noFeeds: FeedIndexStore = { highest: () => undefined, record: () => {} }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from 'viem'
-import { legacyUpdate, ownerOf, signFeedUpdate as encoderSign } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { legacyUpdate, ownerOf, signFeedUpdate as encoderSign } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { feedUpdateAddress } from '../chunk.js'
 import { followKept } from '../feed.js'
 import type { FeedId, FeedIndexStore, KeptFeedUpdates, KeptUpdate } from '../feed.js'

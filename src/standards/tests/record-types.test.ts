@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { referenceCid } from '../../protocols/swarm/reference.js'
+import { referenceCid } from '../../packages/swarm/library/reference.js'
 import { RECORD_TYPE_FORMAT, matchIdentifier, validateRecordType, validateRecordTypes, validateUnreadCodes } from '../record-type.js'
 import type { RecordTypeDefinition } from '../record-type.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES, recordTypeDefinition } from '../record-types/index.js'

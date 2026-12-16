@@ -1,9 +1,9 @@
 // What the reader says of its own work goes through the `log` it is given, which the reader's page gives its console: the browser writes a warning of a hosted page to the log a bug report carries, so a slow or
 // failed Swarm load is not silent there. The lines are words and counts: no address and no content.
 import { describe, expect, it } from 'vitest'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
+import { referenceCid } from '../../library/reference.js'
 import type { NameRecord } from '../../../../protocols/resolution/records.js'
-import { A, fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpers.js'
+import { A, fakeSwarm } from '../../library/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { memoryFeedIndexes } from '../feed-indexes.js'
 import { createReader } from '../row.js'

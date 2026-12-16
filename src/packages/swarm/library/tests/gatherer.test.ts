@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { concat } from 'viem'
-import type { MountedSite } from '../../resolution/providers.js'
-import { ResolutionError } from '../../resolution/records.js'
-import type { NameRecord } from '../../resolution/records.js'
+import type { MountedSite } from '../../../../protocols/resolution/providers.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import type { NameRecord } from '../../../../protocols/resolution/records.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import type { SwarmGathererOptions } from '../gatherer.js'
 import { referenceCid } from '../reference.js'
-import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FeedIndexStore } from '../feed.js'
 import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm, text } from './swarm.test-helpers.js'
-import { ipfsContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
+import { ipfsContent, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const OWNER = ownerOf(TEST_KEY)
 

@@ -3,8 +3,8 @@
 // every answer is believed only in the form it is checked in: a reference of 64 lowercase hexadecimal characters, an update's own address.
 
 import { bytesToHex } from 'viem'
-import { feedUpdateAddress } from '../../../protocols/swarm/chunk.js'
-import type { SignedUpdate } from '../../../protocols/swarm/feed-update.js'
+import { feedUpdateAddress } from '../library/chunk.js'
+import type { SignedUpdate } from '../library/feed-update.js'
 import { parseStamps } from '../node-protocol/storage-plan.js'
 import type { Stamp } from '../node-protocol/storage-plan.js'
 import { CHUNK_TIMEOUT_SECONDS } from '../node-protocol/upload-clock.js'

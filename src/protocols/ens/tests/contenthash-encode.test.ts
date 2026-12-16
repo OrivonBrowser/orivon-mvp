@@ -7,7 +7,7 @@ import { bytesToHex, hexToBytes } from 'viem'
 import type { Hex } from 'viem'
 import { readContenthash } from '../../../standards/record-reading.js'
 import { contenthashAddress, encodeContenthash } from '../contenthash-encode.js'
-import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
+import { SWARM_ETH } from '../../../packages/swarm/library/tests/live-vectors.js'
 
 // The first two are the worked examples of EIP-1577 (the contenthash field of ENS resolvers); the third is the value the
 // swarm.eth resolver holds on mainnet (live-vectors.ts). The standards give no IPNS example, so the IPNS vectors are built

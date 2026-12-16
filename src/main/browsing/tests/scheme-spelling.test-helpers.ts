@@ -3,7 +3,7 @@
 // `scheme-content.ts`, which takes a libp2p key written as a CID for content and asks nobody, where the IPFS row spells it as the key (the unit of `scheme-content.test.ts` names the divergence).
 import { CID } from 'multiformats/cid'
 import { canonicalKey } from '../../../protocols/ipfs/names.js'
-import { parseReference, referenceCid } from '../../../protocols/swarm/reference.js'
+import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import { canonicalContentId } from '../../../standards/content-id.js'
 import type { SpellAddress } from '../scheme-content.js'
 

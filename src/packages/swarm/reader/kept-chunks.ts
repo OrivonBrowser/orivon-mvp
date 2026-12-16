@@ -6,10 +6,10 @@
 import { BlockCache, SharedFetch } from '../../../protocols/gateways/cache.js'
 import type { BlockMemory, StartFetch } from '../../../protocols/gateways/cache.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { CHECK_HERE } from '../../../protocols/swarm/chunk-check.js'
-import type { CheckedOn, ChunkChecker } from '../../../protocols/swarm/chunk-check.js'
-import { MAX_CHUNK_BYTES, MAX_SOC_BYTES } from '../../../protocols/swarm/chunk.js'
-import type { FeedId, KeptFeedUpdates, KeptUpdate } from '../../../protocols/swarm/feed.js'
+import { CHECK_HERE } from '../library/chunk-check.js'
+import type { CheckedOn, ChunkChecker } from '../library/chunk-check.js'
+import { MAX_CHUNK_BYTES, MAX_SOC_BYTES } from '../library/chunk.js'
+import type { FeedId, KeptFeedUpdates, KeptUpdate } from '../library/feed.js'
 
 /**
  * The chunks kept at most, the oldest written going first. Each is at most `MAX_CHUNK_BYTES` (4,104), so 65,536 of them are at most 256 MiB, the room the verifier host's chunk file was given: a few hundred

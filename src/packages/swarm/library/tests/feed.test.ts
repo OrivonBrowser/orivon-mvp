@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { GatewayPool } from '../../gateways/gateways.js'
-import type { Fetch } from '../../gateways/gateways.js'
-import type { Refusal } from '../../resolution/providers.js'
+import { GatewayPool } from '../../../../protocols/gateways/gateways.js'
+import type { Fetch } from '../../../../protocols/gateways/gateways.js'
+import type { Refusal } from '../../../../protocols/resolution/providers.js'
 import type { ChunkDeps } from '../chunk-fetch.js'
 import { feedOf, followKept, resolveFeed } from '../feed.js'
 import type { FeedId, FeedIndexStore, KeptFeedUpdates } from '../feed.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { referenceCid } from '../reference.js'
 import { cacAddress } from '../chunk.js'
-import { buildFile, feedSocAddress, legacyUpdate, makeChunk, ownerOf, signFeedUpdate, spanBytes } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { buildFile, feedSocAddress, legacyUpdate, makeChunk, ownerOf, signFeedUpdate, spanBytes } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm } from './swarm.test-helpers.js'
 import { bytesToHex, concat } from 'viem'
 
@@ -263,7 +263,7 @@ describe('resolveFeed, against a source that lies', () => {
   it('refuses an update signed by someone else under the feed owner address, naming the source', async () => {
     const { chunks, deps } = await feedWith(2)
     const forged = await signFeedUpdate({ privateKey: `0x${'22'.repeat(32)}`, topic: TOPIC, index: 3, wrapped: legacyUpdate('ee'.repeat(32)) })
-    const { feedSocAddress } = await import('../../../../test/apps/swarm-gateway/encode.mjs')
+    const { feedSocAddress } = await import('../../../../../test/apps/swarm-gateway/encode.mjs')
     chunks.set(feedSocAddress(OWNER, TOPIC, 3), forged.chunk)
     const seen: Refusal[] = []
     await expect(resolveFeed(FEED, deps(), memoryStore(), signal, (r) => seen.push(r))).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })

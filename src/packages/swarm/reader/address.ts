@@ -3,7 +3,7 @@
 import { MAX_ADDRESS_NAME } from '../../../protocols/address.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
-import { swarmContentPointer, isEncryptedReference, parseReference, referenceCid } from '../../../protocols/swarm/reference.js'
+import { swarmContentPointer, isEncryptedReference, parseReference, referenceCid } from '../library/reference.js'
 
 /** The canonical spelling of the reference `name` writes in any form this build reads. Throws `invalid-name`, or `unsupported` for an encrypted reference. */
 export function canonicalCid (name: string): string {

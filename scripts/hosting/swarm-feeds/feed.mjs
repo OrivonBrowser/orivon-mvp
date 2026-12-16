@@ -1,7 +1,7 @@
 /**
  * Swarm sequence-feed updates, built without Bee: the topic of a site, the identifier and address of each update, the
  * BMT hash of a chunk, and the signed single-owner chunk that carries "this site is now that reference". The reader in
- * `src/protocols/swarm/chunk.ts` accepts exactly what this builds; the unit test checks it against that code.
+ * `src/packages/swarm/library/chunk.ts` accepts exactly what this builds; the unit test checks it against that code.
  */
 import { bytesToHex, concat, hexToBytes, keccak256, toBytes } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'

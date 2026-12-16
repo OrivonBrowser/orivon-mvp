@@ -14,7 +14,7 @@ import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swar
 import { swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { ProtocolAddresses } from '../../address.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
-import { parseReference, referenceCid } from '../../swarm/reference.js'
+import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'

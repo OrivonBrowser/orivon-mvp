@@ -2,7 +2,7 @@
 // that such a mount starts and does not wait for. The look asks the network like any read, keeps what it finds for the next
 // mount, and reports a failure in a word, never an address.
 
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { ChunkDeps } from './chunk-fetch.js'
 import { followKept, resolveFeed } from './feed.js'
 import type { FeedId, FeedIndexStore, KeptFeedUpdates, ResolvedFeed } from './feed.js'

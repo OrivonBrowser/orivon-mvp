@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { bytesToHex, concat, hexToBytes } from 'viem'
 import { AHEAD, openFile, readWhole } from '../joiner.js'
 import type { GetChunk, GetLeaves, JoinLimits } from '../joiner.js'
-import { buildFile, makeChunk, spanBytes } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import { ResolutionError } from '../../resolution/records.js'
+import { buildFile, makeChunk, spanBytes } from '../../../../../test/apps/swarm-gateway/encode.mjs'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { cacAddress, readSpan, verifyCac } from '../chunk.js'
 
 const LIMITS: JoinLimits = { maxBytes: 1024 * 1024 * 1024, maxTreeDepth: 8 }
