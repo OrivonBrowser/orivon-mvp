@@ -27,7 +27,7 @@ README is about the resolver.
 
 **What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
 [`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`record-reading.ts`](../../../standards/record-reading.ts) (the one reading of
-an address a record holds, in the spellings the record types' data gives: `readText` and `contentOf`), `viem` (ABI coding,
+an address a record holds, in the spellings the record types' data gives: `readText`, `contentOf` and `writtenOf`), `viem` (ABI coding,
 keccak-256, ENSIP-15 normalisation) and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory. It is

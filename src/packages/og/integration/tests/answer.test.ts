@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { HELIOS } from '../../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
+import { base36 } from 'multiformats/bases/base36'
+import { base58btc } from 'multiformats/bases/base58'
+import * as Digest from 'multiformats/hashes/digest'
 import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
@@ -29,6 +32,25 @@ describe('pointerOf', () => {
     expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}`)).toEqual(ipnsKey(IPNS_KEY))
     expect(pointerOf('ipfs', 'ipns://example.org')).toEqual(dnslinkName('example.org'))
     expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual(dnslinkName('example.org'))
+  })
+
+  it('reads an IPNS key spelled as a CID in base58btc as the key of its base36 spelling, and no site CID of that spelling as a key', () => {
+    const KEY_Z = 'zdvgq3Z4zhVPvL6KjVtDAc6D1MJJLTahqPw3UjY8PMXMXYaTN'
+    const KEY_Z_AS_BASE36 = 'k2k4r8k7jc367rab3yb0douij1tjztkdrs2fkej4ygdfw2osh4epzadx'
+    const SITE_Z = 'zdj7WkMffisHJXJ9iuTTaSutehPfJW5tPoDd75GqMNa5HaELY'
+    expect(pointerOf('ipfs', `ipns://${KEY_Z}`)).toEqual(ipnsKey(KEY_Z_AS_BASE36))
+    expect(textAnswerOf({ 'content.ipfs': `ipns://${KEY_Z}` }).records).toEqual([{ type: 'ipfs', value: `ipns://${KEY_Z_AS_BASE36}` }])
+    expect(pointerOf('ipfs', `ipns://${SITE_Z}`)).toBeNull()
+    expect(textAnswerOf({ 'content.ipfs': `ipns://${SITE_Z}` }).records).toEqual([])
+  })
+
+  it('still reads the bare peer IDs of the legacy forms as IPNS keys', () => {
+    // An Ed25519 public key, protobuf-wrapped as libp2p does, inlined as an identity multihash: its peer ID starts `12D3KooW`.
+    const inlined = Digest.create(0x00, new Uint8Array([0x08, 0x01, 0x12, 0x20, ...new Uint8Array(32).fill(7)]))
+    const peerId = base58btc.baseEncode(inlined.bytes)
+    expect(peerId.startsWith('12D3KooW')).toBe(true)
+    expect(pointerOf('ipfs', `ipns://${peerId}`)).toEqual(ipnsKey(CID.createV1(0x72, inlined).toString(base36)))
+    expect(pointerOf('ipfs', `ipns://${CID_V0}`)).toEqual(ipnsKey(CID.createV1(0x72, CID.parse(CID_V0).multihash).toString(base36)))
   })
 
   it('reads a Swarm reference of the bzz key as the CID of its root chunk, in either case', () => {
@@ -180,7 +202,7 @@ describe('textAnswerOf', () => {
   })
 
   it('answers the registry slot as one ipfs record, once when a text record names the same file', () => {
-    expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records.map((record) => record.type)).toEqual(['ipfs'])
+    expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records).toEqual([{ type: 'ipfs', value: `ipfs://${CID_V1}` }])
     expect(textAnswerOf({ 'content.ipfs': `ipfs://${CID_V1}`, [REGISTRY_CONTENT]: SLOT }).records).toHaveLength(1)
   })
 })
