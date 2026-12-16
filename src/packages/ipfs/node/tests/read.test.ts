@@ -1,13 +1,13 @@
 // What the code of a site reads of IPFS through the node's page: one file, the entries of a folder or a stat, every block checked, in the space the browser stamped for the site, over the node's
 // endpoint and no other source. The claims are the ones the host's reads of a principal's code held before the page answered them.
 import { describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import type { EntryStat } from '../../../../protocols/resolution/folder.js'
 import { MAX_CODE_READ_BYTES } from '../../../../protocols/verifier-host/protocol.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { MAX_MOUNTS, MAX_MOUNTS_PER_SPACE, MountGate, createReads, pathRefusal } from '../read.js'
-import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
+import { PARTITION_HEADER } from '../protocol.js'
 import { createNodeReader } from '../node-reader.js'
 
 const NODE = 'http://localhost:24451'

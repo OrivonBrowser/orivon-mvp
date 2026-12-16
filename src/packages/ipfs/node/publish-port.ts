@@ -20,9 +20,9 @@
 // meets it through the router. It is handed over in the same options and under the same conditions as the first, and nothing listens on it.
 // Durable: the mapper, the node, the store and the clock come in.
 
-import { publishPortOptions, punchModeOptions, punchPortOptions } from '../../../protocols/ipfs-node/protocol.js'
-import { SETTLE_MS } from '../../../protocols/ipfs-node/reach.js'
-import type { MappingState, PunchFailure } from '../../../protocols/ipfs-node/reach.js'
+import { publishPortOptions, punchModeOptions, punchPortOptions } from './protocol.js'
+import { SETTLE_MS } from './reach.js'
+import type { MappingState, PunchFailure } from './reach.js'
 import type { PunchPort } from './punch-port.js'
 
 /** What the machine asks of the person's router: the page's `router` member of the host behind a small state of its own. */

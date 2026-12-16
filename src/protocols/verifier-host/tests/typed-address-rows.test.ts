@@ -4,7 +4,7 @@
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { LOADED_UNDER_HEADER, LOAD_FROM_HEADER } from '../../../loader/fetch/content-root.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { moveRow } from '../../resolution/load-order.js'

@@ -4,7 +4,7 @@
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import type { AnsweredRoute, FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { isLoopbackHost } from '../../../broker/policy/origin.js'
 import { ipfsOrder, startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'

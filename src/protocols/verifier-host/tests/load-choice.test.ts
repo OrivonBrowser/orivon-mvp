@@ -3,7 +3,7 @@
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'

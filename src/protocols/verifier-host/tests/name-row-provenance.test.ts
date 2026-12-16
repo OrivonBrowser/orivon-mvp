@@ -2,7 +2,7 @@
 // name resolver behind it. A mount no row chose (the host's own resolvers asked with no row in the group) names none.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry } from '../protocol.js'
 import { startHost } from '../service.js'

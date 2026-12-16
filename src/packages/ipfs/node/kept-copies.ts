@@ -6,9 +6,9 @@
 // The bounds are provisional: no measurement stands behind them.
 import * as dagPb from '@ipld/dag-pb'
 import { CID } from 'multiformats/cid'
-import { carHeader, carOf } from '../../../protocols/ipfs/car-write.js'
-import { DEFAULT_LIMITS } from '../../../protocols/ipfs/limits.js'
-import { DAG_PB, inlineBlock } from '../../../protocols/ipfs/verify-block.js'
+import { carHeader, carOf } from '../../../protocols/car/car-write.js'
+import { DEFAULT_LIMITS } from '../library/limits.js'
+import { DAG_PB, inlineBlock } from '../library/verify-block.js'
 import type { CodeReply } from '../../../protocols/verifier-host/protocol.js'
 import { MAX_IMPORT_BYTES } from '../integration/keep-protocol.js'
 import { keptAddressOf, keptSpaceOf, newKeptName } from '../integration/kept-address.js'

@@ -4,7 +4,7 @@
 // browser enforces beside its own.
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import { readCapped } from '../../../protocols/gateways/gateways.js'
-import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import { PARTITION_HEADER } from '../node/protocol.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { addressSpelling, addressTarget } from '../reader/address-resolver.js'
 import { isKeptName } from './kept-address.js'

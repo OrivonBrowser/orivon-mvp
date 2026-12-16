@@ -1,20 +1,20 @@
 // The three functions of `PROTOCOL_0_1` for `ipfs://`, `ipns://` and `ipfskept://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
-// reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
+// reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../library/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
 // from the node on this computer; one for the row `gateways` reads from the public gateways. Whichever row a mount reads through, its root block is read before the mount is taken, so a row that cannot serve it in the time the walk gives it hands the walk on to the next row.
 // A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone, through the fetch the browser gives for it, the only way the reader reaches it; the fetch lasts as long as the call, so a read of a mount made for such a row carries the row again and is the one that reads;
 // a call that names no row, or a row that is neither of these, is answered `unavailable` and nothing is read: a typed address names no row, and the browser asks for it once per row the person has On, each as that row. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
 // A `read` given a form answers the entries of a folder or what a path is from the same verified blocks; a block that fails its hash is answered `unverifiable`, at the mount and at a read, and never as a refusal.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
-import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import { PARTITION_HEADER } from '../node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/resolution/dnslink.js'
-import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
-import type { IpfsGatherer, PatientSite } from '../../../protocols/ipfs/gatherer.js'
+import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../library/gatherer.js'
+import type { IpfsGatherer, PatientSite } from '../library/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
-import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
-import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
-import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
+import type { IpfsLimits } from '../library/limits.js'
+import { memorySequenceStore } from '../library/ipns.js'
+import type { SequenceStore } from '../library/ipns.js'
 import type { DataGatherer, GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'

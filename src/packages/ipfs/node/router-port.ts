@@ -3,7 +3,7 @@
 // A router that has not answered within the host's own wait is asked again, so a late answer reaches the decision. Nothing here is asked for until the decision asks.
 // A grant the person takes back is read the way the contract says: by asking. A `'denied'` rejection is remembered as `denied()` until an ask is answered, and `check` is the ask that shows a listener nothing but a change that happened.
 import type { OrivonRouterPort } from '../../../contracts/index.js'
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
+import type { MappingState } from './reach.js'
 import type { PortMapper } from './publish-port.js'
 
 /** How long after a `searching` answer the router is asked again, and how many times: a search ends by itself within twelve seconds. */

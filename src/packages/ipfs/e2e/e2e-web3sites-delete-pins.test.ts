@@ -12,7 +12,7 @@ import { appManifest, grantApp, startAppServer } from '../../../../test/app-beha
 import { fileLedger } from '../../../main/integration-host/forget-ledger.js'
 import { PROFILES } from '../../../main/route/site-partition.js'
 import { codePartition } from '../../../main/verifier/verifier-requests.js'
-import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import { PARTITION_HEADER } from '../node/protocol.js'
 import { partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../../../../test/support/launch-electron.mjs'

@@ -1,6 +1,6 @@
 // What the node page answers of the names that change, a block and the providers of a content id: what a call is refused before the node is asked, and how a name's record is proved.
 import { describe, expect, it, vi } from 'vitest'
-import { memorySequenceStore } from '../../../../protocols/ipfs/ipns.js'
+import { memorySequenceStore } from '../../library/ipns.js'
 import type { KeepDeps } from '../keep.js'
 import { createNamedReads } from '../named-reads.js'
 import { ipnsKey } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'

@@ -2,8 +2,8 @@
 // from the internet, which the report reads. Apart from `main/` and
 // `node/` because both read it: the page builds the report and the main side takes it apart, and neither trusts the other's shape. Plain, so both run under plain vitest.
 import type { PageReport } from '../../main/integration-host/host-offer.js'
-import { PUNCH_FAILURES } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
+import { PUNCH_FAILURES } from './node/reach.js'
+import type { MappingState, PunchFailure } from './node/reach.js'
 import { NODE_VALUE_KEYS } from './node-values.js'
 import type { NodeValueKey, NodeValues } from './node-values.js'
 

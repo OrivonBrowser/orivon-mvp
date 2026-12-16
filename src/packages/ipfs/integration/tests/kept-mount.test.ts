@@ -1,8 +1,8 @@
 // A kept copy at `ipfskept://<name>`: the row mounts it under the copy's own key and for the node's row alone, finds a copy that was let go of before it asks for a block, and puts the narrowing policies on every answer.
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { PARTITION_HEADER } from '../../node/protocol.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { GATEWAYS_ROW, NODE_ROW } from '../declaration.js'
 import { KEPT_SCHEME, keptSpaceOf, newKeptName } from '../kept-address.js'
 import { KEPT_CSP, KEPT_GONE_WORDS, KEPT_PERMISSIONS, PINS_HELD_MS, createKeptPins } from '../kept-mount.js'

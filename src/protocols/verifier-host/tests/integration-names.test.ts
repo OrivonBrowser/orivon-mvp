@@ -4,7 +4,7 @@
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { defineProtocol, describeProtocol } from '../../protocol.js'
 import type { Protocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'

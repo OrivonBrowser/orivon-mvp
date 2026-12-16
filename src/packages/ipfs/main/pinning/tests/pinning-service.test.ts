@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../../../test/apps/pinning-service/service.mjs'
-import { buildDag } from '../../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag } from '../../../library/tests/dag.test-helpers.js'
 import { rigOver } from './pinning-rig.test-helpers.js'
 import type { RigService } from './pinning-rig.test-helpers.js'
 

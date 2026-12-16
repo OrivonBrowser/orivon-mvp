@@ -1,8 +1,8 @@
 // The newest IPNS sequence seen of each name is a list of the names read, shared by every site: a Clear drops it, and a retired space does not.
 import { describe, expect, it } from 'vitest'
-import { memorySequenceStore } from '../../../../protocols/ipfs/ipns.js'
-import type { SequenceStore } from '../../../../protocols/ipfs/ipns.js'
-import { fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { memorySequenceStore } from '../../library/ipns.js'
+import type { SequenceStore } from '../../library/ipns.js'
+import { fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { createIpfsRow } from '../row.js'
 import { storedSequences } from '../sequences.js'
 

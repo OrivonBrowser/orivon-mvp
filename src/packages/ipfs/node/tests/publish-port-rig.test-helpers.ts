@@ -1,6 +1,6 @@
 // What the publish port's tests share: a router the test answers by hand, a node that counts what it is asked, and a clock the test advances.
 
-import type { MappingState } from '../../../../protocols/ipfs-node/reach.js'
+import type { MappingState } from '../reach.js'
 import type { PortMapper, PublishPortDeps } from '../publish-port.js'
 import { PUNCH_PORTS, createPunchPort } from '../punch-port.js'
 

@@ -3,9 +3,9 @@
 
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
 import type { LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
-import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from '../../../protocols/ipfs-node/protocol.js'
-import type { RoutingMode } from '../../../protocols/ipfs-node/protocol.js'
-import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from '../../../protocols/ipfs-node/relay.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
+import type { RoutingMode } from './protocol.js'
+import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'

@@ -1,7 +1,7 @@
 // What the IPFS node's page says of the files a principal's code keeps in the IPFS node: the bounds of an add, an import and a
 // listing, the pins and imports the node answers with, and what it is asked to announce and to name.
 
-import type { PunchState } from '../../../protocols/ipfs-node/reach.js'
+import type { PunchState } from '../node/reach.js'
 
 /** The most bytes one add takes in. */
 export const MAX_ADD_BYTES = 1024 * 1024

@@ -1,7 +1,7 @@
 // The node's page takes its routing from the package's lookup-service switch, read from the values its host is lent, and starts its node again when the switch is turned.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFFER_VALUES } from '../../../../integrations/host-offer-wire.js'
-import { ROUTING_OPTION } from '../../../../protocols/ipfs-node/protocol.js'
+import { ROUTING_OPTION } from '../protocol.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../../lookup-service-offer.js'
 import { nodeArguments, routingModeOf } from '../config.js'
 import { WATCH_MS, createRoutingChoice, lookupChoiceOf } from '../routing-choice.js'

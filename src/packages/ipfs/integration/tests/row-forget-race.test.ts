@@ -5,7 +5,7 @@ import { CID as Cid } from 'multiformats/cid'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { NODE_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 

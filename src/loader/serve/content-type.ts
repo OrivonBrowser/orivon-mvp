@@ -11,7 +11,7 @@
 // executable."
 //
 // The one type that is not from a name: an IPFS root that is itself a single
-// file has no extension, so the verifier's file reader (protocols/ipfs)
+// file has no extension, so the verifier's file reader (packages/ipfs/library)
 // sniffs that root's first bytes for an HTML document. No path is ever
 // typed from its bytes here.
 

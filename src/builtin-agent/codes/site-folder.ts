@@ -2,7 +2,7 @@
 // makes of it itself, so the model never writes or reads a byte of it. The tool that keeps a folder reads it this way, and answers with the words
 // it is given.
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
-import { carOfFolder } from '../../protocols/ipfs/folder-car.js'
+import { carOfFolder } from './folder-car.js'
 import { OUTPUT_FOLDER } from '../build/bounds.js'
 import { checkPath } from '../workspace/paths.js'
 import type { WorkspaceStore } from '../workspace/store.js'

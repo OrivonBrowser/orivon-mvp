@@ -3,7 +3,7 @@
 // (nothing is kept for no site, which is how the browser's own test of the node at install calls it), and every other keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
 // never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
-import { carRoot } from '../../../protocols/ipfs/car-root.js'
+import { carRoot } from '../library/car-root.js'
 import { keepWordsOf } from '../integration/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'

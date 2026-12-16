@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { SECTION_LIMITS, clearReportSections, packageSections } from '../../../../../main/diagnostics/package-sections.js'
-import { PUNCH_FAILURES } from '../../../../../protocols/ipfs-node/reach.js'
+import { PUNCH_FAILURES } from '../../../node/reach.js'
 import { MAPPING_WORDS, VIA_WORDS } from '../../../node-report.js'
 import { KEY_WORDS, PUBLISH_GROUPS, PUBLISH_OUTCOMES, REACH_WORDS, REASON_WORDS } from '../../../publish-report.js'
 import { SECTION_WORDS, createPublishSection } from '../publish-section.js'

@@ -11,8 +11,6 @@
     "src/payments/facilitators",
     "src/protocols/ens",
     "src/protocols/ethfs",
-    "src/protocols/ipfs",
-    "src/protocols/ipfs-node",
     "src/protocols/nym-tunnel",
     "src/protocols/verifier-host",
     "src/wallet/btc",

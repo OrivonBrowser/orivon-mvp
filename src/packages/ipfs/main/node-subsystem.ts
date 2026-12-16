@@ -9,7 +9,7 @@
 import { addLocalNode, localNodeInputs } from '../../../main/verifier/local-nodes.js'
 import { createPageNode, declaredNodeOf } from '../../../main/verifier/page-node.js'
 import { ethTestSeam } from '../../../main/verifier/test-seam.js'
-import { IPFS_NODE_IDENTITY } from '../../../protocols/ipfs-node/protocol.js'
+import { IPFS_NODE_IDENTITY } from '../node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 
 /** The code the node answers: the installed row that does is the node. */

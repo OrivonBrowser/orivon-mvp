@@ -1,6 +1,6 @@
 // The values of the IPFS node that the package keeps for the person (whether it may ask a lookup service, the relay a published site is reached through, whether published sites stay announced), the
 // rules for what each takes, and how a file of them reads. Plain, so the node's page, which keeps them in its own storage, and the package's main side, which keeps the page's last word of them, hold one definition.
-import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
+import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from './node/relay.js'
 
 /** What a change of one of the node's settings is called on the package's page and in the page's channel and reports. */
 export type NodeSetting = 'lookupService' | 'relay' | 'announce'
