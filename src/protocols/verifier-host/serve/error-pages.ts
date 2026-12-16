@@ -5,8 +5,10 @@
 
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
-import { LOAD_ORDER_PLACE, rowWordsOf } from '../../resolution/load-order.js'
+import { BUILTIN_ROWS, LOAD_ORDER_PLACE, rowWordsOf } from '../../resolution/load-order.js'
 import type { InstalledRows, RowWords } from '../../resolution/load-order.js'
+import { nameOf } from '../../../standards/record-reading.js'
+import chainNodeModule from '../../../standards/official/eth-net-0-1.json'
 import { installedSaysOf } from '../../row-says.js'
 import type { RowSays } from '../../row-says.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
@@ -14,7 +16,7 @@ import { recordTypeOf } from '../../resolution/walk.js'
 import { FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP } from './send-body.js'
 
 /**
- * `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points.
+ * `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because a node or an installed name resolver that does not prove its answers said where the name points.
  * `no-integration`: the address is written in a scheme that no integration serves now, or that one claims and does not answer.
  */
 export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver' | 'no-integration'
@@ -61,6 +63,12 @@ export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sour
   return headers
 }
 
+/** What the person calls the node that answers the reads of a name, in the words its standard's module gives for what waits on it ("your <node>"), without the leading "your". */
+const NODE_NOUN = chainNodeModule.waitWords.replace(/^your /, '')
+
+/** The node noun with the article it takes, for the start of a sentence. */
+const A_NODE = `${/^[aeiou]/i.test(NODE_NOUN) ? 'An' : 'A'} ${NODE_NOUN}`
+
 /** The failures a later attempt may pass: the page offers to make one. */
 const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver', 'no-integration'])
 
@@ -68,7 +76,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'not-synced': {
     status: 503,
     title: 'Cannot verify this name yet',
-    lead: "Helios, Orivon's Ethereum light client, is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime."
+    lead: `The ${NODE_NOUN} you use is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime.`
   },
   unverifiable: {
     status: 502,
@@ -98,7 +106,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'held-node': {
     status: 503,
     title: 'Orivon is asking before this site loads',
-    lead: "An Ethereum node you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put Orivon's own light client, Helios, first in Integrations."
+    lead: `${A_NODE} you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put a node that proves its answers first in Integrations.`
   },
   'held-resolver': {
     status: 503,
@@ -175,14 +183,16 @@ function listedWebsite (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-/** What a name points to that this build cannot load yet, said as plainly as the record allows. */
-function unsupportedLead (records: readonly NameRecord[]): string | undefined {
+/** What a name points to that this build cannot load yet, said as plainly as the record allows: content of a record type that no row loads, built in or installed, named as the type's data names it. */
+function unsupportedLead (records: readonly NameRecord[], installed: InstalledRows = {}): string | undefined {
+  const loaded = new Set<string>([...BUILTIN_ROWS.map((row) => row.type), ...Object.values(installed).map((row) => row.type)])
   for (const record of records) {
     const type = recordTypeOf(record)
+    const name = type === undefined ? undefined : nameOf(type)
+    if (type === undefined || name === undefined || loaded.has(type)) continue
     const where = record.pointer.kind === 'dnslink' && record.pointer.target !== undefined ? `its DNSLink value ${shortDnslinkValue(record.pointer.target)}` : record.key
     const key = where === undefined ? '' : ` (${where})`
-    if (type === 'arw') return `This name points to Arweave content${key}, which this version of Orivon cannot load yet.`
-    if (type === 'magnet') return `This name points to a torrent${key}, which this version of Orivon cannot load yet.`
+    return `This name points to ${name} content${key}, which this version of Orivon cannot load yet.`
   }
   return undefined
 }
@@ -200,7 +210,7 @@ export interface IntegrationSays {
 
 export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays, installed?: InstalledRows): { status: number, html: string } {
   const { status, title } = PAGES[page]
-  const lead = page === 'unsupported' ? unsupportedLead(records) ?? PAGES[page].lead : PAGES[page].lead
+  const lead = page === 'unsupported' ? unsupportedLead(records, installed) ?? PAGES[page].lead : PAGES[page].lead
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
   const sources = offer === undefined ? '' : offerHtml(offer, installed)

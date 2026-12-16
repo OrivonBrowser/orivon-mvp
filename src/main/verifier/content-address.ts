@@ -1,7 +1,7 @@
 import { CID_PATTERN, contentCid, identityOfCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { readPointerOf } from '../../protocols/resolution/record-address.js'
-import { HELIOS, followedVersion, pinnedRootId } from '../../protocols/resolution/records.js'
+import { followedVersion, pinnedRootId } from '../../protocols/resolution/records.js'
 import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
 import { canonicalContentId } from '../../standards/content-id.js'
 import { fixesContentId } from '../../standards/record-reading.js'
@@ -72,8 +72,8 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   // Only the text records a bundle may come from are written down (those of a type whose record fixes the content id a pin keeps); the owner's contenthash is what a pin without a record means.
   const record = first.record !== undefined && first.record !== 'contenthash' && fixesContentId(first.record) ? first.record : undefined
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
-  // A pin with no node recorded says Helios proved it, so only another answer is written down.
-  const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
+  // The node that answered is always written down, so a page kept offline is worded by it; a pin kept before that was recorded names none and reads as proven.
+  const answeredBy = chain?.answeredBy
   const block = chain?.block ?? said?.block
   return {
     identity: identityOfCid(kept.cid),

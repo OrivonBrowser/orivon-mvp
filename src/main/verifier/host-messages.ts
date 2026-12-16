@@ -9,7 +9,7 @@
 import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME, VERSION_TEXT } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
@@ -38,12 +38,11 @@ function isRecordType (value: unknown): value is RecordType {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and only the light client's id may go by the name of one of Orivon's own sources. */
+/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and no node may go by the name of one of Orivon's own sources. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
     isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
-    value['proven'] === false &&
-    (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
+    value['proven'] === false && !isBuiltinSourceName(value['provider'])
 }
 
 function isProvenance (value: unknown): value is Provenance {
