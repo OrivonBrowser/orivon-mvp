@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createOwnConditions } from '../../integrations/own-conditions.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
-import { ETHFS_NODE_ID, networkNodeRows, registerNodeConditions } from '../builtins.js'
+import { networkNodeRows, registerNodeConditions } from '../builtins.js'
 import { createNodeConditions } from '../node-conditions.js'
 
 describe('how the nodes of the main process are doing', () => {
@@ -29,21 +29,8 @@ describe('the condition of the rows of the nodes of the main process', () => {
   const rows = (): readonly IntegrationEntry[] => seeded(...networkNodeRows(), builtIn('other', 'network-node', 'BTC_NET_0_1'))
   const row = (entries: readonly IntegrationEntry[], id: string): IntegrationEntry => entries.find((entry) => entry.id === id) as IntegrationEntry
 
-  it('works until the node failed three calls, then reads the failure with when it began, and works again once it answers', () => {
-    let now = 1000
-    const record = createNodeConditions(() => now)
-    const conditions = createOwnConditions()
-    registerNodeConditions(conditions, record)
-    const entries = rows()
-    expect(conditions.read(row(entries, ETHFS_NODE_ID))).toEqual({ status: 'working' })
-    const node = record.reporter(ETHFS_NODE_ID)
-    node.failed()
-    node.failed()
-    now = 2000
-    node.failed()
-    expect(conditions.read(row(entries, ETHFS_NODE_ID))).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 2000, strikes: 3 })
-    node.answered()
-    expect(conditions.read(row(entries, ETHFS_NODE_ID))).toEqual({ status: 'working' })
+  it('lists no row: every node is an integration run in an integration host', () => {
+    expect(networkNodeRows()).toEqual([])
   })
 
   it('has no word about a row that is not a node of the main process', () => {
@@ -58,7 +45,7 @@ describe('the condition of the rows of the nodes of the main process', () => {
     registerNodeConditions(conditions, record)
     let told = 0
     conditions.onChange(() => { told += 1 })
-    const node = record.reporter(ETHFS_NODE_ID)
+    const node = record.reporter('builtin:node-a')
     node.failed()
     node.failed()
     node.failed()
