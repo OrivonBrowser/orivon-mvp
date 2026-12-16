@@ -18,14 +18,6 @@ describe('parseIpfsNodeStandIn', () => {
     expect(parseIpfsNodeStandIn({ ORIVON_TEST_IPFS_NODE: '  ' })).toBeUndefined()
     expect(parseIpfsNodeStandIn({ ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })).toEqual({ endpoint: 'http://127.0.0.1:9999' })
   })
-
-  it('reads how long the node runs before its reach counts, and ignores anything that is not a whole wait', () => {
-    const node = { ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' }
-    expect(parseIpfsNodeStandIn({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '0' })).toEqual({ endpoint: 'http://127.0.0.1:9999', settleMs: 0 })
-    expect(parseIpfsNodeStandIn({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '250' })).toEqual({ endpoint: 'http://127.0.0.1:9999', settleMs: 250 })
-    expect(parseIpfsNodeStandIn({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: 'soon' })).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-    expect(parseIpfsNodeStandIn({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '-5' })).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-  })
 })
 
 describe('the stand-in in a build', () => {

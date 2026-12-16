@@ -42,7 +42,7 @@ export const localNodeInputs: LocalNodeInputs = {
 /** The endpoint of the node known as `name`: where its page listens, or a port nothing listens on while no node of that name is known. */
 export const localNodeEndpoint = (name: string): string => known.get(name)?.node.endpoint() ?? NOWHERE
 
-/** Whether a test build stands a server in for any node known now: the only thing core asks of a node's stand-in. */
+/** Whether any node known now has a stand-in: all the load order asks of one. */
 export const localNodeStandsIn = (): boolean => [...known.values()].some((entry) => entry.node.standsIn())
 
 /** Every node known now. */

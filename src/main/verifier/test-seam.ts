@@ -1,4 +1,4 @@
-// Test builds only: the end-to-end suite's `.eth` fixture names
+// Test builds only: the end-to-end suite's fixture names
 // and DNS-over-HTTPS endpoints, read from the environment. Gated on the
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an
 // ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs

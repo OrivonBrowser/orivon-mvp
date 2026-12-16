@@ -170,7 +170,7 @@ export interface PageNode {
   state: () => LocalNodeState
   /** The node's API origin, `http://127.0.0.1:<port>`. */
   endpoint: () => string
-  /** Whether a test build stands a server in for the node now (`PageNodeSpec.standIn`); never in an ordinary build. */
+  /** Whether the node's spec names a stand-in now (`PageNodeSpec.standIn`), which a package gives only in a test build. */
   standsIn: () => boolean
   /** The person's switch for the node changed: reads it again, so a node that must not run says why. */
   reconsider: () => void
