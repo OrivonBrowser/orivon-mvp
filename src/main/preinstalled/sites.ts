@@ -24,7 +24,7 @@ export interface PreinstalledSite {
 
 /**
  * The publisher of an entry is what `publisher-reader.ts` reads for its name, and a name with no entry of its own is read as the account that owns its
- * nearest ancestor with one (`protocols/ens/owner.ts`). So while `qrwallet.orivonstack.eth` has none, the account below is the owner of
+ * nearest ancestor with one (`src/packages/ens/integration/owner.ts`). So while `qrwallet.orivonstack.eth` has none, the account below is the owner of
  * `orivonstack.eth` and no key is recorded; the entry is read again, and set again here, when the name is created and published.
  */
 export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [

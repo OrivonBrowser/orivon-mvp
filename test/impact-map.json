@@ -48,7 +48,6 @@
     { "prefix": "src/packages/thorchain", "run": ["@core", "web3", "integrations", "packages/thorchain"] },
     { "prefix": "src/protocols", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm", "packages/ens"] },
     { "prefix": "src/protocols/verifier-host", "run": ["web3", "integrations", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/og", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/extensions"] },
-    { "prefix": "src/protocols/ens", "run": ["web3", "packages/ens", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm"] },
     { "prefix": "src/protocols/ethfs", "run": ["web3", "integrations", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/og", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/extensions"] },
     { "prefix": "src/protocols/nym-tunnel", "run": ["app-behaviours", "packages/ipfs"] },
     { "prefix": "src/protocols/links", "run": ["app-behaviours", "window", "packages/extensions", "packages/ipfs"] },

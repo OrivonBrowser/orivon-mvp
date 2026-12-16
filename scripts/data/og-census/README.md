@@ -19,7 +19,7 @@ and anyone who runs it at the same block gets the same bytes.
 
 **What it depends on.** [`src/packages/og/integration/`](../../../src/packages/og/integration/) (the pins, the name rules, the freshness rule, the
 census type, the reads of a name's state), the `Eip1193Provider` type of
-[`src/protocols/ens/resolver.ts`](../../../src/protocols/ens/resolver.ts), `viem`, and `esbuild` (the build's own bundler).
+[`src/protocols/resolution/eth-net-selection.ts`](../../../src/protocols/resolution/eth-net-selection.ts), `viem`, and `esbuild` (the build's own bundler).
 The rest of `scripts/` imports nothing from `src/`, because a guard must not depend on the code it guards; this folder
 is the exception, since its job is to apply the resolver's own rule, so a census can never be cut by a rule the
 resolver does not run.
