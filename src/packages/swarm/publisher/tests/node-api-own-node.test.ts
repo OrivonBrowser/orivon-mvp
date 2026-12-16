@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFeedManifest, buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
-import { signFeedUpdate } from '../../../../protocols/swarm/feed-update.js'
+import { signFeedUpdate } from '../../library/feed-update.js'
 import { createNodeApi } from '../node-api.js'
 import type { NodeFetch } from '../node-api.js'
 import type { ReadBack, SentFile } from '../own-node/read-back.js'

@@ -35,15 +35,15 @@ export function declaredLoopbackPort (entry: Pick<IntegrationEntry, 'declaration
   return undefined
 }
 
-/** A range of loopback ports one installed integration's declaration holds for its page. */
+/** A range of loopback ports one installed integration's declaration holds against a dial for its page; a bind reads none of it (a declaration holds nothing for a bind). */
 export interface DeclaredListen {
-  /** The integration's principal, which declared the range: it, the other integrations of its origin (its package) and any other whose range covers the same port may reach it through `orivon.net`, and no other caller (`broker/transport/own-loopback-ports.ts`). */
+  /** The integration's principal, which declared the range: it, the other integrations of its origin (its package) and any other whose range covers the same port may dial it through `orivon.net`, and no other caller (`broker/transport/own-loopback-ports.ts`). */
   readonly principal: string
   readonly lo: number
   readonly hi: number
 }
 
-/** The most ports a declared range holds from the declaration alone; a wider one holds only the ports its integration listens on. Provisional: what a node declares is a port or a few. */
+/** The most ports a declared range holds against a dial from the declaration alone; a wider one holds only the ports its integration listens on. Provisional: what a node declares is a port or a few. */
 export const HELD_RANGE_PORTS = 16
 
 const NO_PORTS: ReadonlySet<number> = new Set()
@@ -59,12 +59,12 @@ export function listenRangesOf (declaration: Pick<IntegrationEntry, 'declaration
 }
 
 /**
- * The port ranges the rows' declarations hold, with the principal of the row. A row's `tcp.listen.local` and `tcp.listen.network` both count, because a network listener answers on loopback
+ * The port ranges the rows' declarations hold against a dial, with the principal of the row. A row's `tcp.listen.local` and `tcp.listen.network` both count, because a network listener answers on loopback
  * too. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may start at any
  * moment and what the declaration says is what it will hold, with two bounds so a declaration cannot keep the machine's other ports from the other principals: a range of more than
  * `HELD_RANGE_PORTS` ports holds only the ports its integration listens on now (`listensNow`), and a port that several declarations hold goes to those of them that listen on it now, or to
  * all of them while none does. Declarations of different origins may overlap (an install does not refuse it), so each range of a principal stays whole until another principal listens on a port of it:
- * that port is then the listener's and its package's alone, and the other's bind of it is answered as a port something else holds (`EADDRINUSE`) and its dial to it as a closed port (`ECONNREFUSED`). Nothing here names a package or a port.
+ * that port is then the listener's and its package's alone, and the other's dial to it is answered as a closed port (`ECONNREFUSED`). A bind reads none of this, since a declaration holds nothing for a bind: the other's bind of that port is answered as a port something else holds (`EADDRINUSE`) because the listener really runs there (`takenPorts`, `broker/capabilities/net-bind-grant.ts`). Nothing here names a package or a port.
  */
 export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>, listensNow: (principal: string) => ReadonlySet<number> = () => NO_PORTS): readonly DeclaredListen[] {
   /** The principals that claim each port, in the order the rows name them. */
@@ -89,7 +89,7 @@ export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, '
 }
 
 /**
- * `declaredListens` over what the running browser holds now: the registry's rows and the ports each integration listens on at the broker. The one reading the broker's own-port check and every random port pick of
+ * `declaredListens` over what the running browser holds now: the registry's rows and the ports each integration listens on at the broker. The one reading the broker's check of a dial and every random port pick of
  * the browser (`loopback-port.ts`) go by, so a port one refuses to a page is a port the other never hands out. A registry or a broker that is not up holds nothing; `sources` is read at each call.
  */
 export function declaredListensOf (sources: {
@@ -188,7 +188,7 @@ export interface PageNode {
 }
 
 /** The endpoint a node reports while no installed integration declares it: a port nothing listens on. */
-export const NOWHERE = 'http://127.0.0.1:0'
+const NOWHERE = 'http://127.0.0.1:0'
 
 export function createPageNode (spec: PageNodeSpec): PageNode {
   const listeners = new Set<() => void>()

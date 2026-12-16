@@ -10,8 +10,7 @@ import type { CcipRequest, CcipRequestParameters } from '../../../../protocols/r
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 import { lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { SWARM_ETH } from '../../../../protocols/swarm/tests/live-vectors.js'
+import { SWARM_ETH } from '../../../swarm/library/tests/live-vectors.js'
 import { arweaveContent, ipfsContent, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const universalResolverAbi = parseAbi([
@@ -291,7 +290,7 @@ describe('the ENS resolver', () => {
     expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
 
     const swarm = await resolverOf({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
-    expect(swarm[0]?.pointer).toEqual(swarmContent(referenceCid(SWARM_ETH.feedManifestRoot)))
+    expect(swarm[0]?.pointer).toEqual(swarmContent('bah5acgzaao4awcbvhmuiycfrmh6pb2ie57zqaheiabv4y4ehfeessgl6w2pq'))
   })
 
   describe('text records', () => {

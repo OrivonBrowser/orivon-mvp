@@ -3,7 +3,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { createFixtureResolver, FIXTURE_OWNER } from '../fixture-resolver.js'
 import { sourceOf } from '../name-records.js'
-import { referenceCid } from '../../swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { dnslinkName, ethfsFile, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site'))).toString()

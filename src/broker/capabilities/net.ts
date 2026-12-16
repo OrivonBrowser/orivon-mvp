@@ -63,10 +63,12 @@ export interface NetCapabilityOptions {
   readonly socketAllowance?: (origin: string) => number
   /** Where each successful `listen` is recorded for `web.embed`'s local pattern (ADR-0047). */
   readonly listeners: ListenerRegistry
+  /** Where each successful `udpBind` is recorded, apart from the TCP listeners: the UDP ports a principal holds. */
+  readonly udpSockets: ListenerRegistry
 }
 
 /** Builds `Broker['net']` -- see this file's header for why it takes the broker's own state rather than owning any of it. */
-export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, udpSockets, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
   /**
    * Builds a `FailableTcpSocket` over an already-registered handle entry --
    * shared by `connect`'s own direct acquisition and `listen`'s
@@ -193,9 +195,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // place the dial would have happened: after the checks a dial to a closed port passes, inside the same in-flight slot, so the system gives the code, the words, the system's word and the
           // time. With no such port picked it is `closedPortRefusal` at once. The addresses are what is judged, never the name asked: a name that resolves to this computer is the same
           // destination as the address.
-          const held = (reachesThisComputer(decision.addresses) && deps.loopbackGate?.(opts.port) === false) ||
+          const heldNow = (): boolean => (reachesThisComputer(decision.addresses) && deps.loopbackGate?.(opts.port) === false) ||
             reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key) ||
             (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key))
+          const held = heldNow()
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
           // reach `deps.dial`, and correctness would depend entirely on the
@@ -225,6 +228,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             // end), which nothing took, so it is not replaced: no caller can burn the port by naming it. Any other means something took it: the port is replaced.
             // Either way the connection is closed unread and the caller is told what a closed port tells.
             if (dialed.localPort !== decoy || dialed.remotePort !== decoy) deps.closedPort?.taken(decoy)
+            await dialed.destroy('aborted')
+            throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
+          }
+          // A dial to a name that resolves to both `::1` and `127.0.0.1` tries the second after the first is refused, so a listener of another principal that came up on the port between the check above and the
+          // connect would be the one reached. The held answer is read again now that the connection stands, only for a destination that is this computer: if the port is held for this caller after all, the
+          // connection is closed before anything is written to it and answered as the held port is.
+          if ((standIn !== undefined || reachesThisComputer(decision.addresses)) && heldNow()) {
             await dialed.destroy('aborted')
             throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
           }
@@ -267,7 +277,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
-  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance })
+  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
   const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket })

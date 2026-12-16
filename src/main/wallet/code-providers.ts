@@ -21,7 +21,7 @@ import type { CodeProvider, ProviderContext, ServedParties } from '../standards/
 import { finishing } from './answer-finish.js'
 import { activeCrypto } from './active-crypto.js'
 import { adaptCoreCrypto } from './builtin-adapter.js'
-import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID, builtinCryptoBy } from './builtins.js'
+import { ETH_SERIES_WALLET_PROVIDER_ID, builtinCryptoBy, walletProviderIdOf } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
@@ -137,7 +137,7 @@ const SERIES_FUNCTIONS: ReadonlySet<string> = new Set(['sendSeries', 'seriesStat
 function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'ETH_0_1'
   return {
-    ...PROVIDER_FIELDS(ETH_WALLET_PROVIDER_ID, 'Orivon Ethereum', code),
+    ...PROVIDER_FIELDS(walletProviderIdOf(code), 'Orivon Ethereum', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const parties = partiesOfCall(deps, context, code)
@@ -193,7 +193,7 @@ const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a B
 function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'BTC_0_1'
   return {
-    ...PROVIDER_FIELDS(BTC_WALLET_PROVIDER_ID, 'Orivon Bitcoin', code),
+    ...PROVIDER_FIELDS(walletProviderIdOf(code), 'Orivon Bitcoin', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const parties = partiesOfCall(deps, context, code)
@@ -248,7 +248,7 @@ const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt'
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
   return {
-    ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
+    ...PROVIDER_FIELDS(walletProviderIdOf(code), 'Orivon Nostr', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const crypto = activeCrypto(deps.cryptos, code, context)

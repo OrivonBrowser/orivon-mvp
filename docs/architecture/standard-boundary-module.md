@@ -686,6 +686,8 @@ is a whole number below 2^32, and every word is bounded text:
 | `name` | What a person calls the records of this type; a type with none is shown in capitals. |
 | `textKey` | The key of a name's text records the type is read from. The keys of the two records that are no type's (a DDOC bundle, a link a name offers) stay beside their readers. |
 | `readerChecks` | Only a reader that hashes every block itself checks a record of this type: a source's word that it checked the bytes is not the check, unless its protocol declares the type its identity. |
+| `readsFromNodeOnly` | A type read only from a program on this computer (a `readerChecks` type): a row of it that reads servers over the network is never read for a principal's code while no row of the type that reads a program here is On, and an installed integration's server is never an endpoint source for it. Without it such a row stays as the person placed it. |
+| `addressWords` | What a page that asked to fetch a value by its address is told when the value names no content of the type: `{ "refusal", "notAWord"?, "ofKey"? }`, each at most 160 characters of plain text. `refusal` is told of any such value; `notAWord` instead of it for a value that is not one bare word of letters and digits; `ofKey` instead of it for a bare word that is a content id of the type's key codec (the type needs a `key`). A type without it is refused in a default sentence. |
 | `content` | How an id of the type's content is spelled, one of the five spellings below. The identifier form its record fixes (or each hash's) is the form its identities are written in. |
 | `key` | `{ "spelling": "key", "codec", "base", "name" }`: a CID of the key's codec in `base32` or `base36`, or a bare base58 multihash, read as that key; `name` is what a person calls it. A CID of the key's codec is never content when it is written as text or typed. |
 | `contenthash` | The codes that are this type's, each `{ "code", "reads": "content" \| "key-or-dns", "word" }`, and a contenthash that is the UTF-8 text of an address, `{ "textForm": <the protocol of a text form>, "word" }`. `word` says the record when it does not read ("`x (malformed)`"). A key's contenthash may also hold a DNS name in identity-hash form. |
@@ -711,8 +713,10 @@ refused there.
 **The codec.** The records of a name are read through the record types: the host's resolvers, the ENS package, the IPFS and Swarm readers and the typed addresses of a claimed scheme call the codec, and outside the `.og` package no other code says which code, prefix or namespace means which network. The `.og` package reads its counted records by its own table (its README) and writes through `writtenOf`. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data too. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
 two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
 value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
-pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A
-pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
+pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. Its mirror
+is `src/standards/record-writing.ts`: `writeContenthash` writes the contenthash of an address a record type spells (a content id or a key, never a path or a DNS name;
+the types it may write can be named), by the same data and so that the codec reads the bytes back as the address, and `contenthashAddress` names the address a stored
+contenthash holds. A pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
 `ddoc-root`, `link` and `unsupported`.
 
 The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a

@@ -17,7 +17,7 @@ import type { LoadMode } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
-import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
+import { fakeSwarm } from '../../../packages/swarm/library/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { ETH_OG_PATHS, ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
@@ -28,7 +28,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -40,7 +40,7 @@ function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
     fixturesAllowed: true,
-    directFetch: async () => { throw new Error('no direct fetch in this test -- config().unproxiedGateways is empty') },
+    directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') },

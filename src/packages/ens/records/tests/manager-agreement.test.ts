@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Address, Hex } from 'viem'
-import { contenthashAddress } from '../../../../protocols/ens/contenthash-encode.js'
+import { contenthashAddress } from '../../../../standards/record-writing.js'
 import { readContenthash } from '../manager.js'
 import { createEnsResolver } from '../../integration/resolver.js'
+import { CONTENTHASH_TYPES } from '../../integration/contenthash-forms.js'
 import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
 import { lightClientOnly } from '../../integration/tests/node-entries.test-helpers.js'
 import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
@@ -81,7 +82,7 @@ describe('the resolver and the contenthash the manager reads agree with resoluti
       expect(read.hash === null || read.hash === '0x', 'nothing is read where resolution reads nothing').toBe(true)
       return
     }
-    const mine = read.hash === null || read.hash === '0x' ? undefined : contenthashAddress(Buffer.from(read.hash.slice(2), 'hex'))
+    const mine = read.hash === null || read.hash === '0x' ? undefined : contenthashAddress(Buffer.from(read.hash.slice(2), 'hex'), CONTENTHASH_TYPES)
     expect(mine, 'the contenthash read').toBe(reached.address ?? undefined)
   })
 

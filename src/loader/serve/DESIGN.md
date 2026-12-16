@@ -10,7 +10,7 @@ After the exact pinned path and the retained files, and before the history fallb
 that file, and `/about` is redirected to `/about/` with its query kept, so the page's relative URLs resolve against its own folder.
 
 The name `index.html` is the only one the installed copy knows, before this rule and after it. A site read from Swarm names its own index document in its
-manifest, and its first visit answers a folder with that document, whatever it is called (`src/protocols/swarm/gatherer.ts`), sending the folder's address to the
+manifest, and its first visit answers a folder with that document, whatever it is called (`src/packages/swarm/library/gatherer.ts`), sending the folder's address to the
 slash form only when the document is an `index.html` (`src/protocols/verifier-host/serve/server.ts`). Once such a site is installed with a folder pinned as
 `about/home.html`, `/about/` is no folder this copy answers for: a navigation gets the entry, any other request nothing. This build does not carry the manifest's
 index document into the installed copy.

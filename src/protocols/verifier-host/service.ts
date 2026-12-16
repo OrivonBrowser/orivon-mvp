@@ -86,10 +86,7 @@ export interface HostDeps {
   readonly post: (message: FromHost) => void
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
-  /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
-   * for a gateway in `config.unproxiedGateways` once `fetch` has failed it
-   * transport-wise and a DNS-over-HTTPS answer disagreed with the system
-   * resolver's. GET/HEAD only, no redirect. */
+  /** The egress of a source an installed integration brought (`endpointTransport`), pinned to the address already checked. GET/HEAD only, no redirect. */
   readonly directFetch: DirectFetch
   /** CCIP-Read's own egress (egress.ts's `guardedCcipRequest`): pinned to
    * the address `resolveHost` already checked, so a re-resolving fetch can
@@ -103,7 +100,7 @@ export interface HostDeps {
   /** Everything a website in a tunnel's profile needs from the network goes through this and nothing else: that profile's front (`routed-fetch.ts`). */
   readonly routedFetch: (route: TunnelRoute) => WebFetch
   /**
-   * How the Ethereum light client reaches a server the person runs on this computer or their home network, at an address literal
+   * How the chain light client reaches a server the person runs on this computer or their home network, at an address literal
    * they typed in (`local-rpc-fetch.ts`): Node sockets to that address, never a proxy and never a tunnel, on every route. Absent in a
    * host with no such path: a light client whose config names a local server then does not start.
    */
@@ -130,7 +127,7 @@ export interface RunningHost {
   readNamePaths: () => NamePaths
   /** The address schemes integrations claim changed: every address table the host reads serves, shows and words these from the next request. */
   protocolSchemes: (schemes: readonly unknown[]) => void
-  /** Main's answer to a call the host made to an Ethereum node or an installed name resolver. */
+  /** Main's answer to a call the host made to a chain node or an installed name resolver. */
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
@@ -155,7 +152,7 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
   const consent = new SourceConsent()
   let order = config.loadOrder ?? DEFAULT_LOAD_ORDER
-  // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
+  // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their content source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
   const askNode = createNodeAsker(deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.

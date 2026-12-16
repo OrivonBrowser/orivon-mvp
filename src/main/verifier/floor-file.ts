@@ -8,8 +8,8 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { mkdir, open, rename } from 'node:fs/promises'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 
-/** A decimal, up to 20 digits (past uint64's own ceiling): an IPNS sequence's own shape, shared with the boundary check on messages the host posts (`host-messages.ts`). */
-export const DECIMAL = /^\d{1,20}$/
+/** A decimal, up to 20 digits (past uint64's own ceiling): the shape of a floor's value. */
+const DECIMAL = /^\d{1,20}$/
 
 /** How long a run of saves waits before its one write to disk: an update a
  * page can trigger by the thousand must cost one write for the whole burst,

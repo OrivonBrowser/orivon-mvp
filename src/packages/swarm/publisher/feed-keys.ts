@@ -6,7 +6,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex as hexOf, utf8ToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex, hexToBytes } from 'viem'
-import { feedOwnerOf, newFeedKey } from '../../../protocols/swarm/feed-update.js'
+import { feedOwnerOf, newFeedKey } from '../library/feed-update.js'
 import type { PageVault } from './page-vault.js'
 import { callerHash, createFeedLimits, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
 import type { FeedLimits } from './feed-limits.js'

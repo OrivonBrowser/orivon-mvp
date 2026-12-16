@@ -16,10 +16,11 @@ import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
+import type { ListenerRegistry } from './listener-registry.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 export interface UdpBindOptions {
@@ -28,9 +29,11 @@ export interface UdpBindOptions {
   readonly ledger: GrantLedger
   readonly canonical: (origin: string) => string
   readonly socketAllowance: (origin: string) => number
+  /** The broker's record of the UDP sockets each principal holds, apart from its TCP listeners: a port another principal's socket holds is taken for a bind, and held against a datagram of the integration that declared it. */
+  readonly sockets: ListenerRegistry
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -104,7 +107,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // (`CreateBrokerOptions.closedPort`) on the first address that reaches this computer, so the system gives its own answer for that address family (a send to `::1` from this IPv4 socket is
     // refused, one to a closed `127.0.0.1` port is `sent`, one to `0.0.0.0` follows the system) and its own time. The payload never leaves, and the held port is never sent anything. With no such
     // port picked it is reported `sent`, as a datagram to a port nothing listens on is on most addresses.
-    if ((reachesThisComputer(decision.addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) {
+    // Judged and sent in one run with nothing awaited between them, so no socket registers between the check and the call that sends (a routed socket's loopback datagram goes straight to the bound socket's send).
+    if ((reachesThisComputer(decision.addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort?.forDatagram ?? deps.ownLoopbackPort, key)) {
       const decoy = deps.closedPort?.current()
       const local = decision.addresses.find((address) => reachesThisComputer([address]))
       if (decoy === undefined || local === undefined) return { sent: true }
@@ -139,9 +143,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
-    // A port held for another principal is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there, so a socket cannot take the place of the
-    // listener the port was declared for. Every check below runs for a held port as for any other.
-    const taken = takenPorts(deps, key)
+    // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there.
+    // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
+    const taken = takenPorts(deps, sockets, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -168,12 +172,12 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
-      // The adapter skips a held port, but the held ports can change while it picks, and an adapter that did not skip one would leave a socket there: a socket that landed on a held port
+      // The adapter skips a taken port, but the taken ports can change while it picks, and an adapter that did not skip one would leave a socket there: a socket that landed on a taken port
       // is closed at once and refused as a taken port is, never registered or handed back.
       // A check that throws closes the socket too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = deps.ownLoopbackPort?.(bound.localPort, key) === true
+        landedHeld = landedOnTaken(deps, sockets, bound.localPort, key)
       } catch (error) {
         await bound.destroy('failed')
         throw error
@@ -184,15 +188,19 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       }
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
+      let forget = (): void => {}
       const socket = routing?.socket ?? bound
       const entry = handleTable.acquire({
         origin: key,
         kind: 'udpSocket',
         authorisedBy: { by: 'grant', grantId: current.id },
-        destroy: socket.destroy,
+        // Forgotten from the resource's own teardown, which every close path reaches, and once the socket has closed (a routed socket closes its route's channel first): while it is still bound its
+        // port stays taken and held against the datagrams of the integration that declared it. A teardown that fails forgets it too, so no path leaves a port recorded that nothing holds.
+        destroy: async (reason) => { try { await socket.destroy(reason) } finally { forget() } },
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
       })
+      forget = sockets.add(key, bound.localPort)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
       // `droppedInbound` is a GETTER on the adapter's object, and spreading

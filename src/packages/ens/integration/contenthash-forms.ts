@@ -10,6 +10,9 @@ import type { ChainCall, ChainRead, ChainReply } from './chain-read.js'
 
 export type Setter = 'name' | 'node'
 
+/** The record types whose addresses the package writes as a contenthash, and names when it reads one back: a name is moved only to an address of these. */
+export const CONTENTHASH_TYPES: readonly string[] = ['ipfs', 'bzz']
+
 /** The interface id of ENSv2's `IContenthashSetter`, which is the selector of its one function. */
 export const NAME_SETTER_ID = '0xc5d7badd'
 

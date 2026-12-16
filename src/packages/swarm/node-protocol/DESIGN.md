@@ -60,7 +60,7 @@ reached from the page by [`chain-use.ts`](../integration/chain-use.ts), which ca
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
-[`../../../protocols/local-node/chain-limits.ts`](../../../protocols/local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
+[`../node/chain-limits.ts`](../node/chain-limits.ts) (the request text, at most 266,240 characters, the data, at most 131,072 bytes, and a filter's 32 addresses and 4 topics: the standard's own bounds and a little room, *provisional*) answers `invalid` before a call is made of it.
 
 **A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
@@ -161,8 +161,8 @@ funded wallet settles them; a node route that reports chunks sent would replace 
 chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
 with the room, and the longest-lasting of those; with none, it says why in words that send the person to the Swarm package page.
 
-**A feed is signed in the browser, and the node is handed a finished chunk.** [`../../../protocols/swarm/feed-update.ts`](../../../protocols/swarm/feed-update.ts)
-builds one update of a feed as [`../../../protocols/swarm/feed.ts`](../../../protocols/swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
+**A feed is signed in the browser, and the node is handed a finished chunk.** [`../library/feed-update.ts`](../library/feed-update.ts)
+builds one update of a feed as [`../library/feed.ts`](../library/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as
 eight big-endian bytes, the payload is a span of 40, a timestamp in seconds and the 32-byte reference, and the signature is the
 key's, over `keccak256(id, address of the payload chunk)` as an Ethereum signed message. Its test pins three chunks byte for byte, checks
 more against an independent encoder, and feeds each to the reader's own check, which refuses a chunk with any one byte of the id, the

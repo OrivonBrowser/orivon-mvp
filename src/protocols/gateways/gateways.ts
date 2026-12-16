@@ -245,7 +245,7 @@ export async function readCapped (response: Response, max: number, onProgress: (
 type RecordedFailure = Exclude<GatewayOutcome, { readonly kind: 'ok' }>
 export type GatewayFailureOutcome = RecordedFailure | { readonly kind: 'cancelled' }
 
-/** Shared by block fetches and IPNS lookups, so a 429 backs a gateway off
+/** Shared by block fetches and name-record lookups, so a 429 backs a gateway off
  * the same way whoever asked. */
 export class GatewayFailure extends Error {
   override readonly name = 'GatewayFailure'

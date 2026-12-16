@@ -20,7 +20,7 @@ export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | '
   readonly siteIds?: EndedIds
 }
 
-/** What the modules say a read of IPFS or Swarm may return. */
+/** What the modules say a read by address may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
 
 export interface BuiltinEnvironment {

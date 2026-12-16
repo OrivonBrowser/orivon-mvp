@@ -3,7 +3,7 @@ import { createPageScoreLookup, PAGE_LOOKUP_CAPACITY } from '../page-score-looku
 import type { PageScoreDeps } from '../page-score-lookup.js'
 import type { ManifestAtRoot } from '../../../loader/fetch/manifest-at-root.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
-import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'

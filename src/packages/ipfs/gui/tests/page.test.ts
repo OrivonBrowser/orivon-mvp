@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GUI_IDS, PINNING_IDS } from '../ids.js'
 import { IPFS_GUI_PAGE } from '../page.js'
 import { IPFS_GUI, IPFS_GUI_SCRIPT_PATH } from '../paths.js'
+import { GATEWAYS, NAME_SERVICES } from '../../integration/declaration.js'
 import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, PINNING_HELP, RELAY_HELP } from '../words.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
@@ -37,6 +38,13 @@ describe('the package\'s own page', () => {
     expect([...IPFS_GUI_PAGE.matchAll(/<script[^>]*>/g)].map((each) => each[0])).toEqual([`<script src="${IPFS_GUI_SCRIPT_PATH}">`])
     expect(IPFS_GUI_PAGE).toMatch(/<style>/)
     expect(IPFS_GUI_PAGE).not.toMatch(/<(iframe|link|img|form)\b|https?:\/\/|\bon[a-z]+=/i)
+  })
+
+  it('names the gateways and the name services the package asks, by host and from its declaration, so they are on its page and not in the browser\'s Settings', () => {
+    const line = new RegExp(`<p class="muted" id="${GUI_IDS.servers}">([^<]*)</p>`).exec(IPFS_GUI_PAGE)?.[1] ?? ''
+    for (const address of [...GATEWAYS, ...NAME_SERVICES]) expect(line, address).toContain(new URL(address).hostname)
+    expect(line).not.toMatch(/https?:/)
+    expect(line).toMatch(/only for a site you load through them/)
   })
 
   it('says in a sentence what the lookup service learns', () => {

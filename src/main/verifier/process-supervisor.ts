@@ -125,7 +125,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     child.on('message', (message) => {
       if (this.child !== child) return
       if (!this.accepts(message)) { this.dropped(message); return }
-      // A handler that throws here (an IPNS sequence the disk refused) would otherwise end the browser.
+      // A handler that throws here (a name's kept scheme the disk refused) would otherwise end the browser.
       try {
         this.receive(message)
       } catch (error) {

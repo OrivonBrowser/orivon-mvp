@@ -1,6 +1,6 @@
 // One row of a group that an installed name resolver answers: it asks that resolver through main, over the highest names code it provides, and reads what comes
 // back as the records of a name or, from a `NAMES_0_3` resolver, as the addresses of a server. A resolver is third-party code: its records pass the parsers and
-// the URL fence an ENS record passes, its count and sizes are bounded before any of them is read, and the source its records name is the name of its registry
+// the URL fence a name record passes, its count and sizes are bounded before any of them is read, and the source its records name is the name of its registry
 // row, never a word of its reply. Whether the answer was proven is its word, believed when it says so with a block that is a whole number or none; the level
 // shown beside what it served is what the person judges that word by.
 
@@ -74,8 +74,8 @@ function ownerDefaultOf (value: unknown, provenance: Provenance): NameRecord | u
 }
 
 /**
- * The Site Owner Default a `contentHash` record holds: its bytes are decoded as ENS's own contenthash is, and kept only when they name what a default may.
- * A value that is not hexadecimal bytes (an `ipfs://` text, say), an empty one and a codec this build does not read give none.
+ * The Site Owner Default a `contentHash` record holds: its bytes are decoded as a contenthash is, and kept only when they name what a default may.
+ * A value that is not hexadecimal bytes (an address text, say), an empty one and a codec this build does not read give none.
  */
 function contentHashOf (value: string, provenance: Provenance): NameRecord | undefined {
   if (!CONTENT_HASH_HEX.test(value)) return undefined
@@ -92,7 +92,7 @@ async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise
 }
 
 /**
- * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type ENS has a key for (or a
+ * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type the records standard has a key for (or a
  * `contentHash`), that its parser refuses, or whose server the fence refuses, is dropped on its own. A `contentHash` record is a default of the
  * name like `ownerDefault`: it follows it, and several are tried in the order the resolver gave them. `provedBy` is what main said of the providers the resolver's own
  * reads went through, put on each record as it is: it is main's word and the reply has none.

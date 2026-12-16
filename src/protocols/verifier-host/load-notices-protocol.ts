@@ -14,7 +14,7 @@ export interface SourceHeldNotice {
   readonly host: string
   readonly row: string
   readonly server?: string
-  /** The Ethereum node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
+  /** The node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
   readonly node?: string
   readonly resolver?: true
   /** With `resolver`: the handle main gave that name resolver, and the handles main gave the providers its own reads went through. Main's words, which main checks against the lists it handed out before it words a question. */
@@ -35,7 +35,7 @@ export const MAX_LOAD_PARTITION = 300
  */
 export interface LoadProgressNotice {
   readonly type: 'load-progress'
-  /** The request's host exactly: `vitalik.eth`, `<cid>.ipfs.orivon`. */
+  /** The request's host exactly: `name.example`, `<name>.<scheme>.orivon`. */
   readonly host: string
   readonly partition: string
   readonly route: FetchRoute

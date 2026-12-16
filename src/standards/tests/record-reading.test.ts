@@ -12,9 +12,9 @@ import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { ContentPointer } from '../../protocols/resolution/records.js'
-import { referenceCid } from '../../protocols/swarm/reference.js'
-import { SWARM_ETH } from '../../protocols/swarm/tests/live-vectors.js'
-import { MAX_TEXT_RECORD_LENGTH, contentOf, contenthashCodeOf, dnslinkTypeOf, keyCodecOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, readsDnsNames, textKeyOf, writtenOf } from '../record-reading.js'
+import { referenceCid } from '../../packages/swarm/library/reference.js'
+import { SWARM_ETH } from '../../packages/swarm/library/tests/live-vectors.js'
+import { MAX_TEXT_RECORD_LENGTH, contentOf, fixesContentId, namesContentByAddress, readsFromNodeOnly, contenthashCodeOf, dnslinkTypeOf, keyCodecOf, keyOf, nameOf, readContenthash, readDefault, readText, readerChecks, readsDnsNames, textKeyOf, writtenOf } from '../record-reading.js'
 import type { RecordPointer } from '../record-reading.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES, recordTypeDefinition } from '../record-types/index.js'
 import { matchIdentifier } from '../record-type.js'
@@ -180,6 +180,16 @@ describe('the text keys and names the data gives', () => {
   })
 })
 
+describe('the facts a record type gives the host about its content', () => {
+  it('name the types a bare value can name content of, those whose content id a record fixes, and those read from a node alone', () => {
+    const of = (test: (type: string) => boolean): string[] => RECORD_TYPES.map((definition) => definition.recordType).filter(test)
+    expect(of(namesContentByAddress)).toEqual(['ipfs', 'bzz', 'arw', 'magnet'])
+    expect(of(fixesContentId)).toEqual(['ipfs', 'bzz'])
+    expect(of(readsFromNodeOnly)).toEqual(['bzz'])
+    for (const type of ['gopher', 'ddoc', 'link', 'contenthash']) expect([namesContentByAddress(type), fixesContentId(type), readsFromNodeOnly(type)], type).toEqual([false, false, false])
+  })
+})
+
 describe('a text record of ipfs', () => {
   const v1 = CID.createV1(DAG_PB, digest)
   const v0 = CID.createV0(digest)
@@ -224,6 +234,36 @@ describe('a text record of ipfs', () => {
 
   it('refuses an ipns value that is a site CID, not a key', () => {
     expect(readText('ipfs', `ipns://${v1.toString()}`)).toBeUndefined()
+  })
+
+  it('reads an ipns:// key spelled as a CID in base58btc as the key its base36 spelling names', () => {
+    const z = 'zdvgq3Z4zhVPvL6KjVtDAc6D1MJJLTahqPw3UjY8PMXMXYaTN'
+    const parsed = CID.parse(z)
+    expect(parsed.code).toBe(LIBP2P_KEY)
+    expect(parsed.toString(base36)).toBe('k2k4r8k7jc367rab3yb0douij1tjztkdrs2fkej4ygdfw2osh4epzadx')
+    expect(readText('ipfs', `ipns://${z}`)).toEqual(ipnsKey(parsed.toString(base36)))
+    expect(readText('ipfs', `/ipns/${z}`)).toEqual(ipnsKey(parsed.toString(base36)))
+  })
+
+  it('refuses an ipns:// site CID spelled in base58btc, though its characters also decode as a multihash', () => {
+    // Its text, read as bare base58, is a valid multihash: only the start of a peer ID (`Qm`, `1`) may take that reading.
+    const z = 'zdj7WkMffisHJXJ9iuTTaSutehPfJW5tPoDd75GqMNa5HaELY'
+    expect(CID.parse(z).code).toBe(DAG_PB)
+    expect(() => Digest.decode(base58btc.baseDecode(z))).not.toThrow()
+    expect(readText('ipfs', `ipns://${z}`)).toBeUndefined()
+    expect(readText('ipfs', `/ipns/${z}`)).toBeUndefined()
+    expect(readText('ipfs', `ipfs://${z}`)).toEqual(ipfsContent(CID.parse(z).toString()))
+  })
+
+  it('reads the legacy peer ID forms and the k51 key as before', () => {
+    const peerId = base58btc.baseEncode(ed25519Key.bytes)
+    expect(peerId.startsWith('12D3KooW')).toBe(true)
+    expect(readText('ipfs', `ipns://${peerId}`)).toEqual(ipnsKey(keyName))
+    const legacyName = base58btc.baseEncode(digest.bytes)
+    expect(legacyName.startsWith('Qm')).toBe(true)
+    expect(readText('ipfs', `ipns://${legacyName}`)).toEqual(ipnsKey(CID.createV1(LIBP2P_KEY, digest).toString(base36)))
+    expect(readText('ipfs', `ipns://${keyName}`)).toEqual(ipnsKey(keyName))
+    expect(readText('ipfs', `ipns://${CID.createV1(LIBP2P_KEY, ed25519Key).toString()}`)).toEqual(ipnsKey(keyName))
   })
 })
 

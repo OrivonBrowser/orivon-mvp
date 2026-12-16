@@ -9,7 +9,7 @@
 // ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory. A floor raised while the database does not open, or while a row does not read, is kept the same way,
 // until as many spaces as are held hold floors no write has committed: then it is lost, as a read of a space not held is unavailable.
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
+import type { FeedIndexStore } from '../library/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
 import type { Dropped, Held, Row } from './floor-database.js'
 import { MAX_RETIRED_SPACES, request } from './kept-chunks.js'

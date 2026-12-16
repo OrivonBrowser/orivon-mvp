@@ -1,5 +1,5 @@
 // The three functions of `PROTOCOL_0_1` for `bzz://`, over the Swarm reader: `canonical` spells an address one way, `mount` fixes the content one page load reads and `read` answers a slice
-// of a path. The reader is the verifying gatherer (`../../../protocols/swarm/gatherer.ts`): every chunk is hashed against its address, a feed update's signature is recovered against the
+// of a path. The reader is the verifying gatherer (`../library/gatherer.ts`): every chunk is hashed against its address, a feed update's signature is recovered against the
 // feed's owner and the newest feed index seen is never stepped back from, so the bytes a read answers are the ones the address names whichever node sent them. The node is the one on this computer,
 // reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept for that site
 // alone, in the page's own storage when it gives one (`kept-chunks.ts`), where a visited address or feed opens again with a node that answers nothing. The node's own store is one for every site, and a chunk it
@@ -11,12 +11,12 @@ import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
-import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
+import type { FeedIndexStore } from '../library/feed.js'
 import type { PartitionedFeedIndexes } from './feed-indexes.js'
-import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
-import type { SwarmGatherer, SwarmSite } from '../../../protocols/swarm/gatherer.js'
-import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
-import type { StartNode } from '../../../protocols/swarm/node-wait.js'
+import { createSwarmGatherer } from '../library/gatherer.js'
+import type { SwarmGatherer, SwarmSite } from '../library/gatherer.js'
+import type { SwarmLimits } from '../library/limits.js'
+import type { StartNode } from '../library/node-wait.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { SWARM_ENDPOINT, SWARM_SOURCE_NAME } from '../integration/declaration.js'
 import { addressPointer, canonicalCid } from './address.js'

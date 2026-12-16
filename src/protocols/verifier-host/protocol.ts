@@ -73,7 +73,7 @@ export const MAX_ANSWERED_BY = 80
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
+ * it. Any other route is a tunnel (`TunnelRoute`): a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
@@ -110,13 +110,14 @@ export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
 
 /**
- * A source an installed integration brought that is loaded by asking a server: a trustless IPFS gateway (`ipfs`), the `endpoint` its declaration names. The protocol
- * integration that declares it reads such sources checks every block it gets, so the server is trusted for availability only.
+ * A source an installed integration brought that is loaded by asking a server: the `endpoint` its declaration names, for a record type a reader that checks every block (`readerChecks`) may ask servers for,
+ * which is not a type read from a node alone (`readsFromNodeOnly`). That reader checks every block it gets, so the server is trusted for availability only.
  */
 export interface EndpointSource {
   /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
   readonly row: string
-  readonly record: 'ipfs'
+  /** The record type the server is asked for. */
+  readonly record: string
   /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
   readonly endpoint: string
   /** The name the person reads for the row, from the declaration. */
@@ -140,20 +141,11 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
-  readonly gateways: readonly string[]
   /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */
   readonly loadOrder?: readonly LoadRow[]
-  /** Which of `gateways` main found to have no proxy configured, as of this
-   * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
-   * fallback (`dns-fallback.ts`) reaches one of these directly only after
-   * Electron's own `net.fetch` fails it AND the system resolver disagrees
-   * with a DoH one; every other gateway, and every other kind of failure,
-   * still goes through `net.fetch` alone. Empty turns the fallback off
-   * entirely. */
-  readonly unproxiedGateways: readonly string[]
   /** Whether main found NO proxy configured for the default session, as of
-   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, like
-   * `unproxiedGateways` above, not re-checked until the host restarts. Only
+   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, not
+   * re-checked until the host restarts. Only
    * this makes `guardedCcipRequest` (`egress.ts`) dial the address it
    * already checked directly; a configured proxy must keep doing the
    * resolving, never be silently gone around for one kind of request (T20). */
@@ -183,11 +175,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * load names the tunnel, so the source's instance on it answers and its requests leave by that tunnel and no other. A row that reaches a node is asked apart (`tunnelSitesReadNodes`). Absent: false for every tunnel.
    */
   readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
-  /** w3name-style services asked for an IPNS record after the gateways. */
-  readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
-  /** Highest IPNS sequence seen per key, as decimal strings, from earlier runs. */
-  readonly ipnsSequences: Readonly<Record<string, string>>
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
   /**
@@ -358,7 +346,6 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
-  | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | SourceHeldNotice
   | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */

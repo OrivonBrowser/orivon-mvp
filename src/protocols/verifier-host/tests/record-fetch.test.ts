@@ -5,8 +5,8 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
-import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
-import { referenceCid } from '../../swarm/reference.js'
+import { fakeSwarm } from '../../../packages/swarm/library/tests/swarm.test-helpers.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
@@ -74,7 +74,7 @@ const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(D
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
+    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'],     loadOrder: orderWith({ id: ROW, mode: 'on' }),
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over
   }

@@ -1,4 +1,4 @@
-// What main answers when the verifier host's own request (a gateway, an Ethereum node, a checkpoint, a DNS-over-HTTPS server) meets the sign-in of the
+// What main answers when the verifier host's own request (a gateway, a chain node, a checkpoint, a DNS-over-HTTPS server) meets the sign-in of the
 // proxy that carries it. The host is forked with `respondToAuthRequestsFromMainProcess` and no session, so its requests use the application's network context
 // (`app.setProxy`, which points them at a front of Orivon's) and the sign-in is raised here as the application's `login` event, with no web contents and the
 // process's `pid` in the request's details: the front's secret never enters the host. A challenge from the host's process is answered here for the one front

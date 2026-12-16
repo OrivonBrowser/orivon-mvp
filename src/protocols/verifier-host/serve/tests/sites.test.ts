@@ -7,7 +7,7 @@ import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { referenceCid } from '../../../swarm/reference.js'
+import { referenceCid } from '../../../../packages/swarm/library/reference.js'
 import { FAILURE_TTL_MS, MAX_CONCURRENT_CODE_MOUNTS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 import type { Sites } from '../sites.js'
 

@@ -16,7 +16,6 @@ export type { HostProcess }
 
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
-  ipnsSequence: (key: string, sequence: string) => void
   nameScheme: (host: string, scheme: string) => void
   /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
   sourceHeld?: (notice: SourceHeldNotice) => void
@@ -32,7 +31,7 @@ export interface SupervisorEvents extends ProcessEvents {
   protocolCall?: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
   /** The host no longer waits for the answer to a `protocol-call`. */
   protocolCancel?: (id: number) => void
-  /** The host asks an Ethereum node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
+  /** The host asks a node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
   codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
   codeCancel?: (id: number) => void
@@ -180,7 +179,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // A host that cannot serve would otherwise live on, syncing a light client nothing can use.
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
-      case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break

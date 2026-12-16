@@ -5,11 +5,11 @@
 // that is wrong only there is not caught. Over a `NodeFetch`, so it asks the node the person named and nothing else.
 
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
-import { MAX_CHUNK_BYTES, verifyCac } from '../../../../protocols/swarm/chunk.js'
-import { feedOf } from '../../../../protocols/swarm/feed.js'
-import { openFile, readWhole } from '../../../../protocols/swarm/joiner.js'
-import { decodeNode, lookup } from '../../../../protocols/swarm/mantaray.js'
-import type { ManifestNode } from '../../../../protocols/swarm/mantaray.js'
+import { MAX_CHUNK_BYTES, verifyCac } from '../../library/chunk.js'
+import { feedOf } from '../../library/feed.js'
+import { openFile, readWhole } from '../../library/joiner.js'
+import { decodeNode, lookup } from '../../library/mantaray.js'
+import type { ManifestNode } from '../../library/mantaray.js'
 import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../node-protocol/site-tar.js'
 
 /** A fetch that asks the node the person named and nothing else. */

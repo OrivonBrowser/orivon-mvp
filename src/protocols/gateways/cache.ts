@@ -1,6 +1,6 @@
 // Verified answers kept between requests, and one in-flight fetch shared by
-// every caller that wants the same key. Generic over the key: IPFS keys it by
-// CID and Swarm by chunk address, and either way only bytes already checked
+// every caller that wants the same key. Generic over the key: one reader keys it by
+// content id and another by chunk address, and either way only bytes already checked
 // against their address are ever remembered.
 
 import type { Refusal } from '../resolution/providers.js'
@@ -89,7 +89,7 @@ export interface BlockMemory {
   remember: (partition: string, key: string, block: Uint8Array) => void
   recall: (partition: string, key: string) => Uint8Array | undefined
   /**
-   * For a memory with a slower store behind its cache (the verifier host's Swarm chunks on disk): the block the store
+   * For a memory with a slower store behind its cache (the verifier host's chunks on disk): the block the store
    * holds for `key`, checked against its address, or undefined. Asked after `recall` found nothing. It reads the store
    * on a turn of the event loop of its own, so a caller that asks for hundreds at once does not hold the process while
    * they are read. Never rejects. `ran` is told where the check of the block ran, when the store made one: a worker

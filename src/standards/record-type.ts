@@ -22,6 +22,16 @@ export interface IdentifierForm {
   readonly label?: string
 }
 
+/** The words a page is told of a value that names no content of the type: plain text, at most `MAX_WORDS` characters each. */
+export interface AddressWords {
+  /** For any value that is not content of the type. */
+  readonly refusal: string
+  /** Instead, for a value that is not one bare word of letters and digits (a path, a name, a space), when the type has more to say of it. */
+  readonly notAWord?: string
+  /** Instead, for a bare word that is a content id of the type's key codec: it names something looked up, not content. Needs `key`. */
+  readonly ofKey?: string
+}
+
 export interface RecordTypeDefinition {
   readonly format: typeof RECORD_TYPE_FORMAT
   /** The record type this defines, as the name's records spell it: `ipfs`, `arw`. */
@@ -34,6 +44,13 @@ export interface RecordTypeDefinition {
   readonly textKey?: string
   /** Only a reader that hashes every block itself checks a record of this type: a source's word that it checked the bytes is not the check. */
   readonly readerChecks?: true
+  /**
+   * A type read only from a program on this computer (`readerChecks` types only): a row of it that reads servers over the network is never read for a principal's code while no row of the type that reads a program here is On,
+   * and an installed integration's server is never an endpoint source for it. Without it such a row stays as the person placed it.
+   */
+  readonly readsFromNodeOnly?: true
+  /** What a page that asked to fetch a value by its address is told when the value names no content of this type. */
+  readonly addressWords?: AddressWords
   /** How the id of content of this type is spelled. */
   readonly content?: ContentSpelling
   /** How a key whose latest value is content of this type is spelled. */
@@ -68,7 +85,8 @@ const ANY_COUNT = /\{(\d+)(?:,(\d+))?\}/g
 const MAX_COUNT = 256
 const MAX_IDENTIFIER = 512
 const UNSAFE_LABEL = /[\p{Cc}\p{Cf}\u2028\u2029]/u
-const OPTIONAL = ['name', 'textKey', 'readerChecks', 'content', 'key', 'contenthash', 'text', 'dnslink'] as const
+const MAX_WORDS = 160
+const OPTIONAL = ['name', 'textKey', 'readerChecks', 'readsFromNodeOnly', 'addressWords', 'content', 'key', 'contenthash', 'text', 'dnslink'] as const
 
 /** The words no record type may take: the records of a name that are no type's (a contenthash, a DDOC bundle, a link). */
 export const RESERVED_WORDS: readonly string[] = ['contenthash', 'ddoc', 'link']
@@ -94,8 +112,18 @@ export function validateRecordType (input: unknown): RecordTypeValidation {
   if (Object.hasOwn(definition, 'name')) checkText(definition.name, 'name', MAX_NAME, errors)
   if (Object.hasOwn(definition, 'textKey')) checkTextKey(definition.textKey, errors)
   checkFlag(definition.readerChecks, 'readerChecks', errors)
+  checkFlag(definition.readsFromNodeOnly, 'readsFromNodeOnly', errors)
+  if (definition.readsFromNodeOnly === true && definition.readerChecks !== true) errors.push('readsFromNodeOnly: only a type whose records a reader checks (readerChecks) is read from a node')
+  if (Object.hasOwn(definition, 'addressWords')) checkAddressWords(definition.addressWords, Object.hasOwn(definition, 'key'), errors)
   checkReading(definition, errors, errors.length === beforeForms)
   return errors.length === 0 ? { ok: true, definition: input as RecordTypeDefinition } : { ok: false, errors }
+}
+
+function checkAddressWords (input: unknown, hasKey: boolean, errors: string[]): void {
+  const words = strictObject(input, 'addressWords', ['refusal'], ['notAWord', 'ofKey'], errors)
+  if (words === null) return
+  for (const field of ['refusal', 'notAWord', 'ofKey']) if (Object.hasOwn(words, field)) checkText(words[field], `addressWords.${field}`, MAX_WORDS, errors)
+  if (Object.hasOwn(words, 'ofKey') && !hasKey) errors.push('addressWords.ofKey: only a type with a key has a key to tell of')
 }
 
 function checkTextKey (key: unknown, errors: string[]): void {

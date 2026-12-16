@@ -1,9 +1,10 @@
 // The package's own page, as a document of its bundle: the node's three settings as rows in a card, each with its control. The page's script (`gui.ts`) fills the controls in from what the node's page holds and
 // carries each change to it; the document holds no script of its own.
 import { GUI_IDS, PINNING_IDS } from './ids.js'
+import { GATEWAYS, NAME_SERVICES } from '../integration/declaration.js'
 import { GUI_STYLE } from './style.js'
 import { IPFS_GUI_SCRIPT_PATH } from './paths.js'
-import { ANNOUNCE_HELP, ANNOUNCE_LABEL, GUI_INTRO, GUI_TITLE, LOOKUP_HELP, LOOKUP_LABEL, PINNING_CHECKING_BUTTON, PINNING_CONNECT, PINNING_FORGET, PINNING_FORGET_HELP, PINNING_GATEWAY_LABEL, PINNING_HELP, PINNING_INTRO, PINNING_TITLE, PINNING_TOKEN_LABEL, PINNING_URL_LABEL, RELAY_HELP, RELAY_LABEL } from './words.js'
+import { ANNOUNCE_HELP, ANNOUNCE_LABEL, GUI_INTRO, GUI_TITLE, LOOKUP_HELP, LOOKUP_LABEL, PINNING_CHECKING_BUTTON, PINNING_CONNECT, PINNING_FORGET, PINNING_FORGET_HELP, PINNING_GATEWAY_LABEL, PINNING_HELP, PINNING_INTRO, PINNING_TITLE, PINNING_TOKEN_LABEL, PINNING_URL_LABEL, RELAY_HELP, RELAY_LABEL, serversWords } from './words.js'
 
 const escaped = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -12,12 +13,15 @@ const row = (label: string, help: string, control: string): string => `<div clas
 <div class="row-control">${control}</div>
 </div>`
 
+/** A server by its host: the page names the servers the package asks, and no address that could be opened from it. */
+const hostOf = (address: string): string => new URL(address).hostname
+
 const switchOf = (id: string): string => `<label class="switch"><input type="checkbox" id="${id}" disabled><span class="track"></span></label>`
 
 /** A labelled text box with the line that says what is wrong with it. The token's box shows dots, and is emptied by the script as soon as it is sent. */
 const field = (label: string, input: string, problemId: string): string => `<label class="field"><span>${escaped(label)}</span>${input}<span class="problem" id="${problemId}" role="alert"></span></label>`
 
-/** The placeholders and the examples of services hold addresses, so the script puts them in (`gui.ts`): the document names no address. */
+/** The placeholders and the examples of services hold addresses, so the script puts them in (`gui.ts`): the document names no address, and the servers line names hosts only. */
 const textBox = (id: string, label: string, secret = false): string => `<input class="text" type="${secret ? 'password' : 'text'}" id="${id}" aria-label="${escaped(label)}" autocomplete="off" spellcheck="false" maxlength="${secret ? '4096' : '512'}" disabled>`
 
 /** The pinning service: the form that names one, and once one is connected the host it is, how long the connection lasts and the button that forgets it. Both are drawn; the script shows the one that holds. */
@@ -51,6 +55,7 @@ export const IPFS_GUI_PAGE = `<!doctype html>
 <main>
 <h1>${escaped(GUI_TITLE)}</h1>
 <p class="intro">${escaped(GUI_INTRO)}</p>
+<p class="muted" id="${GUI_IDS.servers}">${escaped(serversWords(GATEWAYS.map(hostOf), NAME_SERVICES.map(hostOf)))}</p>
 <p class="problem" id="${GUI_IDS.status}" role="status"></p>
 <div class="card">
 ${row(LOOKUP_LABEL, LOOKUP_HELP, switchOf(GUI_IDS.lookup))}

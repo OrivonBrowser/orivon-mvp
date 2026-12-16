@@ -40,7 +40,7 @@ export interface RoutedFetchOptions {
 }
 
 const DEFAULT_IDLE_TIMEOUT_MS = 30_000
-/** The tunnel may be starting: Nym takes seconds to bring a first stream up. */
+/** The tunnel may be starting: a slow route takes seconds to bring a first stream up. */
 const DEFAULT_CONNECT_TIMEOUT_MS = 40_000
 const DEFAULT_MAX_SOCKETS = 8
 const TOTAL_SOCKETS = 32

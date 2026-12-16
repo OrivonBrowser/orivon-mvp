@@ -14,7 +14,7 @@ import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swar
 import { swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { ProtocolAddresses } from '../../address.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
-import { parseReference, referenceCid } from '../../swarm/reference.js'
+import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -48,7 +48,7 @@ describe('the Swarm package under the rule for a reader that reaches a node', ()
 })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'swarm.eth': `bzz://${HEX}` }, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], fixtures: { 'swarm.eth': `bzz://${HEX}` }, ...overrides }
 }
 
 /** A host whose every fetch says when it was used. Nothing it can reach exists. */

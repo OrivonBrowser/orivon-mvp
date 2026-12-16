@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
-import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { keysIn, normalAddress, readKey, referenceKeys } from '../address-keys.js'
 
 const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'

@@ -1,4 +1,4 @@
-// The key a partition goes by in the IPFS node's store: base64url of
+// The key a partition goes by in the node's store: base64url of
 // sha256(salt || partition), 43 characters. The salt is per profile and goes
 // nowhere but here (HostConfig), so the node's database holds no origin in
 // plain text, and a database copied from one profile means nothing in another.
@@ -27,7 +27,7 @@ export function partitionOnRoute (route: FetchRoute, partition: string): string 
 }
 
 /**
- * The scope a site's IPNS keys are kept under in the node: the same construction with a salt of its own, over `keys:` and the name of the site's
+ * The scope a site's name keys are kept under in the node: the same construction with a salt of its own, over `keys:` and the name of the site's
  * partition at generation 0. Clearing cached data replaces the partition salt and Delete retires the partition, so a key kept under either would
  * be out of reach afterwards; this salt is made once per profile and replaced by nothing.
  */
