@@ -37,6 +37,8 @@ export interface KeyReader {
 
 const WORD = /^[A-Za-z0-9]{1,128}$/
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/
+/** The two starts a bare peer ID has: a sha2-256 multihash in base58 begins `Qm`, an identity one `1`. Any other base58 text is a CID in its own base (a `z` CID is all base58 digits, so it would decode as a multihash too). */
+const PEER_ID_START = /^(Qm|1)/
 const IDENTITY_HASH = 0x00
 const BASE32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 
@@ -228,7 +230,7 @@ export function keyReaderOf (spelling: KeySpelling): KeyReader {
     },
     text: (rest) => {
       if (rest.includes('.')) { const domain = dnsName(rest); return domain === undefined ? undefined : { domain } }
-      return (BASE58.test(rest) ? legacy(rest) : undefined) ?? ofCid(rest)
+      return (PEER_ID_START.test(rest) && BASE58.test(rest) ? legacy(rest) : undefined) ?? ofCid(rest)
     },
     typed: (value) => {
       const multihash = attempt(() => CID.parse(value, hinted(value)).multihash) ?? attempt(() => Digest.decode(base58btc.baseDecode(value)))
