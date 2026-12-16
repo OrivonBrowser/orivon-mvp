@@ -377,15 +377,16 @@ describe('what is signed is what was shown', () => {
 })
 
 describe('who may ask for a series', () => {
-  it('is a site\'s to ask: the browser\'s own callers are denied it, and a site is still denied the series signing that is the EthFS node\'s', async () => {
+  it('is a site\'s to ask: the browser\'s own callers are denied it, and a site cannot ask a call that signs a series and hands the bytes back, which the module does not have', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     for (const caller of [FORMER_ETHFS_CALLER, PAYMENTS_PRINCIPAL]) {
       expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', 'sendSeries', [seriesOf([transfer()])], { onBehalfOf: SITE, sender: 1 })), caller).toBe('denied')
     }
-    expect(await codeOf(fixture.call('ETH_0_1', 'signTransactions', [[{ to: PAYEE_TWO, gas: 21_000, chainId: 1 }]], { tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signTransactions', [[{ to: PAYEE_TWO, gas: 21_000, chainId: 1 }]], { tab }))).toBe('invalid')
     expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
   })
 
   it('is read and stopped by a site and by no browser caller, which is denied even an id it was never given', async () => {
