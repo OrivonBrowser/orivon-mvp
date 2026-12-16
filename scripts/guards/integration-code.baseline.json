@@ -2,7 +2,6 @@
   "folders": [
     "src/builtin-agent",
     "src/main/builtin-agent",
-    "src/main/network-nodes",
     "src/main/payments/executors",
     "src/main/standards/claude-code",
     "src/main/standards/model-providers",
@@ -10,7 +9,6 @@
     "src/payments/clients",
     "src/payments/facilitators",
     "src/protocols/ens",
-    "src/protocols/ethfs",
     "src/protocols/ipfs",
     "src/protocols/ipfs-node",
     "src/protocols/nym-tunnel",
