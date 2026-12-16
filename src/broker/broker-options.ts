@@ -60,10 +60,10 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    */
   readonly ownLoopbackPort?: OwnLoopbackPort
   /**
-   * Subscribes `listener` to the moments what a bind holds (`ownLoopbackPort`'s `forBind`) is read again for the listeners already open: the broker then ends every listener a principal has on a port
-   * Orivon itself listens on (a route front's, a node's, the verifier's), which a listener of Orivon's own that came up on a port a page already listens on leaves open. The browser tells it at each change of the
-   * integration registry and at no other moment, so such a listener ends the others only when the next change comes, not when it opens. A declaration an integration adds ends nothing: it holds no port for
-   * a bind. Returns the unsubscribe. Without it a listener opened before its port was held stays open.
+   * Subscribes `listener` to the moments the broker reads again what a bind holds (`ownLoopbackPort`'s `forBind`) for the listeners already open: it then ends every listener a principal has on a port Orivon
+   * itself listens on (a route front's, a node's, the verifier's), since a listener of Orivon's own may have come up on a port a page already listens on. The browser tells it at each change of the integration
+   * registry and at no other moment, so such a listener ends the others at the next change, not when it opens. A declaration an integration adds ends nothing: it holds no port for a bind.
+   * Returns the unsubscribe. Without it a listener opened before its port was held stays open.
    */
   readonly heldPortsChanged?: (listener: () => void) => () => void
   /**

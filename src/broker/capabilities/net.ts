@@ -233,7 +233,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           }
           // A dial to a name that resolves to both `::1` and `127.0.0.1` tries the second after the first is refused, so a listener of another principal that came up on the port between the check above and the
           // connect would be the one reached. The held answer is read again now that the connection stands, only for a destination that is this computer: if the port is held for this caller after all, the
-          // connection is closed before anything is written to it (a secure connection has sent its first handshake bytes by then, `connectSecure`) and answered as the held port is.
+          // connection is closed before anything is written to it and answered as the held port is.
           if ((standIn !== undefined || reachesThisComputer(decision.addresses)) && heldNow()) {
             await dialed.destroy('aborted')
             throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
