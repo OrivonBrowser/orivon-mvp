@@ -3,7 +3,8 @@
 // preview), a beacon server that will not give the bootstrap is not replaced by Orivon's, and choosing Orivon's servers again gives the client back, so the fixtures are asked nothing more.
 // The report the person would send states Ethereum's servers as theirs (the kind, one execution server of their own, a beacon server of their own) and Gnosis Chain's apart, as not started.
 // Hermetic: HERMETIC_RESOLVER makes every name Orivon's servers would be reached by unresolvable, so nothing leaves the machine; the fixtures are plain http at a loopback literal, which is the
-// one reach the package's declaration allows for a server of the person's. The failure's words live in `src/packages/helios/integration/tests/chain-source.test.ts` and `servers.test.ts`: the
+// one reach the package's declaration allows for a server of the person's. The release's own checkpoint is taken to be a day old (the test build lends the page that age, `src/packages/helios/integration/test-seam.ts`), so the
+// client starts from it and asks the person's beacon server for its bootstrap on whatever date the spec runs: a checkpoint past its age would be renewed from the beacon server first, which this fixture refuses. The failure's words live in `src/packages/helios/integration/tests/chain-source.test.ts` and `servers.test.ts`: the
 // Networks card and Settings > Web3 that showed them are gone.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
@@ -16,6 +17,7 @@ import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { readReportPreview } from '../../../../test/support/report-preview.js'
+import { TEST_VALUE_NAME } from '../integration/test-seam.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -133,7 +135,7 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
     const beacon = await startBeaconFixture()
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: JSON.stringify({ shippedCheckpointAgeDays: 1 }) }) } })
       await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       check('the fixtures are asked nothing before the person names them', fixture.paths.length === 0 && beacon.paths.length === 0)
