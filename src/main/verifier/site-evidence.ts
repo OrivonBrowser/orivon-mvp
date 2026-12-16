@@ -5,7 +5,7 @@
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { integrationLabel } from '../../protocols/scheme-claims.js'
 import type { FetchRoute, HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
@@ -117,7 +117,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
       const mount = provenanceOfDocument(live, document)
       return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by), mountedBy: live.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount, true), inputs.installedRows?.())
     }
-    const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
+    const address = ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
     // The words follow the rating now, asked at each question: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other, and one rated above Level 1

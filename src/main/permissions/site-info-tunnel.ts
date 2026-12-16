@@ -7,7 +7,7 @@ import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { integrationLabel } from '../../protocols/scheme-claims.js'
 import { rowsOfClaim } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
@@ -71,8 +71,8 @@ export interface TunnelSources {
  * (`reachesNode`) and none of the rows its integration reads the claim's record type through reads over the network alone, since such a row leaves the address a way to open.
  */
 export function nodeOnlyBy (origin: string, rowsNow: () => readonly SchemeRowSource[]): string | undefined {
-  const served = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)
-  const claim = served === undefined ? undefined : BUILTIN_ADDRESSES.claimedSchemes().find((each) => `${each.scheme}:` === served.namespace)
+  const served = ADDRESSES.servedName(new URL(origin).hostname)
+  const claim = served === undefined ? undefined : ADDRESSES.claimedSchemes().find((each) => `${each.scheme}:` === served.namespace)
   if (claim?.reachesNode !== true) return undefined
   return rowsOfClaim(rowsNow(), claim).every((row) => row.reachesNode === true) ? integrationLabel(claim.by) : undefined
 }

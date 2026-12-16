@@ -7,7 +7,7 @@
 // needs all three in front of them.
 
 import { isIP } from 'node:net'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 
 // ASCII, not the Unicode ellipsis glyph -- guaranteed to render identically
@@ -79,7 +79,7 @@ function matchingPrivateSuffix (labels: readonly string[]): readonly string[] | 
  * no failure mode of its own.
  */
 export function formatOriginForDisplay (servedOrigin: string): string {
-  const origin = BUILTIN_ADDRESSES.displayOrigin(servedOrigin)
+  const origin = ADDRESSES.displayOrigin(servedOrigin)
   // A name nothing was learned for is shown bare, which is its `https` origin without the scheme.
   const bare = !HAS_SCHEME.test(origin)
   let parsed: URL

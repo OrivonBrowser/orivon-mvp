@@ -394,3 +394,10 @@ export class ProtocolAddresses {
     return [...this.claimedBy.values()]
   }
 }
+
+/**
+ * The browser's one address table: every reader in the main process, the loader and the renderer asks this instance, and the verifier's subsystem
+ * and the claim feed fill it (`learnSchemes`, `claimSchemes`, `onClaimsChanged`). It is built with no descriptors, so the schemes and namespaces it
+ * serves are the ones integrations claim while the browser runs. A reader never builds a table of its own: a second one holds none of those claims.
+ */
+export const ADDRESSES = new ProtocolAddresses([])

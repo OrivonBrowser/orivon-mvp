@@ -4,7 +4,7 @@
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { BUILTIN_ROW_IDS, installedRowName, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
@@ -67,7 +67,7 @@ interface Kept {
 
 /** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. `shownMs`: when its page was shown, once told. */
 function readingOf (host: string, steps: LoadSteps, rows: ShippedRows, listed: ListedRowIds, shownMs?: number): LoadReading {
-  const namespace = BUILTIN_ADDRESSES.servedName(host)?.namespace
+  const namespace = ADDRESSES.servedName(host)?.namespace
   const known = reportable(rows, listed)
   const total = steps.steps.reduce((most, step) => Math.max(most, step.endedMs ?? step.startedMs), 0)
   const { files } = steps

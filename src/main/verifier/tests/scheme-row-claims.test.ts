@@ -8,7 +8,6 @@ import type { NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { acceptedRowSources, rowsOfClaim } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
 
@@ -32,7 +31,7 @@ describe('the claims a row of a protocol that serves two schemes names', () => {
   it('are the claim of each scheme, so the rows are the claimant\'s for a typed address of either', () => {
     const entries = entriesOf(reader('reader'))
     const rows = acceptedRowSources(rowSourcesOf(sourceOf(entries)))
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entries)], addresses, () => {})
     const first = addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')
     const second = addresses.claimedSchemes().find((claim) => claim.scheme === 'mynettwo')
@@ -48,7 +47,7 @@ describe('the claims a row of a protocol that serves two schemes names', () => {
   it('are the claims of its own integration alone: another integration serving the same schemes is not asked in its place', () => {
     const entries = entriesOf(reader('reader'), reader('other'))
     const rows = acceptedRowSources(rowSourcesOf(sourceOf(entries)))
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entries)], addresses, () => {})
     const claimant = addresses.claimedSchemes().find((claim) => claim.scheme === 'mynettwo')
     expect(rows).toHaveLength(2)

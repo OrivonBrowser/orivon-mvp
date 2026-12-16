@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { HostLoadChoice } from '../../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
@@ -37,15 +37,15 @@ describe('siteProvenance', () => {
 })
 
 describe('siteProvenance for a page a site serves its scheme for on the fly', () => {
-  afterEach(() => { protocolScopes.endAll(); BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { protocolScopes.endAll(); ADDRESSES.claimSchemes([]) })
 
   it('names the scope of the scheme, so the mount the page\'s own tab made is the one read, and names none for a row the person added', async () => {
     const scope = protocolScopes.open({ origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }, 7)
-    BUILTIN_ADDRESSES.claimSchemes(protocolScopes.claims())
+    ADDRESSES.claimSchemes(protocolScopes.claims())
     const { request, evidence } = evidenceWith(() => ({}))
     await evidence.siteProvenance('https://hello.fixproto.orivon')
     expect(request).toHaveBeenCalledWith({ kind: 'provenance', host: 'hello.fixproto.orivon', partition: 'https://hello.fixproto.orivon', scope: scope?.token })
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     request.mockClear()
     await evidence.siteProvenance('https://hello.fixproto.orivon')
     expect(request).toHaveBeenCalledWith({ kind: 'provenance', host: 'hello.fixproto.orivon', partition: 'https://hello.fixproto.orivon' })
@@ -113,11 +113,11 @@ describe('two tabs that show one website with different tunnel choices', () => {
 })
 
 describe('verifierNameEvidence for a page an integration serves for its scheme', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
   const mounted = { host: 'hello.fixproto.orivon', resolver: 'p0123456789ab', source: { id: 'p0123456789ab', name: 'Fixture protocol' }, root: { identity: 'fixproto:block-7' }, pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: Date.now(), servedFrom: { source: 'p0123456789ab', checks: 'unchecked' } }
 
   it('says which integration served it and the address, when the scheme is claimed', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => mounted }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
     const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)
     expect(found?.content).toEqual({ source: 'live', address: 'fixproto://hello', integration: 'Fixture protocol', identity: 'fixproto:block-7' })
@@ -125,7 +125,7 @@ describe('verifierNameEvidence for a page an integration serves for its scheme',
   })
 
   it('names an integration a site offered from that site on every line that names it, when the mount names none', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Orivon', site: 'evil.example' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Orivon', site: 'evil.example' } }])
     const { source: _named, ...unnamed } = mounted
     const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => unnamed }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
     const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)
@@ -143,7 +143,7 @@ describe('verifierNameEvidence for a page an integration serves for its scheme',
 })
 
 describe('verifierNameEvidence for a page whose bytes only a reader\'s word checked', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]); useReaderWordRule(async () => false) })
+  afterEach(() => { ADDRESSES.claimSchemes([]); useReaderWordRule(async () => false) })
   const READER = 'https://reader.example#reader@ipfs'
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
   const checkedByReader = (host: string, source: string) => ({ host, resolver: 'address', root: { identity: `cid:${CID}` }, pointers: [{ step: 'contenthash', name: host, pointer: ipfsContent(CID), provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: Date.now(), servedFrom: { source, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })
@@ -171,7 +171,7 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
   })
 
   it('says the same of a page an integration serves for its scheme that has a pin, which the words of the live mount are still read for', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const evidence = evidenceOf(checkedByReader('hello.fixproto.orivon', 'p0123456789ab'))
     useReaderWordRule(async () => true)
     expect((await evidence.verifierNameEvidence('https://hello.fixproto.orivon', pin, false))?.loadedFrom?.text).toContain('verified')

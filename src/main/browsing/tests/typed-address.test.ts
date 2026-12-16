@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -44,11 +44,11 @@ describe('typedAddress', () => {
 
   it('reads a claimed scheme as the browser serves it now, and an unclaimed one as text to search for', () => {
     expect(typedAddress('fixproto://hello/', search).kind).toBe('search')
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
     try {
       expect(typedAddress('fixproto://hello/', search)).toEqual({ kind: 'url', url: 'https://fixproto.orivon/hello/' })
     } finally {
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
     }
   })
 

@@ -13,7 +13,7 @@
 // browser's own door into a package's page (`gui-links.ts`), and no program
 // or app is ever offered it.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { asksFirst, readLink, type LinkForm } from '../../protocols/links/grammar.js'
 import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { ORVINT_SCHEME } from '../../protocols/reserved-names.js'
@@ -61,7 +61,7 @@ const SCHEME_GRAMMAR = /^[a-z][a-z0-9+.-]*$/
 export function isHandableScheme (scheme: string): boolean {
   if (!SCHEME_GRAMMAR.test(scheme)) return false
   // A protocol's address loads in the browser (../shell/tab-view.ts), never in whatever app claims the scheme.
-  return !(NEVER_EXTERNAL.has(scheme) || INTERNAL_SCHEME_PREFIXES.some((prefix) => scheme.startsWith(prefix)) || BUILTIN_ADDRESSES.servesScheme(scheme))
+  return !(NEVER_EXTERNAL.has(scheme) || INTERNAL_SCHEME_PREFIXES.some((prefix) => scheme.startsWith(prefix)) || ADDRESSES.servesScheme(scheme))
 }
 
 /** The scheme of `url` when it may go on, in `form`: the generic checks, and for a scheme with a link-scheme file, that the file reads the link. */

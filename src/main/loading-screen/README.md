@@ -11,13 +11,13 @@ protocol's `loadingScreen` in its descriptor, or in the claim of an integration 
 `ProtocolAddresses.loadingScreenFor`. A screen a claim gives is worded `by <integration's name>` (`LoadingScreenView.by`), under the words the integration chose and never in place of them: the screen shows who is speaking.
 
 **What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`); [`../verifier/partition.ts`](../verifier/partition.ts) (`requestPartition`, the partition a main-frame request to the address is filed under), [`../verifier/load-steps-check.ts`](../verifier/load-steps-check.ts) (`LOAD_ROUTES`, the routes a load travels), and for the installer [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts) (`loadRouteOf`, the route of a tab's page);
-[`../../protocols/`](../../protocols/) (`builtin.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
+[`../../protocols/`](../../protocols/) (`address.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
 [`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts) (the one value it takes from the verifier: when a `.eth` name's scheme is learned);
-[`../../protocols/`](../../protocols/) also, for what `load-progress-store.ts` reads: `builtin.ts`'s `BUILTIN_ADDRESSES`, `resolution/load-order.ts`'s `BUILTIN_ROW_IDS` and `rowNameOf`, `resolution/records.ts`'s `RESOLVER_TITLES`, and the `LoadStep` and `LoadSteps` types of `resolution/progress.ts`; [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts) (the `IntegrationEntry` type and `OTHER_NAMES_KEY`: the rows of the registry that `load-progress-store.ts` is handed); [`../diagnostics/diagnostics-facts.ts`](../diagnostics/diagnostics-facts.ts) (the `LoadReading` type only);
+[`../../protocols/`](../../protocols/) also, for what `load-progress-store.ts` reads: `address.ts`'s `ADDRESSES`, `resolution/load-order.ts`'s `BUILTIN_ROW_IDS` and `rowNameOf`, `resolution/records.ts`'s `RESOLVER_TITLES`, and the `LoadStep` and `LoadSteps` types of `resolution/progress.ts`; [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts) (the `IntegrationEntry` type and `OTHER_NAMES_KEY`: the rows of the registry that `load-progress-store.ts` is handed); [`../diagnostics/diagnostics-facts.ts`](../diagnostics/diagnostics-facts.ts) (the `LoadReading` type only);
 [`../sad-tab/sad-tab-text.ts`](../sad-tab/sad-tab-text.ts) (`ADDRESS_LIMIT`); [`../shell/`](../shell/)
 (`window-registry.ts` and `shell-installers.ts`, types only).
 
-**What it must never import.** The renderer, a protocol's code (only the descriptors in `builtin.ts`), or a
+**What it must never import.** The renderer, a protocol's code (only the descriptors in `address.ts`), or a
 value from the rest of the shell: the shell lists this feature (`overlays/overlays.ts`, `shell-installers.ts`),
 not the other way round.
 

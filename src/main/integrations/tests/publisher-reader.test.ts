@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { isPublisher } from '../../../integrations/publisher.js'
 import { createPublisherReader } from '../publisher-reader.js'
@@ -39,8 +39,8 @@ const reader = (owner: Owner | Error = owned(), records: Records | Error = recor
 
 describe('who publishes a site, as far as this build can tell', () => {
   // The address table serves `ipfs` and `ipns` while the IPFS package's reader claims them, which is how the browser learns them.
-  beforeAll(() => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-  afterAll(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  beforeAll(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+  afterAll(() => { ADDRESSES.claimSchemes([]) })
 
   it('is the account the first resolver of the name says controls it and the key its default record names, both proven', async () => {
     const { read, names } = reader(owned(), recorded(ipnsRecord(KEY)))
@@ -235,8 +235,8 @@ describe('who publishes a site, as far as this build can tell', () => {
 
 // The read is made from what the claim of the origin's scheme says, with no scheme named: the same answers the IPFS package's schemes always had, for the Swarm and Ethereum claims as well.
 describe('who publishes a site served under a scheme an integration claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claimed = (...claims: readonly object[]): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), ...claims] as never) }
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+  const claimed = (...claims: readonly object[]): void => { ADDRESSES.claimSchemes([...ipfsClaims(), ...claims] as never) }
 
   it('is fixed for a name in the one fixed form of the claim\'s record type, whichever scheme the claim is for, and asks nobody', async () => {
     claimed(SWARM_CLAIM)
@@ -274,7 +274,7 @@ describe('who publishes a site served under a scheme an integration claims', () 
   })
 
   it('is not observable for a name of no claimed scheme at all, and keeps no answer for a scheme that is no longer claimed', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     const { read, names } = reader()
     expect(await read(`https://${CID}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
     expect(names.owner).not.toHaveBeenCalled()

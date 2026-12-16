@@ -12,7 +12,7 @@ that runs a node of Orivon's own on this computer; [`car/`](car/), the one write
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types.
 
 Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
-or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate never hands out, the link schemes with a grammar of their own, the schemes Orivon registers itself and a snapshot of IANA's permanent ones, [`iana-uri-schemes.json`](iana-uri-schemes.json), so a provisional one stays open; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the built-in descriptors' schemes) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the server address check (`servers/`) also read, and `rootZoneHolds`, over the snapshot [`iana-root-zone.json`](iana-root-zone.json); [`found-domains.ts`](found-domains.ts), the record of domains a proxy is found to resolve,
+or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate never hands out, the link schemes with a grammar of their own, the schemes Orivon registers itself and a snapshot of IANA's permanent ones, [`iana-uri-schemes.json`](iana-uri-schemes.json), so a provisional one stays open) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the server address check (`servers/`) also read, and `rootZoneHolds`, over the snapshot [`iana-root-zone.json`](iana-root-zone.json); [`found-domains.ts`](found-domains.ts), the record of domains a proxy is found to resolve,
 [`iso-3166-codes.ts`](iso-3166-codes.ts), the two-letter labels ISO 3166-1 assigns or reserves, which no resolver may claim, and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which drops each malformed or
 reserved namespace of an installed name-resolution integration. [`row-says.ts`](row-says.ts), the words of an installed row, named and quoted as its integration's. `address.ts`'s `claimSchemes` takes, at each change of the registry, the schemes `protocol` integrations serve as `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and in the verifier host), and every scheme-reading method reads both as one set; `onClaimsChanged` tells a listener after each claim that changes the set.
@@ -25,7 +25,7 @@ each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what 
 
 **What it must never import.** The top-level files and every `descriptor.ts`: `electron`,
 `node:*`, any package, and any protocol's code. The main process, the loader and the renderer
-import [`builtin.ts`](builtin.ts), so an edge out of these would load a protocol's parser into
+import [`address.ts`](address.ts), so an edge out of these would load a protocol's parser into
 them. Nothing here imports [`src/main/`](../main/) beyond type-only imports;
 [`src/main/verifier/`](../main/verifier/) is the shell's side, and talks to the verifier host only
 over its message protocol.
@@ -49,9 +49,8 @@ over its message protocol.
    claiming integration under its name), else its own protocol's; the screen words itself again when a scheme is learned
    while it shows. A protocol that words no screen (a namespace an installed integration brought) shows a plain
    "Loading".
-3. **Its entry in [`builtin.ts`](builtin.ts).** From there the shell routes, shows and
-   canonicalises it everywhere: address bar, omnibox, links, consent dialogs, the certificate
-   check and the resolver rules.
+3. **Its place in the address table.** `ADDRESSES` of [`address.ts`](address.ts), the one table the shell routes and shows
+   addresses by, is built with no descriptor: a scheme reaches it as an integration's claim (below).
 4. **Its providers in [`verifier-host/protocols.ts`](verifier-host/protocols.ts)**, through
    `defineProtocol`, with the one way each may reach the network (`verifier-host/egress.ts`).
 5. **Its rows**, which are how a protocol loads anything at all: `defineProtocol`'s
@@ -74,7 +73,7 @@ and its row is the one that serves the scheme once it is active and not turned o
 it, and nothing in the browser tells its scheme from a built-in one:
 
 1. **The scheme** is claimed from the registry's rows by `claimedSchemes` ([`src/integrations/claimed-schemes.ts`](../integrations/claimed-schemes.ts)),
-   one active row per scheme, and `src/main/verifier/scheme-claims.ts` hands it to `BUILTIN_ADDRESSES.claimSchemes`
+   one active row per scheme, and `src/main/verifier/scheme-claims.ts` hands it to `ADDRESSES.claimSchemes`
    and to the verifier host (`protocol-schemes`). A scheme a descriptor serves, one the browser or the internet keeps
    (`isFixedReservedScheme`) and one that cannot be a host label are never claimed.
 2. **Its address** is then typed, linked, shown, recorded in history and worded on the loading screen exactly as a

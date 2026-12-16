@@ -56,7 +56,7 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     const linked = page.locator('a.pwo-irow.linked')
     expect(await linked.count()).toBeGreaterThan(1)
     for (const href of await linked.evaluateAll((rows) => rows.map((row) => row.getAttribute('href') ?? ''))) expect(href).toMatch(/^\/integrations\/entry\/./)
-    // The IPFS protocol is the package's own integration, a row like the rest: no member of it is the unlinked "Always on" line of a protocol that has no row (package-always-on.test.ts holds that case).
+    // The IPFS protocol is the package's own integration, a row like the rest: no member of it is the unlinked "Always on" line of a protocol that has no row.
     expect(await page.locator('div.pwo-irow').count()).toBe(0)
     expect(await page.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).toContain('Read-only here')
     expect(await page.locator('.pwo-card .switch').count()).toBe(0)

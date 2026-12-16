@@ -6,7 +6,6 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { addableUrl } from '../../integrations/catalogue-feed.js'
 import { isPackageName } from '../../integrations/package-name.js'
 import { PACKAGE_LIMITS } from '../../contracts/index.js'
-import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { LevelFact } from './entry-detail.js'
 import type { MarkFacts } from './integration-marks.js'
 import { withBuiltInRows } from './installed-icons.js'
@@ -28,7 +27,7 @@ export interface CarrierRef { readonly origin: string }
 
 /** What the Integrations domain is given for the packages. */
 export interface PackageCommandDeps {
-  /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
+  /** What the shelf of packages and a package's Info page read: the names the sites hold and the pictures. Without it they are unavailable. */
   readonly packages?: PackageFacts
   /** Adds the extension the declaration `id` of `carrier` carries, asking the install question in the tab that asked. Without it no Info page offers Add. */
   readonly addCarried?: (carrier: CarrierRef, id: string, caller: InternalCaller) => Promise<DomainReply>
@@ -37,8 +36,6 @@ export interface PackageCommandDeps {
 /** What the shelf and the Info page read of the browser; without it they have none. */
 export interface PackageFacts {
   readonly names: Pick<PackageNames, 'of' | 'list'>
-  /** The protocols the browser serves without a row (`BUILTIN_PROTOCOLS`). */
-  readonly protocols: readonly Pick<ProtocolDescriptor, 'id' | 'schemes' | 'topLevelDomains'>[]
   /** The pictures of the installed packages, vetted from the files their sites pinned. Without it a package is drawn with its tile. */
   readonly picturesFor?: InstalledIcons['picturesFor']
   /** The catalogue entries that offer the package `name`, from the feeds already read. Without it a package nothing installed holds has no candidates. */
@@ -144,7 +141,7 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     const { markOf, folderName } = extras
     // A private window adds no packet and draws no package that holds nothing, as it never did: only a package with a row there is one.
     const listed = service.privateSession ? undefined : facts.listed?.()
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }), ...(facts.carried === undefined ? {} : { carried: facts.carried }), ...(listed === undefined ? {} : { listed }) })
+    return packagesOf({ entries: service.entries(), names: facts.names, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }), ...(facts.carried === undefined ? {} : { carried: facts.carried }), ...(listed === undefined ? {} : { listed }) })
   }
 
   async function pictureReply (request: Request): Promise<PackagePictureReply> {

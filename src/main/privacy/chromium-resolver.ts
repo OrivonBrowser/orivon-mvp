@@ -8,7 +8,7 @@ import { isIP } from 'node:net'
 import { fail } from '../../broker/errors.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress, OrivonError } from '../../contracts/index.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import { isFoundName } from '../route/found-names.js'
@@ -72,7 +72,7 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: Ch
     // Asking Chromium would tell its resolver which name the person's proxy or tunnel integration was found to resolve the app means.
     if (found(host)) throw refuseFound(host)
     // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
-    if (BUILTIN_ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
+    if (ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
     let answers: LookupAddress[]
     try {
       answers = answersOf((await resolveHost(host)).endpoints)

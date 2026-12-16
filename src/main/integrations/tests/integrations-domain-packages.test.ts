@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -25,7 +24,7 @@ function domainOver (made: IntegrationsService, scoreOf?: (origin: string) => Pr
   return integrationsDomain({
     service: made,
     modules: [],
-    packages: { names, protocols: BUILTIN_PROTOCOLS },
+    packages: { names },
     ...(scoreOf === undefined ? {} : { detail: { scoreOf } as never })
   })
 }

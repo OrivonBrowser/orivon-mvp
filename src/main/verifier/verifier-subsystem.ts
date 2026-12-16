@@ -11,7 +11,7 @@ import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SiteIds } from './site-ids.js'
@@ -342,7 +342,7 @@ export const verifierSubsystem: Subsystem = {
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
     hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
-    BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
+    ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks) })

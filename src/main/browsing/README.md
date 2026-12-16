@@ -25,7 +25,7 @@ a path string.
 (`writeFileAtomicAsync`, `bookmarks.ts`'s own write), [`../../trust/`](../../trust/),
 [`../../loader/electron/resolve.ts`](../../loader/electron/resolve.ts),
 [`../integrations/builtins/scores.ts`](../integrations/builtins/scores.ts) (`scoreSourcesOf`, which marks a source `listed` when its row's origin is one the build's list pairs with a package, by which `mixed-score-client.ts` tells such a provider apart and shows it by the name it publishes),
-[`../../protocols/builtin.ts`](../../protocols/builtin.ts),
+[`../../protocols/address.ts`](../../protocols/address.ts),
 [`../../wallet/eth/code-shape.ts`](../../wallet/eth/code-shape.ts) (the hash of a code's shape, for `contract-copy-read.ts`), [`../standards/routed-proven-read.ts`](../standards/routed-proven-read.ts) (the type of a proven read, which `contract-copy-read.ts` is handed, and which network a chain number is),
 [`../../standards/content-id.ts`](../../standards/content-id.ts) (`canonicalContentId`, `site-trust.ts` and `page-score-lookup.ts`), [`../../protocols/verifier-host/protocol.ts`](../../protocols/verifier-host/protocol.ts) (`PROTOCOL_WRITTEN_NAME`, the shape of a name a row is asked about, `scheme-content.ts`) and [`../../standards/record-type.ts`](../../standards/record-type.ts) (`matchIdentifier`, `shown-name.ts`),
 `../../broker/transport/token-bucket.ts` and `../../broker/errors.ts`

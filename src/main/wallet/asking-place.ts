@@ -5,7 +5,7 @@
 // tab to ask on, and is asked on the wallet's page instead.
 import { AGENT_ORIGIN } from '../../builtin-agent/declaration.js'
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { AGENT_SHOWN } from '../builtin-agent/shown-origin.js'
@@ -87,7 +87,7 @@ export function originOf (principal: string): string | undefined {
 const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
 
 /** A site as the address bar spells it (`ipfs://name` for a name served from an IPFS record). The sheet only names the site: the place, the grants and every decision keep the origin. */
-const shown = (origin: string): string => BUILTIN_ADDRESSES.displayOrigin(origin)
+const shown = (origin: string): string => ADDRESSES.displayOrigin(origin)
 
 function integrationLabel (principal: string): string {
   const origin = originOf(principal)

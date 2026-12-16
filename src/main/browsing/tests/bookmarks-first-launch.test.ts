@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { BookmarkStore } from '../bookmarks.js'
 import { defaultBookmarks, defaultBookmarksWhenServed, DEFAULT_BOOKMARKS } from '../../default-profile/default-profile.js'
@@ -18,10 +18,10 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'bookmarks-first-launch-'))
   file = join(dir, 'bookmarks.json')
   // The default bar names `.eth` sites by `ipfs://`: the address is kept at the name's own origin while the IPFS package claims the scheme and a name resolver of `.eth` is on the integration path.
-  BUILTIN_ADDRESSES.claimSchemes(ipfsClaims())
+  ADDRESSES.claimSchemes(ipfsClaims())
   routeDomains('eth')
 })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
+afterEach(async () => { await rm(dir, { recursive: true, force: true }); ADDRESSES.claimSchemes([]); routeNothing() })
 
 const seed = [{ kind: 'url' as const, title: 'One', url: 'https://one.example/' }, { kind: 'url' as const, title: 'Two', url: 'https://two.example/' }]
 const storeWith = (firstLaunch?: () => typeof seed): BookmarkStore => new BookmarkStore(file, randomId, Date.now, firstLaunch)
@@ -80,16 +80,16 @@ describe('the bookmarks a new profile starts with', () => {
     const later = async (ms: number, then: () => void): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }); then() }
 
     it('are kept, all five in order, once the IPFS package has claimed its scheme: the store waits for the claim', async () => {
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
       const store = new BookmarkStore(file, randomId, Date.now, () => defaultBookmarksWhenServed(REAL_DEFAULT_PROFILE, served, 5000, 5))
       const loading = store.load()
-      await later(60, () => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
+      await later(60, () => { ADDRESSES.claimSchemes(ipfsClaims()) })
       await loading
       expect(store.getAll().map((page) => page.url)).toEqual(KEPT)
     })
 
     it('that are never served in time are left out, and the rest are kept: the start goes on', async () => {
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
       const store = new BookmarkStore(file, randomId, Date.now, () => defaultBookmarksWhenServed(REAL_DEFAULT_PROFILE, served, 40, 5))
       await store.load()
       expect(store.getAll().map((page) => page.url)).toEqual(['https://app.uniswap.org/', 'https://web3compass.net/'])

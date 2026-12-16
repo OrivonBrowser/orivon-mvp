@@ -3,7 +3,7 @@
 // they are called, so the order of this entry in `subsystems.ts` decides nothing.
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
-import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { liveInstallId } from '../../telemetry/runner.js'
 import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
@@ -30,9 +30,8 @@ export const browserReadsSubsystem: Subsystem = {
             of: (origin) => ctx.integrationInstall?.packageNames.of(origin),
             list: () => ctx.integrationInstall?.packageNames.list() ?? []
           },
-          protocols: BUILTIN_PROTOCOLS,
           pinOf: async (origin) => parsePinRecord(await bundles.readPin(origin).catch(() => undefined)),
-          claims: BUILTIN_ADDRESSES.claimedSchemes(),
+          claims: ADDRESSES.claimedSchemes(),
           shippedSites: new Set((ctx.preinstalledAdds ?? []).flatMap((add) => offeringSite({ origin: add.origin }) ?? []))
         })
       }

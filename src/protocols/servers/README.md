@@ -12,7 +12,7 @@ re-check and the egress policy share.
 [`log-window.ts`](log-window.ts) holds the widest range of blocks one log query of a server may name, the one number the answer that refuses a wider range as `limit` and a reader that pages old history by it both go by.
 
 **What it depends on.** [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the classification of an address
-literal), [`../builtin.ts`](../builtin.ts) (the hosts the verifier serves) and [`../reserved-names.ts`](../reserved-names.ts)
+literal), [`../address.ts`](../address.ts) (the hosts the verifier serves) and [`../reserved-names.ts`](../reserved-names.ts)
 (the home-network suffixes).
 
 **What it must never import.** `electron`, `node:*`, any package, anything under [`src/main/`](../../main/), and any

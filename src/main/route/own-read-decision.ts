@@ -4,7 +4,7 @@
 // to now. Every caller of `asOwnRead` waits here first. Electron-free over the gate it is handed.
 
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { canBeDecided } from '../verifier/decision-gate.js'
 import type { DecisionGate } from '../verifier/decision-gate.js'
@@ -23,7 +23,7 @@ export function createOwnReadDecider (gate: Pick<DecisionGate, 'settle'>, fronte
     const host = new URL(url).hostname
     const target = session ?? defaultSession()
     if (!canBeDecided(host) || !fronted(target)) return
-    await gate.settle(target, host, () => BUILTIN_ADDRESSES.mayCarryOwnRead(host) || NAME_ROUTER.answeredByAThirdParty(host) ? true : undefined)
+    await gate.settle(target, host, () => ADDRESSES.mayCarryOwnRead(host) || NAME_ROUTER.answeredByAThirdParty(host) ? true : undefined)
   }
 }
 

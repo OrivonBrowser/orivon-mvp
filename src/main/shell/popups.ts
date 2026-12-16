@@ -6,7 +6,7 @@
 import { WebContentsView } from 'electron'
 import type { HandlerDetails, LoadURLOptions, WebContents, WebPreferences, WindowOpenHandlerResponse } from 'electron'
 import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { readableScheme } from '../sessions/external-links.js'
@@ -62,7 +62,7 @@ export function routePopup (
   // a fresh tab in any session would load nothing.
   if (details.url.startsWith('blob:')) return blobMintedByOpener(details.url, opener) ? 'adopt' : 'new-tab'
   // Chromium cannot load a protocol's address itself; only a new tab turns it into the URL serving it.
-  if (seversOpener(details.features) || BUILTIN_ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
+  if (seversOpener(details.features) || ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
   // A granted or cache-served origin popped open from a DIFFERENT origin
   // keeps no opener link, whatever session the two happen to share --
   // a grant alone puts no app in its own partition (ADR-0044), so

@@ -51,7 +51,7 @@ a document is fixed for its life, so only the session can be wrong.
 [`../../broker/`](../../broker/) (`grants/origin-hash.ts`, `grants/node-ledger-storage.ts`'s
 `writeFileAtomic`, `policy/origin.ts`, `policy/address.ts`, `broker-contracts.ts` types),
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts),
-[`../../protocols/builtin.ts`](../../protocols/builtin.ts), [`../shell/`](../shell/) (the native
+[`../../protocols/address.ts`](../../protocols/address.ts), [`../shell/`](../shell/) (the native
 question `external-link-prompt.ts`; `showing-window.ts`;
 `exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies), [`../local-files/`](../local-files/)'s `partition.ts`, the
 top-level `registry.ts`. Only `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`,

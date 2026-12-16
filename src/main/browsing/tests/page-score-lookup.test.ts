@@ -10,7 +10,7 @@ import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { ownContentOfAddressHost, spellingOfThePackages } from './scheme-spelling.test-helpers.js'
 import type { Spelling } from './scheme-spelling.test-helpers.js'
@@ -176,7 +176,7 @@ describe('createPageScoreLookup', () => {
     const OPEN: SchemeClaim = { scheme: 'open', followsNames: false, by: { row: 'ptopen001', name: 'Open' } }
 
     it('answers level null for each, and asks the integration nothing', async () => {
-      BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes(), SCOPED, OPEN])
+      ADDRESSES.claimSchemes([...ADDRESSES.claimedSchemes(), SCOPED, OPEN])
       const h = harness(provided(`cid:${CID}`, 3))
       for (const address of [`scoped://${CID}`, `scoped://${CID_V0}`, `open://${CID}`, `OPEN://${CID}`]) expect(await h.lookup.websiteScore(CALLER_A, address), address).toEqual({ provider: 'Test provider', level: null })
       expect(h.spelled).toEqual([])
@@ -236,7 +236,7 @@ describe('createPageScoreLookup', () => {
   describe('an eth:// address', () => {
     const POINTER = `0x${'0a1b2c3d4e'.repeat(4)}`
     const ETH: SchemeClaim = { scheme: 'eth', followsNames: false, identity: 'ethfs', by: { row: 'ptetheth1', name: 'EthFS' } }
-    beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes(), ETH]) })
+    beforeEach(() => { ADDRESSES.claimSchemes([...ADDRESSES.claimedSchemes(), ETH]) })
 
     it('is filed under the file\'s ethfs: identifier, counted at its own address, and reads no manifest', async () => {
       const h = harness({ ...provided(`ethfs:${POINTER.slice(2)}`, 3, ['someone.eth']) })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { FLAVOUR_ID, MAX_ORIVON_LINK, handedLinkAddresses, isOpenedFromOutside, openableOrivonLink, openableSchemeLink, parseOrivonLink } from '../orivon-link.js'
@@ -8,8 +8,8 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dm0v7zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'
 
 // A name under `.eth` opens only while a name resolver of `.eth` is on the integration path, as one of `.og` does; an ipfs:// or ipns:// address only while the IPFS package's claim is in the address table.
-beforeEach(() => { routeDomains('eth'); BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-afterEach(() => { routeNothing(); BUILTIN_ADDRESSES.claimSchemes([]) })
+beforeEach(() => { routeDomains('eth'); ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { routeNothing(); ADDRESSES.claimSchemes([]) })
 
 describe('parseOrivonLink: the forms that open something', () => {
 
@@ -258,8 +258,8 @@ describe('handedLinkAddresses', () => {
 })
 
 describe('a link of a scheme an integration serves, handed over as the computer\'s app for it', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
 
   it('opens as the same link inside an orivon:open one would, while the scheme is claimed, and is refused before and after', () => {
     expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
@@ -267,12 +267,12 @@ describe('a link of a scheme an integration serves, handed over as the computer\
     expect(openableSchemeLink('mynet://hello/page')).toBe('https://mynet.orivon/hello/page')
     expect(openableSchemeLink('MyNet://hello/page?a=b')).toBe('https://mynet.orivon/hello/page?a=b')
     expect(openableSchemeLink('mynet://0xabc:1/page')).toBe(openableOrivonLink('orivon:open?u=mynet://0xabc:1/page')?.url)
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
   })
 
   it('is refused for a scheme held for one site\'s pages alone, and for every scheme nothing serves', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
     expect(isOpenedFromOutside('mynet')).toBe(false)
     expect(openableSchemeLink('mynet://hello/page')).toBeUndefined()
     claim()
@@ -293,14 +293,14 @@ describe('a link of a scheme an integration serves, handed over as the computer\
     claim()
     expect(handedLinkAddresses(['--x', 'mynet://a', 'https://example.com', 'orivon:open?u=b.eth', 'mynet://c/d'])).toEqual(['https://mynet.orivon/a/', 'https://b.eth/', 'https://mynet.orivon/c/d'])
     expect(handedLinkAddresses(['mynet://a', 'mynet://b', 'mynet://c'], 2)).toEqual(['https://mynet.orivon/a/', 'https://mynet.orivon/b/'])
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(handedLinkAddresses(['mynet://a'])).toEqual([])
   })
 })
 
 describe('an orivon:open link that names a scheme an integration claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
 
   it('opens while the scheme is claimed, with a qualifier of digits, and is refused before and after', () => {
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
@@ -308,12 +308,12 @@ describe('an orivon:open link that names a scheme an integration claims', () => 
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ target: 'mynet://hello/page' })
     expect(parseOrivonLink('orivon:open?u=mynet://0xabc:1/page')).toEqual({ target: 'mynet://0xabc:1/page' })
     expect(openableOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ url: 'https://mynet.orivon/hello/page' })
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
   })
 
   it('is refused while the scheme is claimed only for the pages one site opens, which no link from outside the browser may reach', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
     expect(parseOrivonLink('orivon:open?u=mynet://0xabc:1/page')).toBeUndefined()
     expect(openableOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
@@ -337,10 +337,10 @@ describe('an orivon:open link that names a scheme an integration claims', () => 
   })
 
   it('reads no scheme of the IPFS package while its claim is gone, or held for one site\'s pages alone, as it reads no other', () => {
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(parseOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
     expect(parseOrivonLink(`orivon:open?u=ipns://${KEY}`)).toBeUndefined()
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
     expect(parseOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
     expect(openableOrivonLink(`orivon:open?u=ipfs://${CID}`)).toBeUndefined()
   })

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
 import { isReservedOrigin } from '../../../integrations/reserved-origin.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
@@ -59,11 +58,6 @@ describe('the packages this build ships', () => {
     for (const each of BUILTIN_PACKAGES) if (each.origin !== undefined) expect(isReservedOrigin(each.origin), each.name).toBe(true)
   })
 
-  it('stand for each protocol of the build in exactly one package, and for no other', () => {
-    const standing = BUILTIN_PACKAGES.flatMap((each) => each.protocols ?? [])
-    expect([...standing].sort()).toEqual(BUILTIN_PROTOCOLS.map((protocol) => protocol.id).sort())
-  })
-
   it('give a page of their own to the wallet and to no other: the IPFS and Swarm packages\' pages are the ones their own manifests name', () => {
     expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.wallet'])
   })
@@ -84,7 +78,6 @@ describe('the packages this build ships', () => {
     // EthFS is a package of its own made by its packet: core describes no row of it, so no card is left for it here.
     expect(of('builtin:ethfs')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethfs')).toBe(false)
-    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 
   it('put the rows the brief names where it says', () => {

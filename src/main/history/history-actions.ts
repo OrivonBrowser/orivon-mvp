@@ -1,6 +1,6 @@
 // What the History page asks for by the id of a row it shows: open it, copy it, bring back a closed tab. The page
 // never names an address, so none is ever opened on its say-so; each is read from the history here.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { sanitizeBrowserUrl } from '../browsing/local-file-input.js'
 import type { CommandBus } from '../shortcuts/command-bus.js'
 import type { ClosedEntry, ClosedStack } from '../session-restore/closed-stack.js'
@@ -60,7 +60,7 @@ function closedRow (entry: ClosedEntry, icons: Readonly<Record<string, string>>)
     const first = tabs[0]
     return { id: entry.id, kind: 'window', title: '', address: tabs.slice(0, 3).map((tab) => tab.title || tab.url).join(', '), tabs: tabs.length, at: entry.at, favicon: icons[faviconHost(first?.url ?? '') ?? ''] ?? null }
   }
-  const address = BUILTIN_ADDRESSES.displayUrl(entry.tab.url)
+  const address = ADDRESSES.displayUrl(entry.tab.url)
   return { id: entry.id, kind: 'tab', title: entry.tab.title, address, tabs: 1, at: entry.at, favicon: icons[faviconHost(address) ?? ''] ?? null }
 }
 
@@ -85,7 +85,7 @@ export function handleHistoryAction (request: { type?: unknown, id?: unknown, id
     }
     case 'closed': {
       const entries = deps.closedTabs.list().slice(0, MAX_CLOSED_ROWS)
-      const hosts = entries.flatMap((entry) => faviconHost(entry.kind === 'tab' ? BUILTIN_ADDRESSES.displayUrl(entry.tab.url) : entry.window.tabs[0]?.url ?? '') ?? [])
+      const hosts = entries.flatMap((entry) => faviconHost(entry.kind === 'tab' ? ADDRESSES.displayUrl(entry.tab.url) : entry.window.tabs[0]?.url ?? '') ?? [])
       const icons = history.faviconsFor(hosts)
       return { rows: entries.map((entry) => closedRow(entry, icons)) }
     }

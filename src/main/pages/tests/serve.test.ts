@@ -102,10 +102,10 @@ describe('createInternalHandler', () => {
     const withRoot = createInternalHandler({ rendererRoot: ROOT, devServerUrl: 'http://localhost:5173', readFile, fetchDev, devFsRoots })
     const withoutRoot = handler('http://localhost:5173', fetchDev)
 
-    expect((await get(withRoot, `orivon://settings/@fs${projectRoot}/src/protocols/builtin.ts`)).status).toBe(200)
-    expect(fetchDev).toHaveBeenLastCalledWith(`http://localhost:5173/@fs${projectRoot}/src/protocols/builtin.ts`, undefined)
+    expect((await get(withRoot, `orivon://settings/@fs${projectRoot}/src/protocols/address.ts`)).status).toBe(200)
+    expect(fetchDev).toHaveBeenLastCalledWith(`http://localhost:5173/@fs${projectRoot}/src/protocols/address.ts`, undefined)
     expect((await get(withRoot, `orivon://settings/@fs${projectRoot}/package.json`)).status).toBe(404)
-    expect((await get(withoutRoot, `orivon://settings/@fs${projectRoot}/src/protocols/builtin.ts`)).status).toBe(404)
+    expect((await get(withoutRoot, `orivon://settings/@fs${projectRoot}/src/protocols/address.ts`)).status).toBe(404)
   })
 })
 

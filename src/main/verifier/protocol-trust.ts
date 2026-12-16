@@ -11,7 +11,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { ClaimSource } from './claim-source.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { sourceCapFrom } from '../browsing/site-trust.js'
@@ -38,7 +38,7 @@ export function protocolRowsOf (sources: readonly ClaimSource[], grantOf: (princ
     // A row a protocol brought loads through that protocol: a page it served is as rated as the integration that read it, under the identity of the integration's own row.
     const reader = declaredRowReaderOf(sources, handle)
     if (reader !== undefined) return { identity: identityOfEntry(reader, grantOf) }
-    const scheme = BUILTIN_ADDRESSES.claimedSchemes().find((claim) => claim.by.row === handle)?.scheme
+    const scheme = ADDRESSES.claimedSchemes().find((claim) => claim.by.row === handle)?.scheme
     if (scheme === undefined) return undefined
     const entry = protocolEntryOf(sources, handle, scheme)
     return { identity: entry === undefined ? scoped?.(handle) : identityOfEntry(entry, grantOf) }
@@ -83,7 +83,7 @@ export interface ProtocolCap {
   readonly settle: (origin: string, waitMs: number, row?: string) => Promise<void>
 }
 
-export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores | undefined, addresses: Pick<ProtocolAddresses, 'integrationHost'> = BUILTIN_ADDRESSES): ProtocolCap {
+export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores | undefined, addresses: Pick<ProtocolAddresses, 'integrationHost'> = ADDRESSES): ProtocolCap {
   const claimOf = (origin: string): SchemeClaim | undefined => {
     if (!URL.canParse(origin)) return undefined
     const url = new URL(origin)

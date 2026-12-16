@@ -6,7 +6,7 @@
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
 import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
 import { dnslinkTypeOf, readDefault, readText } from '../../standards/record-reading.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { dnsNameOf } from '../../protocols/resolution/record-address.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { MAX_POINTER_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
@@ -63,7 +63,7 @@ const namespaceOf = (name: string): string => name.slice(name.lastIndexOf('.'))
 /** Where an origin served under a protocol's address leads, or undefined for any other origin. */
 function servedOf (origin: string): { readonly namespace: string, readonly name: string } | undefined {
   try {
-    return BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)
+    return ADDRESSES.servedName(new URL(origin).hostname)
   } catch {
     return undefined
   }
@@ -71,12 +71,12 @@ function servedOf (origin: string): { readonly namespace: string, readonly name:
 
 /** The claim of the scheme whose namespace is `namespace` (`<scheme>:`), or undefined for a namespace no integration claims now. */
 function claimOf (namespace: string): SchemeClaim | undefined {
-  return BUILTIN_ADDRESSES.claimedSchemes().find((claim) => `${claim.scheme}:` === namespace)
+  return ADDRESSES.claimedSchemes().find((claim) => `${claim.scheme}:` === namespace)
 }
 
 /** The DNS name `name` is under `claim`, which is read through its DNSLink, or undefined for any other name. */
 function dnsNameUnder (claim: SchemeClaim, name: string): string | undefined {
-  const record = dnsRecordOf(BUILTIN_ADDRESSES, claim, name)
+  const record = dnsRecordOf(ADDRESSES, claim, name)
   return record === undefined ? undefined : dnsNameOf(record)
 }
 

@@ -113,8 +113,8 @@ and chrome.tabs' own host-access checks, and `site-reach.ts` uses for a person's
 [`../shell/window.ts`](../shell/window.ts)'s `createShellWindow`,
 [`../shell/shell-services.ts`](../shell/shell-services.ts)'s `ShellServices` type and
 [`../registry.ts`](../registry.ts)'s `Subsystem`/`SubsystemContext` types and
-`publishExtensions`, [`../../protocols/builtin.ts`](../../protocols/builtin.ts)'s
-`BUILTIN_ADDRESSES`, and two vendored libraries.
+`publishExtensions`, [`../../protocols/address.ts`](../../protocols/address.ts)'s
+`ADDRESSES`, and two vendored libraries.
 [`vendor/electron-chrome-web-store`](../../../vendor/electron-chrome-web-store): `id.ts`, and, for
 the store, `index.ts`, `installer.ts` and `types.ts`, whose `UPSTREAM.md` says how patch 4 routes
 every install through Orivon's own path. `vendor/electron-chrome-extensions`: reached by

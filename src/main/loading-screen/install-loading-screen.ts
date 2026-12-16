@@ -1,5 +1,5 @@
 // Watches every tab for a navigation to an address whose protocol has a loading screen (loading-screen-watch.ts).
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { loadRouteOf } from '../verifier/verifier-subsystem.js'
 import { originOf } from '../verifier/partition.js'
@@ -13,7 +13,7 @@ export const installLoadingScreen: ShellInstaller = {
     const deps: LoadingScreenDeps = {
       findTab: (contents) => services.windows.findTab(contents),
       ask: requestSlot,
-      screenFor: (url) => BUILTIN_ADDRESSES.loadingScreenFor(url),
+      screenFor: (url) => ADDRESSES.loadingScreenFor(url),
       prewarm: (window) => { window.overlays.prewarm(LOADING_SCREEN_OVERLAY) },
       routeOf: (url, contents) => { const origin = originOf(url); return origin === undefined ? 'direct' : loadRouteOf(origin, contents.id) },
       claimed: isCoverClaimed

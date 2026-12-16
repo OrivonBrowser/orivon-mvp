@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import type { Grant } from '../../../contracts/index.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
 import { LoadChoicesStore } from '../load-choices.js'
@@ -44,12 +44,12 @@ beforeEach(() => { provenance.mockReset(); hold = undefined; askLoadsAbout(async
 afterEach(() => {
   for (const page of live.values()) page.emit('destroyed')
   live.clear()
-  BUILTIN_ADDRESSES.claimSchemes([])
+  ADDRESSES.claimSchemes([])
 })
 
 describe('how a grant given on a page a protocol integration served is recorded', () => {
   it('is checked while the integration that served the document is judged Web3, and unchecked-https while its cap binds', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const page = opened(`${PAGE}/`, 'unchecked-https')
     const lowers = vi.fn(async (): Promise<boolean> => false)
     hold = { lowers }
@@ -59,9 +59,9 @@ describe('how a grant given on a page a protocol integration served is recorded'
   })
 
   it('asks about the integration that served the tab\'s document, not the one the scheme names by now', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const page = opened(`${PAGE}/`, 'unchecked-https')
-    BUILTIN_ADDRESSES.claimSchemes([claim(NEW_ROW)])
+    ADDRESSES.claimSchemes([claim(NEW_ROW)])
     const lowers = vi.fn(async (_origin: string, row: string) => row === NEW_ROW ? false : true)
     hold = { lowers }
     expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
@@ -77,7 +77,7 @@ describe('how a grant given on a page a protocol integration served is recorded'
   })
 
   it('leaves a page no claimed scheme serves, and a browser with no hold yet, as the load said', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const page = opened(`${PAGE}/`, 'unchecked-https')
     hold = { lowers: async () => undefined }
     expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
@@ -110,7 +110,7 @@ describe('a code grant given while the serving integration was judged Web3', () 
   }
 
   it('is asked about once the integration is no longer judged Web3, which a silent update or another row brings, and not before', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const grants: CodeGrant[] = []
     const { source, judge } = holdWith(grants)
     const page = opened(`${PAGE}/`, 'unchecked-https')
@@ -121,7 +121,7 @@ describe('a code grant given while the serving integration was judged Web3', () 
   })
 
   it('is not asked about again for a grant given while the integration was already unjudged: the person saw the page capped then', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const grants: CodeGrant[] = []
     const { source, judge } = holdWith(grants)
     judge(undefined)
@@ -131,7 +131,7 @@ describe('a code grant given while the serving integration was judged Web3', () 
   })
 
   it('is recorded checked for a grant given after the integration was judged though the page loaded capped, so a later load nobody checked asks about it', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const grants: CodeGrant[] = []
     const { source, judge } = holdWith(grants)
     judge(undefined)
@@ -158,7 +158,7 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
   }
 
   it('is unchecked-https while the integration is capped at the load and at the grant, and checked once the rating has risen by the grant, as a load after the rise is', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { state } = rated(true)
     const page = opened(`${PAGE}/`, 'unchecked-https')
     expect(await loadedUnderOrigin(PAGE, page.id), 'capped at the load and still capped at the grant').toBe('unchecked-https')
@@ -171,7 +171,7 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
   })
 
   it('stays checked when the rating falls after the document loaded: the record is never moved toward the waiver', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { state } = rated(false)
     const page = opened(`${PAGE}/`, 'unchecked-https')
     state.capped = true
@@ -179,10 +179,10 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
   })
 
   it('asks the integration that served the document once, when the document loads, and not again for a grant given while it was uncapped then', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { lowers } = rated(false)
     const page = opened(`${PAGE}/`, 'unchecked-https')
-    BUILTIN_ADDRESSES.claimSchemes([claim(NEW_ROW)])
+    ADDRESSES.claimSchemes([claim(NEW_ROW)])
     await loadedUnderOrigin(PAGE, page.id)
     await loadedUnderOrigin(PAGE, page.id)
     expect(lowers.mock.calls).toEqual([[PAGE, OLD_ROW]])
@@ -192,7 +192,7 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
     const { lowers } = rated(false)
     const checked = opened(`${PAGE}/`, 'checked')
     expect(await loadedUnderOrigin(PAGE, checked.id)).toBe('checked')
-    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const plain = Object.assign(new EventEmitter(), { session: SESSION, id: nextId++, isDestroyed: () => false }) as Page
     live.set(plain.id, plain)
     documentLoads.received(plain as never, `${PAGE}/`, 'unchecked-http' as never)

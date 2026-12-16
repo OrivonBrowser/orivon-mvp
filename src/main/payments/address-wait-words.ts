@@ -1,5 +1,5 @@
 // What the panel says of a payment whose address is held: while it waits for an earlier payment, and when it was told at once that a request of a site waits for the person's answer.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { RequestHold } from './executors/executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { stuckBehind } from './payment-holds.js'
@@ -28,7 +28,7 @@ export function addressWaitWords (holder: StoredPayment | undefined, holds: Hold
  * does, and the other tab when the sheet waited in a tab that was not in front. Nothing was waited for, since only the person's answer, or the Account's end, lets such a hold go.
  */
 export const requestWords = (request: RequestHold): string => {
-  const site = BUILTIN_ADDRESSES.displayOrigin(request.origin).replace(/^https?:\/\//i, '')
+  const site = ADDRESSES.displayOrigin(request.origin).replace(/^https?:\/\//i, '')
   if (request.signing === true) return `a request from ${site} is being signed by your account, so this step did not begin. Try again once it has ended`
   return `a request from ${site} was waiting for your answer${request.elsewhere ? ' in another tab' : ''}, so this step did not begin. Answer that request, then try again`
 }

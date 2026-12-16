@@ -14,7 +14,6 @@ import type { NameRecord } from '../../resolution/records.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../resolution/load-order.js'
 import type { LoadMode } from '../../resolution/load-order.js'
-import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { fakeSwarm } from '../../../packages/swarm/library/tests/swarm.test-helpers.js'
@@ -308,9 +307,9 @@ describe('startHost with the IPFS package\'s node, one store for every site', ()
 })
 
 describe('startProtocols', () => {
-  it('runs exactly the protocols the shell routes and shows, in the same order, and one more that serves no namespace', () => {
+  it('runs one protocol, that serves no namespace', () => {
     const descriptors = startProtocols(config(), deps()).protocols.map((p) => p.descriptor)
-    expect(descriptors.filter((descriptor) => descriptor.rowsOnly !== true)).toEqual(BUILTIN_PROTOCOLS)
+    expect(descriptors.filter((descriptor) => descriptor.rowsOnly !== true)).toEqual([])
     expect(descriptors.filter((descriptor) => descriptor.rowsOnly === true)).toEqual([NAMES])
   })
 

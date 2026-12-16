@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { identifierOfName, shownAt } from '../shown-name.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimIpfsAndSwarm, ipfsAndSwarmClaims } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { canonicalKey } from '../../../packages/ipfs/library/names.js'
@@ -18,7 +18,7 @@ const REFERENCE = 'ab'.repeat(32)
 describe('shownAt', () => {
   // `ipfs://`, `ipns://` and `bzz://` are served while the packages' claims are in the table.
   beforeEach(() => { claimIpfsAndSwarm() })
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('names a top-level-domain name as itself', () => {
     expect(shownAt('https://bisq.eth', undefined, false)).toEqual({ kind: 'name', name: 'bisq.eth' })
@@ -81,7 +81,7 @@ describe('shownAt', () => {
   })
 
   it('names no web3 address, which a provider cannot list, and no address of a scheme nobody claims', () => {
-    BUILTIN_ADDRESSES.claimSchemes([...ipfsAndSwarmClaims(), { scheme: 'web3', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([...ipfsAndSwarmClaims(), { scheme: 'web3', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     expect(shownAt('https://bisq-eth.web3.orivon', undefined, false)).toEqual({ kind: 'unnamed' })
     expect(shownAt('https://bisq-eth.web3.orivon', 'address:web3://bisq.eth', false)).toEqual({ kind: 'own-address' })
     expect(shownAt('https://bisq-eth.nobody.orivon', 'address:nobody://bisq.eth', false)).toEqual({ kind: 'unnamed' })
@@ -105,8 +105,8 @@ describe('shownAt', () => {
 })
 
 describe('shownAt, for a page an integration serves for a scheme it claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
 
   it('is the own address when the identifier judged is the one that address is filed under', () => {
     claim()
@@ -115,7 +115,7 @@ describe('shownAt, for a page an integration serves for a scheme it claims', () 
   })
 
   it('is the own address, for a scheme whose integration declares a content-id record type, when the identifier judged is the CID the address names', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const cid = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
     const other = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     expect(shownAt(`https://${cid}.fixproto.orivon`, `cid:${cid}`, false)).toEqual({ kind: 'own-address' })
@@ -124,7 +124,7 @@ describe('shownAt, for a page an integration serves for a scheme it claims', () 
   })
 
   it('is the own address, for a scheme whose integration declares an identity, when the identifier judged is the identity its mount reports for the name', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, identity: 'ethfs', by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, identity: 'ethfs', by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const pointer = 'ab'.repeat(20)
     expect(shownAt(`https://0x${pointer}.fixproto.orivon`, `ethfs:${pointer}`, false)).toEqual({ kind: 'own-address' })
     expect(shownAt(`https://0x${pointer}.fixproto.orivon`, `address:fixproto://0x${pointer}`, false)).toEqual({ kind: 'unnamed' })

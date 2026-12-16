@@ -1,7 +1,7 @@
 // The address a link or a redirect loads at: shared by a tab's handlers and `orivon.fetch`, so a change in what an address loads at reaches both.
 // Imports no `electron`.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 /** What `loadTarget` decided: `served` is the https address a protocol serves a scheme address at, `gateway` the address that replaces a gateway's, `as-written` the address unchanged. */
 export interface LoadTarget {
@@ -14,7 +14,7 @@ export interface LoadTarget {
  * to `gateway`, the address of the name a gateway's copy opens as (`gatewayTarget` in `../name-gateways/gateway-address.ts`). With no `gateway` an address that is not a scheme address loads as written.
  */
 export function loadTarget (url: string, gateway?: (url: string) => string | undefined): LoadTarget {
-  const served = BUILTIN_ADDRESSES.servedUrl(url)
+  const served = ADDRESSES.servedUrl(url)
   if (served !== undefined) return { url: served, by: 'served' }
   const replacement = gateway?.(url)
   if (replacement !== undefined) return { url: replacement, by: 'gateway' }

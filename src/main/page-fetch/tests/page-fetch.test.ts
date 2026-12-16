@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER, FETCH_PARTITION_HEADER, FETCH_SECRET } from '../../../loader/fetch/content-root.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { errorPageHeaders } from '../../../protocols/verifier-host/serve/error-pages.js'
 import { profilePartitionFor } from '../../route/site-partition.js'
@@ -23,7 +23,7 @@ afterEach(() => {
   NAME_ROUTER.setGroups([])
   release?.()
   release = undefined
-  BUILTIN_ADDRESSES.claimSchemes([])
+  ADDRESSES.claimSchemes([])
   vi.useRealTimers()
 })
 
@@ -131,7 +131,7 @@ describe('a name the verifier answers', () => {
   it('answers an ipfs address checked, shown as the page wrote it, though the scheme endpoint redirected it to the name\'s canonical origin', async () => {
     // The IPFS package's rows claim `ipfs`, as in a running browser.
     release = claimPackageSchemes(IPFS_DECLARATION)
-    const canonical = `${BUILTIN_ADDRESSES.originFor('ipfs', CID) ?? 'https://missing.ipfs.orivon'}/a`
+    const canonical = `${ADDRESSES.originFor('ipfs', CID) ?? 'https://missing.ipfs.orivon'}/a`
     const web = world((url) => url.startsWith('https://ipfs.orivon/') ? redirectTo(canonical, 301) : page('bytes', { headers: { [LOADED_UNDER_HEADER]: 'checked' } }))
     const result = await web.pageFetch({ input: `ipfs://${CID}/a` })
     expect(web.sent.map((sent) => sent.url)).toEqual([`https://ipfs.orivon/${CID}/a`, canonical])

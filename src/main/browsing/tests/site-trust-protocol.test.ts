@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { scoreIdOf } from '../../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { SourceCap } from '../../../trust/website-level.js'
@@ -23,7 +23,7 @@ const observed = () => buildSiteTrust(ORIGIN, null, false, undefined, undefined,
 const judged = (level: number): ProviderVerdict => ({ status: 'judged', provider: { name: 'Attila', address: 'x' }, evaluation: { id: `address:${ADDRESS}`, name: 'Hello', version: undefined, evaluated: '2026-11-12', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
 const noScore: ProviderVerdict = { status: 'no-score', provider: { name: 'Attila', address: 'x' } }
 
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('the page of an integration that serves a claimed scheme, observed', () => {
   it('is Level 2, known by its address, and no hash covers it', () => {
@@ -47,7 +47,7 @@ describe('the page of an integration that serves a claimed scheme, observed', ()
 })
 
 describe('the level of that page through the integration', () => {
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
+  const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
   const through = (verdict: ProviderVerdict, cap: SourceCap) => {
     claim()
     const trust = observed()

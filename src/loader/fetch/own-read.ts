@@ -4,7 +4,7 @@
 // this mark is the shell's own and is never handed back to it. A page cannot send the mark: it holds a secret chosen
 // at random when this process started, which only the shell and the verifier host it starts are given.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { BACKGROUND_READ_HEADER, OWN_READ_HEADER } from './content-root.js'
 import { servedByVerifier } from './verifier-origin.js'
 
@@ -29,5 +29,5 @@ export function asOwnRead (url: string, headers: Readonly<Record<string, string>
 }
 
 function mayCarryTheMark (url: string): boolean {
-  return BUILTIN_ADDRESSES.mayCarryOwnRead(new URL(url).hostname)
+  return ADDRESSES.mayCarryOwnRead(new URL(url).hostname)
 }

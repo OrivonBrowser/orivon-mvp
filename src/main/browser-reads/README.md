@@ -22,7 +22,7 @@ subsystem file reads the running browser, through the context.
 
 **What it depends on.** [`src/contracts/`](../../contracts/), [`src/broker/errors.ts`](../../broker/errors.ts), the pin type of
 [`src/broker/policy/pin.ts`](../../broker/policy/pin.ts), `isolationKeyFromUrl` of [`src/broker/policy/origin.ts`](../../broker/policy/origin.ts),
-the registry's rows of [`src/integrations/`](../../integrations/README.md), `BUILTIN_PROTOCOLS` of [`src/protocols/builtin.ts`](../../protocols/builtin.ts),
+the registry's rows of [`src/integrations/`](../../integrations/README.md), `ADDRESSES` of [`src/protocols/address.ts`](../../protocols/address.ts) (the schemes integrations claim),
 [`../integrations/`](../integrations/README.md) (`packages.ts` groups the registry's rows into packages and `bundle-folder.ts` says where the
 bundles are kept; the names a profile holds come from `ctx.integrationInstall`), the loader's pin reader of
 [`src/loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts), and [`src/telemetry/runner.ts`](../../telemetry/runner.ts) (`liveInstallId`).

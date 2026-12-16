@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { MAX_FAVICON_HOSTS, MAX_HISTORY_FAVICON_CHARS, faviconsForHosts, pageOfHost, prepareFaviconStatements, pruneHostFavicons, setHostFavicon, withFavicons } from '../history-favicons.js'
 import { migrate } from '../history-schema.js'
 import { NullHistoryStore } from '../history-store.js'
@@ -15,8 +15,8 @@ const GIF = 'data:image/gif;base64,R0lGODlhAQAB'
 const icon = (n: number): string => `data:image/png;base64,${Buffer.concat([Buffer.from('iVBORw0KGgo=', 'base64'), Buffer.from([n % 256, Math.floor(n / 256)])]).toString('base64')}`
 
 // A dweb page keeps its site's icon only while an integration serves its scheme: the IPFS package's claim here.
-beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+beforeEach(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 function database (): DatabaseSync {
   const db = new DatabaseSync(':memory:')
@@ -108,11 +108,11 @@ describe('the favicons table', () => {
     setHostFavicon(db, 'docs.eth', GIF)
     pruneHostFavicons(db)
     expect(hosts(db)).toEqual(['docs.eth'])
-    BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     setHostFavicon(db, 'hello', PNG)
     pruneHostFavicons(db)
     expect(hosts(db)).toEqual(['docs.eth', 'hello'])
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     pruneHostFavicons(db)
     expect(hosts(db)).toEqual([])
   })
@@ -125,7 +125,7 @@ describe('the favicons table', () => {
     expect(made).toBe(1)
     pruneHostFavicons(db)
     expect(prepare).toHaveBeenCalledTimes(made)
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     pruneHostFavicons(db)
     expect(prepare).toHaveBeenCalledTimes(made + 1)
   })
@@ -134,7 +134,7 @@ describe('the favicons table', () => {
     const db = database()
     prepareFaviconStatements(db)
     const prepare = vi.spyOn(db, 'prepare')
-    const claimed = vi.spyOn(BUILTIN_ADDRESSES, 'claimedSchemes')
+    const claimed = vi.spyOn(ADDRESSES, 'claimedSchemes')
     setHostFavicon(db, 'docs.eth', GIF)
     faviconsForHosts(db, ['docs.eth'])
     expect(prepare).not.toHaveBeenCalled()

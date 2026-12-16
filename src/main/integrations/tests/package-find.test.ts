@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import type { OfferedCandidate } from '../catalogue-service.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
@@ -21,7 +20,7 @@ function find (candidatesFor?: PackageFacts['candidatesFor']): (name: unknown) =
   expect(service.install(installed(nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)).ok).toBe(true)
   const names = createPackageNames({ userData: undefined })
   names.keep({ origin: PRICES, name: 'com.example.prices', title: 'Prices', info: { summary: 'Coin prices', gui: 'gui.html', description: 'Long words.' } }, () => true)
-  const { handle } = packageCommands(service, { names, protocols: BUILTIN_PROTOCOLS, ...(candidatesFor === undefined ? {} : { candidatesFor }) }, {})
+  const { handle } = packageCommands(service, { names, ...(candidatesFor === undefined ? {} : { candidatesFor }) }, {})
   return async (name) => await handle({ type: 'findPackage', name }) as FindPackageReply
 }
 

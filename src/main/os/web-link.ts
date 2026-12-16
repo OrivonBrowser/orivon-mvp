@@ -4,7 +4,7 @@
 // hosts and the claimed schemes, with no wait; an address with no such form has none, and the caller offers no item for it
 // rather than a link that goes somewhere else.
 import type { NameGateway } from '../../contracts/index.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { dnsName, isDnsLabel } from '../../protocols/resolution/dns-name.js'
 import { GATEWAY_TABLE } from '../name-gateways/gateway-table.js'
@@ -87,13 +87,13 @@ export function webLinkFor (
     if (last === ADDRESS_SUFFIX) return undefined
     const gateway = gateways(`.${last ?? ''}`)
     // A name of a namespace with no gateway in force has none, so no link another browser follows.
-    if (gateway === undefined) return BUILTIN_ADDRESSES.nameOrigin(parsed.hostname) === undefined ? text : undefined
+    if (gateway === undefined) return ADDRESSES.nameOrigin(parsed.hostname) === undefined ? text : undefined
     if (parsed.port !== '' || parsed.username !== '' || parsed.password !== '') return undefined
     const named = gatewayFor(parsed.hostname, gateways)
     return named === undefined ? undefined : httpsUrl(gatewayHost(named.name, named.gateway), parsed.pathname, parsed.search, parsed.hash)
   }
   // Only an address of a scheme an integration claims now, and only while the one in use for it lists a host for its addresses: with none, the scheme is no link another browser follows.
-  const claim = BUILTIN_ADDRESSES.claimedSchemes().find((each) => each.scheme === scheme)
+  const claim = ADDRESSES.claimedSchemes().find((each) => each.scheme === scheme)
   if (claim === undefined) return undefined
   const own = linkGateways(`${scheme}:`)
   if (own === undefined) return undefined

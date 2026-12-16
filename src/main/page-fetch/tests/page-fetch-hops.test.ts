@@ -1,7 +1,7 @@
 // The reader behind `orivon.fetch` over its redirects, its fence and its ends: how a read follows a hop in the session a tab would move to, what it refuses without telling the page why,
 // and how it ends when the page leaves, the server is silent or the connection fails (`page-fetch-world.test-helpers.ts` is the world).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { LOADED_UNDER_HEADER } from '../../../loader/fetch/content-root.js'
 import { setOwnRequests } from '../../route/own-requests.js'
@@ -23,7 +23,7 @@ afterEach(() => {
   setSiteRoutes(undefined)
   setOwnRequests(undefined)
   NAME_ROUTER.setGroups([])
-  BUILTIN_ADDRESSES.claimSchemes([])
+  ADDRESSES.claimSchemes([])
   vi.useRealTimers()
 })
 
@@ -57,7 +57,7 @@ describe('redirects', () => {
   it('does not count a scheme endpoint\'s canonical redirect, and counts any other redirect of the content', async () => {
     const same = world((url) => url === 'https://example.com/' ? redirectTo('https://vitalik.eth/') : url.endsWith('/final') ? page() : redirectTo('https://vitalik.eth/final'))
     expect((await same.pageFetch()).head.redirected).toBe(true)
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
     const canonical = world((url) => url === 'https://fixproto.orivon/hello/' ? redirectTo('https://hello.fixproto.orivon/') : page())
     const result = await canonical.pageFetch({ input: 'fixproto://hello/' })
     expect(canonical.sent.map((sent) => sent.url)).toEqual(['https://fixproto.orivon/hello/', 'https://hello.fixproto.orivon/'])

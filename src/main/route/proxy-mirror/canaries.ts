@@ -3,7 +3,7 @@
 // launch rules hold): Chromium's own answer comes from a session on the system's config, which hands a URL to any script the system
 // names, and the copy sends those names elsewhere whatever the exceptions say. Pure.
 
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 
 /** Two ordinary sites the system's rules send to the proxy or past it by scheme alone. */
 export const BASE_CANARIES: readonly string[] = ['https://example.com/', 'http://example.com/']
@@ -67,7 +67,7 @@ export function exceptionCanaries (exceptions: readonly string[], options: Canar
   const leftToComputer = options.leftToComputer ?? EVERY_HOST
   const found: string[] = []
   const misses: string[] = []
-  const usable = (url: string): boolean => !BUILTIN_ADDRESSES.onIntegrationPath(hostOf(url)) && leftToComputer(hostOf(url))
+  const usable = (url: string): boolean => !ADDRESSES.onIntegrationPath(hostOf(url)) && leftToComputer(hostOf(url))
   for (const exception of exceptions) {
     const covered = coveredBy(exception)
     if (covered === undefined || !usable(covered.hit) || found.includes(covered.hit)) continue

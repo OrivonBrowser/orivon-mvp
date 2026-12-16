@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { holdNavigation, refuseHeldNavigation } from '../navigation-hold.js'
 import { loadServedAddresses } from '../served-address.js'
@@ -97,20 +97,20 @@ describe('loadServedAddresses with a gateway', () => {
 })
 
 describe('loadServedAddresses for a scheme an integration claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('loads a link of a claimed scheme at the URL it is served at, and leaves it alone once nothing claims it', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     const { wc, go } = tab()
     expect(go('mynet://hello/page').prevented).toBe(true)
     expect(wc.loadURL).toHaveBeenCalledExactlyOnceWith('https://mynet.orivon/hello/page')
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(go('mynet://hello/page').prevented).toBe(false)
     expect(wc.loadURL).toHaveBeenCalledTimes(1)
   })
 
   it('does not load it while a question about the page is open, as for any address of a protocol', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     const { wc, go } = tab()
     const release = holdNavigation(wc)
     expect(go('mynet://hello/').prevented).toBe(true)

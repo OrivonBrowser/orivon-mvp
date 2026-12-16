@@ -1,5 +1,5 @@
 // How long a tab's icon may take to fetch. Pure: no Electron import, so favicon-fetch.ts stays importable under plain vitest.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 export const FAVICON_TIMEOUT_MS = 5_000
 /** The budget for an icon on a host the verifier serves (`<cid>.ipfs.orivon`, `.eth`): its bytes arrive block by
@@ -13,7 +13,7 @@ export const VERIFIED_FAVICON_TIMEOUT_MS = 60_000
  * bounds how long that one request is held open. */
 export function faviconTimeoutMs (url: string): number {
   try {
-    return BUILTIN_ADDRESSES.servedByVerifier(new URL(url).hostname) ? VERIFIED_FAVICON_TIMEOUT_MS : FAVICON_TIMEOUT_MS
+    return ADDRESSES.servedByVerifier(new URL(url).hostname) ? VERIFIED_FAVICON_TIMEOUT_MS : FAVICON_TIMEOUT_MS
   } catch {
     return FAVICON_TIMEOUT_MS
   }

@@ -5,7 +5,7 @@
 // The name is read as the integration spells it: a spelling in the one form a content id has is its own and asks nobody; any other is asked of the integration, which answers within its
 // deadline or the address names nothing, and what it answers is held to the same form.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { PROTOCOL_WRITTEN_NAME } from '../../protocols/verifier-host/protocol.js'
 import { identifierOfName } from './shown-name.js'
@@ -28,7 +28,7 @@ export interface SchemeContent {
 
 /** The claims whose addresses can name content outright: an identity, and not held to one site's pages. */
 function readable (): readonly (SchemeClaim & { readonly identity: string })[] {
-  return BUILTIN_ADDRESSES.claimedSchemes().filter((claim): claim is SchemeClaim & { readonly identity: string } => claim.identity !== undefined && claim.onlyFrom === undefined)
+  return ADDRESSES.claimedSchemes().filter((claim): claim is SchemeClaim & { readonly identity: string } => claim.identity !== undefined && claim.onlyFrom === undefined)
 }
 
 /**
@@ -45,7 +45,7 @@ const owner = (name: string): SchemeClaim | undefined => readable().find((claim)
 
 function contentOf (claim: SchemeClaim & { readonly identity: string }, name: string): SchemeContent | undefined {
   const identity = identifierOfName(claim.identity, name)
-  const origin = BUILTIN_ADDRESSES.originFor(claim.scheme, name)
+  const origin = ADDRESSES.originFor(claim.scheme, name)
   return identity === undefined || origin === undefined ? undefined : { scheme: claim.scheme, name, kind: identity.slice(0, identity.indexOf(':')), identity, origin }
 }
 
@@ -57,7 +57,7 @@ function contentOf (claim: SchemeClaim & { readonly identity: string }, name: st
 export async function contentOfAddress (scheme: string, name: string, partition: string, spell: SpellAddress): Promise<SchemeContent | undefined> {
   const claim = readable().find((candidate) => candidate.scheme === scheme)
   if (claim === undefined || !PROTOCOL_WRITTEN_NAME.test(name)) return undefined
-  if (claim.followsNames && BUILTIN_ADDRESSES.nameOrigin(name.toLowerCase()) !== undefined) return undefined
+  if (claim.followsNames && ADDRESSES.nameOrigin(name.toLowerCase()) !== undefined) return undefined
   const spelled = owner(name)?.scheme === scheme ? name : await spell(scheme, name, partition)
   return spelled === undefined ? undefined : contentOf(claim, spelled)
 }
@@ -65,5 +65,5 @@ export async function contentOfAddress (scheme: string, name: string, partition:
 /** The origin the content id `cid` (in its one spelling) is served at: that of the first claimed scheme that reads it as its own, or undefined when none does. */
 export function originOfContentId (cid: string): string | undefined {
   const claim = owner(cid)
-  return claim === undefined ? undefined : BUILTIN_ADDRESSES.originFor(claim.scheme, cid)
+  return claim === undefined ? undefined : ADDRESSES.originFor(claim.scheme, cid)
 }

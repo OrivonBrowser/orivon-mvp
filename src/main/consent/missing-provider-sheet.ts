@@ -3,7 +3,7 @@
 // learns from its call is `./code-grant-request.ts`'s and the broker's, not this file's. Pure over what it is handed,
 // so it is unit tested with fakes and no window.
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { fillTemplate, web3Engines } from '../browsing/search-engines.js'
 import { MAX_OPTIONS } from '../shell/question/question-spec.js'
 import type { QuestionOption, QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -82,7 +82,7 @@ export function lookupUrl (code: string): string | undefined {
   const engine = lookupEngine()
   if (engine === undefined) return undefined
   const address = fillTemplate(engine.template, code)
-  return BUILTIN_ADDRESSES.servedUrl(address) ?? address
+  return ADDRESSES.servedUrl(address) ?? address
 }
 
 const titleLine = (site: string | undefined, title: string, code: string): string =>

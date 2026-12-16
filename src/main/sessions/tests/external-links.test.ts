@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, readableScheme, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
@@ -310,14 +310,14 @@ describe('isHandableScheme', () => {
 })
 
 describe('isHandableScheme and askableScheme for a scheme an integration claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('say a claimed scheme opens in the browser and no other program, and say the scheme is free again once nothing claims it', () => {
     expect(isHandableScheme('mynet')).toBe(true)
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     expect(isHandableScheme('mynet')).toBe(false)
     expect(askableScheme('mynet://hello/')).toBeNull()
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(isHandableScheme('mynet')).toBe(true)
     expect(askableScheme('mynet://hello/')).toBe('mynet')
   })

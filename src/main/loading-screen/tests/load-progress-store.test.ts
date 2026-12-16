@@ -8,7 +8,7 @@ import { ethOnTheIntegrationPath, noNamesOnThePath, packetRowId } from '../../in
 import { IPFS_DECLARATION, IPFS_DECLARATION_ID } from '../../../packages/ipfs/integration/declaration.js'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { IPFS_ORIGIN } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 
 /** The ids of the rows the packets of the build add: the `.eth` resolver's is one, and the IPFS reader's. */
 const LISTED_ID = packetRowId({ address: 'names.example' }, 'resolver')
@@ -16,8 +16,8 @@ const IPFS_ID = `${IPFS_ORIGIN}#${IPFS_DECLARATION_ID}`
 const LISTED = new Set([LISTED_ID, IPFS_ID])
 
 // A host reads as a name of `.eth` once a resolver of it is on the integration path, and as a name of `ipfs:` once the reader claims the scheme, as the registry puts them in a running browser.
-beforeEach(() => { ethOnTheIntegrationPath(); BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-afterEach(() => { noNamesOnThePath(); BUILTIN_ADDRESSES.claimSchemes([]) })
+beforeEach(() => { ethOnTheIntegrationPath(); ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { noNamesOnThePath(); ADDRESSES.claimSchemes([]) })
 
 /** The registry as a browser holds it: a name resolver and the IPFS reader (a protocol row for each of its schemes) that packets of the build add, and a resolver the person added for `.sol`. */
 const REGISTRY: ReturnType<ShippedRows> = [

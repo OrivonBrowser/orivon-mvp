@@ -19,7 +19,7 @@ table this folder holds. No gateway host appears in this folder.
 take plain values and import no `electron`.
 
 **What it depends on.** [`../../contracts/`](../../contracts/) (`NameGateway`, types only);
-[`../../protocols/builtin.ts`](../../protocols/builtin.ts) and
+[`../../protocols/address.ts`](../../protocols/address.ts) and
 [`../../protocols/resolution/dns-name.ts`](../../protocols/resolution/dns-name.ts) (`gateway-address.ts`: which names the browser
 serves in the gateway's namespace); [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts) (the default for which names load over plain
 http, a developer-mode name) and [`../verifier/verifier-access.ts`](../verifier/verifier-access.ts) (the default for whether the

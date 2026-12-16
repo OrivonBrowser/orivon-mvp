@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
@@ -43,7 +42,7 @@ const pins = (held: Record<string, PinFacts>): ((origin: string) => Promise<PinF
 async function listOf (service: IntegrationsService, records: readonly PackageRecord[], held: Record<string, PinFacts> = {}, claims: readonly SchemeClaim[] = CLAIMS, shippedSites: ReadonlySet<string> = new Set()) {
   const names = createPackageNames({ userData: undefined })
   for (const record of records) names.keep(record, () => true)
-  return await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: pins(held), claims, shippedSites })
+  return await listInstalled({ entries: service.entries(), names, pinOf: pins(held), claims, shippedSites })
 }
 
 const PRICES_RECORD: PackageRecord = { origin: PRICES, name: 'com.example.prices', title: 'Prices' }
@@ -64,7 +63,7 @@ describe('the installed list: a built-in package', () => {
   it('never asks for a pin', async () => {
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: open().entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
+    await listInstalled({ entries: open().entries(), names, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
     expect(asked).toEqual([])
   })
 })
@@ -193,7 +192,7 @@ describe('the installed list as a whole', () => {
     install(service, crypto('xmr'), 'XMR_0_1', PRICES)
     const asked: string[] = []
     const names = createPackageNames({ userData: undefined })
-    await listInstalled({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
+    await listInstalled({ entries: service.entries(), names, pinOf: async (origin) => { asked.push(origin); return null }, claims: CLAIMS, shippedSites: new Set() })
     expect(asked).toEqual([PRICES])
   })
 })

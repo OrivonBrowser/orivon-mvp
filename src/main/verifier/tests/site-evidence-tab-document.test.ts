@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { protocolScopes } from '../protocol-scopes-store.js'
@@ -25,12 +25,12 @@ function evidenceOf (answer: SiteProvenance | null, documentServedBy?: (tab: num
   return { request, evidence }
 }
 
-afterEach(() => { protocolScopes.endAll(); BUILTIN_ADDRESSES.claimSchemes([]); forgetKeptProvenance() })
+afterEach(() => { protocolScopes.endAll(); ADDRESSES.claimSchemes([]); forgetKeptProvenance() })
 
 describe('the provenance of a page whose scheme a site serves on the fly', () => {
   function scoped () {
     const scope = protocolScopes.open({ origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }, SCOPED_TAB)
-    BUILTIN_ADDRESSES.claimSchemes(protocolScopes.claims())
+    ADDRESSES.claimSchemes(protocolScopes.claims())
     return scope?.token
   }
 
@@ -61,7 +61,7 @@ describe('the provenance of a page whose scheme a site serves on the fly', () =>
 })
 
 describe('the integration a tab\'s document was served by', () => {
-  const claim = (row: string, name: string): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row, name } }]) }
+  const claim = (row: string, name: string): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row, name } }]) }
 
   it('is named by the site info of that tab, though the mount the site holds was made by the integration serving the scheme now', async () => {
     claim(JUDGED, 'Judged row')

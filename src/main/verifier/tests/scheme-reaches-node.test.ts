@@ -6,7 +6,6 @@ import type { NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { acceptedRowSources } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../packages/ipfs/main/node-rows.js'
@@ -34,7 +33,7 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ reachesNode: true })
     expect(acceptedRowSources(rows)[0]).toMatchObject({ reachesNode: true })
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entries)], addresses, () => {})
     expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).toMatchObject({ reachesNode: true })
   })
@@ -44,7 +43,7 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     const rows = rowSourcesOf(sourceOf(entries))
     expect(rows[0]).toBeDefined()
     expect(rows[0]).not.toHaveProperty('reachesNode')
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entries)], addresses, () => {})
     expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).not.toHaveProperty('reachesNode')
   })
@@ -59,7 +58,7 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     expect(main).toMatchObject({ reachesNode: true })
     expect(servers).not.toHaveProperty('reachesNode')
     // The scheme's own claim, which serves no row, is marked for the declaration as before.
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entriesOf(declaration))], addresses, () => {})
     expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).toMatchObject({ reachesNode: true })
   })

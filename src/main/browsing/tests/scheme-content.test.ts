@@ -4,7 +4,7 @@ import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { contentOfAddress, originOfContentId } from '../scheme-content.js'
 import { spellingOfThePackages } from './scheme-spelling.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
@@ -126,7 +126,7 @@ describe('contentOfAddress -- nothing widens what an address may name', () => {
   it('reads a name under a top-level domain the browser serves as that name, never as content', async () => {
     routeDomains('eth')
     const spelling = spellingOfThePackages()
-    expect(BUILTIN_ADDRESSES.nameOrigin('vitalik.eth')).toBeDefined()
+    expect(ADDRESSES.nameOrigin('vitalik.eth')).toBeDefined()
     expect(await contentOfAddress('ipfs', 'vitalik.eth', PAGE, spelling.spell)).toBeUndefined()
     expect(await contentOfAddress('ipfs', 'Vitalik.ETH', PAGE, spelling.spell)).toBeUndefined()
     expect(spelling.asked).toEqual([])
@@ -142,7 +142,7 @@ describe('originOfContentId', () => {
   it('is none for an id no scheme reads as its own, and for one when the scheme that would is not served', () => {
     expect(originOfContentId(CID_V0)).toBeUndefined()
     expect(originOfContentId(POINTER)).toBeUndefined()
-    BUILTIN_ADDRESSES.claimSchemes([SCOPED])
+    ADDRESSES.claimSchemes([SCOPED])
     expect(originOfContentId(CID_V1)).toBeUndefined()
     releaseSchemes()
     expect(originOfContentId(CID_V1)).toBeUndefined()

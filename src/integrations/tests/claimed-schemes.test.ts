@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import { claimedSchemes } from '../claimed-schemes.js'
-import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { ORIGIN, accepted, builtIn, installed, installedId, seeded } from './fixtures.js'
 
@@ -61,8 +60,7 @@ describe('claimedSchemes', () => {
     expect(schemesOf(entries)).toEqual(['mynet'])
   })
 
-  it('claims a scheme no built-in protocol descriptor serves, `ipfs` among them: the IPFS package serves it as an integration', () => {
-    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('ipfs')
+  it('claims `ipfs`: the IPFS package serves it as an integration', () => {
     expect(schemesOf(seeded(installed(protocolOf('own', ['ipfs']), 'ipfs')))).toEqual(['ipfs'])
   })
 

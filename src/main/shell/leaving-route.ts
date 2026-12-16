@@ -3,7 +3,7 @@
 // decision itself is `../route/leave-decision.ts`; this file asks, and moves the tab (or opens one) as the answer says.
 // Tied to Electron through the events of the `WebContents` it guards.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isRoutedPage, leaveFor, openTemporaryRoute, routeAppToo } from '../route/leaving-routes.js'
 import type { Leave } from '../route/leave-decision.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
@@ -54,7 +54,7 @@ export async function chooseLeave (contents: WebContents, leave: Leave): Promise
 
 /** The address a page's link to `url` loads at, which is the one whose session counts. */
 function loadedAt (record: TabRecord, url: string): string {
-  return BUILTIN_ADDRESSES.servedUrl(url) ?? gatewayRedirectFor(record.host.services?.settings, url) ?? url
+  return ADDRESSES.servedUrl(url) ?? gatewayRedirectFor(record.host.services?.settings, url) ?? url
 }
 
 /**

@@ -22,7 +22,7 @@ entirely.
 `src/preload/newtab.ts`'s, degrading to plain markup outside a fresh tab. `pages/` depends on
 `src/preload/internal.ts`'s one `request` and `onEvent` and holds no capability of its own: it is
 served with a CSP that allows no network. `intro/` has no preload: it reports "Enter Orivon"
-through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
+through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/address.ts`](../protocols/address.ts)
 for pure string work (showing `ipfs://<cid>` as an address), and `pages/shared/load-order-model.ts` and `load-order-rows.ts` import
 [`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order, and [`record-type-words.ts`](../protocols/resolution/record-type-words.ts) to name a record type, whose names, text keys and reader checks are the data of [`src/standards/record-types/`](../standards/record-types/), which both read through its index (the JSON and a validator, no Node). `site-info/` imports
 [`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts), and [`score-provider.ts`](../trust/score-provider.ts)'s `evaluationListsNames`, pure, to tell an evaluation that lists names it cannot read,

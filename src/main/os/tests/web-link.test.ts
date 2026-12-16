@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { canonicalCid } from '../../../packages/ipfs/library/names.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
@@ -158,7 +158,7 @@ describe('an IPNS key', () => {
 /** A scheme some other integration serves, with the host it lists for it. */
 const DEMO: SchemeClaim = { scheme: 'demo', followsNames: false, by: { row: 'demo1', name: 'Demo' } }
 const claimDemo = (over: Partial<SchemeClaim> = {}): void => {
-  BUILTIN_ADDRESSES.claimSchemes([...BUILTIN_ADDRESSES.claimedSchemes().filter((claim) => claim.scheme !== DEMO.scheme), { ...DEMO, ...over }])
+  ADDRESSES.claimSchemes([...ADDRESSES.claimedSchemes().filter((claim) => claim.scheme !== DEMO.scheme), { ...DEMO, ...over }])
 }
 
 describe('an address of a scheme another integration serves', () => {

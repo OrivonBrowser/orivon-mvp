@@ -2,7 +2,7 @@
 // committed, of a page a person could go back to: not the new-tab page, not one
 // of the shell's own, not an error page, not something that is only a download.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { sanitizeLocalFileUrl } from '../browsing/local-file-input.js'
 import { isRecordedScheme } from './favicon-host.js'
 import type { HistoryService } from './history-service.js'
@@ -14,7 +14,7 @@ export interface HistoryHost {
 
 /** The address a visit is kept under, or null for one that is not kept. A name the bar shows with no scheme is kept under its own URL, which opens it again. A local file is kept too, only for a path with no host. */
 export function historyAddress (url: string): string | null {
-  const shown = BUILTIN_ADDRESSES.displayUrl(url)
+  const shown = ADDRESSES.displayUrl(url)
   try {
     const kept = URL.canParse(shown) ? shown : url
     const { protocol } = new URL(kept)

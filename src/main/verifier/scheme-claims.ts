@@ -10,7 +10,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { modeWithSay } from '../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
@@ -132,7 +132,7 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
 
 /** Claims the schemes of the registries of integrations in the browser's address table, now and at every change. */
 export function claimSchemesFrom (sources: readonly ClaimSource[]): SchemeClaimFollowing {
-  return followSchemeClaims(sources, BUILTIN_ADDRESSES, (message) => { console.warn(message) }, protocolScopes)
+  return followSchemeClaims(sources, ADDRESSES, (message) => { console.warn(message) }, protocolScopes)
 }
 
 /**

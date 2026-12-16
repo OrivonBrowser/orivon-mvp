@@ -5,7 +5,7 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import { builtIn, installed, seeded } from '../../../integrations/tests/fixtures.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { sourceCapNote } from '../../../trust/website-level.js'
 import { sourceCapFrom } from '../../browsing/site-trust.js'
@@ -26,17 +26,17 @@ const grantOf = (principal: string): IntegrationGrant | undefined => principal =
 function claimed (entries: readonly IntegrationEntry[]) {
   const source = { entries: () => entries, revocationOf: () => undefined, onChange: () => () => {} }
   const following = claimSchemesFrom([source])
-  const handle = BUILTIN_ADDRESSES.claimedSchemes()[0]?.by.row as string
+  const handle = ADDRESSES.claimedSchemes()[0]?.by.row as string
   return { sources: [source], handle, following }
 }
 
 describe('what a claimed scheme\'s integration is filed under', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('is the id of its row for a built-in row that runs no bundle, and the bundle its install pinned for an installed one', () => {
     const builtInRow = claimed(BUILT_IN)
     expect(protocolRowsOf(builtInRow.sources, grantOf)(builtInRow.handle)).toEqual({ identity: { kind: 'builtin', rowId: 'builtin:mynet' } })
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     const installedRow = claimed(INSTALLED)
     expect(protocolRowsOf(installedRow.sources, grantOf)(installedRow.handle)).toEqual({ identity: { kind: 'pinned', bundleHash: BUNDLE, declarationId: 'mynet' } })
   })
@@ -60,7 +60,7 @@ describe('what a claimed scheme\'s integration is filed under', () => {
 })
 
 describe('whether the integration of a claimed scheme lowers its pages', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
   const ORIGIN = 'https://hello.mynet.orivon'
 
   const scoresOf = (settled: { level: number, by: string } | undefined, asking = false) => ({
@@ -122,8 +122,8 @@ describe('whether the integration of a claimed scheme lowers its pages', () => {
       integrationKnown: vi.fn((identity: IntegrationIdentity) => identity.kind === 'builtin' && identity.rowId === 'builtin:judged' ? { level: 4, by: 'Attila' } as never : undefined),
       integrationPending: vi.fn(() => false)
     })
-    const claim = (row: string): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row, name: 'Row' } }]) }
-    afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+    const claim = (row: string): void => { ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row, name: 'Row' } }]) }
+    afterEach(() => { ADDRESSES.claimSchemes([]) })
 
     it('binds for an unjudged integration though the scheme names a judged one now, and the other way round', () => {
       const cap = createProtocolCap(rows, scores())
@@ -157,7 +157,7 @@ describe('whether the integration of a claimed scheme lowers its pages', () => {
 })
 
 describe('the integration of a scope a site serves its scheme with on the fly', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
   const ORIGIN = 'https://hello.mynet.orivon'
   const SITE_ORIGIN = 'https://site.example'
   const DECLARATION_HASH = 'c'.repeat(64)
@@ -166,27 +166,27 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
   function scoped (prepared = true) {
     const scopes = createProtocolScopes({ token: () => 'token'.padEnd(22, '0'), handle: () => 's000000000001' })
     const source = { entries: () => [] as readonly IntegrationEntry[], revocationOf: () => undefined, onChange: () => () => {} }
-    followSchemeClaims([source], BUILTIN_ADDRESSES, () => {}, scopes)
+    followSchemeClaims([source], ADDRESSES, () => {}, scopes)
     scopes.open({ origin: SITE_ORIGIN, declarationId: 'mynet', name: 'MYNET', scheme: 'mynet', followsNames: false, site: 'site.example' }, 7)
     const onTheFly = {
       runningOf: vi.fn(() => ({ origin: SITE_ORIGIN, declarationHash: DECLARATION_HASH, name: 'MYNET', code: 'PROTOCOL_0_1' })),
       hostSpecOf: vi.fn(() => prepared ? { source: { bundleHash: BUNDLE } } as never : null)
     }
-    const handle = BUILTIN_ADDRESSES.claimedSchemes()[0]?.by.row as string
+    const handle = ADDRESSES.claimedSchemes()[0]?.by.row as string
     return { scopes, onTheFly, handle, sources: [source], identityOf: scopedIdentityOf(scopes, onTheFly) }
   }
 
   it('is filed under the bundle its host was prepared from, as an installed copy of the declaration is', () => {
     const { identityOf, handle } = scoped()
     expect(identityOf(handle)).toEqual({ kind: 'pinned', bundleHash: BUNDLE, declarationId: 'mynet' })
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     const installedRow = claimed(INSTALLED)
     const installedId = protocolRowsOf(installedRow.sources, grantOf)(installedRow.handle)?.identity
     expect(integrationIdOf(identityOf(handle)!)).toBe(integrationIdOf(installedId!))
   })
 
   it('is filed under nothing when no host is prepared, the handle is no scope\'s or nothing runs on the fly, so that it counts as unrated', () => {
-    expect(scoped(false).identityOf(BUILTIN_ADDRESSES.claimedSchemes()[0]?.by.row as string)).toBeUndefined()
+    expect(scoped(false).identityOf(ADDRESSES.claimedSchemes()[0]?.by.row as string)).toBeUndefined()
     const { identityOf, onTheFly, scopes, handle } = scoped()
     expect(identityOf('s999999999999')).toBeUndefined()
     expect(scopedIdentityOf(scopes, undefined)(handle)).toBeUndefined()
@@ -212,10 +212,10 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
     for (const settled of verdicts) {
       const onTheFly = scoped()
       const fly = await outcome(protocolRowsOf(onTheFly.sources, () => undefined, onTheFly.identityOf), onTheFly.handle, settled)
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
       const installedRow = claimed(INSTALLED)
       results.push([fly, await outcome(protocolRowsOf(installedRow.sources, grantOf), installedRow.handle, settled)])
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
     }
     for (const [fly, installedOutcome] of results) expect(fly).toEqual(installedOutcome)
     expect(results.map(([fly]) => (fly as { level: number }).level)).toEqual([2, 3, 4])

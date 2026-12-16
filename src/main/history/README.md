@@ -14,7 +14,7 @@ History page may ask, and the schemes and domains its list tells the page to bad
 
 **What it depends on.** `node:sqlite` (Node's own, so no native package: Rule 8); `electron` (the
 recorder, on `WebContents`); [`../settings/`](../settings/) (the two settings);
-[`../storage/`](../storage/) (the debounced write); [`../../protocols/builtin.ts`](../../protocols/builtin.ts)
+[`../storage/`](../storage/) (the debounced write); [`../../protocols/address.ts`](../../protocols/address.ts)
 (a protocol page is kept under the address the person sees); [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts)
 (the shape of a page's domain); [`../shell/window-registry.ts`](../shell/window-registry.ts) (type only).
 

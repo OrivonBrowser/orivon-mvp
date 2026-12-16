@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WebContents } from 'electron'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { ETHFS_DECLARATION } from '../../../packages/ethfs/integration/declaration.js'
 import { applyLoadOrder, loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { integrationsDomain } from '../integrations-domain.js'
@@ -56,7 +55,7 @@ describe('the order the browser recommends for the load order', () => {
 
   it('reaches the page as the list reply gives it', async () => {
     const names = ipfsPackageNames()
-    const domain = integrationsDomain({ service: fresh(), modules: [], packages: { names, protocols: BUILTIN_PROTOCOLS, ...listing(IPFS_PACKET_ORIGIN) } })
+    const domain = integrationsDomain({ service: fresh(), modules: [], packages: { names, ...listing(IPFS_PACKET_ORIGIN) } })
     const reply = await domain.handle({ type: 'list' }, caller) as PageList
     expect(reply.recommendedLoad).toEqual(['owner', IPFS_NODE_ROW, IPFS_GATEWAYS_ROW, 'https', 'http'])
     expect((await integrationsDomain({ service: fresh(), modules: [] }).handle({ type: 'list' }, caller) as PageList).recommendedLoad).toEqual(['owner', 'https', 'http'])

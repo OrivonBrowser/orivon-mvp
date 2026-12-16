@@ -9,7 +9,7 @@ import { APP, baseDeps, manifestWith } from '../../../broker/tests/index.test-he
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import type { SubsystemContext } from '../../registry.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
@@ -447,11 +447,11 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const unlisted = await controller.siteTrustFor('https://other.eth')
     expect(unlisted).toMatchObject({ displayedLevel: 2, nameBinding: 'unlisted', judgedElsewhere: true })
     // The content's own address is a host the browser serves once the protocol that reads it has claimed its scheme, with the record type of the content id its addresses name, as the shell does when that protocol is installed.
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Reader' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Reader' } }])
     try {
       expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
     } finally {
-      BUILTIN_ADDRESSES.claimSchemes([])
+      ADDRESSES.claimSchemes([])
     }
     expect(manifestReads).toBe(0)
   })
@@ -666,8 +666,8 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
   })
 
   it('marks an address of a scheme whose integration reaches a node, with its name, and no other name or address', async () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } }, { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }]) // as the shell claims them once their protocols are installed
-    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+    ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } }, { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }]) // as the shell claims them once their protocols are installed
+    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { ADDRESSES.claimSchemes([]) })
     expect(marks.map((tunnel) => [tunnel?.nodeOnly, tunnel?.nodeOnlyBy])).toEqual([[true, 'Reader from relay.example'], [false, undefined], [false, undefined], [false, undefined]])
   })
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
 import type { UncheckedSourceAnswer, UncheckedSourceFacts } from '../../consent/unchecked-source-prompt.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { LoadChoicesStore } from '../load-choices.js'
 import { createProtocolCap } from '../protocol-trust.js'
 
@@ -24,7 +24,7 @@ const connectAll: Held = { capability: 'tcp.connect', patterns: ['*:*'] }
 type Settled = { level: number, by: string } | undefined
 
 function setup (grants: Record<string, readonly Held[]> = { [PAGE]: [connectAll], [OTHER]: [connectAll] }) {
-  BUILTIN_ADDRESSES.claimSchemes([CLAIM])
+  ADDRESSES.claimSchemes([CLAIM])
   let settled: Settled
   let asking = false
   const integrationFor = vi.fn(async () => { settled = pending.answer ?? settled; asking = false; return {} as never })
@@ -53,7 +53,7 @@ function setup (grants: Record<string, readonly Held[]> = { [PAGE]: [connectAll]
 }
 
 beforeEach(() => { askAbout.mockReset() })
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('the held set for a page an integration serves for its scheme', () => {
   it('holds it as any page while the integration is unjudged, judged below Web3, or still being asked', () => {

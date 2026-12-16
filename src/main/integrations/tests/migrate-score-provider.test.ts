@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declaration.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { SCORE_KEY, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -276,7 +276,7 @@ describe('the Web3 Score provider the settings file held', () => {
 })
 
 describe('the Web3 Score provider the settings file held, when the claim of its address scheme is not in the address bar yet', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   /** What a start leaves of the providers: each row of the registry's list, and whether the settings file still holds the key. */
   const left = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => ({ rows: service.entries().filter((row) => row.type === 'web3-score').map((row) => [row.id, row.state]), dropped: settings.dropped() })
@@ -284,7 +284,7 @@ describe('the Web3 Score provider the settings file held, when the claim of its 
   it('reads the address a released profile holds as the official one before the claim, as it does after', () => {
     const before = start(profile())
     const beforeSettings = settingsHolding(RELEASED_ADDRESS)
-    expect(BUILTIN_ADDRESSES.servesScheme('ipfs')).toBe(false)
+    expect(ADDRESSES.servesScheme('ipfs')).toBe(false)
     expect(migrate(before, beforeSettings)).toBe('default')
     const release = claimPackageSchemes(IPFS_DECLARATION)
     const after = start(profile())

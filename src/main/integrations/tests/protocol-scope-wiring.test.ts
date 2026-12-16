@@ -10,7 +10,7 @@ vi.mock('../../shell/scoped-links.js', () => ({ configureScopedLinks: vi.fn() })
 vi.mock('../../install/dialog-caller.js', () => ({ dialogCallerFor: vi.fn(() => undefined) }))
 vi.mock('../../site-settings/site-popups.js', () => ({ sitePopups: { personInput: () => true, spendInput: () => () => {} } }))
 vi.mock('../../verifier/protocol-scopes-store.js', () => ({ protocolScopes: {} }))
-vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { claimedSchemes: () => [], servedUrl: () => undefined } }))
+vi.mock('../../../protocols/address.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../../../protocols/address.js')>(), ADDRESSES: { claimedSchemes: () => [], servedUrl: () => undefined } }))
 
 const { installProtocolScopes } = await import('../protocol-scope-wiring.js')
 const { ADD_TO_BROWSER_FRAGMENT } = await import('../../../protocols/verifier-host/protocol.js')

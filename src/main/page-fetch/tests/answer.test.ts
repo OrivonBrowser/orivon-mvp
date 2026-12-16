@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { errorPageHeaders } from '../../../protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../../protocols/verifier-host/serve/error-pages.js'
 import { claimPackageSchemes, fixtureProtocol } from '../../verifier/tests/package-claims.js'
@@ -14,7 +14,7 @@ const head = (init: Partial<Omit<AnswerHead, 'headers'>> & { headers?: HeadersIn
 })
 const verifierPage = (kind: Parameters<typeof errorPageHeaders>[0], facts?: Parameters<typeof errorPageHeaders>[1]): HeadersInit => errorPageHeaders(kind, facts)
 let release: (() => void) | undefined
-afterEach(() => { release?.(); release = undefined; BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { release?.(); release = undefined; ADDRESSES.claimSchemes([]) })
 
 describe('an answer that is the content', () => {
   it('is the head as the server sent it, with the address as the page writes it', () => {

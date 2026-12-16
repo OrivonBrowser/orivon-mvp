@@ -3,7 +3,7 @@
 // or under a domain found for a proxy or a tunnel integration. `parseTarget` judges the address as written, before anything is asked or sent; `checkReach` of the
 // fence then asks whether the name leads to a public address, and runs again for every redirect. An address that is wrong as written is `invalid`, and a name that
 // does not resolve or resolves inside is `unavailable`, so a caller cannot use the difference to learn which names exist on the person's network.
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { addressHostName, writtenAddressRefusal } from '../../route/public-read/address-fence.js'
 import type { WrittenRefusal } from '../../route/public-read/address-fence.js'
 import { isFoundName } from '../../route/found-names.js'
@@ -30,7 +30,7 @@ export function parseTarget (text: unknown, ports: readonly string[] = WEB_PORTS
   const written = writtenAddressRefusal(url, ports)
   if (written !== undefined) return refused(written)
   const name = addressHostName(url)
-  if (BUILTIN_ADDRESSES.onIntegrationPath(name) || found(name)) return refused('not-public')
+  if (ADDRESSES.onIntegrationPath(name) || found(name)) return refused('not-public')
   url.hash = ''
   return { ok: true, url }
 }

@@ -1,6 +1,6 @@
 // A sleeping tab's state in the chrome. Its view is blank, so what the strip, the address bar and Back and Forward
 // show is read from what the tab kept. A navigation of the tab's page ends the sleep: whatever loads is the page now.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { TabSignal } from '../shell/tab-signals.js'
 import { clearMediaInUse } from './media-in-use.js'
 
@@ -21,7 +21,7 @@ export const sleepSignal: TabSignal = {
     return {
       sleeping: true,
       url: kept.url,
-      displayUrl: BUILTIN_ADDRESSES.displayUrl(kept.url),
+      displayUrl: ADDRESSES.displayUrl(kept.url),
       title: kept.title,
       favicon: kept.favicon,
       canGoBack: kept.index > 0,

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { servingIntegrationOf } from '../claimed-page.js'
 
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('the integration serving a page of a claimed scheme', () => {
   it('is named as every screen names it: its name, from the site that offered it when a site did', () => {
-    BUILTIN_ADDRESSES.claimSchemes([
+    ADDRESSES.claimSchemes([
       { scheme: 'fixone', followsNames: false, by: { row: 'p0123456789ab', name: 'Orivon', site: 'evil.example' } },
       { scheme: 'fixtwo', followsNames: false, by: { row: 'p0123456789ac', name: 'Carried Protocol' } }
     ])

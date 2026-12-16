@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimedPageSchemes, faviconHost, isRecordedScheme } from '../favicon-host.js'
 
 // A dweb address is a site of its own only while an integration serves its scheme: the IPFS package's claim here.
-beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+beforeEach(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('faviconHost', () => {
   it('is the lower-cased host, with a port that is not the usual one and without a path: two servers on one machine are two sites', () => {
@@ -22,10 +22,10 @@ describe('faviconHost', () => {
 
   it('keeps the pages of a scheme only while an integration serves it, whichever scheme that is', () => {
     expect(claimedPageSchemes()).toEqual(['ipfs', 'ipns'])
-    BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     expect(faviconHost('mynet://hello/page')).toBe('hello')
     expect(isRecordedScheme('mynet:')).toBe(true)
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     for (const address of ['ipfs://bafybeigdyrzt/readme', 'ipns://docs.eth/', 'mynet://hello/page']) expect(faviconHost(address), address).toBeNull()
     expect(isRecordedScheme('ipfs:')).toBe(false)
     expect(isRecordedScheme('https:')).toBe(true)

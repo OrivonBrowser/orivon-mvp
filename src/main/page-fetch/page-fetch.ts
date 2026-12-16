@@ -7,7 +7,7 @@ import type { PageFetch, PageFetchRequest, PageFetchResult } from '../../broker/
 import { LIMITS } from '../../contracts/limits.js'
 import { raceAbort } from '../../loader/fetch/budget.js'
 import { FETCH_PARTITION_HEADER, FETCH_SECRET } from '../../loader/fetch/content-root.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { NameDecision } from '../../protocols/name-router.js'
 import type { OwnFetch } from '../route/own-requests.js'
 import { checkReach } from '../route/public-read/address-fence.js'
@@ -96,7 +96,7 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
       const host = url.hostname
       const session = deps.sessionFor(planned.url, choice)
       if (deps.offItsRoute({ session, partition: planned.partition, url })) throw fail('unavailable', WORDS.refused)
-      const integration = BUILTIN_ADDRESSES.onIntegrationPath(host)
+      const integration = ADDRESSES.onIntegrationPath(host)
       const headers: Record<string, string> = {}
       if (request.range !== undefined) headers.range = request.range
       // The verifier files what it answers under the partition of the page that asked, as it does for a subresource of that page. Only the https request of a name it answers carries the mark: the request stamp removes it from every other.
@@ -140,7 +140,7 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
           await response.body?.cancel().catch(() => undefined)
           if (followed >= MAX_REDIRECTS) throw fail('unavailable', WORDS.redirects)
           // A scheme endpoint only rewrites an address into the form the scheme is served at: that is no redirect of the content's.
-          if (BUILTIN_ADDRESSES.schemeEndpoint(host) === undefined) redirected = true
+          if (ADDRESSES.schemeEndpoint(host) === undefined) redirected = true
           planned = planHop(location, planned.url, planDeps)
           continue
         }

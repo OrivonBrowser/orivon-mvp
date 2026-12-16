@@ -1,6 +1,6 @@
 // What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../../protocols/address.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
@@ -147,7 +147,7 @@ const foldedName = (name: string): string => name.normalize('NFKC').replace(/[ã€
 export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {
   const name = site.appName.trim()
   const folded = foldedName(name)
-  const unnamed = name === '' || ADDRESS_SHAPED.test(folded) || ADDRESS_INSIDE.test(folded) || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
+  const unnamed = name === '' || ADDRESS_SHAPED.test(folded) || ADDRESS_INSIDE.test(folded) || name === site.origin || name === site.display || name === ADDRESSES.displayOrigin(site.origin)
   return unnamed ? domainOf(site) : name
 }
 

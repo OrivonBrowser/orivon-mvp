@@ -5,7 +5,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { setSchemeAppsReader } from '../diagnostics/scheme-apps-hook.js'
 import { readSystemApps, holderWords } from '../integrations/scheme-holder.js'
 import { isOpenedFromOutside } from '../launch/orivon-link.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { defaultBrowserHost } from './default-browser-runner.js'
 import { countSchemeApps } from './scheme-app.js'
@@ -14,7 +14,7 @@ import { systemLinkAppsOf } from './system-link-apps.js'
 
 export function schemeAppDomainFor (isPrivate: boolean, entries: () => readonly IntegrationEntry[]): InternalDomain {
   const systemApp = systemLinkAppsOf(app)
-  setSchemeAppsReader(async () => isPrivate ? 0 : await countSchemeApps(defaultBrowserHost, BUILTIN_ADDRESSES.claimedSchemes().map((claim) => claim.scheme).filter(isOpenedFromOutside)))
+  setSchemeAppsReader(async () => isPrivate ? 0 : await countSchemeApps(defaultBrowserHost, ADDRESSES.claimedSchemes().map((claim) => claim.scheme).filter(isOpenedFromOutside)))
   return schemeAppDomain({
     host: defaultBrowserHost,
     isPrivate,

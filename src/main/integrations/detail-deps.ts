@@ -17,7 +17,6 @@ import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
   return {
     names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [] },
-    protocols: [],
     picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
     candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
     carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? [],

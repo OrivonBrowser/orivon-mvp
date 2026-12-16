@@ -3,7 +3,7 @@
 // that starts and in a message at every change while one runs.
 
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { hostRoadCarried, onHostRoad } from '../route/host-road.js'
@@ -27,8 +27,8 @@ export interface AddressFeeds {
 
 /** Starts telling the running host at every change of the address table's scheme claims, of the name router, of the domains found for a proxy and of the road of its requests. `send` says nothing when no host runs. */
 export function followAddressFeeds (send: (message: ToHost) => void): AddressFeeds {
-  const schemes = createSchemeClaimFeed({ claims: () => BUILTIN_ADDRESSES.claimedSchemes(), send })
-  BUILTIN_ADDRESSES.onClaimsChanged(schemes.changed)
+  const schemes = createSchemeClaimFeed({ claims: () => ADDRESSES.claimedSchemes(), send })
+  ADDRESSES.onClaimsChanged(schemes.changed)
   let record: FoundSource | undefined
   const heard = new Set<() => void>()
   const found: FoundSource = { list: () => record?.list() ?? [], onChange: (listener) => { heard.add(listener); return () => { heard.delete(listener) } } }

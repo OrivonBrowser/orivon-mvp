@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
 // The gateways in force for this file: the two a name resolver of `.eth` lists.
@@ -33,7 +33,7 @@ const GATEWAYS: ReadonlyArray<[string, (url: string) => string | undefined]> = [
 ]
 
 function claim (on: boolean): void {
-  BUILTIN_ADDRESSES.claimSchemes(on ? [{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }] : [])
+  ADDRESSES.claimSchemes(on ? [{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }] : [])
 }
 
 beforeEach(() => { partitionChanged.mockReset(); repartitionView.mockReset() })
@@ -43,7 +43,7 @@ describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what 
   describe.each(GATEWAYS)('with %s', (_gateway, target) => {
     it.each(INPUTS)('is what loadTarget gives for %j, in the handler that serves a scheme address and the one that checks the session', (url) => {
       claim(claimed)
-      const served = BUILTIN_ADDRESSES.servedUrl(url)
+      const served = ADDRESSES.servedUrl(url)
       const replacement = served === undefined ? target(url) : undefined
 
       const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async (_url: string) => {}) })

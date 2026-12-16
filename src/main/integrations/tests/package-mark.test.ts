@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -85,7 +84,7 @@ function open (): IntegrationsService {
 }
 
 function over (service: IntegrationsService, markOf?: (entry: IntegrationEntry) => IntegrationMark | undefined, names: PackageNames = createPackageNames({ userData: undefined })): readonly PackageDetail[] {
-  return packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, ...(markOf === undefined ? {} : { markOf }) })
+  return packagesOf({ entries: service.entries(), names, ...(markOf === undefined ? {} : { markOf }) })
 }
 
 /** The registry with the IPFS package added, and the names that pair it with its packet's origin: its card is the packet's, over the rows the packet declares. */
@@ -114,13 +113,13 @@ describe('the card of a package', () => {
     expect(named(over(held, strict, names), 'orivon.ipfs')).not.toHaveProperty('levelMark')
   })
 
-  it('gives each member the mark its own row wears (a protocol that has no row has none: package-always-on.test.ts)', () => {
+  it('gives each member the mark its own row wears', () => {
     // The node of IPFS is the packet's integration, a member beside the rows the packet's reader declares.
     const own = open()
     installIpfsPacket(own)
     expect(own.install(installed(nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', IPFS_PACKET_ORIGIN)).ok).toBe(true)
     const levels = new Map<string, IntegrationMark>([[`${IPFS_PACKET_ORIGIN}#node`, judged(4)], [IPFS_NODE_ROW, judged(3)], [IPFS_GATEWAYS_ROW, unjudged('asking')]])
-    const ipfs = named(packagesOf({ entries: own.entries(), names: ipfsPackageNames(), protocols: BUILTIN_PROTOCOLS, markOf: (entry) => levels.get(entry.id) }), 'orivon.ipfs')
+    const ipfs = named(packagesOf({ entries: own.entries(), names: ipfsPackageNames(), markOf: (entry) => levels.get(entry.id) }), 'orivon.ipfs')
     const worn = (id: string): IntegrationMark | undefined => ipfs?.members.find((member) => member.entry === id)?.levelMark
     expect(worn(`${IPFS_PACKET_ORIGIN}#node`)).toEqual(judged(4))
     expect(worn(IPFS_NODE_ROW)).toEqual(judged(3))
@@ -146,7 +145,7 @@ describe('the card of a package', () => {
   it('is carried by the packages request, cut down to a card, and by the package request for the Info page', async () => {
     const installing = open()
     expect(installing.install(installed(nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)).ok).toBe(true)
-    const { handle } = packageCommands(installing, { names: createPackageNames({ userData: undefined }), protocols: BUILTIN_PROTOCOLS }, { markOf: (entry) => entry.builtIn ? judged(4) : unjudged('no-score') })
+    const { handle } = packageCommands(installing, { names: createPackageNames({ userData: undefined }) }, { markOf: (entry) => entry.builtIn ? judged(4) : unjudged('no-score') })
     const listed = await handle({ type: 'packages' }) as PackagesReply
     const cards = listed.ok ? listed.packages : []
     expect(cards.find((card) => card.name === 'orivon.nym')?.levelMark).toEqual(judged(4))
@@ -157,7 +156,7 @@ describe('the card of a package', () => {
   })
 
   it('is left out of a card when the mark was not given to the request', async () => {
-    const { handle } = packageCommands(open(), { names: createPackageNames({ userData: undefined }), protocols: BUILTIN_PROTOCOLS }, {})
+    const { handle } = packageCommands(open(), { names: createPackageNames({ userData: undefined }) }, {})
     const listed = await handle({ type: 'packages' }) as PackagesReply
     expect(listed.ok && listed.packages.some((card) => card.levelMark !== undefined)).toBe(false)
   })

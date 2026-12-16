@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { servedOrigin } from '../served-origin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
@@ -7,7 +7,7 @@ import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/pack
 
 // A protocol address is served while the packages' claims are in the address table.
 beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
-afterEach(() => { routeNothing(); releaseSchemes(); BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+afterEach(() => { routeNothing(); releaseSchemes(); ADDRESSES.learnSchemes(() => undefined) })
 
 describe('the address Orivon serves itself', () => {
   it('reads a protocol address as a person typed it', () => {
@@ -24,7 +24,7 @@ describe('the address Orivon serves itself', () => {
   })
 
   it('reads a name by the scheme its page was served under, its plain URL when the source named none, and bare while nothing is known', () => {
-    BUILTIN_ADDRESSES.learnSchemes((name) => ({ 'a.eth': 'web3', 'b.eth': 'https', 'c.eth': 'ipfs' })[name])
+    ADDRESSES.learnSchemes((name) => ({ 'a.eth': 'web3', 'b.eth': 'https', 'c.eth': 'ipfs' })[name])
     expect(servedOrigin('https://a.eth/x')).toBe('web3://a.eth')
     expect(servedOrigin('https://b.eth/x')).toBe('https://b.eth')
     expect(servedOrigin('https://c.eth/')).toBe('ipfs://c.eth')

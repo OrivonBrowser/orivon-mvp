@@ -7,7 +7,7 @@
 // shell's own provider lookups or with another caller, see README.md's Design notes.
 import { fail } from '../../broker/errors.js'
 import { createTokenBucketLimiter } from '../../broker/transport/token-bucket.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { canonicalContentId } from '../../standards/content-id.js'
 import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
@@ -79,7 +79,7 @@ interface Target { readonly id: string, readonly named: Named | undefined, reado
 /** The host of `address` when it names a name under a top-level domain a name resolver holds (the address table says which), typed bare or over https. */
 function nameHostOf (address: string): string | undefined {
   const bare = BARE_ADDRESS.exec(address)?.[1]?.toLowerCase()
-  const candidate = /^https:\/\//i.test(address) ? address : bare !== undefined && BUILTIN_ADDRESSES.nameOrigin(bare) !== undefined ? `https://${address}` : undefined
+  const candidate = /^https:\/\//i.test(address) ? address : bare !== undefined && ADDRESSES.nameOrigin(bare) !== undefined ? `https://${address}` : undefined
   if (candidate === undefined) return undefined
   let host: string
   try {
@@ -88,7 +88,7 @@ function nameHostOf (address: string): string | undefined {
     return undefined
   }
   // The verifier host refuses a name its resolver does not accept (not in normal form), before it asks anyone.
-  return BUILTIN_ADDRESSES.nameOrigin(host) === undefined ? undefined : host
+  return ADDRESSES.nameOrigin(host) === undefined ? undefined : host
 }
 
 /** What `address` names for the page at `caller`: a name under a top-level domain a name resolver holds, or content an address of a scheme an integration serves names outright (never a path of it, and never a name its integration does not accept). */
@@ -98,7 +98,7 @@ async function namedBy (address: string, caller: string, spell: SpellAddress): P
   const written = SCHEME_ADDRESS.exec(text)
   const scheme = written?.[1]?.toLowerCase()
   // An address of a scheme an integration serves is never read as a name, whatever it holds.
-  if (written !== null && scheme !== undefined && BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme)) {
+  if (written !== null && scheme !== undefined && ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme)) {
     const at = await contentOfAddress(scheme, written[2]!, caller, spell)
     return at === undefined ? undefined : { kind: 'content', at }
   }

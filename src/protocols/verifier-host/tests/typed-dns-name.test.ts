@@ -13,7 +13,6 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { NODE_NOT_TUNNELLED } from '../integration-source.js'
 import { dnsRecordOf } from '../typed-address.js'
 import { ProtocolAddresses } from '../../address.js'
-import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import { NameRouter } from '../../name-router.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 import { dnslinkName } from '../../resolution/tests/content-pointers.test-helpers.js'
@@ -39,7 +38,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 describe('a name that is a DNS name, written after a scheme whose claim names the record type of what a DNS name publishes', () => {
-  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const addresses = new ProtocolAddresses([])
 
   it('is the record the host looks up, as DNS says it', () => {
     expect(dnsRecordOf(addresses, { identity: 'ipfs' }, 'Docs.Example')).toEqual({ type: 'contenthash', pointer: dnslinkName('docs.example'), provenance: { via: 'dns', domain: 'docs.example' } })
@@ -51,7 +50,7 @@ describe('a name that is a DNS name, written after a scheme whose claim names th
     expect(dnsRecordOf(addresses, {}, 'docs.example')).toBeUndefined()
     const router = new NameRouter()
     router.setPaths(ETH_PATHS as never)
-    expect(dnsRecordOf(new ProtocolAddresses(BUILTIN_PROTOCOLS, router), { identity: 'ipfs' }, 'site.eth')).toBeUndefined()
+    expect(dnsRecordOf(new ProtocolAddresses([], router), { identity: 'ipfs' }, 'site.eth')).toBeUndefined()
   })
 })
 

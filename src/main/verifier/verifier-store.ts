@@ -6,8 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
+import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/address.js'
 import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
@@ -19,7 +18,7 @@ export const MAX_NAME_SCHEMES = 4096
 /** A `.eth` name in the one spelling `ProtocolAddresses` reads a host as, since that is what looks a scheme up. */
 function isTopLevelDomainName (key: string): boolean {
   if (key.length > MAX_ADDRESS_NAME) return false
-  const served = BUILTIN_ADDRESSES.servedName(key)
+  const served = ADDRESSES.servedName(key)
   return served !== undefined && served.namespace.startsWith('.') && served.name === key
 }
 

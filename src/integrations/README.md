@@ -16,7 +16,7 @@ A site's publisher is `publisher.ts`: what stands for it (account and key, a fix
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report),
 [`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains, the reserved address schemes),
-[`src/protocols/builtin.ts`](../protocols/builtin.ts) (the built-in protocols' schemes, which `isReservedScheme` reads from their descriptors),
+[`src/protocols/address.ts`](../protocols/address.ts) (`ADDRESSES`, the address table the shell reads the claimed schemes from),
 [`src/protocols/protocol.ts`](../protocols/protocol.ts) and [`src/protocols/scheme-claims.ts`](../protocols/scheme-claims.ts) (the address suffix, the scheme shape and the claim a scope holds),
 [`src/protocols/iso-3166-codes.ts`](../protocols/iso-3166-codes.ts) (the two-letter labels ISO 3166-1 holds),
 [`src/protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) (`lineOf` and `fractionOf`: the cleaning rule for a progress line, and its limits), the type rules of

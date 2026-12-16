@@ -91,7 +91,7 @@ test-hook.ts` is the e2e-only record of what each was actually set to.
 **What it depends on.** `electron`; [`../../broker/`](../../broker/) (`policy/origin.ts`,
 `grants/origin-hash.ts`, `broker-contracts.ts` types);
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts);
-[`../../protocols/builtin.ts`](../../protocols/builtin.ts); and, inside `src/main/`,
+[`../../protocols/address.ts`](../../protocols/address.ts); and, inside `src/main/`,
 [`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../wallet/wallet-popover.ts`](../wallet/wallet-popover.ts) and [`../wallet/wallet-popover-source.ts`](../wallet/wallet-popover-source.ts) (`window-panels.ts` builds the wallet popover from them), [`../name-gateways/`](../name-gateways/) (the gateway mapping's installer, and the address rule the tab hooks share), [`../permissions/`](../permissions/),
 [`../shortcuts/`](../shortcuts/) (the command table and the service the menu reads, and the command bus a window runs a chosen command through), [`../overlays/`](../overlays/) (the question panel is an overlay shown through the tab slots),
 [`../newtab/`](../newtab/) (the dashboard choice and its service, and `widget-pages.ts`, which `question/ask-question.ts` reads so a widget's page, which is no tab, is never asked over the tab in front),

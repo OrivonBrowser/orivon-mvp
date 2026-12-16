@@ -15,8 +15,7 @@ import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep,
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
-import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/address.js'
 import { isRowId } from '../../protocols/resolution/load-order.js'
 import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
@@ -278,7 +277,7 @@ const MAX_ASKED_HOST = 253
 /** A top-level-domain name in the spelling `servedName` reads it as. */
 function isServedName (host: unknown): host is string {
   if (typeof host !== 'string') return false
-  const served = BUILTIN_ADDRESSES.servedName(host)
+  const served = ADDRESSES.servedName(host)
   return served !== undefined && served.namespace.startsWith('.') && served.name === host
 }
 

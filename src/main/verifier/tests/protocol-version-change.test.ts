@@ -4,7 +4,7 @@ import type { Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { installed, seeded } from '../../../integrations/tests/fixtures.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
@@ -45,7 +45,7 @@ function registry () {
   return {
     source,
     grantOf,
-    handle: (): string => BUILTIN_ADDRESSES.claimedSchemes()[0]?.by.row as string,
+    handle: (): string => ADDRESSES.claimedSchemes()[0]?.by.row as string,
     /** A silent update: the files the grant pins move, the row and its declaration stay. */
     update: () => { pinned = V2; for (const listener of [...toldOfGrants]) listener(PRINCIPAL) }
   }
@@ -58,7 +58,7 @@ const judgedV2 = {
   integrationPending: () => false
 }
 
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('a row updated to other files while a tab shows what its older version served', () => {
   it('leaves the document the handle of the version that served it, which no claim names after the update', () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import type { ActiveTunnel } from '../../route/third-party-tunnels.js'
@@ -102,10 +102,10 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
   const SWARM_NODE = row('r3', 'bzz', ['pb001'])
   const rows = (...list: SchemeRowSource[]) => (): readonly SchemeRowSource[] => list
 
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('names the integration whose rows all read from a node, for any scheme it serves', () => {
-    BUILTIN_ADDRESSES.claimSchemes([SWARM_CLAIM, ...IPFS_CLAIMS])
+    ADDRESSES.claimSchemes([SWARM_CLAIM, ...IPFS_CLAIMS])
     expect(nodeOnlyBy('https://abc.bzz.orivon', rows(SWARM_NODE, IPFS_NODE, IPFS_GATEWAYS))).toBe('Swarm')
     // The package's second row reads over the network alone, so an IPFS address has a way to open through a tunnel.
     expect(nodeOnlyBy('https://abc.ipfs.orivon', rows(SWARM_NODE, IPFS_NODE, IPFS_GATEWAYS))).toBeUndefined()
@@ -115,12 +115,12 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
   })
 
   it('names a third-party integration as every screen does, with the site that offered it, and needs no row of it', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'relay', followsNames: false, reachesNode: true, by: { row: 'pc001', name: 'Relay', site: 'relay.example' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'relay', followsNames: false, reachesNode: true, by: { row: 'pc001', name: 'Relay', site: 'relay.example' } }])
     expect(nodeOnlyBy('https://abc.relay.orivon', rows())).toBe('Relay from relay.example')
   })
 
   it('is no hint when the integration reaches no node, and none for a name, a scheme nobody claims or another integration\'s row', () => {
-    BUILTIN_ADDRESSES.claimSchemes([SWARM_CLAIM, claim('ipfs', 'pa001', 'IPFS', 'ipfs', false)])
+    ADDRESSES.claimSchemes([SWARM_CLAIM, claim('ipfs', 'pa001', 'IPFS', 'ipfs', false)])
     expect(nodeOnlyBy('https://abc.ipfs.orivon', rows(IPFS_NODE))).toBeUndefined()
     expect(nodeOnlyBy('https://vitalik.eth', rows(SWARM_NODE))).toBeUndefined()
     expect(nodeOnlyBy('https://abc.ar.orivon', rows(SWARM_NODE))).toBeUndefined()
@@ -131,7 +131,7 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
   })
 
   it('reads the rows only for a scheme that reaches a node', () => {
-    BUILTIN_ADDRESSES.claimSchemes([claim('ipfs', 'pa001', 'IPFS', 'ipfs', false)])
+    ADDRESSES.claimSchemes([claim('ipfs', 'pa001', 'IPFS', 'ipfs', false)])
     let asked = 0
     expect(nodeOnlyBy('https://abc.ipfs.orivon', () => { asked += 1; return [] })).toBeUndefined()
     expect(nodeOnlyBy('https://vitalik.eth', () => { asked += 1; return [] })).toBeUndefined()
@@ -139,7 +139,7 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
   })
 
   it('puts the flag and the name on the tunnel of such a website, and neither on any other', () => {
-    BUILTIN_ADDRESSES.claimSchemes([SWARM_CLAIM])
+    ADDRESSES.claimSchemes([SWARM_CLAIM])
     const { routes } = routesFor()
     const sources = { routes, isCachedApp: () => false, proxyAddress: () => '', proxyTabs: () => 0 }
     expect(tunnelFor({ ...sources, protocolRows: rows(SWARM_NODE) }, 'https://abc.bzz.orivon')).toMatchObject({ nodeOnly: true, nodeOnlyBy: 'Swarm' })

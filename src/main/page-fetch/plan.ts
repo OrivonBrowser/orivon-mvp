@@ -3,7 +3,7 @@
 import type { LoadTarget } from '../browsing/load-target.js'
 import { NO_SEARCH_ENGINE } from '../browsing/omnibox.js'
 import type { OmniboxResult } from '../browsing/omnibox.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { SCHEME } from '../../protocols/protocol.js'
 import { isFixedReservedScheme } from '../../protocols/reserved-names.js'
 import { MAX_ADDRESS_LENGTH, writtenAddressRefusal } from '../route/public-read/address-fence.js'
@@ -40,12 +40,12 @@ const SCHEME_ADDRESS = /^\s*([A-Za-z][A-Za-z0-9+.-]*):\/\//
 /** Whether `input` is written on a scheme that no integration serves now but one could: a scheme no browser or internet protocol keeps, and none a protocol serves already. */
 function isUnservedScheme (input: string): boolean {
   const scheme = SCHEME_ADDRESS.exec(input)?.[1]?.toLowerCase()
-  return scheme !== undefined && SCHEME.test(scheme) && !isFixedReservedScheme(scheme) && !BUILTIN_ADDRESSES.servesScheme(scheme)
+  return scheme !== undefined && SCHEME.test(scheme) && !isFixedReservedScheme(scheme) && !ADDRESSES.servesScheme(scheme)
 }
 
 /** Whether `url`, as written, is one a read must never send: credentials, too long, this computer or a network behind it, or a port other than the scheme's on a name the engine decides. */
 function refusedAsWritten (url: URL, extraPorts: readonly string[]): boolean {
-  const ports = BUILTIN_ADDRESSES.onIntegrationPath(url.hostname) ? [url.port] : extraPorts
+  const ports = ADDRESSES.onIntegrationPath(url.hostname) ? [url.port] : extraPorts
   return writtenAddressRefusal(url, ports) !== undefined
 }
 

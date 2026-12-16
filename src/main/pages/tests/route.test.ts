@@ -87,8 +87,8 @@ describe('routeInternalRequest', () => {
     const ROOTS = [`${ROOT}/src`, `${ROOT}/node_modules`]
 
     it('reaches a file inside one of them', () => {
-      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/builtin.ts`, true, ROOTS))
-        .toEqual({ kind: 'dev', path: `/@fs${ROOT}/src/protocols/builtin.ts` })
+      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/address.ts`, true, ROOTS))
+        .toEqual({ kind: 'dev', path: `/@fs${ROOT}/src/protocols/address.ts` })
       expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/node_modules/vite/dist/client/env.mjs?x=1`, true, ROOTS))
         .toEqual({ kind: 'dev', path: `/@fs${ROOT}/node_modules/vite/dist/client/env.mjs?x=1` })
     })
@@ -125,7 +125,7 @@ describe('routeInternalRequest', () => {
     })
 
     it('refuses every /@fs/ request when no roots are given, the safe default', () => {
-      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/builtin.ts`, true)).toEqual({ kind: 'not-found' })
+      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/address.ts`, true)).toEqual({ kind: 'not-found' })
     })
   })
 })

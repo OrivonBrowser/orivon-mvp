@@ -13,7 +13,6 @@ import { followSchemeClaims, rowSourcesOf } from '../../../main/verifier/scheme-
 import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swarm/integration/declaration.js'
 import { swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { ProtocolAddresses } from '../../address.js'
-import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
@@ -41,7 +40,7 @@ describe('the Swarm package under the rule for a reader that reaches a node', ()
     const entries = inputs.reduce((all, input) => accepted(add(all, input)), seeded())
     const rows = rowSourcesOf(sourceOf(entries))
     expect(rows.map((row) => [row.record, row.reachesNode])).toEqual([[SWARM_RECORD, true]])
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([sourceOf(entries)], addresses, () => {})
     expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'bzz')).toMatchObject({ reachesNode: true })
   })

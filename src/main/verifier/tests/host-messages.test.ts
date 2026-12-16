@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord, refusesVersion } from '../host-messages.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
@@ -17,8 +17,8 @@ beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
 describe('isFromHost source-held for a page of a claimed scheme', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
   const held = { type: 'source-held', host: 'hello.fixproto.orivon', row: 'p0123456789ab', server: 'Fixture protocol', navigation: true }
 
   it('accepts the handle of the row that claims the scheme, for a name the integration serves', () => {

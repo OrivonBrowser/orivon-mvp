@@ -6,7 +6,7 @@
 // the system's own config hands the URL to the system's script, which can resolve the host or send it anywhere, so such a session is not asked and the name is refused.
 // Pure over the facts it is handed: no `electron` import.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { loadRefusals } from './load-refusals.js'
 import { proxyAnswerFor, proxyEpoch, proxySetInFlight, proxySetOverran, proxySettled } from './proxy-answers.js'
@@ -57,7 +57,7 @@ export function verifierNameFilter (): { readonly urls: string[] } {
 /** Whether `url` names a host on the integration path, in any spelling the name router reads (the root dot, an empty label, another case): read at each request, since a resolver installed, moved or switched off changes it while the browser runs. */
 export function namesVerifierHost (url: string): boolean {
   try {
-    return BUILTIN_ADDRESSES.onIntegrationPath(new URL(url).hostname)
+    return ADDRESSES.onIntegrationPath(new URL(url).hostname)
   } catch {
     return false
   }

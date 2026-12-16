@@ -11,7 +11,7 @@
 // settings: the Web3 or the Web2 engine, by the search mode). With none handed in, the first Web2 engine
 // (./search-engines.ts). While no engine is open there is nothing to search with, and the input is rejected as `no-search-engine`.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { searchUrlFor } from './search-engines.js'
 
 /** Why input is rejected when no engine is open to search it with. */
@@ -104,7 +104,7 @@ export function parseOmniboxInput (
 
   // A protocol's address (`ipfs://...`) loads from the https URL that
   // protocol's pages are served at, which is all servedUrl ever returns.
-  const served = BUILTIN_ADDRESSES.servedUrl(trimmed)
+  const served = ADDRESSES.servedUrl(trimmed)
   if (served !== undefined) return { kind: 'url', url: served }
 
   // Already has an http(s) scheme -- pass through unchanged except for
@@ -158,7 +158,7 @@ export function sanitizeDirectUrl (input: string): string | null {
   const trimmed = input.trim()
   if (trimmed.length === 0) return null
   if (hasDangerousScheme(trimmed)) return null
-  const served = BUILTIN_ADDRESSES.servedUrl(trimmed)
+  const served = ADDRESSES.servedUrl(trimmed)
   if (served !== undefined) return served
   if (!/^https?:\/\//i.test(trimmed)) return null
 

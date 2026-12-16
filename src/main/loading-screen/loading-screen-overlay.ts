@@ -1,7 +1,7 @@
 // The screen over a tab whose protocol page is loading: a title, the address and a line of detail, drawn over the whole
 // page area. The tab's watcher asks for it with the address; this wording comes from the protocol's descriptor. A first
 // visit to an app (../app-setup/) asks with its own words instead, for an address no protocol has a screen for.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { LOAD_ROUTES } from '../verifier/load-steps-check.js'
@@ -79,10 +79,10 @@ interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: 
 
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
-  const screen = ask.text ?? BUILTIN_ADDRESSES.loadingScreenFor(ask.url)
+  const screen = ask.text ?? ADDRESSES.loadingScreenFor(ask.url)
   if (screen === undefined) return undefined
   const by = 'by' in screen ? screen.by : undefined
-  return { title: screen.title, detail: screen.detail ?? '', address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true, ...(by === undefined ? {} : { by }) }
+  return { title: screen.title, detail: screen.detail ?? '', address: ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true, ...(by === undefined ? {} : { by }) }
 }
 
 /** The load the verifier host reports for `url`: the request's host and the partition the shell stamps on a main-frame request to it (it is told under the route of the ask as well). */
@@ -106,7 +106,7 @@ function followsLoad (steps: LoadSteps, since: { readonly cutoff: number | undef
 
 /** The site an ask shows, as the person reads its address: the scheme and the name, or the bare name, not the path. The endpoint a typed address leaves from and the origin it redirects to read the same. */
 function siteOf (ask: Ask): string | undefined {
-  return BUILTIN_ADDRESSES.shownSite(ask.url)
+  return ADDRESSES.shownSite(ask.url)
 }
 
 export const loadingScreenOverlay: OverlayDef = {

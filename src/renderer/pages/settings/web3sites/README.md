@@ -9,7 +9,7 @@ section keeps the id `apps`, so its address does not change.
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
 **What it depends on.** `../model.ts`, `../settings-parts.ts`, `../state.ts`, [`../passwords/passwords-model.ts`](../passwords/passwords-model.ts)
-(the letter mark of a site), [`../../shared/`](../../shared/) and, for pure string work, [`../../../../protocols/builtin.ts`](../../../../protocols/builtin.ts).
+(the letter mark of a site), [`../../shared/`](../../shared/) and, for pure string work, [`../../../../protocols/address.ts`](../../../../protocols/address.ts).
 
 **What it must never import.** `electron`, or a value from [`../../../../main/`](../../../../main/).
 

@@ -6,7 +6,7 @@
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { isCapabilityKind } from '../../broker/policy/request-grant.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
 import { isTunnelKind } from '../route/route-state.js'
@@ -117,7 +117,7 @@ function routeOf (routes: AppRoutes, origin: string): { state: RouteState, via: 
 
 /** What a row says of the site beyond its name: the bundle kept offline, the address as the address bar shows it, and its remembered icon. */
 async function shownFor (deps: AppsDeps, origin: string): Promise<{ keptOffline: Awaited<ReturnType<AppsDeps['keptOffline']>>, display: string, icon: string | null }> {
-  return { keptOffline: await deps.keptOffline(origin), display: formatOriginForDisplay(origin), icon: deps.iconFor(BUILTIN_ADDRESSES.displayOrigin(origin)) }
+  return { keptOffline: await deps.keptOffline(origin), display: formatOriginForDisplay(origin), icon: deps.iconFor(ADDRESSES.displayOrigin(origin)) }
 }
 
 export function appsDomain (deps: AppsDeps): InternalDomain {

@@ -4,7 +4,7 @@
 
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
-import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { ADDRESSES } from '../address.js'
 import { ResolutionError, followedVersion } from '../resolution/records.js'
 import { ProtocolRegistry } from '../registry.js'
 import { createRunCertificate } from './serve/certificate.js'
@@ -219,7 +219,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel, undefined, carrierOf(tunnel)) }
     }
   }
-  schemeRows.follow(BUILTIN_ADDRESSES)
+  schemeRows.follow(ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))

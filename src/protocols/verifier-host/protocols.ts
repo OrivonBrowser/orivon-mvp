@@ -1,6 +1,6 @@
 // The protocols the verifier host runs, each given the one way it may reach
-// the network. Adding a built-in protocol is a descriptor in ../builtin.ts
-// and its providers here; nothing else in the host changes.
+// the network. A protocol's providers are wired here; nothing else in the host
+// changes.
 
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'

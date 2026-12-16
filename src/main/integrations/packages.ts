@@ -1,5 +1,5 @@
-// The registry's rows grouped into packages, for the cards, the list of all packages and the Info page. Pure: the rows, the names the profile holds and
-// the descriptors of the protocols that are no row come in, and nothing is read or written. A built-in package is a line of `builtins/packages.ts`; an
+// The registry's rows grouped into packages, for the cards, the list of all packages and the Info page. Pure: the rows and the names the profile holds
+// come in, and nothing is read or written. A built-in package is a line of `builtins/packages.ts`; an
 // installed one is the rows of one offering origin, named as the origin was added (`package-names.ts`), with what its manifest said of it. What a
 // person is shown is a name, the origin it came from beside it, and whether the name says that origin (`isVerifiedName`). A name that both a line of the table
 // and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows) is one card.
@@ -8,7 +8,6 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
-import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { BUILTIN_ORDER, BUILTIN_PACKAGES, packagesHolding } from './builtins/packages.js'
 import type { BuiltinPackage } from './builtins/packages.js'
@@ -84,8 +83,6 @@ export interface PackageDetail extends PackageCard {
 export interface PackagesInput {
   readonly entries: readonly IntegrationEntry[]
   readonly names: Pick<PackageNames, 'of' | 'list'> & Partial<Pick<PackageNames, 'paired'>>
-  /** The protocols the browser serves without a row (`BUILTIN_PROTOCOLS`). */
-  readonly protocols: readonly Pick<ProtocolDescriptor, 'id' | 'schemes' | 'topLevelDomains'>[]
   /** The vetted picture of an installed package, by its origin. */
   readonly pictures?: ReadonlyMap<string, string>
   /** The mark a row wears (`integration-marks.ts`); without it no card has a `levelMark`. */
@@ -105,13 +102,6 @@ const TYPE_ORDER: ReadonlyMap<IntegrationType, number> = new Map(INTEGRATION_TYP
 
 const byType = (members: readonly PackageMember[]): PackageMember[] =>
   members.map((member, at) => ({ member, at })).sort((a, b) => (TYPE_ORDER.get(a.member.type) ?? 0) - (TYPE_ORDER.get(b.member.type) ?? 0) || a.at - b.at).map((each) => each.member)
-
-const listed = (words: readonly string[]): string => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`
-
-/** What an always-on protocol opens: its address schemes and the names under its top-level domains. */
-function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes' | 'topLevelDomains'>): string {
-  return listed([...descriptor.schemes.map((scheme) => `${scheme}://`), ...descriptor.topLevelDomains.map((domain) => `.${domain} names`)])
-}
 
 /** The integrations of `rows`, one member for each registry id, in the order the rows stand in. */
 function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEntry) => string | undefined, input: PackagesInput): PackageMember[] {
@@ -139,11 +129,7 @@ interface Held {
 function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput, joining: boolean): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
-  const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
-  const members = [
-    ...membersOf(ordered, (row) => row.icon, input),
-    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
-  ]
+  const members = membersOf(ordered, (row) => row.icon, input)
   if (members.length === 0 && !joining) return undefined
   const levelMark = markOfRows(ordered, input)
   return {
@@ -162,7 +148,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
 /** The built-in package a row belongs to: the one that lists a built-in row. */
 const builtInHolderOf = (row: IntegrationEntry): BuiltinPackage | undefined => row.builtIn ? packagesHolding(row)[0] : undefined
 
-/** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, or a name an installed origin holds (`installed`), in the shelf's order. */
+/** The built-in packages that hold at least one row the registry has, or a name an installed origin holds (`installed`), in the shelf's order. */
 function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>): Held[] {
   const held = new Map<string, { readonly package: BuiltinPackage, readonly rows: IntegrationEntry[] }>()
   for (const row of input.entries) {
@@ -172,9 +158,9 @@ function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>):
     rows.push(row)
     held.set(each.name, { package: each, rows })
   }
-  // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it or an installed origin holds its name (a package whose rows are all its packet's).
+  // A package of the table stands even when none of its rows is there, if an installed origin holds its name (a package whose rows are all its packet's).
   for (const each of BUILTIN_PACKAGES) {
-    if (!held.has(each.name) && (installed.has(each.name) || input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true))) held.set(each.name, { package: each, rows: [] })
+    if (!held.has(each.name) && installed.has(each.name)) held.set(each.name, { package: each, rows: [] })
   }
   const position = (name: string): number => { const at = BUILTIN_ORDER.indexOf(name); return at < 0 ? BUILTIN_ORDER.length : at }
   return [...held.values()]

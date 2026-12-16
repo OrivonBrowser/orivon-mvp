@@ -18,7 +18,6 @@ export type PinFacts = Pick<PinRecord, 'version' | 'bundleHash' | 'content'>
 export interface InstalledListInput {
   readonly entries: readonly IntegrationEntry[]
   readonly names: PackagesInput['names']
-  readonly protocols: PackagesInput['protocols']
   /** The pin of `origin`, or null when it has none or it cannot be read. Never throws. */
   readonly pinOf: (origin: string) => Promise<PinFacts | null>
   /** The schemes integrations serve now, in the order they were claimed: what says which scheme an address of some content is written under. */
@@ -64,7 +63,7 @@ async function installedOf (detail: PackageDetail, pinOf: InstalledListInput['pi
 
 /** Every package the registry holds, built-ins included, sorted by package name. */
 export async function listInstalled (input: InstalledListInput): Promise<readonly InstalledPackage[]> {
-  const details = packagesOf({ entries: input.entries, names: input.names, protocols: input.protocols }).slice(0, MAX_PACKAGES)
+  const details = packagesOf({ entries: input.entries, names: input.names }).slice(0, MAX_PACKAGES)
   const listed = await Promise.all(details.map(async (detail) => await installedOf(detail, input.pinOf, input.claims, input.shippedSites)))
   return listed.sort((a, b) => (a.package < b.package ? -1 : a.package > b.package ? 1 : 0))
 }

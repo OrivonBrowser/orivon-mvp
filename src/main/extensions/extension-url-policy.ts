@@ -9,7 +9,7 @@
 // argument for the address bar). Pure function: no Electron import, so it is
 // unit-tested under plain vitest, matching src/main/extensions/README.md's
 // suffix rule for "the decision".
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 /** Matches tab-factory.ts's own BLANK_URL: the one non-http(s) target an
  * extension's own createTab()/windows.create() may still land on. */
@@ -21,8 +21,8 @@ const BLANK_URL = 'about:blank'
 export type IsLoadedExtension = (id: string) => boolean
 
 /**
- * Allowed: `http:`/`https:`, a built-in protocol's served URL
- * (`BUILTIN_ADDRESSES.servedUrl`, the same table the omnibox uses),
+ * Allowed: `http:`/`https:`, a claimed scheme's served URL
+ * (`ADDRESSES.servedUrl`, the same table the omnibox uses),
  * `about:blank`, and `chrome-extension://<id>/...` when `<id>` names an
  * extension `isLoadedExtension` reports as loaded. Refused: `file:`,
  * `javascript:`, `data:`, `orivon:`, `chrome:`, `devtools:`, and anything
@@ -38,7 +38,7 @@ export function extensionOpenedUrl (rawUrl: string, isLoadedExtension: IsLoadedE
   const trimmed = rawUrl.trim()
   if (trimmed === BLANK_URL) return BLANK_URL
 
-  const served = BUILTIN_ADDRESSES.servedUrl(trimmed)
+  const served = ADDRESSES.servedUrl(trimmed)
   if (served !== undefined) return served
 
   if (/^https?:\/\//i.test(trimmed)) {

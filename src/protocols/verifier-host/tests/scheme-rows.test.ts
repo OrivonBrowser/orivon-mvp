@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses } from '../../address.js'
-import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { createSchemeRows } from '../scheme-rows.js'
 
@@ -9,8 +8,8 @@ const claim = (scheme: string): SchemeClaim => ({ scheme, followsNames: false, b
 describe('the schemes the host is told integrations claim', () => {
   it('are kept as main sent them, once checked, and applied to each table that follows, at once and at every change', () => {
     const rows = createSchemeRows([claim('mynet')])
-    const one = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    const two = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const one = new ProtocolAddresses([])
+    const two = new ProtocolAddresses([])
     rows.follow(one)
     rows.follow(two)
     expect(one.servesScheme('mynet') && two.servesScheme('mynet')).toBe(true)

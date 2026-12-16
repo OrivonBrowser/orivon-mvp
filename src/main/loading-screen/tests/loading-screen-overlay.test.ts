@@ -3,7 +3,7 @@ import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
 import { swarmClaims } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
@@ -28,7 +28,7 @@ function rig (): { handler: ReturnType<typeof loadingScreenOverlay.attach>, clos
 
 /** Teaches the shared address module which scheme each name lives under, and tells whoever listens. */
 function learn (known: Record<string, string>): void {
-  BUILTIN_ADDRESSES.learnSchemes((name) => known[name])
+  ADDRESSES.learnSchemes((name) => known[name])
   announceNameSchemeChange()
 }
 
@@ -38,8 +38,8 @@ const withWords = (claims: readonly SchemeClaim[], words: { readonly title: stri
 const CLAIMS = [...withWords(ipfsClaims(), IPFS_DECLARATION.loadingScreen), ...withWords(swarmClaims(false), SWARM_PROTOCOL_DECLARATION.loadingScreen)]
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth'); BUILTIN_ADDRESSES.claimSchemes(CLAIMS) })
-afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
+beforeEach(() => { routeDomains('eth'); ADDRESSES.claimSchemes(CLAIMS) })
+afterEach(() => { ADDRESSES.learnSchemes(() => undefined); ADDRESSES.claimSchemes([]); routeNothing() })
 
 describe('the loading-screen overlay', () => {
   it('is a cover over the page area that never takes focus and only a tab switch closes', () => {
@@ -63,7 +63,7 @@ describe('the loading-screen overlay', () => {
 
   it('words the load of a scheme an integration serves under its name, with its own words or a plain Loading', () => {
     const { handler } = rig()
-    BUILTIN_ADDRESSES.claimSchemes([
+    ADDRESSES.claimSchemes([
       ...CLAIMS,
       { scheme: 'mynet', followsNames: false, loadingScreen: { title: 'Reading a contract', detail: 'Asking the chain' }, by: { row: 'pmynet', name: 'My network' } },
       { scheme: 'bare', followsNames: false, by: { row: 'pbare', name: 'Bare' } }
@@ -74,7 +74,7 @@ describe('the loading-screen overlay', () => {
       expect(handler.show?.({ url: 'https://hello.bare.orivon/' })).toEqual({ title: 'Loading', detail: '', address: 'bare://hello/', busy: true, by: 'Bare' })
       expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).toMatchObject({ title: 'Loading from IPFS', by: 'IPFS' })
     } finally {
-      BUILTIN_ADDRESSES.claimSchemes(CLAIMS)
+      ADDRESSES.claimSchemes(CLAIMS)
     }
   })
 

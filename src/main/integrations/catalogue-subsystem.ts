@@ -5,7 +5,7 @@
 // Must be listed after integrationsSubsystem and standardsSubsystem.
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller, watchCaller } from '../consent/ask-caller.js'
@@ -42,7 +42,7 @@ export function catalogueRows (entries: readonly IntegrationEntry[]): readonly C
  * when it is on and asked ahead of the engine in the group the router routes the name through (the name's own top-level domain's, else the one placed for every other name); a row that is off,
  * stopped or revoked, a special-use name, an address and a table that could not be read serve nothing here.
  */
-const servedOriginOf = (address: string): string | undefined => NAME_ROUTER.hasResolverFor(address) ? BUILTIN_ADDRESSES.nameOrigin(address) : undefined
+const servedOriginOf = (address: string): string | undefined => NAME_ROUTER.hasResolverFor(address) ? ADDRESSES.nameOrigin(address) : undefined
 
 /** Whether a name resolver the person has on serves the name `address` now: what the catalogue reads before it rates or offers an entry at a name. */
 export const servesName = (address: string): boolean => servedOriginOf(address) !== undefined
@@ -52,12 +52,12 @@ export const servesName = (address: string): boolean => servedOriginOf(address) 
  * redirects there. A caller of a lookup must be an origin, since the lookup reads the address in that caller's own space; undefined for an address no served scheme holds.
  */
 function contentOriginOf (address: string): string | undefined {
-  const served = BUILTIN_ADDRESSES.servedUrl(address)
+  const served = ADDRESSES.servedUrl(address)
   if (served === undefined) return undefined
   const url = new URL(served)
-  const scheme = BUILTIN_ADDRESSES.schemeEndpoint(url.hostname)
+  const scheme = ADDRESSES.schemeEndpoint(url.hostname)
   const name = url.pathname.split('/')[1]
-  return (scheme === undefined || name === undefined || name === '' ? undefined : BUILTIN_ADDRESSES.originFor(scheme, name)) ?? url.origin
+  return (scheme === undefined || name === undefined || name === '' ? undefined : ADDRESSES.originFor(scheme, name)) ?? url.origin
 }
 
 /** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at (the address itself when no served name or scheme holds it). */

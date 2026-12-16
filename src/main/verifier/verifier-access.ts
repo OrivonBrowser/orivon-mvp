@@ -1,6 +1,6 @@
 // How the rest of the shell asks for the verifier host without importing the file that holds it: an address bar that
 // sees a name typed wakes it ahead of the request, and an embedded page's request waits for it. No `electron` import.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 export interface VerifierAccess {
   /** Starts the host if it is not running. */
@@ -27,10 +27,10 @@ export function verifierServesName (name: string): boolean {
 export function namesVerifiedHost (text: string): boolean {
   const typed = text.trim()
   if (typed === '') return false
-  if (BUILTIN_ADDRESSES.servedUrl(typed) !== undefined) return true
+  if (ADDRESSES.servedUrl(typed) !== undefined) return true
   const authority = (/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed.replace(/^[^/]*\/\//, '') : typed).split(/[/?#]/, 1)[0] ?? ''
   const host = (authority.split('@').pop() ?? '').replace(/:\d*$/, '').toLowerCase()
-  return !/\s/.test(host) && BUILTIN_ADDRESSES.onIntegrationPath(host)
+  return !/\s/.test(host) && ADDRESSES.onIntegrationPath(host)
 }
 
 /** Called with whatever is typed in the address bar: the host starts while the person is still typing, not once they press Enter. */
@@ -46,7 +46,7 @@ export async function holdForVerifier (url: string): Promise<void> {
   } catch {
     return
   }
-  if (!BUILTIN_ADDRESSES.onIntegrationPath(host)) return
+  if (!ADDRESSES.onIntegrationPath(host)) return
   access.start()
   await access.ready()
 }

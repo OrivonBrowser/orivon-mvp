@@ -5,7 +5,7 @@ import { keepSiteApart, siteProfileOf } from '../route/site-routes.js'
 import { tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { BrowserTunnelTab } from '../permissions/site-info.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { WindowRegistry } from './window-registry.js'
 
@@ -96,7 +96,7 @@ export function browserTunnelTabs (windows: Pick<WindowRegistry, 'all'>): Browse
       const contents = window.tabs.liveWebContents(id)
       const title = (contents?.getTitle() ?? record.sleeping?.title ?? '').trim()
       const url = contents?.getURL() ?? record.sleeping?.url ?? ''
-      tabs.push({ title: (title === '' ? BUILTIN_ADDRESSES.displayUrl(url) : title).slice(0, TITLE_LIMIT), choice: record.tunnelChoice })
+      tabs.push({ title: (title === '' ? ADDRESSES.displayUrl(url) : title).slice(0, TITLE_LIMIT), choice: record.tunnelChoice })
     }
   }
   return tabs

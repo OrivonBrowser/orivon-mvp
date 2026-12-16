@@ -13,7 +13,7 @@ import type { NymState } from '../route/nym-status.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { CapabilityKind, ConsentGranularity, Grant, Manifest, Pattern } from '../../contracts/index.js'
 import type { PickedPath } from '../../broker/broker-contracts.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { capabilityDetail, offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
@@ -306,5 +306,5 @@ export function buildSiteInfo (
 
 /** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. It is headed as the address bar writes the site. */
 export function emptySiteInfo (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo {
-  return { origin, displayOrigin: BUILTIN_ADDRESSES.displayOrigin(origin), claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
+  return { origin, displayOrigin: ADDRESSES.displayOrigin(origin), claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
 }

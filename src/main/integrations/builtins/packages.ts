@@ -1,4 +1,4 @@
-// The packages this build ships: which built-in rows, and which always-on protocols that are no row, make up each package that core still describes. A
+// The packages this build ships: which built-in rows make up each package that core still describes. A
 // package is the name (`orivon.<x>`, which only a built-in may take: `RESERVED_PACKAGE_PREFIX`), a title, the mark its card shows, and its members.
 // A row that is not listed is one of two kinds: a row that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
 // the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
@@ -27,8 +27,6 @@ export interface BuiltinPackage {
   readonly rows: readonly string[]
   /** Every row whose id starts with this belongs to the package too, whatever the build defines: the rows made one for each standard module, which no table can list. */
   readonly rowPrefix?: string
-  /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. */
-  readonly protocols?: readonly string[]
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
 }

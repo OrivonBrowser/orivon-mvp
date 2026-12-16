@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'tldts'
-import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
 import { SCHEME } from '../../protocols/protocol.js'
 import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES, isFixedReservedScheme } from '../../protocols/reserved-names.js'
@@ -110,15 +109,11 @@ describe('the reserved schemes', () => {
     expect(isReservedScheme(scheme)).toBe(true)
   })
 
-  describe('the schemes of the built-in protocol descriptors', () => {
-    it('are none in the shipped table, so ipfs, ipns and bzz are no reserved scheme: the packages claim them', () => {
-      expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).toEqual([])
-      for (const scheme of ['ipfs', 'ipns', 'bzz']) expect(isReservedScheme(scheme), scheme).toBe(false)
-    })
+  it('reserves no scheme the packages claim: ipfs, ipns and bzz are theirs', () => {
+    for (const scheme of ['ipfs', 'ipns', 'bzz']) expect(isReservedScheme(scheme), scheme).toBe(false)
   })
 
-  it('leaves eth to the package that serves eth://: no built-in protocol descriptor serves it, so no reserved list names it', () => {
-    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('eth')
+  it('leaves eth to the package that serves eth://: no reserved list names it', () => {
     expect(isReservedScheme('eth')).toBe(false)
   })
 

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ipfsClaims } from '../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { classOfKey, isPublicHostName, reportedKey, siteKeyFor } from '../site-key.js'
 import type { SiteFacts } from '../site-key.js'
 
 // Which schemes besides the web's are a site's is the caller's to say: here, as main says it, the ones an integration claims, the IPFS package's among them.
-beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-const serves = (scheme: string): boolean => BUILTIN_ADDRESSES.servesScheme(scheme)
+beforeEach(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
+const serves = (scheme: string): boolean => ADDRESSES.servesScheme(scheme)
 const keyFor = (facts: SiteFacts): string => siteKeyFor(facts, serves)
 
 describe('siteKeyFor', () => {
@@ -19,17 +19,17 @@ describe('siteKeyFor', () => {
   it('counts a page of any scheme an integration serves as a site, and a page of one none serves as the browser\'s own', () => {
     const facts = { url: 'mynet://hello.example.org/x', siteClass: 'web3', judged: false } as const
     expect(keyFor(facts)).toBe('internal')
-    BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     expect(keyFor(facts)).toBe('web3:hello.example.org')
     expect(keyFor({ ...facts, url: 'mynet://0xabc-1/x' })).toBe('web3:')
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
     expect(keyFor(facts)).toBe('internal')
     expect(keyFor({ url: 'ipfs://bafybeibnroh2zbqvqgasvvnphmlzdpsvthyzyp3zlcgxqxsgk6kbtmeqmy/', siteClass: 'web3', judged: true })).toBe('internal')
     expect(siteKeyFor({ url: 'https://vitalik.eth/', siteClass: 'web3', judged: false })).toBe('web3:vitalik.eth')
   })
 
   it('never names a Web2 site, whichever scheme an integration serves', () => {
-    BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     expect(keyFor({ url: 'mynet://hello.example.org/', siteClass: 'web2', judged: true })).toBe('web2')
     expect(keyFor({ url: 'mynet://hello.example.org/', siteClass: null, judged: false })).toBe('web2')
   })

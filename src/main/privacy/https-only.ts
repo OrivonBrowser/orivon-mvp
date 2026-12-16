@@ -1,7 +1,7 @@
 // The "always use secure connections" decision: which plain-HTTP address is
 // upgraded to HTTPS, and which is left alone because HTTPS could never work
 // there or is already answered some other way. Pure: no `electron` import.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { HOME_NETWORK_SUFFIXES } from '../../protocols/reserved-names.js'
 
 /** Name endings no public certificate can cover: a network's own names, the reserved ones and those routers and
@@ -68,7 +68,7 @@ export function upgradeTarget (url: string, exempt: (host: string) => boolean, i
   }
   if (parsed.protocol !== 'http:') return null
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-  if (host === '' || isLocalOrPrivateHost(host) || BUILTIN_ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
+  if (host === '' || isLocalOrPrivateHost(host) || ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
   if (isFoundHost(host)) return null
   // The URL parser reports the default port as none, so an explicit port here is never port 80.
   if (parsed.port !== '' && !isIpHost(host)) return null

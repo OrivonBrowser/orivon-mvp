@@ -1,7 +1,7 @@
 // What an `orivon.fetch` read answers, from the head that came back: a `Response`'s parts, or the refusal the head stands for. The verifier writes a page of its own in place of
 // content (an error, a held name) and marks it, so the head says which kind; a Web2 server could write the same marks, so they count only for a host the front decided `content`.
 // Pure over the head and the decision it is handed.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { NameDecision } from '../../protocols/name-router.js'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, LOADED_CHECKED, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../loader/fetch/content-root.js'
 import { MAX_SOURCE_ID } from '../../protocols/verifier-host/protocol.js'
@@ -60,7 +60,7 @@ function readerOf (headers: Headers): string | undefined | null {
  * `head` as the read answers it. `decision` is what the front recorded for the host that answered (`decisionOnSession`): the verifier's marks count only under `content`. `shownAt` is how a page
  * writes the address of an answer (`schemeAddressOf`, which says nothing for a name under a top-level domain, already in a page's terms).
  */
-export function readAnswer (head: AnswerHead, decision: NameDecision | undefined, shownAt: (url: string) => string | undefined = (url) => BUILTIN_ADDRESSES.schemeAddressOf(url)): ReadAnswer {
+export function readAnswer (head: AnswerHead, decision: NameDecision | undefined, shownAt: (url: string) => string | undefined = (url) => ADDRESSES.schemeAddressOf(url)): ReadAnswer {
   const trusted = decision === 'content'
   const page = trusted ? head.headers.get(VERIFIER_PAGE_HEADER) : null
   const foundContent = trusted && head.headers.has(CONTENT_ROOT_HEADER)

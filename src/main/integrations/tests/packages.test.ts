@@ -3,7 +3,6 @@ import type { Integration } from '../../../contracts/index.js'
 import { addExtension } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { packageNameOfRow } from '../builtins/packages.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -30,7 +29,7 @@ const DESK = 'https://desk.example'
 function over (service: IntegrationsService, records: readonly PackageRecord[] = [], pictures?: ReadonlyMap<string, string>): readonly PackageDetail[] {
   const names = createPackageNames({ userData: undefined })
   for (const record of records) names.keep(record, () => true)
-  return packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, ...(pictures === undefined ? {} : { pictures }) })
+  return packagesOf({ entries: service.entries(), names, ...(pictures === undefined ? {} : { pictures }) })
 }
 const named = (list: readonly PackageDetail[], name: string): PackageDetail | undefined => list.find((each) => each.name === name)
 const install = (service: IntegrationsService, declaration: Integration, key: string, origin: string): void => {
@@ -108,7 +107,7 @@ describe('a package the build carries as a packet', () => {
   const cards = (service: IntegrationsService, records: readonly PackageRecord[]): readonly PackageDetail[] => {
     const names = createPackageNames({ userData: undefined, paired })
     for (const record of records) expect(names.keep(record, () => true)).toBeDefined()
-    return packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS })
+    return packagesOf({ entries: service.entries(), names })
   }
 
   it('is one card with a name the table of built-in rows still holds: the packet\'s title, summary and origin over the members of both, at the built-in\'s place', () => {
@@ -132,7 +131,7 @@ describe('a package the build carries as a packet', () => {
     expect(service.install(ensPacketRow()).ok).toBe(true)
     const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === ENS_PACKAGE && origin === ENS_ORIGIN })
     expect(names.keep({ origin: ENS_ORIGIN, name: ENS_PACKAGE, title: ENS_TITLE, info: { summary: ENS_SUMMARY } }, () => true)).toBeDefined()
-    const list = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS })
+    const list = packagesOf({ entries: service.entries(), names })
     const held = list.filter((each) => each.name === ENS_PACKAGE)
     expect(held).toHaveLength(1)
     expect(held[0]).toMatchObject({ title: ENS_TITLE, builtIn: false, origin: ENS_ORIGIN, verified: true, summary: ENS_SUMMARY })
@@ -146,7 +145,7 @@ describe('a package the build carries as a packet', () => {
     const service = open()
     installIpfsPacket(service)
     install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', IPFS_PACKET_ORIGIN)
-    const list = packagesOf({ entries: service.entries(), names: ipfsPackageNames(), protocols: BUILTIN_PROTOCOLS })
+    const list = packagesOf({ entries: service.entries(), names: ipfsPackageNames() })
     const held = list.filter((each) => each.name === 'orivon.ipfs')
     expect(held).toHaveLength(1)
     expect(list.findIndex((each) => each.name === 'orivon.ipfs')).toBeGreaterThan(list.findLastIndex((each) => each.builtIn))
@@ -161,7 +160,7 @@ describe('a package the build carries as a packet', () => {
   it('gives Swarm its card from its manifest alone: the title, the summary and a page to open, and no mark of the table\'s', () => {
     const service = open()
     install(service, nodeDeclaration('node', ['SWARM_0_1']), 'SWARM_0_1', SWARM_PACKET_ORIGIN)
-    const held = packagesOf({ entries: service.entries(), names: swarmPackageNames(), protocols: BUILTIN_PROTOCOLS }).filter((each) => each.name === 'orivon.swarm')
+    const held = packagesOf({ entries: service.entries(), names: swarmPackageNames() }).filter((each) => each.name === 'orivon.swarm')
     expect(held).toHaveLength(1)
     expect(SWARM_MANIFEST.package.gui).toBeDefined()
     expect(held[0]).toMatchObject({ title: SWARM_MANIFEST.name, summary: SWARM_MANIFEST.package.summary, hasGui: true, builtIn: false, origin: SWARM_PACKET_ORIGIN, verified: true })
@@ -178,7 +177,7 @@ describe('a package the build carries as a packet', () => {
     const names = createPackageNames({ userData: undefined, paired: (name, origin) => (name === 'orivon.ipfs' && origin === IPFS_PACKET_ORIGIN) || (name === 'orivon.swarm' && origin === SWARM_PACKET_ORIGIN) })
     for (const record of [{ origin: IPFS_PACKET_ORIGIN, name: 'orivon.ipfs', title: 'IPFS' }, { origin: SWARM_PACKET_ORIGIN, name: 'orivon.swarm', title: 'Swarm' }, { origin: PRICES, name: 'com.example.prices', title: 'Prices' }]) expect(names.keep(record, () => true)).toBeDefined()
     const order = (listed?: readonly { name: string, origin: string }[]): string[] =>
-      packagesOf({ entries, names, protocols: BUILTIN_PROTOCOLS, ...(listed === undefined ? {} : { listed }) }).filter((each) => !each.builtIn).map((each) => each.name)
+      packagesOf({ entries, names, ...(listed === undefined ? {} : { listed }) }).filter((each) => !each.builtIn).map((each) => each.name)
     expect(order()).toEqual(['com.example.prices', 'orivon.swarm', 'orivon.ipfs'])
     expect(order([{ name: 'orivon.ipfs', origin: IPFS_PACKET_ORIGIN }, { name: 'orivon.swarm', origin: SWARM_PACKET_ORIGIN }])).toEqual(['orivon.ipfs', 'orivon.swarm', 'com.example.prices'])
   })
@@ -199,7 +198,7 @@ describe('a package the build carries as a packet', () => {
     expect(names.keep({ origin: NODES, name: 'orivon.thorchain', title: 'Nodes' }, () => true)).toBeDefined()
     // A site's own claim to a name under the prefix is kept as a record, and the list does not pair it.
     names.keep({ origin: PRICES, name: 'orivon.prices', title: 'Prices' }, () => true)
-    const input = { entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin: string) => isListedOrigin(names, origin) }
+    const input = { entries: service.entries(), names, carried: (origin: string) => isListedOrigin(names, origin) }
     const list = packagesOf(input)
     expect(list.filter((each) => each.carried === true).map((each) => each.name)).toEqual(['orivon.thorchain'])
     expect(list.find((each) => each.name === 'orivon.thorchain')).toMatchObject({ builtIn: false, origin: NODES, carried: true })
@@ -214,9 +213,9 @@ describe('a package the build carries as a packet', () => {
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
     const names = createPackageNames({ userData: undefined, paired })
     expect(names.keep({ origin: NODES, name: 'orivon.thorchain', title: 'Nodes' }, () => true)).toBeDefined()
-    const unknown = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin) => isListedOrigin(undefined, origin) })
+    const unknown = packagesOf({ entries: service.entries(), names, carried: (origin) => isListedOrigin(undefined, origin) })
     expect(unknown.some((each) => each.carried !== undefined)).toBe(false)
-    expect(packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).some((each) => each.carried !== undefined)).toBe(false)
+    expect(packagesOf({ entries: service.entries(), names }).some((each) => each.carried !== undefined)).toBe(false)
   })
 
   describe('whose origin holds nothing', () => {
@@ -226,7 +225,7 @@ describe('a package the build carries as a packet', () => {
     it('stays a card of the shelf, carried and with no member, after the packages that hold something, from the list alone: no record is read', () => {
       const service = open()
       install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
-      const list = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed })
+      const list = packagesOf({ entries: service.entries(), names: names(), listed })
       const fresh = list.find((each) => each.name === 'orivon.fresh')
       expect(fresh).toMatchObject({ title: 'Fresh', builtIn: false, origin: FRESH, site: 'fresh.orivon.eth', verified: true, carried: true, members: [], hasGui: false })
       expect(toCard(fresh as PackageDetail)).toMatchObject({ name: 'orivon.fresh', carried: true, members: [] })
@@ -239,15 +238,15 @@ describe('a package the build carries as a packet', () => {
       install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', FRESH)
       const kept = names()
       expect(kept.keep({ origin: FRESH, name: 'orivon.fresh', title: 'Fresh' }, () => true)).toBeDefined()
-      const list = packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS, listed, carried: (origin) => isListedOrigin(kept, origin) })
+      const list = packagesOf({ entries: service.entries(), names: kept, listed, carried: (origin) => isListedOrigin(kept, origin) })
       expect(list.filter((each) => each.name === 'orivon.fresh')).toHaveLength(1)
       expect(list.find((each) => each.name === 'orivon.fresh')?.members).toHaveLength(1)
-      expect(packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS }).some((each) => each.name === 'orivon.thorchain' && !each.builtIn)).toBe(false)
+      expect(packagesOf({ entries: service.entries(), names: kept }).some((each) => each.name === 'orivon.thorchain' && !each.builtIn)).toBe(false)
     })
 
     it('reads its title as the site when the build embedded none', () => {
       const service = open()
-      const list = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed: [{ name: 'orivon.fresh', origin: FRESH }] })
+      const list = packagesOf({ entries: service.entries(), names: names(), listed: [{ name: 'orivon.fresh', origin: FRESH }] })
       expect(list.find((each) => each.name === 'orivon.fresh')).toMatchObject({ title: 'fresh.orivon.eth' })
     })
   })
@@ -318,7 +317,7 @@ describe('an installed package', () => {
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', folder)
     const names = createPackageNames({ userData: undefined })
     const read = (folderName?: (origin: string) => string | undefined): PackageDetail | undefined =>
-      packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, ...(folderName === undefined ? {} : { folderName }) }).find((each) => each.origin === folder)
+      packagesOf({ entries: service.entries(), names, ...(folderName === undefined ? {} : { folderName }) }).find((each) => each.origin === folder)
     expect(read((origin) => origin === folder ? 'my-names' : undefined)).toMatchObject({ title: 'Unpacked · my-names', site: 'Unpacked · my-names', verified: false })
     expect(read()?.site).toBe('Unpacked')
     names.keep({ origin: folder, name: `${new URL(folder).hostname.split('.').reverse().join('.')}.feed`, title: 'My names' }, () => true)
@@ -339,7 +338,7 @@ describe('an installed package', () => {
     const carried = addExtension([], { id: 'abcdefghijklmnopabcdefghijklmnop', name: 'Carried tool', uses: [], installedAt: 3, carrier: { origin: PRICES, hash: `sha256:${'a'.repeat(64)}` } })
     expect(carried.ok).toBe(true)
     const entries: readonly IntegrationEntry[] = [...service.entries(), ...(carried.ok ? carried.entries : []), { id: `${DESK}#widget`, type: 'dashboard', key: 'widget:w', builtIn: false, origin: DESK, name: 'W', scope: 'browser', state: 'on', order: 0, installedAt: 9, widget: { id: 'w', name: 'W', entry: 'w.html' } }]
-    const list = packagesOf({ entries, names: createPackageNames({ userData: undefined }), protocols: BUILTIN_PROTOCOLS })
+    const list = packagesOf({ entries, names: createPackageNames({ userData: undefined }) })
     expect(list.find((each) => each.origin === PRICES)?.members.map((member) => member.type)).toEqual(['extension'])
     expect(list.find((each) => each.origin === DESK)).toBeUndefined()
   })
@@ -356,7 +355,7 @@ describe('an installed package', () => {
       list: () => [],
       of: (origin) => origin === PRICES || origin === DESK ? { origin, name: 'com.same.name', title: origin } : undefined
     }
-    const list = packagesOf({ entries: service.entries(), names: twice, protocols: BUILTIN_PROTOCOLS })
+    const list = packagesOf({ entries: service.entries(), names: twice })
     expect(list.filter((each) => each.name === 'com.same.name').map((each) => each.origin)).toEqual([PRICES])
   })
 })

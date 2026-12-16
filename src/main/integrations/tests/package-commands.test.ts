@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
@@ -26,7 +25,7 @@ function commands (over: Partial<PackageFacts> & { readonly addCarried?: Package
   const { scoreOf, iconsOf, addCarried, ...facts } = over
   return {
     service,
-    handle: packageCommands(service, { names, protocols: BUILTIN_PROTOCOLS, ...facts }, { ...(scoreOf === undefined ? {} : { scoreOf }), ...(iconsOf === undefined ? {} : { iconsOf }) }, addCarried).handle
+    handle: packageCommands(service, { names, ...facts }, { ...(scoreOf === undefined ? {} : { scoreOf }), ...(iconsOf === undefined ? {} : { iconsOf }) }, addCarried).handle
   }
 }
 
@@ -241,7 +240,7 @@ describe('a package the build carries that holds nothing', () => {
     const { handle } = commands({ carriedFor: async () => offered })
     expect(await infoOf(handle, 'orivon.fresh')).toEqual({ ok: false, reason: 'not-installed' })
     const service = createIntegrationsService({ userData: profile(), privateSession: true, log: () => {} })
-    const facts: PackageFacts = { names: createPackageNames({ userData: undefined }), protocols: BUILTIN_PROTOCOLS, listed, carriedFor: async () => offered }
+    const facts: PackageFacts = { names: createPackageNames({ userData: undefined }), listed, carriedFor: async () => offered }
     const privately = packageCommands(service, facts, {}, async () => ({ ok: true }))
     expect(await infoOf(privately.handle, 'orivon.fresh')).toEqual({ ok: false, reason: 'not-installed' })
     expect(await privately.handle({ type: 'addCarried', name: 'orivon.fresh', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'private-session' })

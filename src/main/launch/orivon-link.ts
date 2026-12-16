@@ -1,7 +1,6 @@
 // An `orivon:open?u=<target>` link handed to the browser by another program: what it may name, and the address it opens.
 // The text is untrusted input from outside the process, so every check fails closed and nothing here throws. Pure.
-import { MAX_ADDRESS_NAME, MAX_QUALIFIER_DIGITS } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { MAX_ADDRESS_NAME, MAX_QUALIFIER_DIGITS, ADDRESSES } from '../../protocols/address.js'
 
 export interface OrivonLink {
   /** What would be typed in the address bar: `name.eth/path` or `name.og/path`, or the address of a scheme an integration claims, `<scheme>://<name>/path`. */
@@ -53,7 +52,7 @@ function pathIsSafe (rest: string): boolean {
 }
 
 /** Whether a link of `scheme` may reach the browser from another program: an integration claims the scheme now, and not for one site's pages alone. */
-export const isOpenedFromOutside = (scheme: string): boolean => BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+export const isOpenedFromOutside = (scheme: string): boolean => ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
 
 /** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`) or the address of a scheme an installed or built-in integration claims now: the claims are read when the link is, since they come and go while the browser runs. */
 function canonicalTarget (target: string): string | undefined {
@@ -67,12 +66,12 @@ function canonicalTarget (target: string): string | undefined {
     const rest = match?.[2] ?? ''
     if (name === undefined || !(NAME_SHAPE.test(name) || QUALIFIED_NAME_SHAPE.test(name)) || !pathIsSafe(rest)) return undefined
     const canonical = `${scheme}://${name}${rest}`
-    return BUILTIN_ADDRESSES.servedUrl(canonical) === undefined ? undefined : canonical
+    return ADDRESSES.servedUrl(canonical) === undefined ? undefined : canonical
   }
   const match = /^([^/?#]+)([/?#][^]*)?$/.exec(target)
   const host = match?.[1]?.toLowerCase()
   const rest = match?.[2] ?? ''
-  if (host === undefined || BUILTIN_ADDRESSES.nameOrigin(host) === undefined || !pathIsSafe(rest)) return undefined
+  if (host === undefined || ADDRESSES.nameOrigin(host) === undefined || !pathIsSafe(rest)) return undefined
   const labels = host.split('.')
   return labels.length >= 2 && labels.every((label) => NAME_LABEL.test(label)) ? `${host}${rest}` : undefined
 }
@@ -105,7 +104,7 @@ export function parseOrivonLink (text: string): OrivonLink | undefined {
 export function openableOrivonLink (text: string): { readonly url: string, readonly flavour?: string } | undefined {
   const link = parseOrivonLink(text)
   if (link === undefined) return undefined
-  const served = BUILTIN_ADDRESSES.servedUrl(link.target)
+  const served = ADDRESSES.servedUrl(link.target)
   let url: string
   try {
     url = served ?? new URL(`https://${link.target}`).toString()
@@ -123,7 +122,7 @@ export function openableOrivonLink (text: string): { readonly url: string, reado
 export function openableSchemeLink (text: string): string | undefined {
   if (typeof text !== 'string' || text.length > MAX_ORIVON_LINK || !LINK_ALPHABET.test(text) || !SCHEME.test(text)) return undefined
   const target = canonicalTarget(text)
-  return target === undefined ? undefined : BUILTIN_ADDRESSES.servedUrl(target)
+  return target === undefined ? undefined : ADDRESSES.servedUrl(target)
 }
 
 /** The addresses that the links among `argv` that another program hands over open, in order, at most `limit`: `orivon:` links and links of a scheme an integration serves. Every other argument is skipped. */

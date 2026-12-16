@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { claimIpfsAndSwarm } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { loadTarget } from '../../browsing/load-target.js'
@@ -29,7 +29,7 @@ function depsFor (choice?: TabTunnelChoice, gateway: PlanDeps['gateway'] = undef
 
 // A `.eth` name is its own origin while a name resolver of `.eth` is on the integration path, and an `ipfs://` address is a scheme the tab loads while the IPFS package's claim is in the address table.
 beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }); routeDomains('eth'); claimIpfsAndSwarm() })
-afterEach(() => { setSiteRoutes(undefined); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
+afterEach(() => { setSiteRoutes(undefined); ADDRESSES.claimSchemes([]); routeNothing() })
 
 describe('planning a read from the text a page gave', () => {
   it.each([
@@ -87,7 +87,7 @@ describe('planning a read from the text a page gave', () => {
   })
 
   it('leaves the port of a name the integration path decides to the front and the verifier, and refuses what it must refuse of it all the same', () => {
-    const onPath = vi.spyOn(BUILTIN_ADDRESSES, 'onIntegrationPath').mockImplementation((host) => host === 'vitalik.eth')
+    const onPath = vi.spyOn(ADDRESSES, 'onIntegrationPath').mockImplementation((host) => host === 'vitalik.eth')
     try {
       expect(planFetch('https://vitalik.eth:8443/x', depsFor())).toEqual({ kind: 'go', url: 'https://vitalik.eth:8443/x', partition: undefined })
       expect(planFetch('https://user@vitalik.eth:8443/x', depsFor())).toEqual({ kind: 'invalid' })
@@ -100,7 +100,7 @@ describe('planning a read from the text a page gave', () => {
   it('is unavailable, not invalid, for an address on a scheme no integration serves now: installing one may make it work, and it reads where it is served once one claims it', () => {
     expect(planFetch('fixproto://hello/', depsFor())).toEqual({ kind: 'unavailable' })
     expect(planFetch('  Another1://x/y', depsFor())).toEqual({ kind: 'unavailable' })
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
     expect(planFetch('fixproto://hello/', depsFor())).toEqual({ kind: 'go', url: 'https://fixproto.orivon/hello/', partition: undefined })
     expect(planFetch('fixproto://not a name', depsFor())).toEqual({ kind: 'invalid' })
     expect(planFetch('fixproto://', depsFor())).toEqual({ kind: 'invalid' })
@@ -164,7 +164,7 @@ describe('planning the next hop of a read from a redirect\'s address', () => {
 
   it('serves a scheme address a redirect names, and only while an integration claims the scheme', () => {
     expect(planHop('fixproto://hello/', base, depsFor())).toEqual({ kind: 'unavailable' })
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
     expect(planHop('fixproto://hello/', base, depsFor())).toEqual({ kind: 'go', url: 'https://fixproto.orivon/hello/', partition: undefined })
   })
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { parseOmniboxInput } from '../../browsing/omnibox.js'
 import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
@@ -49,12 +49,12 @@ function opened (raw: string, gatewayTarget: ((url: string) => string | undefine
   return loadURL.mock.calls[0]?.[0] as string | undefined
 }
 
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what a tab opens for typed text, with %s', (_label, claimed) => {
   describe.each(GATEWAYS)('with %s', (_gateway, gatewayTarget) => {
     it.each(INPUTS)('is what typedAddress gives for %j', (raw) => {
-      if (claimed) BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+      if (claimed) ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
       const expected = before(raw, gatewayTarget)
       const result = typedAddress(raw, search, gatewayTarget)
       expect(result.kind === 'reject' ? 'about:blank' : result.url).toBe(expected)

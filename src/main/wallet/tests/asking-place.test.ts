@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import { integrationPrincipal, PAYMENTS_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
 import type { ServedParties } from '../../standards/standard-router.js'
 import { askingFor, isOwnSend, originOf, payerOf, placeOf, rootOf } from '../asking-place.js'
@@ -109,11 +109,11 @@ describe('the spelling of the site the sheet names', () => {
   const NAME = 'https://id.orivonstack.eth' as Principal
   const NAME_INTEGRATION = 'integration:https://id.orivonstack.eth#scores' as Principal
   const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
-  const learnIpfs = (): void => { BUILTIN_ADDRESSES.learnSchemes(() => 'ipfs') }
+  const learnIpfs = (): void => { ADDRESSES.learnSchemes(() => 'ipfs') }
 
   // A `.eth` name is one the verifier serves once a resolver of `.eth` is on the integration path, as the registry puts it there in a running browser.
   beforeEach(ethOnTheIntegrationPath)
-  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); noNamesOnThePath() })
+  afterEach(() => { ADDRESSES.learnSchemes(() => undefined); noNamesOnThePath() })
 
   it('is the address the person reads in the address bar, while the place keeps the origin every grant and decision is made under', async () => {
     learnIpfs()

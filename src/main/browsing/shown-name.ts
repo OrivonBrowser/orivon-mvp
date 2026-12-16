@@ -3,7 +3,7 @@
 // Anything this cannot name is `unnamed`, which no evaluation lists, so a form it does not
 // understand never borrows a level.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { canonicalScoreName, type ShownAt } from '../../trust/name-binding.js'
 import { matchIdentifier } from '../../standards/record-type.js'
@@ -42,7 +42,7 @@ function isOwnAddress (scheme: string, name: string, identity: string | undefine
 
 /** A page an integration serves for the scheme it claims: its own address, else the name the score format lists for `<scheme>://<name>` (a name a provider can list), else unnamed. */
 function claimedAddress (hostname: string, judgedId: string | undefined): ShownAt {
-  const claimed = BUILTIN_ADDRESSES.integrationHost(hostname)
+  const claimed = ADDRESSES.integrationHost(hostname)
   if (claimed?.claim === undefined || claimed.name === undefined) return UNNAMED
   if (isOwnAddress(claimed.scheme, claimed.name, claimed.claim.identity, judgedId)) return { kind: 'own-address' }
   const listed = canonicalScoreName(`${claimed.scheme}://${claimed.name}`)
@@ -63,7 +63,7 @@ export function shownAt (origin: string, judgedId: string | undefined, localDev:
     return UNNAMED
   }
   if (url.protocol !== 'https:' || url.port !== '') return UNNAMED
-  const served = BUILTIN_ADDRESSES.servedName(url.hostname)
+  const served = ADDRESSES.servedName(url.hostname)
   if (served === undefined) return url.hostname.endsWith(`.${ADDRESS_SUFFIX}`) ? UNNAMED : { kind: 'name', name: url.hostname }
   return served.namespace.startsWith('.') ? { kind: 'name', name: served.name } : claimedAddress(url.hostname, judgedId)
 }

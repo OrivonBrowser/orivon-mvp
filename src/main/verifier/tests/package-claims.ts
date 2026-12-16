@@ -2,7 +2,7 @@
 // `claimSchemesFrom`. For the specs of whatever reads a typed or linked address of such a scheme, since no scheme but a descriptor's is known to the table until a row claims it.
 import type { ProtocolIntegration } from '../../../contracts/index.js'
 import { installed, seeded } from '../../../integrations/tests/fixtures.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { claimSchemesFrom } from '../scheme-claims.js'
 
 /** A protocol integration of a made-up scheme: for the specs that need a scheme no package serves, claimed with the packages' own in `claimPackageSchemes`. */
@@ -14,6 +14,6 @@ export function claimPackageSchemes (...declarations: readonly ProtocolIntegrati
   const following = claimSchemesFrom([{ entries: () => entries, revocationOf: () => undefined, onChange: () => () => {} }])
   return () => {
     following.stop()
-    BUILTIN_ADDRESSES.claimSchemes([])
+    ADDRESSES.claimSchemes([])
   }
 }

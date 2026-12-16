@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 import type { HostSupervisor } from '../host-supervisor.js'
@@ -114,8 +114,8 @@ describe('the site info of an uninstalled typed address the verifier mounted (no
   const evidenceOf = (answer: SiteProvenance) => createSiteEvidence({
     supervisor: () => ({ request: vi.fn(async () => answer) }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => ''
   })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: ROW, name: 'Judged row' } }]) }
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]); forgetKeptProvenance() })
+  const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: ROW, name: 'Judged row' } }]) }
+  afterEach(() => { ADDRESSES.claimSchemes([]); forgetKeptProvenance() })
 
   it('says the content was followed to the latest version found when the mount carries one', async () => {
     claim()

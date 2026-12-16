@@ -1,4 +1,4 @@
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 /**
  * Every name of the verifier (a `.eth` name, an `ipfs://` address's `<name>.<scheme>.orivon`, a name under a domain an installed resolver serves) reaches
@@ -16,7 +16,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 export function servedByVerifier (url: string): boolean {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && BUILTIN_ADDRESSES.namesOfTheVerifier(parsed.hostname)
+    return parsed.protocol === 'https:' && ADDRESSES.namesOfTheVerifier(parsed.hostname)
   } catch {
     return false
   }
@@ -30,7 +30,7 @@ export function servedByVerifier (url: string): boolean {
 export function answeredByVerifierNow (url: string): boolean {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && BUILTIN_ADDRESSES.servedByVerifier(parsed.hostname)
+    return parsed.protocol === 'https:' && ADDRESSES.servedByVerifier(parsed.hostname)
   } catch {
     return false
   }

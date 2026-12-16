@@ -20,7 +20,7 @@ a tunnelled tab has opened as its top-level page are copied (its registrable dom
 | `install-cookie-mirror.ts` | Adapts Electron's `session.cookies` to `CookieStore`, joins each profile session as the website-sessions seam announces it, waits a page load for the copy of its site (a `webRequest` handler on the main frame, there only while the mirror is on), tells the mirror when a tab commits a navigation, and follows the setting | Tied to Electron |
 
 **What it depends on.** [`../site-partition.ts`](../site-partition.ts), [`../within.ts`](../within.ts),
-[`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which hosts Orivon serves), [`../../sessions/website-sessions.ts`](../../sessions/website-sessions.ts)
+[`../../../protocols/address.ts`](../../../protocols/address.ts) (which hosts Orivon serves), [`../../sessions/website-sessions.ts`](../../sessions/website-sessions.ts)
 (the seam that announces a profile session with its name) and [`../../sessions/web-request-owner.ts`](../../sessions/web-request-owner.ts).
 
 **What it must never import.** The Electron package, outside `install-cookie-mirror.ts`. Nothing here reads a cookie's value into a log line

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NameResolver } from '../resolution/providers.js'
 import { defineProtocol, describeProtocol, namespacesOf } from '../protocol.js'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
 
 const noop: NameResolver['resolve'] = async () => []
 
@@ -69,11 +68,6 @@ describe('describeProtocol', () => {
     const screen = describeProtocol({ id: 'p', schemes: ['p'], topLevelDomains: [], loadingScreen: { title: 'x'.repeat(48), detail: 'y'.repeat(140) } }).loadingScreen
     expect(screen?.title).toHaveLength(48)
     expect(screen?.detail).toHaveLength(140)
-  })
-
-  it('holds for every built-in protocol, whose namespaces never overlap', () => {
-    const namespaces = BUILTIN_PROTOCOLS.flatMap((p) => namespacesOf(describeProtocol(p)))
-    expect(new Set(namespaces).size).toBe(namespaces.length)
   })
 })
 

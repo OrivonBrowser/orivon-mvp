@@ -6,8 +6,7 @@ import { setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, builtIn, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
-import { ProtocolAddresses } from '../../../protocols/address.js'
-import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import { ProtocolAddresses, ADDRESSES } from '../../../protocols/address.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import type { ScopeSite } from '../../../integrations/protocol-scopes.js'
 import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims, protocolEntryOf, protocolProviderOf } from '../scheme-claims.js'
@@ -35,7 +34,7 @@ function source (initial: readonly IntegrationEntry[]) {
 }
 
 function rig (...initial: Array<readonly IntegrationEntry[]>) {
-  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const addresses = new ProtocolAddresses([])
   const sources = initial.map(source)
   const lines: string[] = []
   const following = followSchemeClaims(sources, addresses, (line) => lines.push(line))
@@ -117,7 +116,7 @@ describe('the schemes protocol integrations claim while the browser runs', () =>
 
 describe('the claims the verifier host is told', () => {
   it('are the table\'s claims, handed to a host started now and sent to a running one only when they changed', () => {
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     const send = vi.fn()
     const feed = createSchemeClaimFeed({ claims: () => addresses.claimedSchemes(), send })
     const claim = (scheme: string): ReturnType<ProtocolAddresses['claimedSchemes']>[number] => ({ scheme, followsNames: false, by: { row: 'r1', name: 'Name' } })
@@ -135,7 +134,7 @@ describe('the claims the verifier host is told', () => {
   })
 
   it('count what a host was given at its start, so a change after it is not lost and one before it is not repeated', () => {
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     const send = vi.fn()
     const feed = createSchemeClaimFeed({ claims: () => addresses.claimedSchemes(), send })
     addresses.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'r1', name: 'Name' } }])
@@ -146,23 +145,23 @@ describe('the claims the verifier host is told', () => {
 })
 
 describe('the browser\'s own address table', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('follows the registry once told of it, for namespaces and for schemes, and is read by everything that shows an address', () => {
     const registry = source([])
     claimAddressesFrom(registry)
     registry.change(rows('mynet', ['mynet']))
-    expect(BUILTIN_ADDRESSES.servedUrl('mynet://thing/x')).toBe('https://mynet.orivon/thing/x')
-    expect(BUILTIN_ADDRESSES.displayUrl('https://thing.mynet.orivon/x')).toBe('mynet://thing/x')
+    expect(ADDRESSES.servedUrl('mynet://thing/x')).toBe('https://mynet.orivon/thing/x')
+    expect(ADDRESSES.displayUrl('https://thing.mynet.orivon/x')).toBe('mynet://thing/x')
     registry.change([])
-    expect(BUILTIN_ADDRESSES.servedUrl('mynet://thing/x')).toBeUndefined()
+    expect(ADDRESSES.servedUrl('mynet://thing/x')).toBeUndefined()
   })
 
   it('claims the union of the registries it is given', () => {
     const one = source(rows('mynet', ['mynet']))
     const two = source(rows('othernet', ['othernet']))
     const following = claimSchemesFrom([one, two])
-    expect(BUILTIN_ADDRESSES.claimedSchemes().map((claim) => claim.scheme)).toEqual(['mynet', 'othernet'])
+    expect(ADDRESSES.claimedSchemes().map((claim) => claim.scheme)).toEqual(['mynet', 'othernet'])
     following.stop()
   })
 })
@@ -231,7 +230,7 @@ describe('the handle of a claimed row', () => {
       onChange: (listener: (principal: string) => void) => { told.add(listener); return () => { told.delete(listener) } }
     }
     const registry = { ...source(rows('mynet', ['mynet']).map((entry) => ({ ...entry, principal: PRINCIPAL }) as IntegrationEntry)), grants }
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     const following = followSchemeClaims([registry], addresses, () => {})
     const handle = (): string | undefined => addresses.claimedSchemes()[0]?.by.row
     return { registry, addresses, following, handle, update: (next: string) => { held = next; for (const listener of [...told]) listener(PRINCIPAL) } }
@@ -270,7 +269,7 @@ describe('the handle of a claimed row', () => {
   it('names the files a row carries in its own record the way it names those a grant pins, so a build that ships new files is a new claim', () => {
     const shipped = (files: string) => rows('mynet', ['mynet']).map((entry) => ({ ...entry, builtIn: true, bundleHash: files }) as IntegrationEntry)
     const registry = source(shipped(bundle('a')))
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([registry], addresses, () => {})
     const first = addresses.claimedSchemes()[0]?.by.row
     registry.change(shipped(bundle('b')))
@@ -289,7 +288,7 @@ describe('the schemes a site serves for its own pages', () => {
   const scopeRig = (...initial: Array<readonly IntegrationEntry[]>) => {
     let counter = 0
     const scopes = createProtocolScopes({ token: () => `token${String(++counter).padStart(17, '0')}`, handle: () => `s${String(counter).padStart(5, '0')}` })
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     const sources = initial.map(source)
     followSchemeClaims(sources, addresses, () => {}, scopes)
     return { scopes, addresses, sources }
@@ -351,7 +350,7 @@ describe('the handle of a claim names the reach its row was started under', () =
 
   it('is the one the row is answered for: the entry of an old handle is refused and the new one is the row', () => {
     const only = source(rows('mynet', ['mynet']))
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses([])
     followSchemeClaims([only], addresses, () => undefined)
     const before = handleOf(addresses)
     only.moveReach('servers:a.example:443')

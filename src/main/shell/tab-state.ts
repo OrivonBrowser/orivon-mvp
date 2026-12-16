@@ -2,7 +2,7 @@
 // tab's record and live webContents at the moment state is pushed.
 import type { WebContents } from 'electron'
 import { internalPageIcon } from '../pages/internal-icons.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { BLANK_URL } from './tab-factory.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
 import { signalState } from './tab-signals.js'
@@ -24,7 +24,7 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
   const state: TabState = {
     id,
     url,
-    displayUrl: BUILTIN_ADDRESSES.displayUrl(url),
+    displayUrl: ADDRESSES.displayUrl(url),
     title: wc?.getTitle() ?? '',
     canGoBack: wc?.navigationHistory.canGoBack() ?? false,
     canGoForward: wc?.navigationHistory.canGoForward() ?? false,
@@ -62,5 +62,5 @@ function typedSearchShown (state: TabState, record: TabRecord | undefined, wc: W
   const loadsSearch = search !== undefined && record?.inflightUrl !== undefined && sameAddress(record.inflightUrl, search) && wc?.isLoading() === true
   const typed = loadsSearch ? pendingOf(search) : undefined
   if (typed === undefined) return state
-  return { ...state, displayUrl: BUILTIN_ADDRESSES.displayUrl(typed.url), title: typed.host, isNewTab: false, connection: 'none', addressPending: true }
+  return { ...state, displayUrl: ADDRESSES.displayUrl(typed.url), title: typed.host, isNewTab: false, connection: 'none', addressPending: true }
 }

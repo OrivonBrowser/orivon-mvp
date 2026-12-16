@@ -1,7 +1,7 @@
 // Which web addresses are a name gateway's copy of a name, and the address of the name each stands for: `<labels>.<host>` of a gateway
 // `{ host, namespace }` stands for `<labels><namespace>`. Pure -- no `electron`; the redirect itself is ./gateway-redirect.ts.
 import type { NameGateway } from '../../contracts/index.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { dnsName } from '../../protocols/resolution/dns-name.js'
 
 /** Hosts under a gateway that are the gateway's own services, never a name: `www` is its site and `dns` its DNS-over-HTTPS endpoint. */
@@ -44,7 +44,7 @@ export function gatewayTarget (url: string, gateways: readonly NameGateway[], is
   if (labels === '' || GATEWAY_SERVICE_LABELS.includes(labels)) return undefined
   const name = dnsName(`${labels}${gateway.namespace}`)
   if (name === undefined || name.split('.').some((label) => label.startsWith('xn--'))) return undefined
-  if (BUILTIN_ADDRESSES.servedName(name)?.namespace !== gateway.namespace) return undefined
+  if (ADDRESSES.servedName(name)?.namespace !== gateway.namespace) return undefined
   if (gatewayOf(new URL(`https://${name}/`), gateways) !== undefined) return undefined
   parsed.protocol = isDevName(name) ? 'http:' : 'https:'
   parsed.hostname = name

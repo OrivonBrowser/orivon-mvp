@@ -3,8 +3,7 @@
 
 import { LOAD_STAGES, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../protocols/resolution/progress.js'
 import type { LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
-import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { MAX_ADDRESS_NAME, ADDRESSES } from '../../protocols/address.js'
 import { MAX_LOAD_PARTITION } from '../../protocols/verifier-host/load-notices-protocol.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 
@@ -71,7 +70,7 @@ function isLoadSteps (value: unknown): boolean {
 /** Whether `message` is a `load-progress` for a host the verifier serves, in the space of a page's origin, over a route the host knows, with steps `isLoadSteps` accepts. */
 export function isLoadProgress (message: Record<string, unknown>): boolean {
   const { host, partition } = message
-  return hasOnly(message, MESSAGE_KEYS) && typeof host === 'string' && HOST.test(host) && host === host.toLowerCase() && BUILTIN_ADDRESSES.servedName(host) !== undefined &&
+  return hasOnly(message, MESSAGE_KEYS) && typeof host === 'string' && HOST.test(host) && host === host.toLowerCase() && ADDRESSES.servedName(host) !== undefined &&
     typeof partition === 'string' && partition.length <= MAX_LOAD_PARTITION && PARTITION.test(partition) && LOAD_ROUTES.has(message['route']) && isLoadSteps(message['steps'])
 }
 

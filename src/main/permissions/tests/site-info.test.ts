@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Grant } from '../../../contracts/index.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { buildSiteInfo, emptySiteInfo } from '../site-info.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -181,17 +181,17 @@ describe('buildSiteInfo -- extensionsOnSite', () => {
 })
 
 describe('emptySiteInfo -- the heading of a page with no manifest', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+  afterEach(() => { ADDRESSES.learnSchemes(() => undefined) })
 
   it('spells a name as the address bar does: with the scheme its content was last found under, and as its origin before that', () => {
     expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'page.eth' })
-    BUILTIN_ADDRESSES.learnSchemes((name) => name === 'page.eth' ? 'ipfs' : undefined)
+    ADDRESSES.learnSchemes((name) => name === 'page.eth' ? 'ipfs' : undefined)
     expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'ipfs://page.eth' })
     expect(emptySiteInfo('https://other.eth')).toMatchObject({ displayOrigin: 'other.eth' })
   })
 
   it('leaves what is no website\'s origin as it is', () => {
-    BUILTIN_ADDRESSES.learnSchemes(() => 'ipfs')
+    ADDRESSES.learnSchemes(() => 'ipfs')
     expect(emptySiteInfo('about:blank')).toMatchObject({ origin: 'about:blank', displayOrigin: 'about:blank' })
     expect(emptySiteInfo('file:///tmp/a.html')).toMatchObject({ displayOrigin: 'file:///tmp/a.html' })
   })

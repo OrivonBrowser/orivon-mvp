@@ -5,7 +5,7 @@
 import { app } from 'electron'
 import type { WebContents } from 'electron'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import type { PageTracker } from '../children/page-tracker.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import type { SubsystemContext } from '../registry.js'
@@ -21,7 +21,7 @@ import { addToBrowserScheme, createProtocolOffer, scopeToAdd } from './protocol-
 type Context = Pick<SubsystemContext, 'openTabs' | 'showNotice' | 'integrationInstall' | 'windowForSender'>
 
 /** Whether a row the person installed, or one the browser ships, serves `scheme`: a claim for one site's scope is neither. */
-const servedByRow = (scheme: string): boolean => BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+const servedByRow = (scheme: string): boolean => ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
 
 /** What pressing Add to browser does: the ordinary install of the integration the scope serves, asked in the tab, and the page loaded again once it is in. */
 async function addToBrowser (ctx: Context, scopes: ProtocolScopes, contents: WebContents, scheme: string, url: string): Promise<void> {
@@ -46,7 +46,7 @@ export function installProtocolScopes (ctx: Context, onTheFly: () => Pick<OnTheF
     scopes,
     ask: async (tab, spec) => await askQuestion({ contents: tab }, spec, { endOnNavigation: true }),
     open: (url, from) => ctx.openTabs?.open(url, from),
-    servedUrl: (url) => BUILTIN_ADDRESSES.servedUrl(url),
+    servedUrl: (url) => ADDRESSES.servedUrl(url),
     endsWith: (origin, end) => { pages.onceEmpty(origin, end) },
     tell: (title, message) => { ctx.showNotice?.({ title, message }) }
   })

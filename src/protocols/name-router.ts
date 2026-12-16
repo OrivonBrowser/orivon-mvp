@@ -496,5 +496,5 @@ export class NameRouter {
   }
 }
 
-/** The router the browser shares, as `BUILTIN_ADDRESSES` is the shared address table. */
+/** The router the browser shares, as `ADDRESSES` is the shared address table. */
 export const NAME_ROUTER = new NameRouter()

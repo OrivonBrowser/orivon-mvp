@@ -1,7 +1,7 @@
 // When the load-error sheet offers "Report this problem", and what it notes. An ordinary unreachable web site is the
 // site's problem and gets no button; the failures that may be Orivon's own do.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { sheetWords } from '../diagnostics/problem-hook.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
@@ -17,9 +17,9 @@ export function isOrivonAddress (url: string): boolean {
   } catch {
     return false
   }
-  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return BUILTIN_ADDRESSES.onIntegrationPath(parsed.hostname)
+  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return ADDRESSES.onIntegrationPath(parsed.hostname)
   const scheme = parsed.protocol.slice(0, -1)
-  return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
+  return scheme === INTERNAL_SCHEME || ADDRESSES.servesScheme(scheme)
 }
 
 /** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon refused on purpose (a name under a found domain outside the proxy it was found for, a name the system's proxy would see) is a setting the sheet explains; a connection the name relay did not carry, or one the bridge noted a reason for, is a setting it explains. */

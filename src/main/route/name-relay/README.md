@@ -33,7 +33,7 @@ A host on the integration path is not looked up here: the opener hands it to the
 
 **What it depends on.** [`../own-proxy.ts`](../own-proxy.ts) (a lookup session and a pinned session set their own proxy, so the shared identity
 leaves them alone), [`../../privacy/secure-dns.ts`](../../privacy/secure-dns.ts) (the value that names the provider, as a type),
-[`../../../protocols/name-router.ts`](../../../protocols/name-router.ts) (which path a host takes, for `relay-bypass.ts`), [`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) and [`../found-names.ts`](../found-names.ts)
+[`../../../protocols/name-router.ts`](../../../protocols/name-router.ts) (which path a host takes, for `relay-bypass.ts`), [`../../../protocols/address.ts`](../../../protocols/address.ts) and [`../found-names.ts`](../found-names.ts)
 (which names are never looked up), [`../integration-opener.ts`](../integration-opener.ts) (the opener a name on the integration path goes through), [`../front.ts`](../front.ts) (`FrontTarget`, `FrontRefusal`), [`../lookup-session.ts`](../lookup-session.ts) (the type of a challenge's answer), [`../system-follow.ts`](../system-follow.ts) (the type of a session's config), [`../proxy-mirror/`](../proxy-mirror/) (the types of a pass and of the mirror's status, which `relay-switch.ts` reads), [`../verifier-name-guard.ts`](../verifier-name-guard.ts) (the names a session keeps off the proxy),
 [`../../../broker/route/socks5.ts`](../../../broker/route/socks5.ts) (the SOCKS5 provider), `node:net`, `node:tls`, the `socks` package
 and `@dnsquery/dns-packet` (the message). `electron` for types only: the sessions are handed in.

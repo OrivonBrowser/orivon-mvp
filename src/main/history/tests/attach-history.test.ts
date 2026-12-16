@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { WebContents } from 'electron'
 import { attachHistory, historyAddress } from '../attach-history.js'
 import type { HistoryService } from '../history-service.js'
@@ -45,11 +45,11 @@ describe('historyAddress', () => {
 })
 
 describe('historyAddress for a scheme an integration claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
 
   it('keeps a page it serves under the address the person typed, as for a page of IPFS, for as long as the scheme is claimed', () => {
     expect(historyAddress('https://hello.mynet.orivon/page?x=1#top')).toBe('https://hello.mynet.orivon/page?x=1#top')
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
     expect(historyAddress('https://hello.mynet.orivon/page?x=1#top')).toBe('mynet://hello/page?x=1#top')
     expect(historyAddress('https://mynet.orivon/Hello/page')).toBe('mynet://Hello/page')
     expect(historyAddress('mynet://hello/page')).toBe('mynet://hello/page')

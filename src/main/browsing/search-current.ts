@@ -3,7 +3,7 @@
 // `chrome.search.query` cannot disagree. `search.mode` picks the list the default comes from: Web3 (an engine that
 // searches sites on `ipfs://` and ENS names) or Web2 (the https engines). Pure: what it needs from the shell arrives
 // as two narrow parts.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { defaultTemplate, fillTemplate, web3EngineFor } from './search-engines.js'
 import type { OpenEngine } from './search-engines.js'
 import { defaultEngineFor, resolveSearch } from './search-resolve.js'
@@ -11,7 +11,7 @@ import type { DefaultEngine, EngineView, ResolvedSearch } from './search-resolve
 
 /** A tab loads a protocol's address from the https address it is served at, as for a typed one (./omnibox.ts); the
  * Web3 engine's template is such an address, and the tab still shows it as the protocol's own. */
-const loadable = (url: string): string => BUILTIN_ADDRESSES.servedUrl(url) ?? url
+const loadable = (url: string): string => ADDRESSES.servedUrl(url) ?? url
 
 export type SearchSettingKey = 'search.engine' | 'search.customUrl' | 'search.mode' | 'search.web3Engine'
 
