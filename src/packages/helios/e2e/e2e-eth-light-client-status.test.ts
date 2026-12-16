@@ -2,15 +2,15 @@
 // no card and starts no host; a row whose client cannot reach a beacon API has a Failing card (its words are the Integrations page's own health words) with the reason, which offers a report
 // that opens the report page at that problem; and a host that dies is replaced. The package's host is a hidden page that starts with the first call its codes get, which the load of a .eth
 // name makes: typing the name only wakes the verifier host, which runs no Ethereum client, so each run opens one with Enter.
-// Hermetic: HERMETIC_RESOLVER makes every mainnet name unresolvable, which is what forces the failure without contacting anything.
+// Hermetic: HERMETIC_RESOLVER makes every mainnet name unresolvable, which is what forces the failure without contacting anything. The release's own checkpoint is taken to be a day old (the test build lends the page
+// that age, `src/packages/helios/integration/test-seam.ts`), so the client starts from it and fails on its unreachable servers on whatever date the spec runs: a checkpoint past its age would be renewed from the beacon servers first.
 import { afterAll, expect, it } from 'vitest'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
 import { seamRaw } from '../../../../test/integrations/channel-support.js'
+import { TEST_VALUE_NAME } from '../integration/test-seam.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 const HELIOS_ORIGIN = 'https://helios.orivon.eth'
@@ -101,19 +101,12 @@ it('has the Helios row off, with no card in the popup and no host, when the run 
   })
 }, 120_000)
 
-/**
- * A checkpoint an hour old in the test's own profile, so the light client
- * starts, and fails, however long ago the release's checkpoint was taken.
- * Its root is never checked against anything: no beacon API is reachable.
- */
-async function seedFreshCheckpoint (profile: string): Promise<void> {
-  await mkdir(join(profile, 'verifier'), { recursive: true })
-  await writeFile(join(profile, 'verifier', 'checkpoint.json'), JSON.stringify({ root: `0x${'1'.repeat(64)}`, timestamp: Math.floor(Date.now() / 1000) - 3600 }))
-}
+/** The run's environment with the light client on and the release's checkpoint taken to be a day old, so the client starts, and fails, however long ago the release's checkpoint was taken. */
+const LIGHT_CLIENT_ON_FRESH = { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: JSON.stringify({ shippedCheckpointAgeDays: 1 }) }) }
 
 it('says the row is not working when the package\'s host process dies, and recovers once the host is restarted', async () => {
   await runPhase('light-client-down', async (check) => {
-    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
+    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: LIGHT_CLIENT_ON_FRESH })
     try {
       await waitFor(async () => await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
@@ -137,7 +130,7 @@ it('says the row is not working when the package\'s host process dies, and recov
 
 it('[app:integration-says-what-is-wrong-now] shows the Helios row failing, and why, when no beacon API can be reached', async () => {
   await runPhase('light-client-failed', async (check) => {
-    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
+    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: LIGHT_CLIENT_ON_FRESH })
     try {
       const panel = await openNetworks(app)
       // A row that works, starts or idles has no card: the popup draws one only for a row that fails or waits.
@@ -161,7 +154,7 @@ it('[app:integration-says-what-is-wrong-now] shows the Helios row failing, and w
 
 it('offers a report of the failure on the card, and opens the report page at that problem', async () => {
   await runPhase('light-client-report', async (check) => {
-    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
+    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: LIGHT_CLIENT_ON_FRESH })
     try {
       const panel = await openNetworks(app)
       await delay(ABSENCE_SETTLE_MS)
