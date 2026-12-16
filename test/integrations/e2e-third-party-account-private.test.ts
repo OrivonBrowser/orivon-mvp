@@ -70,14 +70,14 @@ async function connect (launched: Launched, steps: Parameters<typeof runCode>[3]
   const panel = await waitQuestion(launched.app)
   await panel.waitForSelector('.q:not(.arming)')
   if (pick !== undefined) {
-    // An Account whose host starts cold on this first question joins it when its list comes in, after it was drawn, and a question that changed is guarded again: a pick before that is not taken.
+    // The question waits up to ten seconds for the Account's first list before it is drawn (`ACCOUNT_LISTS_WAIT_MS`). A host that takes longer to start, as on a loaded machine, joins the question after it was drawn, and a question that changed is guarded again: a pick before that is not taken.
     const row = panel.locator('.q .q-option').nth(pick)
     await row.waitFor({ timeout: 30_000 })
     await panel.waitForSelector('.q:not(.arming)')
     await row.click()
     expect(await row.getAttribute('aria-checked'), 'the row picked is the one on').toBe('true')
   } else if (alone) {
-    // The Account is the only one that can answer, so no list of Accounts is drawn. Its host starts cold on the first question and joins it when its list comes in, after the question was drawn: its rows are the ones to wait for.
+    // The Account is the only one that can answer, so no list of Accounts is drawn. A host slower to start than the question's wait for its first list joins it after it was drawn, and the question is guarded again.
     await panel.waitForSelector('.q .q-choice', { timeout: 30_000 })
     await panel.waitForSelector('.q:not(.arming)')
   }

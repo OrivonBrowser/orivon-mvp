@@ -22,9 +22,9 @@ import { profileOf } from '../web3/app-update-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { hostPages, live, panelPage, reportedAgent, sidePanel, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, lastAnswer, messagesOf, pressAgentSwitch, say, startCounter, tryToReach } from './builtin-agent-support.js'
-import { CHANGES, READS, rowsOf } from './builtin-agent-codes-support.js'
+import { CHANGES, READS, launchModelsWithNode, rowsOf } from './builtin-agent-codes-support.js'
 import { READ_TOOLS } from './builtin-agent-task-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -44,7 +44,7 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] [app:builtin-
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       const { app, chrome } = run
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -102,7 +102,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
     let run: ModelRun | undefined
     const counter = await startCounter()
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       const first = run
       const chrome = run.chrome
       await stubNativeDialogs(run.app)
@@ -165,7 +165,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
 
       // ---- 6. a restart keeps it, and does not ask again ----
       await closeElectron(first.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       await toggleAgent(run.app)
       const back = await panelPage(run.app, AGENT_PANEL_URL)
       check('after a restart the panel opens with no question', await connected(back))

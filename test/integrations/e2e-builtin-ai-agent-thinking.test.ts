@@ -17,7 +17,8 @@ import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, connected, lastAnswer, say } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, lastCard, queueScripts, startAgent, thoughtFinal, thoughtStep } from './builtin-agent-task-support.js'
 import type { Script } from './builtin-agent-task-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { launchModelsWithNode } from './builtin-agent-codes-support.js'
+import { modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 6 + 600_000
@@ -60,7 +61,7 @@ it('[app:builtin-ai-agent-shows-the-models-thinking-under-each-step] the reasoni
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       const first = run
       await stubNativeDialogs(run.app)
       const userData = profileOf(run.app)
@@ -120,7 +121,7 @@ it('[app:builtin-ai-agent-shows-the-models-thinking-under-each-step] the reasoni
 
       // ---- 4. a restart keeps it, shut again ----
       await closeElectron(run.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       const back = await reopen(run)
       check('after the restart the panel opens', back !== null)
       const again = back as Page
@@ -146,7 +147,7 @@ it('[app:builtin-ai-agent-says-a-step-whose-reasoning-was-not-shared] a step who
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       const first = run
       await stubNativeDialogs(run.app)
       const userData = profileOf(run.app)
@@ -182,7 +183,7 @@ it('[app:builtin-ai-agent-says-a-step-whose-reasoning-was-not-shared] a step who
 
       // ---- 3. a restart keeps the line ----
       await closeElectron(run.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       const back = await reopen(run)
       check('after the restart the panel opens', back !== null)
       const again = back as Page
