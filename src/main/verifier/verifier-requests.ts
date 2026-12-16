@@ -124,10 +124,6 @@ export interface VerifierRequests {
    * for the page at `partition`: within the deadline the host gives the integration. Never throws: a refusal, a failure and a host that is down or silent read `undefined`, with a line in the log.
    */
   verifierCanonical: (scheme: string, name: string, partition: string) => Promise<string | undefined>
-  /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
-  verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-get']>
-  /** What the node keeps pinned in the space of `principal`. */
-  verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   /** The stamp of the space a call is kept in (`CodeSpace`): the one name an integration is told of that space. */
@@ -138,6 +134,7 @@ export interface VerifierRequests {
    * is stopped or holds a generation this build cannot read: a stamp named without it could be a retired space's.
    */
   verifierMountSpace: (origin: string, route?: FetchRoute) => string
+  /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
@@ -329,25 +326,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return stampOf(partitionOnRoute(route, codePartition(origin, inputs.generationOf(origin, profile), profile)))
   }
 
-  /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
-  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-get']> {
-    return await readAgainOnIdle(signal, true, async (left) => {
-      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-      return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, left(deadlineMs), signal)
-    })
-  }
-
   async function verifierRecordFetch (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['record-fetch']> {
     return await readAgainOnIdle(signal, true, async (left) => {
       const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
       return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, left(deadlineMs), signal)
-    })
-  }
-
-  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {
-    return await readAgainOnIdle(signal, true, async (left) => {
-      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-      return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, left(deadlineMs), signal)
     })
   }
 
@@ -357,5 +339,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierCanonical, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsPins, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierNameContentCid, verifierCanonical, verifierNameRecords, verifierDnslinkValues, verifierNameForget, verifierRecordFetch, askOutcome }
 }

@@ -32,7 +32,7 @@ import { TITLE, shortAddress } from '../../../main/standards/confirm-each-call/c
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { reachWords } from '../node/reach-watch.js'
-import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
+import { NO_WAY_WORDS, PAUSED_WORDS } from '../integration/keep-words.js'
 import type { PublishGroup, PublishOutcome } from '../publish-report.js'
 import { gained, publishSectionWhere, readPublishSection, readReportText, reachConditionWhere } from './ipfs-publish-report-support.js'
 import type { PublishSectionReading } from './ipfs-publish-report-support.js'

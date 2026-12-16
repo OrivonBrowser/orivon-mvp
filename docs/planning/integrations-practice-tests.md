@@ -6725,7 +6725,7 @@ PT-S11-19b-4  The sheet that asks for the yes is read at the system's text size,
   Expected:  Step 1 and 2: the facts, the link and both buttons are visible and nothing is cut. Step 3: the focus starts on Not now, and Publish does not answer inside its guard. Step 4: the preview opens beside the site's tab, and the sheet is there when the site's tab is in front again. Step 5: the sheet is where it was and its guard starts again. Step 6: the call returns declined and nothing is announced
   Failure:   A button below the window's edge with no way to reach it: the card's height is not bounded. A sheet gone after the preview: the question does not follow its tab. Escape that publishes: the way out is not Not now
   Evidence:  Screenshots of each step in light and dark on each system, the screen reader's reading of the sheet, and the values returned
-  Status:    open
+  Status:    obsolete: the sheet's link to a preview and the preview tab it opened are gone: the browser draws no preview tab, and a site opens a kept folder at an address the IPFS integration answers
 
 PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave nothing announced that the person did not choose to keep, and say so
   Added:     2026-11-06, S11-19b, branch wip/int-S11-19b
@@ -10187,7 +10187,7 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Expected:  Every spec passes on both systems; the journey's content id check holds with the files the build leaves; the six states look as the expected lines say, with the preview's tab and the two cards drawn without cut text
   Failure:   A content id that differs on one system: the build or the copy changed bytes there (note the line endings). A sheet whose button the key press does not reach. A card that wraps or cuts text at the system's font
   Evidence:  The runner's log and the screenshots for each system
-  Status:    open
+  Status:    obsolete: the preview's tab and its visual state are gone: the browser draws no preview tab, so no state pictures one, and the agent no longer runs a check of a site it built
 ````
 
 ### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts

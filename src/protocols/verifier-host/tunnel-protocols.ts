@@ -23,9 +23,6 @@ import { routeFor } from './pace.js'
 import { TunnelLatch } from './tunnel-latch.js'
 import type { RoutePace } from '../route-pace.js'
 
-/** Why the IPFS node does not serve a website that has its own tunnel, when "Use tunnel to run network nodes" is on. */
-export const IPFS_NOT_TUNNELLED = 'the IPFS node runs outside the tunnel, and "Use tunnel to run network nodes" in Settings under Tunnels is on, so it does not serve a site that has the tunnel on by itself'
-
 export interface TunnelProtocols {
   readonly protocols: readonly Protocol[]
   /** The tunnel route these protocols' requests travel, with what it has measured. */

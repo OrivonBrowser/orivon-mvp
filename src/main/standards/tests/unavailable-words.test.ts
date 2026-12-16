@@ -7,7 +7,6 @@ import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../../packages/ens/records/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
-import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
 import { SEND_REFUSAL_REASONS } from '../../../packages/helios/integration/light-client/send-refusal.js'
 import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, ADDRESS_AWAITS_WORDS, SEND_REFUSAL_WORDS, isPageWords, pageInvalidWords } from '../page-words.js'
@@ -38,7 +37,7 @@ async function told (...providers: CodeProvider[]): Promise<{ code: string, mess
 }
 
 const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer this call now' }
-const BROWSER_WORDS = [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS]
+const BROWSER_WORDS = [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS]
 
 describe('what the router tells the asker of an unavailable call', () => {
   it.each(BROWSER_WORDS)('says the words %# of a provider that made its error with failedSaying, as they are', async (words) => {

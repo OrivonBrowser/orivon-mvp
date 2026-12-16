@@ -57,7 +57,7 @@ describe('isHostReplyValue for a name\'s records', () => {
 
   it('does not take a reply of another request for this one, nor this one for another', () => {
     expect(isHostReplyValue('name-forget', answer)).toBe(false)
-    expect(isHostReplyValue('ipfs-get', answer)).toBe(false)
+    expect(isHostReplyValue('record-fetch', answer)).toBe(false)
     expect(isHostReplyValue('name-records', { ok: true, bytes: new Uint8Array(1) })).toBe(false)
   })
 })

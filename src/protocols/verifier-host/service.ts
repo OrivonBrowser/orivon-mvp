@@ -43,10 +43,7 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
-import { ipfsGet } from './code-reads.js'
-import { ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { failingClosed } from './reader-counts.js'
-import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
 import { listenOnRoutes } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
@@ -321,8 +318,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), ...(version !== undefined && { version }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
   }
 
-  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
-
   /** How the row of `request.scheme` spells `request.name`, asked as a load of an address asks it, so its refusals are the load's: no integration on, a name it is not asked about, a claim held for one site, a tunnel it may not be asked on. */
   const spelled = async (request: Extract<HostRequest, { kind: 'canonical' }>, cancelled?: AbortSignal): Promise<HostReplies['canonical']> => {
     if (typeof request.scheme !== 'string' || typeof request.name !== 'string' || typeof request.partition !== 'string' || request.partition === '' || request.partition.length > MAX_CANONICAL_PARTITION) throw new Error('not an address to spell')
@@ -355,14 +350,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
       case 'canonical': return await spelled(request, cancelled)
-      case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
-      case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
         // A prove-now asks whether the name moved: no walk a front's question left a moment ago may answer it.

@@ -1,9 +1,8 @@
 // What a page is told when the node that keeps and announces its folders cannot do what it asked, in a closed set of sentences. The router gives every
-// `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's own provider says (`../../main/standards/failure-words.ts`),
+// `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's page says (`../../../main/standards/failure-words.ts`),
 // because a site can act on them: show the person the setting to turn on, offer the bytes instead of a content id, or ask again when the node is free. The
-// host gives seven of them as the `reason` of the failure it answers and the shell passes a reason on only when it is exactly one of these, or begins with
-// `NODE_DOWN_WORDS`, whose tail is the node's own detail and stays in the host's reply; the node's page says the other two of its own switches. Nothing here
-// names a content id, a key, a name, an address or a path.
+// node's page passes a reason of its own keep on only when it is exactly one of these (seven of the nine), or begins with `NODE_DOWN_WORDS`, whose tail is the node's
+// own detail and goes no further; it says the other two of its own switches. Nothing here names a content id, a key, a name, an address or a path.
 
 /** Visitors have no way to reach this computer: the router's port is switched off and no relay is named. */
 export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
@@ -32,9 +31,9 @@ const FEATURE_VERBS: Readonly<Record<NodeFeature, string>> = { add: 'add content
 export const NODE_FEATURES_HEADER = 'x-orivon-node-features'
 
 /**
- * What the host says of a node that runs and answers but does not advertise `feature`. A node started without `--publish` advertises no announcing, which
- * is the state it is in until the person's first yes, and a node of an older build never does. The shell reads it to tell a node that announces nothing
- * from a node that is not there; a page is told neither in these words.
+ * What the node's page says of a node that runs and answers but does not advertise `feature`. A node started without `--publish` advertises no announcing, which
+ * is the state it is in until the person's first yes, and a node of an older build never does. The page reads it to tell a node that announces nothing
+ * from a node that is not there; a site is told neither in these words.
  */
 export const lacksWords = (feature: NodeFeature): string => `this IPFS node cannot ${FEATURE_VERBS[feature]}: it does not advertise that in ${NODE_FEATURES_HEADER}`
 
@@ -49,10 +48,10 @@ export const CANNOT_KEEP_WORDS = 'the IPFS node Orivon runs on this computer can
 
 const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS])
 
-/** Every sentence the browser's own provider of the node says to a page. */
+/** Every sentence the node's page says to a page in this set. */
 export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]
 
-/** The words a page may be told for a host's reason: the reason itself when it is one of the set, `NODE_DOWN_WORDS` for one that begins with it, else none. */
+/** The words a page may be told for a reason of the node's page: the reason itself when it is one of the set, `NODE_DOWN_WORDS` for one that begins with it, else none. */
 export function keepWordsOf (reason: string): string | undefined {
   if (reason.startsWith(NODE_DOWN_WORDS)) return NODE_DOWN_WORDS
   return PAGE_WORDS.has(reason) ? reason : undefined

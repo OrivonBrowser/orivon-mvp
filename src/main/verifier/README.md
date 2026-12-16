@@ -91,8 +91,7 @@ learns nothing, so they show a name bare. The verifier host runs its own copy: i
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierNameContentCid` are built on it,
-and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a principal's code (`verifierIpfsGet` and its
-siblings), `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
+and `verifier-subsystem.ts` re-exports all three. The reads for a principal's code (`verifierRecordFetch`), `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
 A read the browser put the host to sleep under (`idle()`: a changed source, node or setting) is rejected with `HostIdleError`, not with the host's failure, and `verifier-requests.ts` asks it again (`readAgainOnIdle`, `IDLE_RETRIES` times, within the deadline the call was first given). Each try is built anew from the route, load choice, partition and grants that hold then, so it never sends the old message again. Never asked again: a request that writes (a publish, a name forget), a sleep the person asked for to clear what the host held (`idleHost({ forgetting: true })`), a call whose caller gave up, and a host that failed or did not answer, which fails with its reason.
@@ -294,9 +293,8 @@ host: the reader integration reads the switch from the values its host is lent.
 seconds at most), taking what it held in memory (`forget-node-data.ts`); a node that runs as a page deletes its own database when it is told the clear. Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
 data was cleared, which tells every integration host that every space is retired (`hosted-providers.ts`).
 
-**A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
-generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierRecordFetch`,
-`verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
+**A principal's code reads in a partition named with its profile and a generation.** `codePartition(principal,
+generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierRecordFetch`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
 `code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`,
 `socks5` or `direct`, so a site the person moves into a profile with storage of its own finds none of what the same principal kept
 outside it, and none of what it keeps there is found outside. Generation 0 is that name and a later one appends `#<generation>`. A
