@@ -45,8 +45,8 @@ export interface RecordTypeDefinition {
   /** Only a reader that hashes every block itself checks a record of this type: a source's word that it checked the bytes is not the check. */
   readonly readerChecks?: true
   /**
-   * The records of this type are read from a program on this computer: while no row of the type that reads one is On, a row that reads servers over the network is not read for a principal's code
-   * (`readerChecks` types only).
+   * A type read only from a program on this computer (`readerChecks` types only): a row of it that reads servers over the network is never read for a principal's code while no row of the type that reads a program here is On,
+   * and an installed integration's server is never an endpoint source for it. Without it such a row stays as the person placed it.
    */
   readonly readsFromNodeOnly?: true
   /** What a page that asked to fetch a value by its address is told when the value names no content of this type. */

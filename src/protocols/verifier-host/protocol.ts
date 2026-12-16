@@ -110,8 +110,8 @@ export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
 
 /**
- * A source an installed integration brought that is loaded by asking a server: the `endpoint` its declaration names, for a record type whose protocol integration declares it reads servers.
- * That integration checks every block it gets, so the server is trusted for availability only.
+ * A source an installed integration brought that is loaded by asking a server: the `endpoint` its declaration names, for a record type a reader that checks every block (`readerChecks`) may ask servers for,
+ * which is not a type read from a node alone (`readsFromNodeOnly`). That reader checks every block it gets, so the server is trusted for availability only.
  */
 export interface EndpointSource {
   /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */

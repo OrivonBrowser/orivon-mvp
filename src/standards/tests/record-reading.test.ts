@@ -181,7 +181,7 @@ describe('the text keys and names the data gives', () => {
 })
 
 describe('the facts a record type gives the host about its content', () => {
-  it('name the types a bare value can name content of, and those whose content id a record fixes, as the types the host had listed', () => {
+  it('name the types a bare value can name content of, those whose content id a record fixes, and those read from a node alone', () => {
     const of = (test: (type: string) => boolean): string[] => RECORD_TYPES.map((definition) => definition.recordType).filter(test)
     expect(of(namesContentByAddress)).toEqual(['ipfs', 'bzz', 'arw', 'magnet'])
     expect(of(fixesContentId)).toEqual(['ipfs', 'bzz'])

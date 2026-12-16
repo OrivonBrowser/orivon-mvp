@@ -1,8 +1,8 @@
 // What a page's code asks of the record types that name their content by its hash through a standard code (`DATA_GATHERING_0_1.fetch`): the
 // bytes of one file of the content a record names, read through the person's rows for the record's type exactly as a load of a name reads
 // them, in a partition of the asking principal's own. The page names a record by its type and value, never a name: only a record that fixes
-// its content is read (a content id, a Swarm reference, a transaction id, an info-hash), because a mutable one would send the walk to look
-// something up the page chose (a DNS name, an IPNS record). A row the person left Off is not asked, a row set to Ask is not offered (a page
+// its content is read (a content id, a content reference, a transaction id, an info-hash), because a mutable one would send the walk to look
+// something up the page chose (a DNS name, a key's latest value). A row the person left Off is not asked, a row set to Ask is not offered (a page
 // cannot raise a load question), and the walk takes only a row whose content the core could check, so the identity the page is told is the
 // one it supplied.
 
@@ -67,7 +67,7 @@ export async function recordFetch (request: RecordFetch, sites: FixedSites, slot
 async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: FixedSites, installed: InstalledRows, readerCounts: ReaderCounts, signal: AbortSignal): Promise<HostReplies['record-fetch']> {
   try {
     const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party, readerCounts }, request.partition, request.route)
-    // A hop the source followed means the content is not the one the record names (a Swarm reference to a feed, a source that reported a mutable step): the identity the page supplied would not be its.
+    // A hop the source followed means the content is not the one the record names (a reference to a feed, a source that reported a mutable step): the identity the page supplied would not be its.
     if (site.servedFrom?.checks !== 'verified' || site.pointers.some((step) => step.step !== 'contenthash')) {
       return { ok: false, failure: 'unverifiable', reason: 'the content read is not the one the record names' }
     }

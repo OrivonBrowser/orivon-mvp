@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
+import dataGathering from '../../../standards/official/data-gathering-0-1.json'
 import type { RecordTypeDefinition } from '../../../standards/record-type.js'
 import { codeOrderOf, nodeRuleOf } from '../code-order.js'
 import type { NodeRule } from '../code-order.js'
@@ -29,7 +30,7 @@ describe('the words a type\'s data gives a page that fetched a value by address'
 })
 
 describe('the record type lists the host takes from the data', () => {
-  it('are the lists the host held by name: what a page may fetch by address, what a source that runs as a page may serve, and what a name lists', () => {
+  it('are the lists a page may fetch by address, a source that runs as a page may serve, and a name lists', () => {
     expect(GATHER_RECORD_TYPES).toEqual(['ipfs', 'bzz', 'arw', 'magnet'])
     expect(PAGE_SOURCE_RECORD_TYPES).toEqual(['arw', 'magnet'])
     expect(LISTED_RECORD_TYPES).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http', 'ddoc'])
@@ -38,10 +39,20 @@ describe('the record type lists the host takes from the data', () => {
   it('take a fixture name\'s contenthash in every default form of the types, and dnslink, and a name owner has no key to answer', () => {
     expect(FIXTURE_WORDS).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz', 'eth', 'dnslink']))
     expect(fixturePointer('ipfs://bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq')).toMatchObject({ kind: 'content', type: 'ipfs' })
+    expect(fixturePointer(`ar://${'A'.repeat(43)}`)).toEqual({ kind: 'content', type: 'arw', identity: `arw:${'A'.repeat(43)}` })
+    expect(fixturePointer(`web3://0x${'0a'.repeat(20)}`)).toMatchObject({ kind: 'web3', chain: 'eth' })
     expect(fixturePointer('dnslink://docs.example')).toMatchObject({ kind: 'dnslink', domain: 'docs.example' })
     expect(fixturePointer('gopher://x')).toBeUndefined()
     expect(fixturePointer('ipfs://')).toBeUndefined()
     expect(Object.keys(fixtureOwnerOf({ contenthash: 'ipns://k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' }))).toEqual(['owner'])
+  })
+})
+
+describe('the record types a page may fetch by address', () => {
+  it('are the types the data-gathering standard\'s fetch call takes', () => {
+    const recordType = dataGathering.functions.fetch.args.find((arg) => arg.name === 'recordType')
+    const values = (recordType?.type as { readonly values?: readonly string[] } | undefined)?.values
+    expect([...(values ?? [])].sort()).toEqual([...GATHER_RECORD_TYPES].sort())
   })
 })
 

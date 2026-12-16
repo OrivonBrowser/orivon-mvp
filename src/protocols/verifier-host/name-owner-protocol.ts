@@ -21,7 +21,7 @@ export type PublisherRequest =
 export const LISTED_RECORD_TYPES: readonly string[] = [...RECORD_TYPES.map((definition) => definition.recordType), 'ddoc']
 export type ListedRecordType = string
 
-/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
+/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`<protocol>://<value>`), and a record this build cannot read is left out. */
 export interface NameRecordsAnswer {
   /** The contenthash, with the protocol word of the form it is written in; null when the name has none this build can read. */
   readonly ownerDefault: { readonly type: string, readonly value: string } | null

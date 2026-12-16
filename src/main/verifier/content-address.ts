@@ -11,7 +11,7 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /**
  * The CID a pin may record for a mounted site, or undefined when its root names none (a DDOC bundle's hash is no CID). A root that is an identity (a site an installed
- * reader read: the IPFS and Swarm readers are such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
+ * reader read: a reader of a content-addressed network is such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
  * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID. A DNS name's value the browser read itself
  * names its content outright, as a record of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified. A key's latest
  * value only a reader could read is that reader's word: the pin keeps the CID the reader reported for the key when the walk named the reader (`ServedFrom.keyedBy`), and records its row (`ContentAddress.reader`), so that what the reader

@@ -123,7 +123,7 @@ export function isLoadableRow<T extends TableSource> (entries: readonly T[], rev
 
 /**
  * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers a record type a reader that checks every block (`readerChecks`) may ask servers for,
- * which is not a type read from a node alone (`readsFromNodeOnly`). The host builds one verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
+ * which is not a type read from a node alone (`readsFromNodeOnly`). The host builds no gatherer for one: it only marks the row as taken, and the protocol integration that reads servers for the type reads it. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
  */
 export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
   return loadTableOf(entries).flatMap(({ row, source }) => {
