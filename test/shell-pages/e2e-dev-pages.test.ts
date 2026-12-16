@@ -17,7 +17,7 @@ import { chooseCode, openIntegrations } from '../support/integrations-page-suppo
 import { recordedOutcome, siteRows } from '../integrations/preinstalled-support.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
-import { BUILTIN_PACKAGES } from '../../src/main/integrations/builtins/packages.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { privacyNotice } from '../../scripts/build/bundles/privacy-notice-plugin.js'
 import { shimEsbuild, shimTypeScript } from '../../scripts/build/shim-package.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
@@ -27,12 +27,8 @@ import type { InternalPageId } from '../../src/main/pages/internal-pages.js'
 
 const TEST_TIMEOUT_MS = 60_000
 
-/** The package page shows a package only at `/GUI/<name>`: a package of this build that has a page of its own, or the reason the build holds none. */
-function packageWithPage (): string {
-  const named = BUILTIN_PACKAGES.find((each) => each.gui === true)
-  if (named === undefined) throw new Error('the build lists no package with a page of its own')
-  return named.name
-}
+/** The package page shows a package only at `/GUI/<name>`, and only a package whose page the build does not already hold elsewhere: the IPFS package, whose packet's manifest names the page of its own (a built-in package of the table, the wallet, opens as the page that shows it). */
+const PACKAGE_WITH_PAGE = `orivon.${IPFS_PACKET.name}`
 
 let devServer: ViteDevServer
 let devUrl: string
@@ -143,7 +139,7 @@ it('opens each of settings, history and profiles with real content, in dev mode,
   try {
     const pages = INTERNAL_PAGES.filter((id): id is Exclude<InternalPageId, 'private'> => id !== 'private')
     // Where a page is opened when its root shows nothing of its own.
-    const openAt: Partial<Record<InternalPageId, string>> = { 'package-gui': `/GUI/${packageWithPage()}` }
+    const openAt: Partial<Record<InternalPageId, string>> = { 'package-gui': `/GUI/${PACKAGE_WITH_PAGE}` }
     for (const page of pages) {
       await openInternal(chrome, page, openAt[page])
       // A page served under another place's name (the package page, under `integrations`) carries that host.
