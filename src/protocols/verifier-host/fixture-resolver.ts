@@ -46,13 +46,23 @@ export type FixtureRecords = string | Readonly<Record<string, string>>
 /** The record type whose records may name a DNS name: what a fixture's `dnslink://` names. */
 const DNS_TYPE = RECORD_TYPE_DEFINITIONS.map((definition) => definition.recordType).find(readsDnsNames)
 
-/** `ipfs://<cid>`, `ipns://<key>`, `bzz://<reference>` or `eth://0x<pointer>`, read as a name's default is, and `dnslink://<domain>`, which only a fixture says. */
+/** The forms a resolver may write a name's default in, by the word of their first prefix (`<word>://`) and the protocol word that reads them: what a fixture's contenthash may start with. */
+const DEFAULT_FORMS: ReadonlyMap<string, string> = new Map(RECORD_TYPE_DEFINITIONS.flatMap((definition) => (definition.text ?? []).flatMap((form) => {
+  const word = /^([a-z0-9]+):\/\/$/.exec(form.prefixes[0] ?? '')?.[1]
+  return form.asDefault === true && word !== undefined ? [[word, form.protocol] as const] : []
+})))
+
+/** The fixture words a contenthash may start with, written `<word>://`: the default forms of the record types, and `dnslink`. */
+export const FIXTURE_WORDS: readonly string[] = [...DEFAULT_FORMS.keys(), 'dnslink']
+
+/** A default form's value (`<word>://<value>`), read as a name's default is, and `dnslink://<domain>`, which only a fixture says. */
 export function fixturePointer (value: string): ContentPointer | undefined {
-  const match = /^(ipfs|ipns|dnslink|bzz|eth):\/\/([^/?#]+)$/.exec(value)
+  const match = /^([a-z0-9]+):\/\/([^/?#]+)$/.exec(value)
   if (match === null) return undefined
   const [, word, name] = match as unknown as [string, string, string]
   if (word === 'dnslink') return DNS_TYPE === undefined ? undefined : { kind: 'dnslink', type: DNS_TYPE, domain: name }
-  return readDefault(word, value)
+  const protocol = DEFAULT_FORMS.get(word)
+  return protocol === undefined ? undefined : readDefault(protocol, value)
 }
 
 /** The wait an entry asks for, in milliseconds; 0 for none. Throws on a value that is not a whole number of at most 30 seconds. */
@@ -74,13 +84,12 @@ async function pause (ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Who controls a fixture name and the IPNS key its contenthash names: what a test build answers `name-owner` with, proving nothing a chain would. */
-export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string, readonly ipnsKey: string | null } {
+/** Who controls a fixture name: what a test build answers `name-owner` with, proving nothing a chain would. */
+export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string } {
   const values = typeof entry === 'string' ? { contenthash: entry } : entry
   const owner = values[OWNER_KEY]?.toLowerCase() ?? FIXTURE_OWNER
   if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new Error(`fixture owner ${owner} is not a 0x address`)
-  const pointer = values['contenthash'] === undefined ? undefined : fixturePointer(values['contenthash'])
-  return { owner, ipnsKey: pointer?.kind === 'key' ? pointer.key : null }
+  return { owner }
 }
 
 /** The account a fixture name is paid to on `coinType` in its canonical text, null when it names none: what a test build answers `name-pay-to` with, proving nothing a chain would. */
@@ -107,7 +116,7 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const contenthash = values['contenthash']
   if (contenthash !== undefined) {
     const pointer = fixturePointer(contenthash)
-    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
+    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a name mapped to ${FIXTURE_WORDS.map((word) => `${word}://`).join(', ')}`)
     records.push({ type: 'contenthash', pointer, provenance })
   }
   for (const type of TEXT_RECORD_TYPES) {

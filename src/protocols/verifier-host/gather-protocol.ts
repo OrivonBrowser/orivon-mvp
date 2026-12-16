@@ -1,16 +1,20 @@
 // What the verifier host and main say to each other about sources that run as pages: the code their calls are made under, the bounds of
 // each call's parts and the shapes of a call and of a failure. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
+import { namesContentByAddress, readerChecks } from '../../standards/record-reading.js'
+import { RECORD_TYPES } from '../../standards/record-types/index.js'
+
 /** The code the host's calls to a source that runs as a page are made under, and the record types a page may fetch by their address. */
 export const GATHER_CODE = 'DATA_GATHERING_0_1'
-export const GATHER_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet'] as const
-export type GatherRecordType = typeof GATHER_RECORD_TYPES[number]
+export type GatherRecordType = string
+/** The record types a page may fetch by their address: those whose content a bare value names outright, in the order of the record types' data. */
+export const GATHER_RECORD_TYPES: readonly string[] = RECORD_TYPES.map((definition) => definition.recordType).filter(namesContentByAddress)
 /**
- * The record types a source that runs as a page may gather: those whose bytes the host has no hash to check, so the source's word that it checked them is
- * all there is. IPFS and Swarm content is hashed by a reader that checks it, which a page would only claim to have done, so a source of either is never a page.
+ * The record types a source that runs as a page may gather: those a page may fetch by address whose bytes the host has no hash to check, so the source's word that it checked them is
+ * all there is. Content a reader checks block by block (`readerChecks`) is hashed by that reader, which a page would only claim to have done, so a source of such a type is never a page.
  */
-export const PAGE_SOURCE_RECORD_TYPES = ['arw', 'magnet'] as const
-export type PageSourceRecordType = typeof PAGE_SOURCE_RECORD_TYPES[number]
+export const PAGE_SOURCE_RECORD_TYPES: readonly string[] = GATHER_RECORD_TYPES.filter((type) => !readerChecks(type))
+export type PageSourceRecordType = string
 /** The most bytes one read of a source hands back, and the longest text of a mount's id, a record's value, a path and the key of the profile space. */
 export const MAX_GATHER_READ_BYTES = 1024 * 1024
 export const MAX_MOUNT_ID = 64

@@ -13,7 +13,7 @@ import { RecordsNotLoaded } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import { sourceOf } from './provenance-limits.js'
 import { codeReadRefusal, pathRefusal, readFailure, readSignal, readSiteFile, refuse } from './code-reads.js'
-import { FETCH_PARTY, MAX_CONTENT_TYPE } from './protocol.js'
+import { FETCH_PARTY, MAX_CONTENT_TYPE, PAGE_SOURCE_RECORD_TYPES } from './protocol.js'
 import type { HostReplies, HostRequest } from './protocol.js'
 import { fixedPointerOf } from './typed-address.js'
 import type { FixedSites } from './serve/sites.js'
@@ -34,8 +34,8 @@ export interface FixedRecord {
 export function fixedRecordOf (recordType: string, value: string): FixedRecord | string {
   const made = fixedPointerOf(recordType, value)
   if (typeof made === 'string') return made
-  // The address spells these two as a content record would be; the others have no address, and are records of their own type.
-  const type = recordType === 'arw' || recordType === 'magnet' ? recordType : 'contenthash'
+  // A type a source that runs as a page reads is a record of its own type; the others are a name's contenthash, as a reader that checks them reads it.
+  const type = PAGE_SOURCE_RECORD_TYPES.includes(recordType) ? recordType as NameRecord['type'] : 'contenthash'
   const record: NameRecord = { type, pointer: made.pointer, provenance: { via: 'address' } }
   return { label: `record:${recordType}:${made.identity}`, names: { name: made.name, resolver: 'address', records: [record] }, identity: made.identity }
 }

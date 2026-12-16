@@ -121,14 +121,15 @@ export function isLoadableRow<T extends TableSource> (entries: readonly T[], rev
 }
 
 /**
- * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS content. The host builds one
- * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
+ * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers a record type some protocol integration of `entries` declares it reads
+ * servers for (`readsEndpoints`). The host builds one verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
  */
 export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
+  const served = new Set(entries.flatMap((entry) => entry.declaration?.type === 'protocol' ? entry.declaration.readsEndpoints ?? [] : []))
   return loadTableOf(entries).flatMap(({ row, source }) => {
     const declaration = source.declaration
     if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined) return []
-    return source.key === 'ipfs' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
+    return served.has(source.key) ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
   })
 }
 

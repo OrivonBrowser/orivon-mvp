@@ -4,6 +4,7 @@ import { readPointerOf } from '../../protocols/resolution/record-address.js'
 import { HELIOS, followedVersion, pinnedRootId } from '../../protocols/resolution/records.js'
 import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
 import { canonicalContentId } from '../../standards/content-id.js'
+import { fixesContentId } from '../../standards/record-reading.js'
 import { checkReport } from '../../standards/record-identity.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -45,7 +46,7 @@ export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean
 
 /**
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
- * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID a verified reader reported,
+ * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming content by its content id, or that has no CID a verified reader reported,
  * and for one loaded over plain HTTP that no hash tree anchors: anyone on the path can swap such a bundle, and nothing would detect it.
  * The answer of any name resolver is kept, with the registry id of the row that said it (`rowOf` gives it for the handle main gave the host, `SiteProvenance.nameRow`), its word on its proof and the nodes its reads
  * went through: what the pin records is who answered, and what holds the page afterwards is that row's rating (`pinnedNameEvidence`). A name no row of main's list can be tied to is refused, since there would be
@@ -61,15 +62,15 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   }
   const root = provenance.root
   const kept = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
-  if (first?.step !== 'contenthash' || kept === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  if (first?.step !== 'contenthash' || kept === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming content by its content id`)
   const said = first.provenance.via === 'integration' ? first.provenance : undefined
   const row = said === undefined || provenance.nameRow === undefined ? undefined : rowOf(provenance.nameRow)?.row
   if (said !== undefined && row === undefined) throw new Error(`${provenance.host} was named by a name resolver this browser holds no row for, so its answer is not kept`)
   // How the name led to the content, and the record type that reads it, are the pointer's own: content named outright, a key, or a DNS name.
   const pointer = first.pointer
-  if (pointer.kind !== 'content' && pointer.kind !== 'key' && pointer.kind !== 'dnslink') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
-  // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.
-  const record = first.record === 'ipfs' || first.record === 'bzz' ? first.record : undefined
+  if (pointer.kind !== 'content' && pointer.kind !== 'key' && pointer.kind !== 'dnslink') throw new Error(`${provenance.host} was not mounted from a contenthash naming content by its content id`)
+  // Only the text records a bundle may come from are written down (those of a type whose record fixes the content id a pin keeps); the owner's contenthash is what a pin without a record means.
+  const record = first.record !== undefined && first.record !== 'contenthash' && fixesContentId(first.record) ? first.record : undefined
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
   // A pin with no node recorded says Helios proved it, so only another answer is written down.
   const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy

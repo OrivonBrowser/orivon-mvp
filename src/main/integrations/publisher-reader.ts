@@ -9,7 +9,7 @@ import { dnslinkTypeOf, readDefault, readText } from '../../standards/record-rea
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { dnsNameOf } from '../../protocols/resolution/record-address.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
-import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
+import { MAX_POINTER_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { dnsRecordOf, fixedPointerOf, keyRecordOf } from '../../protocols/verifier-host/typed-address.js'
 
@@ -93,7 +93,7 @@ function keyOfValues (values: readonly string[], type: string): string | undefin
   for (const value of values) {
     const bare = untrimmed(value)
     const pointer = dnslinkTypeOf(bare) === type ? readText(type, bare) : undefined
-    if (pointer?.kind === 'key' && pointer.type === type && pointer.key.length <= MAX_IPNS_KEY) return pointer.key
+    if (pointer?.kind === 'key' && pointer.type === type && pointer.key.length <= MAX_POINTER_KEY) return pointer.key
   }
   return undefined
 }
@@ -101,7 +101,7 @@ function keyOfValues (values: readonly string[], type: string): string | undefin
 /** The key a name's default record names, with one slash after it taken and no space around it (a default is a protocol word and a value, never repaired); undefined when the record names none, or names a DNS name. */
 function defaultKeyOf (ownerDefault: { readonly type: string, readonly value: string } | null): string | undefined {
   const pointer = ownerDefault === null ? undefined : readDefault(ownerDefault.type, ownerDefault.value.replace(/\/$/, ''))
-  return pointer?.kind === 'key' && pointer.key.length <= MAX_IPNS_KEY ? pointer.key : undefined
+  return pointer?.kind === 'key' && pointer.key.length <= MAX_POINTER_KEY ? pointer.key : undefined
 }
 
 /** What one resolver said of an answer, in words a report can carry. `by` is the resolver's own word for itself: it keeps no control character and no more than the standard allows. */
