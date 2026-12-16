@@ -2,13 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CID } from 'multiformats/cid'
-import { identity } from 'multiformats/hashes/identity'
-import { base36 } from 'multiformats/bases/base36'
 import { keyScopeOf } from '../../../protocols/verifier-host/partition-key.js'
 import { forgetNodeData } from '../forget-node-data.js'
 import { codePartition } from '../code-partitions.js'
-import { MAX_IPNS_KEYS, MAX_NAME_SCHEMES, VerifierStore } from '../verifier-store.js'
+import { MAX_NAME_SCHEMES, VerifierStore } from '../verifier-store.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
@@ -24,32 +21,10 @@ function store (): { store: VerifierStore, dir: string } {
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 
-/** A key in the base36 CID form `saveIpnsSequence` actually accepts: an
- * inlined (identity-hashed) libp2p public key, deterministic in `seed` so
- * two calls with the same seed name the same key. */
-const LIBP2P_KEY_CODEC = 0x72
-async function ipnsKey (seed: string): Promise<string> {
-  const digest = await identity.digest(new TextEncoder().encode(seed))
-  return CID.createV1(LIBP2P_KEY_CODEC, digest).toString(base36)
-}
-const KEY_1 = await ipnsKey('verifier-store-test-key-one')
-const KEY_2 = await ipnsKey('verifier-store-test-key-two')
-
 describe('VerifierStore', () => {
   it('reads nothing before anything is saved', () => {
     const { store: s } = store()
-    expect(s.ipnsSequences()).toEqual({})
-  })
-
-  it('keeps the highest IPNS sequence per key, once flushed', async () => {
-    const { store: s, dir } = store()
-    s.saveIpnsSequence(KEY_1, '5')
-    s.saveIpnsSequence(KEY_1, '3')
-    s.saveIpnsSequence(KEY_2, '18446744073709551615')
-    s.saveIpnsSequence(KEY_1, 'x') // not a decimal sequence
-    s.saveIpnsSequence('not-a-cid', '1') // not an IPNS key at all
-    await s.flush()
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({ [KEY_1]: '5', [KEY_2]: '18446744073709551615' })
+    expect(s.allNameSchemes()).toEqual({})
   })
 
   it('keeps the scheme a .eth name was last found under across instances, the newest answer winning, and refuses the rest', async () => {
@@ -122,7 +97,6 @@ describe('VerifierStore', () => {
     s.saveNameScheme('a.eth', 'ipfs')
     await s.flush()
     expect(s.allNameSchemes()).toEqual({ 'swarm.eth': 'bzz', 'a.eth': 'ipfs' })
-    s.saveIpnsSequence(KEY_1, '5')
     await s.forgetNameSchemes()
     expect(s.nameScheme('swarm.eth')).toBeUndefined()
     expect(s.allNameSchemes()).toEqual({})
@@ -131,8 +105,6 @@ describe('VerifierStore', () => {
     expect(s.saveNameScheme('swarm.eth', 'bzz')).toBe(true)
     await s.flush()
     expect(new VerifierStore(dir).nameScheme('swarm.eth')).toBe('bzz')
-    await s.flush()
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({ [KEY_1]: '5' })
   })
 
   it('forgets names that were never flushed, so no pending write brings them back', async () => {
@@ -156,57 +128,46 @@ describe('VerifierStore', () => {
 
   it('writes nothing until the debounced flush fires, or flush is called directly', async () => {
     const { store: s, dir } = store()
-    s.saveIpnsSequence(KEY_1, '1')
+    s.saveNameScheme('swarm.eth', 'bzz')
     // Read fresh from disk: nothing has landed yet, so a fresh instance sees none of it.
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({})
+    expect(new VerifierStore(dir).allNameSchemes()).toEqual({})
     await s.flush()
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({ [KEY_1]: '1' })
-  })
-
-  it('drops the least recently touched key past its cap', async () => {
-    const { store: s, dir } = store()
-    for (let i = 0; i < MAX_IPNS_KEYS; i++) s.saveIpnsSequence(await ipnsKey(`key-${String(i)}`), '1')
-    s.saveIpnsSequence(await ipnsKey('key-0'), '2') // touched again: now the most recent, not the one that gets dropped
-    s.saveIpnsSequence(await ipnsKey('one-more'), '1') // pushes the cap by one
-    await s.flush()
-    const kept = new VerifierStore(dir).ipnsSequences()
-    expect(Object.keys(kept)).toHaveLength(MAX_IPNS_KEYS)
-    expect(kept[await ipnsKey('key-0')]).toBe('2')
-    expect(kept[await ipnsKey('key-1')]).toBeUndefined() // the actual least recently touched
-    expect(kept[await ipnsKey('one-more')]).toBe('1')
+    expect(new VerifierStore(dir).allNameSchemes()).toEqual({ 'swarm.eth': 'bzz' })
   })
 
   it('reads a corrupt checkpoint file as empty', async () => {
     const { store: s, dir } = store()
-    s.saveIpnsSequence(KEY_1, '1') // only to create the store's directory
+    s.saveNameScheme('swarm.eth', 'bzz') // only to create the store's directory
     await s.flush()
     writeFileSync(join(dir, 'checkpoint.json'), '[]')
   })
 
-  it('reads a corrupt IPNS-sequences file as empty, the first time it loads', async () => {
-    const { store: s, dir } = store()
-    s.saveIpnsSequence(KEY_1, '1')
-    await s.flush()
-    writeFileSync(join(dir, 'ipns-sequences.json'), '{not json')
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({})
-  })
-
-  it('answers a later read from the floor already in memory, not a stale file', () => {
+  it('answers a later read from the names already in memory, not a stale file', () => {
     const { store: s } = store()
-    s.saveIpnsSequence(KEY_1, '5')
+    s.saveNameScheme('swarm.eth', 'bzz')
     // Nothing has been written yet (the debounce has not fired): a config
     // read right now, as a host restarting within that window would trigger,
-    // must still see the floor just reported, not an empty or stale file.
-    expect(s.ipnsSequences()).toEqual({ [KEY_1]: '5' })
-    s.saveIpnsSequence(KEY_1, '9')
-    expect(s.ipnsSequences()).toEqual({ [KEY_1]: '9' })
+    // must still see the scheme just reported, not an empty or stale file.
+    expect(s.allNameSchemes()).toEqual({ 'swarm.eth': 'bzz' })
+    s.saveNameScheme('swarm.eth', 'ipfs')
+    expect(s.allNameSchemes()).toEqual({ 'swarm.eth': 'ipfs' })
   })
 
   it('flushSync writes whatever is pending immediately, without awaiting anything', () => {
     const { store: s, dir } = store()
-    s.saveIpnsSequence(KEY_1, '7')
+    s.saveNameScheme('swarm.eth', 'bzz')
     s.flushSync()
-    expect(new VerifierStore(dir).ipnsSequences()).toEqual({ [KEY_1]: '7' })
+    expect(new VerifierStore(dir).allNameSchemes()).toEqual({ 'swarm.eth': 'bzz' })
+  })
+
+  it('keeps no IPNS floor: nothing in the store holds one, so the file an earlier profile wrote is left unread', async () => {
+    const { store: s, dir } = store()
+    s.saveNameScheme('swarm.eth', 'bzz')
+    await s.flush()
+    expect(s).not.toHaveProperty('ipnsSequences')
+    expect(s).not.toHaveProperty('saveIpnsSequence')
+    writeFileSync(join(dir, 'ipns-sequences.json'), '{"k51visited":"7"}')
+    expect(new VerifierStore(dir).allNameSchemes()).toEqual({ 'swarm.eth': 'bzz' })
   })
 })
 

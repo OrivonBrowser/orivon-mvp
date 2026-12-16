@@ -34,7 +34,7 @@ async function hostThatPosts (holdMs = 0, answer: unknown = SAID): Promise<{ rea
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
-  const config: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, namePaths: { integration: ['fixturens'], engine: [], other: 'engine', found: [] }, nameResolvers: [ENTRY] }
+  const config: HostConfig = { port: 0, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], namePaths: { integration: ['fixturens'], engine: [], other: 'engine', found: [] }, nameResolvers: [ENTRY] }
   const host = await startHost(config, deps)
   started = host
   running.push(host)

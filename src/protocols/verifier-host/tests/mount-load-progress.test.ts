@@ -15,7 +15,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'tab.eth': `ipfs://${dag.root.toString()}` } }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], fixtures: { 'tab.eth': `ipfs://${dag.root.toString()}` } }
 }
 
 function deps (posted: FromHost[]): HostDeps {

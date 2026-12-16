@@ -1,33 +1,17 @@
-// What the Settings section says about the addresses this computer reads from: the facts the subsystem holds, handed in as
-// getters, are read each time a view is drawn and put into words by `status-view.ts`. The Ethereum light client is a package's integration, so its condition is its row's (Integrations, Available networks), never this view's.
+// What the Settings section says about the addresses the shell itself reads from: the facts it holds are read each time a view is drawn and put into words by `status-view.ts`.
+// A light client is a package's integration, so its condition is its row's (Integrations, Available networks), never this view's.
 
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { ipfsNodeEndpoint, ipfsNodeRowUsed } from './host-config.js'
-import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import { lentEndpointRows } from './local-nodes.js'
 import { lightClientView } from './status-view.js'
 import type { LightClientView } from './status-view.js'
 import { ethTestSeam } from './test-seam.js'
-
-/** What a view reads from the subsystem, each as a getter so that a later change reaches the next view. */
-export interface VerifierViewInputs {
-  /** The order the host loads by (a test seam's conversion applied). */
-  readonly loadOrder: () => readonly LoadRow[]
-  /** The rows integrations brought, which say which of them read IPFS through a node on this computer. */
-  readonly rowSources: () => readonly Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode'>[]
-}
 
 /** What the evidence of a name says while the verifier has nothing to tell of it in the tab: the verifier host's own condition, since no light client of the host decides it. */
 export function hostConditionWords (hostDown: string | undefined): string {
   return hostDown === undefined ? 'The verifier has not loaded it in this tab yet.' : `The verifier is not running: ${hostDown}.`
 }
 
-export function createVerifierView (inputs: VerifierViewInputs): () => LightClientView {
-  return () => {
-    const nodeUsed = ipfsNodeRowUsed(inputs.loadOrder(), inputs.rowSources())
-    return lightClientView({
-      endpoints: { gateways: DEFAULT_ENDPOINTS.gateways, ipnsNameServices: DEFAULT_ENDPOINTS.ipnsNameServices, dnsOverHttps: DEFAULT_ENDPOINTS.dnsOverHttps, lent: lentEndpointRows(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
-    })
-  }
+export function createVerifierView (): () => LightClientView {
+  return () => lightClientView({ endpoints: { dnsOverHttps: DEFAULT_ENDPOINTS.dnsOverHttps, lent: lentEndpointRows(ethTestSeam()) } })
 }

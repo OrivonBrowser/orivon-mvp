@@ -4,7 +4,6 @@
 
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
-import type { SequenceStore } from '../ipfs/ipns.js'
 import { dnslinkRecords, resolveDnslink } from '../ipfs/dnslink.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
@@ -39,28 +38,11 @@ export interface RunningProtocols {
   readonly dnsRecords: DnsRecordsOf
 }
 
-/** What both routes keep across the host's life: the newest IPNS record seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
+/** What both routes keep across the host's life: the room the files a record's server sent, read whole, may take together, and the calls to sources that run as pages. */
 export interface SharedStores {
-  readonly ipnsSequences: SequenceStore
   readonly recordBytes: ByteBudget
   /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
   readonly gather: GatherAsker
-}
-
-export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
-  const highest = new Map<string, bigint>()
-  for (const [key, value] of Object.entries(initial)) {
-    if (/^\d+$/.test(value)) highest.set(key, BigInt(value))
-  }
-  return {
-    highest: (key) => highest.get(key),
-    record: (key, sequence) => {
-      const current = highest.get(key)
-      if (current !== undefined && sequence <= current) return
-      highest.set(key, sequence)
-      post({ type: 'ipns-sequence', key, sequence: sequence.toString() })
-    }
-  }
 }
 
 /** A test build's fixture names, answered in place of a row of a group at that row's turn (`name-chains.ts`); none in any other build, so a release has no seam at all. */
@@ -126,7 +108,6 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 export function startProtocols (config: HostConfig, deps: HostDeps, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const stores: SharedStores = {
-    ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     recordBytes: new BufferBudget(),
     gather: createGatherAsker(deps.post)
   }

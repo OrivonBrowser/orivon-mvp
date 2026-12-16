@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { setOwnRequests } from '../../route/own-requests.js'
-import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from '../host-config.js'
+import { buildHostConfig, effectiveLoadOrder } from '../host-config.js'
+import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../packages/ipfs/main/node-rows.js'
 import { configureNodeRoute } from '../node-route.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
@@ -15,7 +16,6 @@ import type { VerifierStore } from '../verifier-store.js'
 
 vi.mock('../host-proxy.js', () => ({
   tunnelFront: vi.fn(async (): Promise<{ port: number } | undefined> => undefined),
-  unproxiedGatewaysFor: async () => [],
   ccipDirectFor: async () => false,
   recordHttpDirectFor: vi.fn(async () => false),
   tunnelProfileFronts: async () => ({})
@@ -119,7 +119,7 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
 })
 
 describe('buildHostConfig', () => {
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
+  const store = { partitionSalt: () => 'salt', allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => orderReading(ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },
@@ -149,6 +149,12 @@ describe('buildHostConfig', () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     await buildHostConfig(inputs('node'))
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
+  })
+
+  it('holds no server list but the DNS-over-HTTPS ones: what an integration asks is its own, and a proxy check is made for the hosts the host dials, not for a gateway', async () => {
+    const config = await buildHostConfig(inputs('node'))
+    expect(Object.keys(config).filter((key) => /gateway|nameservice|sequence/i.test(key))).toEqual([])
+    expect(config.dnsOverHttps.length).toBeGreaterThan(0)
   })
 
   it('hands the host a port to listen on for each tunnel, beside the own road\'s, which the fronts of that tunnel splice their connections to', async () => {

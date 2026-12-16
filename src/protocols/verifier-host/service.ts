@@ -86,10 +86,7 @@ export interface HostDeps {
   readonly post: (message: FromHost) => void
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
-  /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
-   * for a gateway in `config.unproxiedGateways` once `fetch` has failed it
-   * transport-wise and a DNS-over-HTTPS answer disagreed with the system
-   * resolver's. GET/HEAD only, no redirect. */
+  /** The egress of a source an installed integration brought (`endpointTransport`), pinned to the address already checked. GET/HEAD only, no redirect. */
   readonly directFetch: DirectFetch
   /** CCIP-Read's own egress (egress.ts's `guardedCcipRequest`): pinned to
    * the address `resolveHost` already checked, so a re-resolving fetch can

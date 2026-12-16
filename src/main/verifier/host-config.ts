@@ -4,15 +4,12 @@
 // its own; the subsystem passes in what it owns.
 
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
-import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { AnsweredRoute, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
-import { localNodeEndpoint } from './local-nodes.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { hostShell } from './shell-serves.js'
@@ -57,46 +54,13 @@ export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam 
   return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 
-type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode' | 'endpoint' | 'idle'>
-
-/**
- * Whether the row reads the record type in the scheme the record type is addressed in (the scheme of its own name). A protocol that serves another scheme and lists a row of the
- * record type reads it for its own scheme's addresses, so what it reaches says nothing of the integration that serves the record type's own.
- */
-const readsOwnScheme = (source: Pick<SchemeRowSource, 'record' | 'scheme'>): boolean => source.scheme === source.record
-
-/**
- * Whether IPFS may be read from the node Orivon runs: the order holds a row that reads IPFS through a node on this computer, and one of them is not Off. `sources` are
- * the rows the integrations brought that say which of them reach a node; only a row of the integration that serves IPFS's own scheme counts, so no other integration's row
- * turns the node on, and a row whose reader is not read now (`idle`) is read by nothing. An order with no such row reads nothing from the node: the integration that brings the row is not in the registry yet (or was removed), and a person's
- * Off for the row it replaces must not be undone by its absence.
- */
-export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
-  const nodeRows = new Set(sources.filter((source) => source.idle !== true && source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode === true).map((source) => source.row))
-  return rows.some((row) => nodeRows.has(row.id) && row.mode !== 'off')
-}
-
-/**
- * Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. Counted as `ipfsNodeRowUsed` counts, and a row another
- * integration brought with a server of its own is not one: it reaches that server and no gateway, so it says nothing of reading through public gateways.
- */
-export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
-  const networkRows = new Set(sources.filter((source) => source.idle !== true && source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true && source.endpoint !== true).map((source) => source.row))
-  return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
-}
-
-/** Where the list of local nodes says the IPFS node listens: the address Settings lists while the node's row is used (`verifier-view.ts`). */
-export const ipfsNodeEndpoint = (): string => localNodeEndpoint(IPFS_NODE_IDENTITY.name)
-
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
   const { routesOf } = inputs
   const seam = ethTestSeam()
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  const gateways = DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
-  const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
@@ -123,16 +87,12 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
     ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
-    gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
-    unproxiedGateways,
     ccipDirect,
     ...(recordHttpDirect && { recordHttpDirect: true }),
     ...(front === undefined ? {} : { front }),
     profileFronts,
-    ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
-    ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     nameSchemes: stored.allNameSchemes(),

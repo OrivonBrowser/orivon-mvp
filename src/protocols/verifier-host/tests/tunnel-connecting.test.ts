@@ -19,7 +19,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({
-  port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},
+  port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'],
   tunnelSitesReadIntegrations: { nym: true, socks5: true }, fixtures: { 'first.eth': `ipfs://${dag.root.toString()}`, 'second.eth': `ipfs://${dag.root.toString()}` }, ...overrides
 })
 

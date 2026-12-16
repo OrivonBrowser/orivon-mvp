@@ -10,7 +10,7 @@ import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swar
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
-import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
+import { ipfsNodeRowUsed } from '../../../packages/ipfs/main/node-rows.js'
 import { rowSourcesOf } from '../../verifier/scheme-claims.js'
 import { ipfsNodeInUse } from '../../../renderer/pages/shared/load-order-model.js'
 import { installIpfsPacket, IPFS_CARRIES as CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'

@@ -9,7 +9,7 @@ import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { acceptedRowSources } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
-import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../host-config.js'
+import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../packages/ipfs/main/node-rows.js'
 import { followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
 
 const ROW = { record: 'ipfs', id: 'main', mode: 'on', source: 'Mynet', note: 'verified' } as const

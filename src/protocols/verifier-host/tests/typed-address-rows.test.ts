@@ -32,7 +32,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, ccipDirect: false, dnsOverHttps: [], ...overrides }
 }
 
 /** The package's reader in a host with the person's `order`: both rows answer from one fake network, `gw.requests` lists every server it was asked. `reaches`: the node's row reaches a node, as main marks it. */

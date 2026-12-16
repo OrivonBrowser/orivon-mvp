@@ -651,3 +651,10 @@ describe('the version of a mount reply', () => {
     expect(refusesVersion('text')).toBe(false)
   })
 })
+
+describe('isFromHost and the IPNS floors the host once reported', () => {
+  it('refuses an ipns-sequence message however well formed: the host reports no floor and main keeps none', () => {
+    expect(isFromHost({ type: 'ipns-sequence', key: KEY, sequence: '7' })).toBe(false)
+    expect(isFromHost({ type: 'ipns-sequence', key: 'not-a-key', sequence: 'x' })).toBe(false)
+  })
+})

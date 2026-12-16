@@ -3,6 +3,10 @@
 export const GUI_TITLE = 'Your IPFS node'
 export const GUI_INTRO = "These settings are kept by this package, not by the browser's own settings."
 
+/** The servers the package asks besides the node, by host: where an address goes is the package's to say, so its page names them. */
+export const serversWords = (gateways: readonly string[], nameServices: readonly string[]): string =>
+  `Public gateways, asked only for a site you load through them: ${gateways.join(', ')}. IPNS name services, asked for a name's record after the node or the gateways have none: ${nameServices.join(', ')}.`
+
 export const LOOKUP_LABEL = 'Use a lookup service to find IPFS sites faster'
 export const LOOKUP_HELP = 'Your node asks two lookup services, delegated-ipfs.dev and cid.contact, and the IPFS network at the same time, and uses whichever answers first. The services learn which sites you look up; what they find is still checked. Off, only the IPFS network is asked, which can be slower. A change applies at once.'
 
