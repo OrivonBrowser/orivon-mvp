@@ -18,7 +18,7 @@ export const MAX_BUFFERED_BYTES = 16 * 1024 * 1024
  * ordinary concurrent tabs on one site; past it, THAT site's own further
  * requests are refused with `503` rather than added to the pile -- never
  * another site's, which is exactly what one shared, unpartitioned budget
- * would cost every OTHER `.eth`/`ipfs://` page the moment one page opened
+ * would cost every OTHER page served from a name or an address the moment one page opened
  * enough requests and never read them.
  */
 const MAX_PARTITION_BUFFERED_BYTES = 4 * MAX_BUFFERED_BYTES

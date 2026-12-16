@@ -3,6 +3,9 @@
   "recordType": "arw",
   "name": "Arweave",
   "textKey": "content.arw",
+  "addressWords": {
+    "refusal": "an Arweave record is a transaction id of 43 characters"
+  },
   "identifierForms": [
     {
       "prefix": "arw",

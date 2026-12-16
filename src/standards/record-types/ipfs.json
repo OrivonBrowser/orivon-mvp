@@ -4,6 +4,11 @@
   "name": "IPFS",
   "textKey": "content.ipfs",
   "readerChecks": true,
+  "addressWords": {
+    "refusal": "that is not a content id",
+    "notAWord": "an IPFS record is a content id and nothing else: no path, no name and no key",
+    "ofKey": "a key names something that is looked up, not content"
+  },
   "identifierForms": [
     {
       "prefix": "cid",

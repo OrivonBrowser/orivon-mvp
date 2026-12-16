@@ -13,7 +13,7 @@ export const MAX_SOCKETS = 300
 export const MAX_ACCEPTED = 128
 export const MAX_LISTENERS = 4
 export const MAX_ANSWERS = 64
-/** The one port a datagram may be sent to: the Swarm node asks a public resolver for its bootnodes' records. */
+/** The one port a datagram may be sent to: a node asks a public resolver for its bootnodes' records. */
 export const DNS_PORT = 53
 export const REFUSAL_QUEUE = 16
 

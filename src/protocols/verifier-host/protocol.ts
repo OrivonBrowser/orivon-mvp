@@ -73,7 +73,7 @@ export const MAX_ANSWERED_BY = 80
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
+ * it. Any other route is a tunnel (`TunnelRoute`): a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
@@ -110,13 +110,14 @@ export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
 
 /**
- * A source an installed integration brought that is loaded by asking a server: a trustless IPFS gateway (`ipfs`), the `endpoint` its declaration names. The protocol
- * integration that declares it reads such sources checks every block it gets, so the server is trusted for availability only.
+ * A source an installed integration brought that is loaded by asking a server: the `endpoint` its declaration names, for a record type a reader that checks every block (`readerChecks`) may ask servers for,
+ * which is not a type read from a node alone (`readsFromNodeOnly`). That reader checks every block it gets, so the server is trusted for availability only.
  */
 export interface EndpointSource {
   /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
   readonly row: string
-  readonly record: 'ipfs'
+  /** The record type the server is asked for. */
+  readonly record: string
   /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
   readonly endpoint: string
   /** The name the person reads for the row, from the declaration. */

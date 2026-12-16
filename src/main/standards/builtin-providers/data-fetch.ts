@@ -1,5 +1,5 @@
-// DATA_GATHERING_0_1's fetch group answered by the browser itself, for the page that asked: one file of the content a record names (IPFS,
-// Swarm, Arweave, a torrent), read through the person's own rows for the record's type and checked against the record before the page is told
+// DATA_GATHERING_0_1's fetch group answered by the browser itself, for the page that asked: one file of the content a record names (a content
+// id, an Arweave transaction, a torrent), read through the person's own rows for the record's type and checked against the record before the page is told
 // anything. The reply carries the bytes, a content type when the source gave one, and the identity the page supplied; never which source
 // answered, since a page reading "built in" or not would learn whether the person installed a third-party source.
 

@@ -16,6 +16,7 @@ import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../..
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
+import { readerChecks, readsFromNodeOnly } from '../../../standards/record-reading.js'
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../../standards/record-types/index.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
 import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../../protocols/verifier-host/protocol.js'
@@ -121,14 +122,14 @@ export function isLoadableRow<T extends TableSource> (entries: readonly T[], rev
 }
 
 /**
- * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS content. The host builds one
- * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
+ * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers a record type a reader that checks every block (`readerChecks`) may ask servers for,
+ * which is not a type read from a node alone (`readsFromNodeOnly`). The host builds no gatherer for one: it only marks the row as taken, and the protocol integration that reads servers for the type reads it. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
  */
 export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
   return loadTableOf(entries).flatMap(({ row, source }) => {
     const declaration = source.declaration
     if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined) return []
-    return source.key === 'ipfs' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
+    return readerChecks(source.key) && !readsFromNodeOnly(source.key) ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
   })
 }
 

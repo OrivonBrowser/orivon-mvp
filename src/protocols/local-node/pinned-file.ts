@@ -1,5 +1,5 @@
 // Reads one file the build pins, once, and hands back exactly the bytes that were hashed. A local node's component
-// (component.ts) and the Nym tunnel's module (../nym-tunnel/) both run only bytes read here.
+// (component.ts) and a tunnel's module both run only bytes read here.
 
 import type { PinnedFile } from './protocol.js'
 
@@ -8,7 +8,7 @@ export class PinMismatch extends Error {}
 
 const PINNED_NAME = /^[\w.-]+$/
 
-/** Node's modules are taken when a file is read, not when this file loads, so a page that bundles a client around this one (Gnosis Chain's build is read through it) loads without them. */
+/** Node's modules are taken when a file is read, not when this file loads, so a page that bundles a client around this one (a chain's client build is read through it) loads without them. */
 const node = (): { readonly createHash: typeof import('node:crypto').createHash, readonly readFile: typeof import('node:fs/promises').readFile, readonly join: typeof import('node:path').join } => ({
   createHash: process.getBuiltinModule('node:crypto').createHash,
   readFile: process.getBuiltinModule('node:fs/promises').readFile,

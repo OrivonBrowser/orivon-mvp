@@ -283,3 +283,18 @@ export function textKeyOf (type: string): string | undefined {
 export function readerChecks (type: string): boolean {
   return TYPES.get(type)?.definition.readerChecks === true
 }
+
+/** Whether a bare value (an address typed after a scheme, a page's fetch by address) can name content of `type` outright: the type's content spelling has a typed reading. */
+export function namesContentByAddress (type: string): boolean {
+  return TYPES.get(type)?.content?.typed !== undefined
+}
+
+/** Whether a record of `type` fixes the content id (`cid:`) of its content: the one identity a pin keeps. */
+export function fixesContentId (type: string): boolean {
+  return TYPES.get(type)?.definition.identifierForms.some((form) => form.prefix === 'cid' && form.fixedByRecord) === true
+}
+
+/** Whether the records of `type` are read from a program on this computer: no row of it that reads servers is read for code while none that reads such a program is On. */
+export function readsFromNodeOnly (type: string): boolean {
+  return TYPES.get(type)?.definition.readsFromNodeOnly === true
+}

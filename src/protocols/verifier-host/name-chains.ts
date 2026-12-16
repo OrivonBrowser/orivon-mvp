@@ -1,6 +1,6 @@
 // What the host does with the rows of a group: the chain of a name (`name-chain.ts`) built from the list main sent, the one resolver each top-level domain
 // a protocol serves gets in its place, and the question a front asks, "what becomes of this host". A row asks for itself: an installed resolver through main,
-// and the host's own resolvers of the namespace (Orivon's ENS) for the row main marked as theirs. The order is the person's; nothing here knows who is built in.
+// and the host's own resolvers of the namespace (Orivon's name service) for the row main marked as theirs. The order is the person's; nothing here knows who is built in.
 
 import type { NameOutcome } from '../name-outcome.js'
 import type { NameRowState } from '../name-router.js'

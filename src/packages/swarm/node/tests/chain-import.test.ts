@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAIN_CALL_TIMEOUT_MS } from '../../../../protocols/local-node/protocol.js'
 import type { ChainAnswer, ChainResult } from '../../../../protocols/local-node/protocol.js'
-import { MAX_CHAIN_BODY_CHARS } from '../../../../protocols/local-node/chain-limits.js'
+import { MAX_CHAIN_BODY_CHARS } from '../chain-limits.js'
 import { createChainImport } from '../chain-import.js'
 
 beforeEach(() => { vi.useFakeTimers() })

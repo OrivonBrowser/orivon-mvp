@@ -10,7 +10,7 @@ import { leafOf } from '../../loader/leaf-hash.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadSource } from '../protocol.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
-import type { ContentPointer, NameRecord, PointerStep } from '../resolution/records.js'
+import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import { IDENTITY_TEXT, ResolutionError } from '../resolution/records.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { StepReport } from '../resolution/progress.js'
@@ -468,7 +468,7 @@ export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources
   const taken = new Set((config.endpointSources ?? []).map((endpoint) => endpoint.row))
   return acceptedGatherSources(gather.sources, taken).map((source) => ({
     row: source.row,
-    installed: { type: source.record, name: source.name },
+    installed: { type: source.record as RecordType, name: source.name },
     gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget, route, ...(pace === undefined ? {} : { pace }) }) : refusedSource(source, refusal)
   }))
 }

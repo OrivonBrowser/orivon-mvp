@@ -179,7 +179,7 @@ async function release (file: GatheredFile): Promise<void> {
 const isHostName = (name: string): boolean => name.split('.').every(isDnsLabel)
 
 /**
- * `https://ipfs.orivon/<name>/<path>`, where a typed or linked `ipfs://` address
+ * `https://<scheme>.orivon/<name>/<path>`, where a typed or linked `<scheme>://` address
  * lands: redirected to the origin of the name's canonical spelling, so one
  * site has one origin however its address was written. No page runs here.
  */
