@@ -4,7 +4,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, namehash, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
 import { REGISTRY, SET_CONTENT, SIGNATURES_WITH_CONTENT, describing, plain } from '../../integrations/tests/name-call-world.js'
 import { PRINCIPAL, labelOf, nameCallLines, setTextData, worldOf } from './name-call-sheet-support.js'
 import type { WorldOptions } from './name-call-sheet-support.js'
@@ -16,7 +16,7 @@ const deployed = plain(SIGNATURES_WITH_CONTENT)
 const contract = describing(deployed, { functions: [SET_CONTENT, ...describing(deployed).functions] })
 
 const spelled = (address: string): { readonly address: string, readonly bytes: Uint8Array } => {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address, ['ipfs', 'bzz'])
   if (!encoded.ok) throw new Error(address)
   return encoded
 }

@@ -1,11 +1,7 @@
-// The verifier host's utility-process entry: every untrusted parser (UnixFS,
-// dag-pb, IPNS protobuf, the light client's WASM, CCIP answers) runs here,
-// never in the main process. It reaches the network through Electron's
-// net, so a configured proxy applies -- with one deliberate exception,
-// dns-fallback.ts's direct connection to a gateway `config.unproxiedGateways`
-// already found to have no proxy in front of it, taken only once `net`
-// itself has failed that gateway and a DNS-over-HTTPS answer disagreed with
-// the system resolver's (A251, docs/open-questions.md), and the pinned dials of CCIP-Read and
+// The verifier host's utility-process entry: every untrusted parser (what a
+// source's files hold, CCIP answers) runs here, never in the main process.
+// It reaches the network through Electron's net, so a configured proxy
+// applies -- with one deliberate exception, the pinned dials of CCIP-Read and
 // of a record's web server while no proxy applies. A tunnel-profile
 // website's fetches leave through routed-fetch.ts instead, never through net.
 // It is started and restarted by src/main/verifier/.

@@ -122,7 +122,7 @@ named directory is never deleted. To test on your real profile, use `npm start`.
 
 The IPFS node, the Swarm node, the Nym tunnel and Gnosis Chain's light client are WebAssembly builds pinned by
 CID in a manifest, `resources/<name>/<name>.json` (`src/packages/helios/gnosis-light-client.json` for the light client the Helios package carries). `npm install`, `npm start` and the dev launch fetch each build's files from
-the IPFS gateways listed in `src/main/verifier/endpoints.ts` into that folder (git ignores them), the builds side
+the IPFS gateways listed in `src/packages/ipfs/integration/declaration.ts` into that folder (git ignores them), the builds side
 by side, and keep a file only when its size and sha256 match the pin. A request that receives no byte for 20
 seconds is dropped, so a gateway that is down costs seconds and one that keeps sending is never cut off.
 
@@ -243,7 +243,7 @@ installed app needs none of it: its origin is really `https:` (`ADR-0007`).
 
 Every other `.eth` name is served by the verifier (`ADR-0030`): a utility process that proves the
 name with an Ethereum light client and checks every IPFS block it serves. The light client starts
-once the first page has loaded and contacts the servers `src/main/verifier/endpoints.ts` lists;
+once the first page has loaded and contacts the servers `src/packages/helios/integration/endpoints.ts` lists;
 Settings shows what it is doing.
 
 | Variable | What it does |
@@ -261,7 +261,7 @@ Settings shows what it is doing.
 | `ORIVON_TEST_NAMES_IN_PLACE_OF=<row id>` | Test builds only: the registry row (`<origin>#<declaration id>`) whose turn in a group of name resolvers the names of `ORIVON_TEST_ETH_FIXTURES` take, as the resolver the build ships for the group would answer them; a row above it answers first and a row below it is never asked for a name the suite maps. Unset, they take the turn of the group's last row. |
 | `ORIVON_TEST_RECORD_URLS_ON_LOOPBACK=1` | Test builds only: a `content.https` or `content.http` record may name a server on this computer, so a suite can serve it from a fixture. Needs `ORIVON_TEST_ETH_FIXTURES` too. An ordinary build contains none of this |
 | `ORIVON_TEST_INTEGRATION_VALUES=<json>` | Test builds only: a JSON object of values lent to an integration's page by the package's name, read through `orivonIntegration.testValue`. The Helios package's (`orivon.helios`) holds `beaconApis` (loopback origins asked for a fresh Ethereum checkpoint in place of Orivon's), `shippedCheckpointAgeDays` and `gnosisClockMs`: the instant, in milliseconds since 1970, that Gnosis Chain's light client reads as the time, and the checkpoint it is handed ages by it too, so a suite can replay answers recorded from the chain (`src/packages/helios/e2e/e2e-gnosis-net-lying-server.test.ts`) while every check that compares against the time is still made. Needs `ORIVON_TEST_ETH_FIXTURES` too |
-| `ORIVON_TEST_IPFS_NODE`, `ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS` | Test builds only: an endpoint the host reads IPFS from as it does from Orivon's own node (always ready, no process started), and the wait before a block it could not give is asked for again, in place of the real node's 32 s. Needs `ORIVON_TEST_ETH_FIXTURES` too |
+| `ORIVON_TEST_IPFS_NODE`, `ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS` | Test builds only: an endpoint the host reads IPFS from as it does from Orivon's own node (always ready, no process started; the IPFS package reads it, `src/packages/ipfs/main/test-seam.ts`), and the wait before a block it could not give is asked for again, in place of the real node's 32 s. Needs `ORIVON_TEST_ETH_FIXTURES` too |
 | `ORIVON_TEST_DEFAULT_BROWSER=can-set\|default\|declined` | Test builds only: stands a recording host in for the operating system's default-browser calls, so Settings and the default-browser question can be driven with nothing reaching the machine (`src/main/os/default-browser-test-seam.ts`). An ordinary build contains none of this |
 | `ORIVON_TEST_UPDATE_RELEASE=<tag>` | Test builds only: stands a release of that tag in for GitHub's answer to the update check, and exposes `__orivonDevUpdateCheckNow()` to run one look although `ORIVON_UPDATE_CHECK=off`, so the notice that tells the person of a newer release can be driven with nothing reaching GitHub (`src/main/self-update/update-test-seam.ts`) |
 | `ORIVON_TEST_LOCAL_POINTER=1` | Test builds only: treats the pointer's screen position as unknown, as on a native Wayland session, so a tab drag is the browser's own drag and drop on a virtual X display (`src/main/shell/local-pointer.ts`). An ordinary build contains none of this |

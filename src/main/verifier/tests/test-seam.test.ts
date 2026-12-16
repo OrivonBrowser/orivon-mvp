@@ -26,26 +26,17 @@ describe('parseBackgroundPinDelayMs', () => {
   })
 })
 
-describe('parseEthTestSeam -- a fixture IPFS node', () => {
+describe('parseEthTestSeam -- what the router does with a port', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
 
-  it('reads the endpoint a suite serves as the IPFS node, and leaves the wait before a block is asked for again to the IPFS reader', () => {
-    const seam = parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1500' })
-    expect(seam?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  it('reads what the router did with a port an integration asks it for, and ignores anything else', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'mapped' })).toMatchObject({ routerMapping: 'mapped' })
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'not-public' })).toMatchObject({ routerMapping: 'not-public' })
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'searching' })?.routerMapping).toBeUndefined()
   })
 
-  it('has no node unless a suite names one', () => {
-    expect(parseEthTestSeam(fixtures)?.ipfsNode).toBeUndefined()
-    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-  })
-
-  it('reads what the router did with a port an integration asks it for and how long the node runs before its reach counts, and ignores anything else', () => {
-    const node = { ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' }
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_ROUTER_MAPPING: 'mapped', ORIVON_TEST_IPFS_SETTLE_MS: '0' })).toMatchObject({ routerMapping: 'mapped', ipfsNode: { endpoint: 'http://127.0.0.1:9999', settleMs: 0 } })
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_ROUTER_MAPPING: 'not-public', ORIVON_TEST_IPFS_SETTLE_MS: '250' })).toMatchObject({ routerMapping: 'not-public', ipfsNode: { endpoint: 'http://127.0.0.1:9999', settleMs: 250 } })
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_ROUTER_MAPPING: 'searching', ORIVON_TEST_IPFS_SETTLE_MS: 'soon' })?.routerMapping).toBeUndefined()
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_ROUTER_MAPPING: 'searching', ORIVON_TEST_IPFS_SETTLE_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '-5' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  it('names no node: a stand-in for a local node is its package\'s to read', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })).toEqual({ fixtures: {}, dnsOverHttps: undefined })
   })
 })
 

@@ -1,8 +1,7 @@
 // A GET/HEAD over https to an address pinned in advance, with TLS still
-// checked against the real hostname -- the DNS-tamper fallback's actual
-// egress (dns-fallback.ts): reached ONLY once a gateway has failed AND the
-// system resolver's answer for it disagreed with a DoH one, and only
-// through Electron's `net` failing first. `node:https`, not Electron's
+// checked against the real hostname -- the egress of a CCIP-Read request, a
+// record's file and an installed source's block when no proxy applies, at
+// the address a fence already checked. `node:https`, not Electron's
 // `net`: neither `net.fetch` nor `net.request` can pin a request to a
 // chosen address while keeping the real hostname for TLS SNI and the Host
 // header (confirmed against electron.d.ts, Electron 44 -- the same gap

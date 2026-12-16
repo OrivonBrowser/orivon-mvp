@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ENDPOINTS } from '../../../src/main/verifier/endpoints.js'
+import { GATEWAYS as PACKAGE_GATEWAYS } from '../../../src/packages/ipfs/integration/declaration.js'
 import { NODE_FOLDER, dirVariable, dohEndpointsFrom, exitCodeFor, fetchLocalNode, fetchLocalNodes, gatewaysFrom, localNodeNames, notPublished } from '../fetch-local-nodes.mjs'
 
 const GLUE = Buffer.from('a pretend glue')
@@ -393,9 +394,9 @@ describe('fetchLocalNode against stand-in gateways', () => {
 })
 
 describe('gatewaysFrom', () => {
-  it('reads the gateways the verifier asks from endpoints.ts, in order', async () => {
-    const source = await readFile(join(process.cwd(), 'src/main/verifier/endpoints.ts'), 'utf8')
-    expect(gatewaysFrom(source)).toEqual([...DEFAULT_ENDPOINTS.gateways])
+  it('reads the gateways the IPFS package asks from its declaration, in order', async () => {
+    const source = await readFile(join(process.cwd(), 'src/packages/ipfs/integration/declaration.ts'), 'utf8')
+    expect(gatewaysFrom(source)).toEqual([...PACKAGE_GATEWAYS])
   })
 
   it('refuses a source with none', () => {

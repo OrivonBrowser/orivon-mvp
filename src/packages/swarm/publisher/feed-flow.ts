@@ -2,7 +2,7 @@
 // chunk. The index an update is written at is the one kept for the feed; a feed whose last update ended in doubt is marked, and the next update
 // asks the network where the feed ends rather than guess. Order matters: nothing is made or signed before a batch is known to take it.
 
-import { nextUpdateIndex, signFeedUpdate } from '../../../protocols/swarm/feed-update.js'
+import { nextUpdateIndex, signFeedUpdate } from '../library/feed-update.js'
 import { CHUNK_BYTES } from '../node-protocol/storage-plan.js'
 import { listBatches, pickBatch } from './batch-pick.js'
 import type { Notify } from './batch-pick.js'

@@ -133,12 +133,15 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
   }
 }
 
+/** The one gateway the reader asks in a spec that starts the host over IPFS: the spec's `fetch` serves it. */
+const TEST_GATEWAY = 'https://a.gateway'
+
 /**
  * Starts the host over the spec's `config` and `deps` with IPFS loaded through the package's rows, the gateways On and the node Off as a host with no node of its own
  * has them: the reader fetches through `deps.fetch`, and answers the calls the host posts to it. A spec that loads through the node, or in another order, passes `order`.
  */
 export async function startHostOverIpfs (config: HostConfig, deps: HostDeps, order: readonly LoadRow[] = ipfsOrder('off', 'on')): Promise<RunningHost> {
-  const world = ipfsWorld({ fetch: deps.fetch as Fetch, gateways: config.gateways, nameServices: [] }, order)
+  const world = ipfsWorld({ fetch: deps.fetch as Fetch, gateways: [TEST_GATEWAY], nameServices: [] }, order)
   const host = await startHost({ ...config, ...world.config }, { ...deps, post: world.post(deps.post) })
   world.attach(host)
   return host

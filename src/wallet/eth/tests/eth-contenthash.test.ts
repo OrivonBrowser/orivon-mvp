@@ -4,8 +4,8 @@ import { base36 } from 'multiformats/bases/base36'
 import { namehash } from 'viem/ens'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { contenthashAddress, encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
-import { SWARM_ETH } from '../../../protocols/swarm/tests/live-vectors.js'
+import { contenthashAddress, writeContenthash } from '../../../standards/record-writing.js'
+import { SWARM_ETH } from '../../../packages/swarm/library/tests/live-vectors.js'
 import { base32Lower, base36 as base36Digits, nodeOf, spellContenthash } from '../eth-contenthash.js'
 
 const EIP_1577_IPFS = '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f'
@@ -32,11 +32,11 @@ describe('spelling a contenthash', () => {
   it('says the same as the encoder of the resolver side for every address it writes', () => {
     const addresses = ['ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', `ipns://${KEY}`, `bzz://${'ab'.repeat(32)}`]
     for (const address of addresses) {
-      const encoded = encodeContenthash(address)
+      const encoded = writeContenthash(address, ['ipfs', 'bzz'])
       expect(encoded.ok, address).toBe(true)
       if (!encoded.ok) continue
       expect(spellContenthash(encoded.bytes)).toBe(address)
-      expect(contenthashAddress(encoded.bytes)).toBe(address)
+      expect(contenthashAddress(encoded.bytes, ['ipfs', 'bzz'])).toBe(address)
     }
   })
 

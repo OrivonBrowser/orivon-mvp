@@ -84,6 +84,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.status).toBe(503)
     expect(reply.headers['x-orivon-failure']).toBe('held')
     expect(reply.text).toContain('An Ethereum node you use said where this name points')
+    expect(reply.text).not.toContain('Helios')
     expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
     expect(notices).toEqual([{ host: 'site.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }])
   })

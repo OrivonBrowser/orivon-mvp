@@ -1,5 +1,5 @@
 // The addresses of `ipfs://` and `ipns://`, parsed: the address already names the content, so reading one is parsing it and nothing is looked up. A DNS name is the one
-// address whose records are not here: its DNSLink values are read by the browser (`../../../protocols/ipfs/dnslink.ts`), which hands the reader the record they resolve to.
+// address whose records are not here: its DNSLink values are read by the browser (`../../../protocols/resolution/dnslink.ts`), which hands the reader the record they resolve to.
 
 import { MAX_ADDRESS_NAME } from '../../../protocols/address.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'

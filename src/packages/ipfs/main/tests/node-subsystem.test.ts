@@ -70,18 +70,11 @@ describe('the IPFS node as the list of nodes core follows knows it', () => {
     expect(list.eachLocalNode()[0]).toBe(ipfs.ipfsNode)
     expect(list.lentEndpointNames(undefined)).toEqual({ [ipfs.ipfsNode.endpoint()]: "Orivon's IPFS node" })
     expect(list.lentEndpointRows(undefined), 'the popover draws the node\'s row itself, while the node row is not Off').toEqual([])
-    expect(list.localNodeEndpoint('ipfs-node')).toBe(ipfs.ipfsNode.endpoint())
     expect(list.localNodeChoicesFlipped()).toBe(false)
     rowUsed = false
     expect(list.localNodeChoicesFlipped()).toBe(true)
     expect(list.localNodeChoicesFlipped(), 'a flip is noticed once').toBe(false)
     expect(reasonOf(ipfs.ipfsNode.state())).toBe(ipfs.ipfsNodeSwitchedOff(false))
-  })
-
-  it('answers a port nothing listens on for a name no node is lent under', async () => {
-    await subsystem()
-    const list = await import('../../../../main/verifier/local-nodes.js')
-    expect(list.localNodeEndpoint('ipfs-node')).toBe('http://127.0.0.1:0')
   })
 })
 
@@ -108,7 +101,6 @@ describe('the IPFS package\'s door lends the node when the standards install', (
     const [node] = list.eachLocalNode()
     expect(node, 'the door lent the node').toBeDefined()
     expect(node?.endpoint()).toBe(`http://127.0.0.1:${String(NODE_API_PORT)}`)
-    expect(list.localNodeEndpoint('ipfs-node'), 'the list gives the node\'s declared port under its name').toBe(`http://127.0.0.1:${String(NODE_API_PORT)}`)
     expect(node?.state()).toEqual({ state: 'ready', peers: 0 })
     expect(list.localNodeChoicesFlipped()).toBe(false)
     expect(service.change((rows) => setState(rows, { id: IPFS_NODE_ROW, key: 'ipfs' }, 'off')).ok).toBe(true)

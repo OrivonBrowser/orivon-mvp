@@ -1,14 +1,10 @@
-// What the verifier keeps in the profile between runs: the salt the IPFS
-// node's partition keys are made with, the highest IPNS sequence seen per
-// key, and what each top-level-domain
-// name is shown under: the scheme of the source its records were last tried on. A
-// missing or corrupt file reads as empty, never as an error.
+// What the verifier keeps in the profile between runs: the salt every partition key is made with
+// and what each top-level-domain name is shown under: the scheme of the source its records were
+// last tried on. A missing or corrupt file reads as empty, never as an error.
 
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CID } from 'multiformats/cid'
-import { base36 } from 'multiformats/bases/base36'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
@@ -17,30 +13,8 @@ import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { SiteIds } from './site-ids.js'
 
-export { DECIMAL } from './floor-file.js'
-
-/** Kept at once; the least recently touched dropped first. Any page can
- * make the host resolve any number of `.eth`/IPNS names, so this rollback
- * floor must not grow with however many it asks for. The size is what it
- * costs such a page to push one name's floor out: that many other valid
- * IPNS names, each resolved. About 120 bytes each on disk. */
-export const MAX_IPNS_KEYS = 4096
-/** Same bound for `.eth` names, and for the same reason: any page can make the host mount any number of names. A name dropped shows its default scheme until it is next mounted. */
+/** Kept at once; the least recently touched dropped first. Any page can make the host mount any number of names, so this must not grow with however many it asks for. A name dropped shows its default scheme until it is next mounted. */
 export const MAX_NAME_SCHEMES = 4096
-
-/** An IPNS key, spelled the way `resolveIpnsKey` (ipfs/ipns.ts) parses one:
- * a base36 CID whose multihash is an inlined public key (identity) or a
- * hash of one (sha2-256) -- nothing else names an IPNS key, so nothing else
- * is worth a floor entry. Checked again here, independently of the process
- * that reported it: this store does not assume its caller already did. */
-function isIpnsKey (key: string): boolean {
-  try {
-    const code = CID.parse(key, base36).multihash.code
-    return code === 0x00 || code === 0x12
-  } catch {
-    return false
-  }
-}
 
 /** A `.eth` name in the one spelling `ProtocolAddresses` reads a host as, since that is what looks a scheme up. */
 function isTopLevelDomainName (key: string): boolean {
@@ -67,7 +41,6 @@ export class VerifierStore {
   private readonly saltPath: string
   private readonly keyScopeSaltPath: string
   private readonly dir: string
-  private readonly sequences: FloorFile
   private readonly nameSchemes: FloorFile
   /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
   readonly codePartitions: CodePartitions
@@ -83,22 +56,11 @@ export class VerifierStore {
     this.saltPath = join(dir, 'ipfs-node-partition-salt.json')
     this.keyScopeSaltPath = join(dir, 'key-scope-salt')
     this.dir = dir
-    this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SHOWN_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.siteIds = new SiteIds(dir, () => this.keyScopeSalt())
     this.codePartitions.onRetire = (principal, profile) => { this.siteIds.end(principal, profile) }
-  }
-
-  /** The IPNS floors, from memory once loaded (see `FloorFile.all`). */
-  ipnsSequences (): Record<string, string> {
-    return this.sequences.all()
-  }
-
-  /** Keeps the highest per key, up to `MAX_IPNS_KEYS`; the write to disk is debounced, never one fsync per call. */
-  saveIpnsSequence (key: string, sequence: string): void {
-    this.sequences.save(key, sequence)
   }
 
   /** Every name's kept scheme, for a host that starts: its own pages spell a name by it. */
@@ -127,8 +89,8 @@ export class VerifierStore {
   }
 
   /**
-   * The random bytes, in hex, that the IPFS node's store keys are made with (`verifier-host/partition-key.ts`): made
-   * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`.
+   * The random bytes, in hex, that the store keys of every partition are made with (`verifier-host/partition-key.ts`): made
+   * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`. The file's name is a stored name: the salt of an existing profile is read from it.
    */
   partitionSalt (): string {
     const kept = readJson(this.saltPath)
@@ -137,7 +99,7 @@ export class VerifierStore {
   }
 
   /**
-   * The random bytes, in hex, that the scope of a site's IPNS keys in the IPFS node is made with (`verifier-host/partition-key.ts`
+   * The random bytes, in hex, that the keys of a site's lasting address are scoped with (`verifier-host/partition-key.ts`
    * `keyScopeOf`): made once per profile in a file of its own and handed to the verifier host alone. Nothing replaces or deletes it:
    * clearing cached data replaces `partitionSalt` and deletes the node's cache, and the keys a site's lasting address is made of are not cache.
    */
@@ -181,12 +143,10 @@ export class VerifierStore {
 
   /** Writes whatever is pending right now, instead of waiting out the debounce. Used by tests; `flushSync` is what quit calls, since nothing after `will-quit` can be awaited. */
   async flush (): Promise<void> {
-    await this.sequences.flush()
     await this.nameSchemes.flush()
   }
 
   flushSync (): void {
-    this.sequences.flushSync()
     this.nameSchemes.flushSync()
   }
 }

@@ -2,8 +2,8 @@
 // content cannot be verified and never the page of a site that is not supported, which is what a refusal reads as.
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { A, fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpers.js'
+import { referenceCid } from '../../library/reference.js'
+import { A, fakeSwarm } from '../../library/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { createSwarmRow } from '../row.js'
 

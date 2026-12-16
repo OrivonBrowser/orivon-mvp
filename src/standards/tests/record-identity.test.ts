@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../../protocols/resolution/records.js'
-import { referenceCid } from '../../protocols/swarm/reference.js'
+import { referenceCid } from '../../packages/swarm/library/reference.js'
 import { checkAddressReport, checkReport, recordIdentity, reportedIdentity } from '../record-identity.js'
 import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../protocols/resolution/tests/content-pointers.test-helpers.js'
 

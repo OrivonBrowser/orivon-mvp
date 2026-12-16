@@ -9,13 +9,12 @@ import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
-const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'tab.eth': `ipfs://${dag.root.toString()}` } }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], fixtures: { 'tab.eth': `ipfs://${dag.root.toString()}` } }
 }
 
 function deps (posted: FromHost[]): HostDeps {

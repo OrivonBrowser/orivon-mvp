@@ -8,8 +8,8 @@ import { ROW_HANDLE, CLAIM_HANDLE, SWARM_ROW_ID, swarmOrder, swarmWorld } from '
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../resolution/load-order.js'
 import { ResolutionError } from '../../resolution/records.js'
-import { referenceCid } from '../../swarm/reference.js'
-import { TEST_KEY, TOPIC, fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
+import { TEST_KEY, TOPIC, fakeSwarm } from '../../../packages/swarm/library/tests/swarm.test-helpers.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FromHost, HostConfig } from '../protocol.js'
@@ -27,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: {}, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], fixtures: {}, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {

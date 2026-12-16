@@ -2,8 +2,8 @@
 // The answer is what DNS says and is never proven: whoever can change the answer on its way can change the value.
 
 import { MAX_ADDRESS_NAME } from '../address.js'
-import { dnslinkValues } from '../ipfs/dnslink.js'
-import type { ResolveTxt } from '../ipfs/dnslink.js'
+import { dnslinkValues } from '../resolution/dnslink.js'
+import type { ResolveTxt } from '../resolution/dnslink.js'
 import { ResolutionError } from '../resolution/records.js'
 import { clipMessage } from './protocol.js'
 import type { CodeReply, DnslinkValuesAnswer, HostRequest } from './protocol.js'

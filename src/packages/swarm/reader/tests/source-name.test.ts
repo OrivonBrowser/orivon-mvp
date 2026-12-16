@@ -2,8 +2,8 @@
 // count that ends it name "Orivon's Swarm node", the name the row wears in the load order, and never a default the gatherer would use for a node with no name.
 import { describe, expect, it } from 'vitest'
 import type { NameRecord } from '../../../../protocols/resolution/records.js'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { A, fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpers.js'
+import { referenceCid } from '../../library/reference.js'
+import { A, fakeSwarm } from '../../library/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { SWARM_SOURCE_NAME } from '../../integration/declaration.js'
 import { createReader } from '../row.js'

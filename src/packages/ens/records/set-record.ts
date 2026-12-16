@@ -5,7 +5,8 @@
 import { hexToBytes, keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
-import { contenthashAddress } from '../../../protocols/ens/contenthash-encode.js'
+import { contenthashAddress } from '../../../standards/record-writing.js'
+import { CONTENTHASH_TYPES } from '../integration/contenthash-forms.js'
 import { ensNameFromHost } from '../integration/name.js'
 import { readContenthash, readManagement } from './manager.js'
 import { chainReadOf } from './use-chain-read.js'
@@ -99,7 +100,7 @@ export async function setRecord (context: Pick<IntegrationCallContext, 'use' | '
   }
   deps.log(`ens: a change of a record was sent${reached ? '' : ' (not known to have arrived)'}`)
   const txid = keccak256(`0x${Buffer.from(sentBytes).toString('hex')}`)
-  const previous = contenthashAddress(Uint8Array.from(Buffer.from(managed.previous.slice(2), 'hex')))
+  const previous = contenthashAddress(Uint8Array.from(Buffer.from(managed.previous.slice(2), 'hex')), CONTENTHASH_TYPES)
   const sentAs = { transaction: txid, value: valueAddress, previous }
   const getReceipt = nodes['getTransactionReceipt']
   const stopAt = Math.min(context.deadlineAt - FINISH_MARGIN_MS, now() + SETTLE_MS)

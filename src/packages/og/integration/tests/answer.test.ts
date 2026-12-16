@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { HELIOS } from '../../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
-import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
+import { base36 } from 'multiformats/bases/base36'
+import { base58btc } from 'multiformats/bases/base58'
+import * as Digest from 'multiformats/hashes/digest'
+import { ANSWERING_NODE, MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
 import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const IPNS_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const REFERENCE = 'ab'.repeat(32)
+/** The CID of that reference's root chunk: the digest as keccak-256 under the swarm-manifest codec, written as a CIDv1 in base32. */
+const REFERENCE_CID = 'bah5acgzavov2xk5lvov2xk5lvov2xk5lvov2xk5lvov2xk5lvov2xk5lvovq'
 const ARWEAVE = 'A'.repeat(43)
 const MAGNET = `magnet:?xt=urn:btih:${'1'.repeat(40)}`
 
@@ -30,9 +33,28 @@ describe('pointerOf', () => {
     expect(pointerOf('ipfs', '/ipns/Example.ORG')).toEqual(dnslinkName('example.org'))
   })
 
+  it('reads an IPNS key spelled as a CID in base58btc as the key of its base36 spelling, and no site CID of that spelling as a key', () => {
+    const KEY_Z = 'zdvgq3Z4zhVPvL6KjVtDAc6D1MJJLTahqPw3UjY8PMXMXYaTN'
+    const KEY_Z_AS_BASE36 = 'k2k4r8k7jc367rab3yb0douij1tjztkdrs2fkej4ygdfw2osh4epzadx'
+    const SITE_Z = 'zdj7WkMffisHJXJ9iuTTaSutehPfJW5tPoDd75GqMNa5HaELY'
+    expect(pointerOf('ipfs', `ipns://${KEY_Z}`)).toEqual(ipnsKey(KEY_Z_AS_BASE36))
+    expect(textAnswerOf({ 'content.ipfs': `ipns://${KEY_Z}` }).records).toEqual([{ type: 'ipfs', value: `ipns://${KEY_Z_AS_BASE36}` }])
+    expect(pointerOf('ipfs', `ipns://${SITE_Z}`)).toBeNull()
+    expect(textAnswerOf({ 'content.ipfs': `ipns://${SITE_Z}` }).records).toEqual([])
+  })
+
+  it('still reads the bare peer IDs of the legacy forms as IPNS keys', () => {
+    // An Ed25519 public key, protobuf-wrapped as libp2p does, inlined as an identity multihash: its peer ID starts `12D3KooW`.
+    const inlined = Digest.create(0x00, new Uint8Array([0x08, 0x01, 0x12, 0x20, ...new Uint8Array(32).fill(7)]))
+    const peerId = base58btc.baseEncode(inlined.bytes)
+    expect(peerId.startsWith('12D3KooW')).toBe(true)
+    expect(pointerOf('ipfs', `ipns://${peerId}`)).toEqual(ipnsKey(CID.createV1(0x72, inlined).toString(base36)))
+    expect(pointerOf('ipfs', `ipns://${CID_V0}`)).toEqual(ipnsKey(CID.createV1(0x72, CID.parse(CID_V0).multihash).toString(base36)))
+  })
+
   it('reads a Swarm reference of the bzz key as the CID of its root chunk, in either case', () => {
-    expect(pointerOf('bzz', `bzz://${REFERENCE.toUpperCase()}`)).toEqual(swarmContent(referenceCid(REFERENCE)))
-    expect(pointerOf('bzz', REFERENCE)).toEqual(swarmContent(referenceCid(REFERENCE)))
+    expect(pointerOf('bzz', `bzz://${REFERENCE.toUpperCase()}`)).toEqual(swarmContent(REFERENCE_CID))
+    expect(pointerOf('bzz', REFERENCE)).toEqual(swarmContent(REFERENCE_CID))
   })
 
   it('reads exactly one trailing slash after the address as the same address, and nothing after it', () => {
@@ -41,7 +63,7 @@ describe('pointerOf', () => {
     expect(pointerOf('ipfs', `ipns://${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
     expect(pointerOf('ipfs', `/ipns/${IPNS_KEY}/`)).toEqual(ipnsKey(IPNS_KEY))
     expect(pointerOf('ipfs', 'ipns://example.org/')).toEqual(dnslinkName('example.org'))
-    expect(pointerOf('bzz', `bzz://${REFERENCE}/`)).toEqual(swarmContent(referenceCid(REFERENCE)))
+    expect(pointerOf('bzz', `bzz://${REFERENCE}/`)).toEqual(swarmContent(REFERENCE_CID))
     for (const value of [`ipfs://${CID_V1}//`, `ipfs://${CID_V1}/ `, `ipfs://${CID_V1}/?x=1`, `ipfs://${CID_V1}/#x`, `/ipfs/${CID_V1}//`, `ipns://${IPNS_KEY}//`, `ipfs:///`, 'ipfs://', '/ipfs//', `/ipfs/${CID_V1}/index.html`]) {
       expect(pointerOf('ipfs', value), value).toBeNull()
     }
@@ -72,7 +94,7 @@ describe('pointerOf', () => {
 
   it('leaves out a value that is not well-formed for its type', () => {
     const bad: [string, string][] = [
-      ['ipfs', `ipfs://${CID_V1}/path`], ['ipfs', 'ipfs://'], ['ipfs', 'ipns://'], ['ipfs', `ipfs://${CID_V1}?x=1`], ['ipfs', 'ipfs://not-a-cid'], ['ipfs', 'ipns://not a key'], ['ipfs', 'ipns://-bad-.org'],
+      ['ipfs', `ipfs://${CID_V1}/path`], ['ipfs', `ipfs://${IPNS_KEY}`], ['ipfs', `ipns://${CID_V1}`], ['ipfs', 'ipfs://'], ['ipfs', 'ipns://'], ['ipfs', `ipfs://${CID_V1}?x=1`], ['ipfs', 'ipfs://not-a-cid'], ['ipfs', 'ipns://not a key'], ['ipfs', 'ipns://-bad-.org'],
       ['bzz', 'bzz://abcd'], ['bzz', `bzz://${REFERENCE}/index`], ['bzz', 'abcd'],
       ['arw', `ar://${'A'.repeat(42)}`], ['arw', `ar://${ARWEAVE}/x`],
       ['magnet', 'magnet:?dn=x'], ['magnet', 'https://example.com'],
@@ -109,13 +131,13 @@ describe('slotPointer', () => {
 describe('recordsOf', () => {
   const SLOT = `0x${'12'.repeat(32)}`
   const FROM_SLOT = slotPointer(SLOT)
-  const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: HELIOS }
+  const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: ANSWERING_NODE }
 
   it('lists the records that counted in the fixed order of the keys, each a contenthash record proven at the block', () => {
     const records = recordsOf({ 'content.https': 'https://example.com/', 'content.ipfs': `ipfs://${CID_V1}`, 'content.bzz': `bzz://${REFERENCE}` }, 26_000_000)
     expect(records).toEqual([
       { type: 'contenthash', pointer: ipfsContent(CID_V1), provenance },
-      { type: 'contenthash', pointer: swarmContent(referenceCid(REFERENCE)), provenance },
+      { type: 'contenthash', pointer: swarmContent(REFERENCE_CID), provenance },
       { type: 'contenthash', pointer: { kind: 'unsupported', protocol: 'https' }, provenance }
     ])
   })
@@ -179,7 +201,7 @@ describe('textAnswerOf', () => {
   })
 
   it('answers the registry slot as one ipfs record, once when a text record names the same file', () => {
-    expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records.map((record) => record.type)).toEqual(['ipfs'])
+    expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records).toEqual([{ type: 'ipfs', value: `ipfs://${CID_V1}` }])
     expect(textAnswerOf({ 'content.ipfs': `ipfs://${CID_V1}`, [REGISTRY_CONTENT]: SLOT }).records).toHaveLength(1)
   })
 })

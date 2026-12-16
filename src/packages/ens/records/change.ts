@@ -2,7 +2,8 @@
 // said in words. The page's `orivon.use` is a site's: it gives plain values, so every answer of the nodes is taken as not proven, and it asks the person for each code before it is used.
 import { bytesToHex } from 'viem'
 import type { OrivonUse } from '../../../contracts/index.js'
-import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
+import { CONTENTHASH_TYPES } from '../integration/contenthash-forms.js'
 import type { Handle } from '../integration/use-nodes.js'
 import { setRecord } from './set-record.js'
 import type { SetRecordAnswer, SetRecordDeps } from './set-record.js'
@@ -34,7 +35,7 @@ export function wordsOf (answer: SetRecordAnswer, name: string): string {
 
 /** Changes where `name` points to `address`, and says how it ended. Never throws: a failure is its words. */
 export async function changeRecord (use: OrivonUse, signal: AbortSignal, name: string, address: string, now: () => number = Date.now): Promise<string> {
-  const encoded = encodeContenthash(address.trim())
+  const encoded = writeContenthash(address.trim(), CONTENTHASH_TYPES)
   if (!encoded.ok) return NOT_AN_ADDRESS
   const deps: SetRecordDeps = {
     nodes: async () => {

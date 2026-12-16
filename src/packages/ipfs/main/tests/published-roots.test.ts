@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UseCall, UseRouter } from '../../../../broker/use-contracts.js'
-import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../../standards/record-writing.js'
 import { publishedAddressesThrough } from '../published-roots.js'
 
 const A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -15,7 +15,7 @@ const entry = (cid: string, announced: string): Record<string, unknown> => ({ ci
 describe('publishedAddressesThrough', () => {
   const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
   const ask = { caller: SITE, origin: 'https://page.example', sender: 7, ms: 5000, signal: never }
-  const spelled = (address: string): string => { const encoded = encodeContenthash(address); if (!encoded.ok) throw new Error(address); return encoded.address }
+  const spelled = (address: string): string => { const encoded = writeContenthash(address, ['ipfs']); if (!encoded.ok) throw new Error(address); return encoded.address }
 
   it('lists the ipns name of each key the site made and the ipfs address of each root it announces, asked as the site through its own route', async () => {
     const seen: UseCall[] = []

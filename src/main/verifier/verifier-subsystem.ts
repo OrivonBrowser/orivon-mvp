@@ -1,5 +1,5 @@
 // Registers the verifier: the resolver rules sending every host a protocol
-// serves (a `.eth` name, an `ipfs://` address) to its loopback port, the
+// serves (a name under a top-level domain, an address of an installed scheme) to its loopback port, the
 // certificate check on every session, and the host process, started by the
 // first request that needs it (or an address typed that names one) and put to
 // sleep once nothing has needed it for a while. Not critical: without it
@@ -88,7 +88,7 @@ let choices: LoadChoicesStore | undefined
 let choiceWorkers: ChoiceWorkers | undefined
 let hostDown: string | undefined
 /**
- * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order.
+ * What the host asks of main mid-request, and the nodes it reads names through, in the person's order.
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
@@ -112,8 +112,8 @@ let startHost: () => void = () => {}
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
-/** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
-let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
+/** The person's load order. Read at each host start, so a change reaches the next. Until the settings are read, the default. */
+let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 /** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. A read in flight is asked again by the code that made it (`verifier-requests.ts`), unless `forgetting`: the person's own clear of what the host held, which no read starts the host again to answer. */
 export function idleHost (cause?: IdleCause): void { supervisor?.idle(cause) }
 export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
@@ -139,7 +139,6 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
-  if (options.protocolRows !== undefined) protocolRowsChoice = options.protocolRows
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
   // A row the person set Off is answered only for the site they chose it for: main matches the call's key against the keys of the sites its own store holds, never a word of the host's.
@@ -309,7 +308,7 @@ export const { principalsKeepingFor, forgetCodeFiles, forgetCodeFilesForDelete, 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice() })
+export const verifierView = createVerifierView()
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {

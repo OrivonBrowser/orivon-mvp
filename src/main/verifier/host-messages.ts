@@ -1,7 +1,7 @@
 // Runtime shape checks for everything the verifier host posts to main over
-// the utility process's parent port. The host runs every untrusted parser
-// this app has (the light client's WebAssembly, CCIP-Read answers, IPNS
-// protobuf, dag-pb, DNS-over-HTTPS JSON), so a bug in one of them must not
+// the utility process's parent port. The host runs the parsers of what
+// servers send (CCIP-Read answers, DNS-over-HTTPS JSON, the files a source
+// gives), so a bug in one of them must not
 // let a malformed or hostile message be treated as a trusted `FromHost` --
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
@@ -9,8 +9,8 @@
 import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME, VERSION_TEXT } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
-import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
+import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import { MAX_DNSLINK_VALUES } from '../../protocols/resolution/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
@@ -22,7 +22,7 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
-import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isCallRoute, isCount, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
 import { ethTestSeam } from './test-seam.js'
@@ -38,18 +38,17 @@ function isRecordType (value: unknown): value is RecordType {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and only the light client's id may go by the name of one of Orivon's own sources. */
+/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and no node may go by the name of one of Orivon's own sources. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
     isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
-    value['proven'] === false &&
-    (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
+    value['proven'] === false && !isBuiltinSourceName(value['provider'])
 }
 
 function isProvenance (value: unknown): value is Provenance {
   if (!isRecord(value)) return false
   switch (value.via) {
-    // The host reads no Ethereum node and runs no light client, so it has no chain record to give: one is refused, however it names the node (pins and offers kept from earlier versions are read from disk, not through here).
+    // The host reads no chain node and runs no light client, so it has no chain record to give: one is refused, however it names the node (pins and offers kept from earlier versions are read from disk, not through here).
     case 'chain': return false
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
@@ -376,7 +375,6 @@ export function isFromHost (message: unknown): message is FromHost {
   switch (message.type) {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
-    case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
@@ -407,7 +405,7 @@ const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'st
 const MAX_CHAIN_FUNCTION_LENGTH = 40
 const MAX_CHAIN_ARGS = 4
 
-/** Whether `message` is one the Swarm node's process may ever post. */
+/** Whether `message` is one a local node's process may ever post. */
 export function isFromNode (message: unknown): message is FromNode {
   if (!isRecord(message)) return false
   switch (message.type) {

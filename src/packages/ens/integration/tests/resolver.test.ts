@@ -4,14 +4,13 @@ import type { Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { HELIOS, ResolutionError } from '../../../../protocols/resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { MAX_CCIP_QUERIES, UNIVERSAL_RESOLVER, createEnsResolver } from '../resolver.js'
 import type { CcipRequest, CcipRequestParameters } from '../../../../protocols/resolution/eth-call.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
-import { lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
-import { referenceCid } from '../../../../protocols/swarm/reference.js'
-import { SWARM_ETH } from '../../../../protocols/swarm/tests/live-vectors.js'
+import { HELIOS, lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
+import { SWARM_ETH } from '../../../swarm/library/tests/live-vectors.js'
 import { arweaveContent, ipfsContent, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const universalResolverAbi = parseAbi([
@@ -291,7 +290,7 @@ describe('the ENS resolver', () => {
     expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
 
     const swarm = await resolverOf({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
-    expect(swarm[0]?.pointer).toEqual(swarmContent(referenceCid(SWARM_ETH.feedManifestRoot)))
+    expect(swarm[0]?.pointer).toEqual(swarmContent('bah5acgzaao4awcbvhmuiycfrmh6pb2ie57zqaheiabv4y4ehfeessgl6w2pq'))
   })
 
   describe('text records', () => {

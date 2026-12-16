@@ -75,7 +75,7 @@ describe('what it allows', () => {
     const [allowed] = [...ALLOWED_FILES.keys()]
     expect(allowed).toBe('src/standards/record-types/unread-codes.json')
     expect(offenders({ [allowed ?? '']: `[0x01, '${LABEL}']\n` })).toEqual([])
-    expect(offenders({ 'src/protocols/ens/other.ts': `[0x01, '${LABEL}']\n` })).toEqual(['src/protocols/ens/other.ts:1'])
+    expect(offenders({ 'src/protocols/resolution/other.ts': `[0x01, '${LABEL}']\n` })).toEqual(['src/protocols/resolution/other.ts:1'])
   })
 
   it('allows the names of the codes no record type reads, in their one file and nowhere beside it', () => {

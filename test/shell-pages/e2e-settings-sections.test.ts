@@ -175,7 +175,9 @@ it('summarises the load order, has no state line for the nodes (their cards and 
     const left = fresh.map((row) => off.some((turned) => turned.id === row.id) ? { ...row, mode: 'off' } : row)
     expect(summaryOf(left)).not.toBe(summaryOf(fresh))
     expect(await waitFor(async () => (await web3.locator('#row-web3-load-order .value').textContent()) === summaryOf(left))).toBe(true)
-    expect(await web3.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
+    const servers = await web3.locator('#row-web3-servers .value').textContent()
+    expect(servers, 'the line lists what the shell itself asks').toContain('DNS-over-HTTPS, for DNSLink:')
+    expect(servers, 'and none of an integration\'s servers, which are on its own page').not.toContain('IPFS gateways')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

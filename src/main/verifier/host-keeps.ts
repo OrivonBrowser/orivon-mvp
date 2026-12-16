@@ -1,4 +1,4 @@
-// What the verifier host reports that main keeps for it: the IPNS sequence it followed and the scheme a name was last found under. Apart from
+// What the verifier host reports that main keeps for it: the scheme a name was last found under. Apart from
 // verifier-subsystem.ts, which stays under its line limit.
 import { PLAIN_ORIGIN } from '../../protocols/address.js'
 import type { NameRouter } from '../../protocols/name-router.js'
@@ -10,9 +10,8 @@ export interface HostKeepsDeps {
   readonly store: () => VerifierStore
 }
 
-export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'ipnsSequence' | 'nameScheme'> {
+export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'nameScheme'> {
   return {
-    ipnsSequence: (key, sequence) => { deps.store().saveIpnsSequence(key, sequence) },
     nameScheme: (name, scheme) => { if (deps.store().recordNameScheme(name, scheme)) announceNameSchemeChange() }
   }
 }

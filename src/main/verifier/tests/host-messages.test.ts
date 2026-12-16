@@ -5,7 +5,7 @@ import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_S
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
-import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 
 /** Content, a key and a Swarm reference as their record types spell them: a pointer is held to those forms. */
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -649,5 +649,12 @@ describe('the version of a mount reply', () => {
     expect(refusesVersion(reply(undefined))).toBe(false)
     expect(refusesVersion(null)).toBe(false)
     expect(refusesVersion('text')).toBe(false)
+  })
+})
+
+describe('isFromHost and the IPNS floors the host once reported', () => {
+  it('refuses an ipns-sequence message however well formed: the host reports no floor and main keeps none', () => {
+    expect(isFromHost({ type: 'ipns-sequence', key: KEY, sequence: '7' })).toBe(false)
+    expect(isFromHost({ type: 'ipns-sequence', key: 'not-a-key', sequence: 'x' })).toBe(false)
   })
 })

@@ -36,7 +36,7 @@ The Swarm package page asks the node's page itself, over the channel of its orig
 
 **Tied to Electron?** No.
 
-**What it depends on.** `../../../../protocols/swarm/` (chunk verification and the manifest reader), `../node-api.ts`, and `../../../../protocols/servers/` (the address and mask helpers).
+**What it depends on.** `../../library/` (chunk verification and the manifest reader), `../node-api.ts`, and `../../../../protocols/servers/` (the address and mask helpers).
 
 **What it must never import.** `electron`; anything that opens a connection of its own.
 

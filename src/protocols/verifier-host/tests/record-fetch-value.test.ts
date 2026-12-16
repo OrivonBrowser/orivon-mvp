@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { referenceCid } from '../../swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { fixedRecordOf } from '../record-fetch.js'
 import { arweaveContent, ipfsContent, magnetContent, swarmContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 

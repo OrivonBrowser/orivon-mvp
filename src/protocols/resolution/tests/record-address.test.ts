@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { dnsNameOf, publishedPointerOf, readPointerOf, recordAddressOf } from '../record-address.js'
 import type { NameRecord } from '../records.js'
-import { parseReference, referenceCid } from '../../swarm/reference.js'
+import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import { arweaveContent, dnslinkName, ipfsContent, ipnsKey, swarmContent } from './content-pointers.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'

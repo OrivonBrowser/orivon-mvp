@@ -79,7 +79,7 @@ describe('the committed map', () => {
     expect(tokensFor(committed, 'src/wallet/eth/eth-decoder.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/wallet', 'packages/ens', 'packages/nodes']))
     expect(tokensFor(committed, 'src/trust/score-reader.ts')).toEqual(expect.arrayContaining(['web3', 'shell-pages', 'packages/wallet', 'packages/ipfs', 'packages/swarm', 'packages/og', 'packages/helios']))
     // The ENS, EthFS and og specs: the library of each, and the verifier that serves a name, reach them as they did from integrations and web3.
-    expect(tokensFor(committed, 'src/protocols/ens/contenthash-encode.ts')).toEqual(expect.arrayContaining(['web3', 'packages/ens', 'packages/og']))
+    expect(tokensFor(committed, 'src/standards/record-writing.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ens', 'packages/og']))
     expect(tokensFor(committed, 'src/packages/ethfs/integration/library/file-store.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ethfs']))
     expect(tokensFor(committed, 'src/main/verifier/serve.ts')).toEqual(expect.arrayContaining(['web3', 'packages/og', 'packages/swarm', 'packages/ipfs', 'packages/helios']))
     // A fixture a moved spec serves keeps selecting it.

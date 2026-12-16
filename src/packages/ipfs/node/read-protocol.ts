@@ -1,7 +1,7 @@
-// What the shell asks the verifier host of the blocks, the providers and the signed records of IPFS (`IPFS_0_3`'s `block`, `providers` and `nameRecord`): each is
-// a question to the IPFS node on this computer, which the host checks before it answers. The bounds are the standard's own.
+// What the node's page answers of the blocks, the providers and the signed records of IPFS (`IPFS_0_3`'s `block`, `providers` and `nameRecord`): each is
+// a question to the IPFS node on this computer, which the page checks before it answers (`named-reads.ts`). The bounds are the standard's own.
 
-import type { TunnelRoute } from './protocol.js'
+import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 
 /** The most bytes of one block a read answers: the standard's bound, and the trustless gateway spec's own ceiling. */
 export const MAX_BLOCK_BYTES = 2 * 1024 * 1024

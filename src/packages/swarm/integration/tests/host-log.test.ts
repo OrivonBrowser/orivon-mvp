@@ -3,7 +3,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { fakeSwarm } from '../../../../protocols/swarm/tests/swarm.test-helpers.js'
+import { fakeSwarm } from '../../library/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { OFFER_PATH } from '../../../../integrations/host-offer-wire.js'
 import { SWARM_ENDPOINT } from '../declaration.js'

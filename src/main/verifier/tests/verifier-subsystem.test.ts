@@ -160,7 +160,7 @@ describe('the verifier subsystem', () => {
   })
 
   describe('where IPFS is read from', () => {
-    type StartMessage = { type: string, config?: { protocolPartitionSalt?: string, gateways: string[] } }
+    type StartMessage = { type: string, config?: { protocolPartitionSalt?: string } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
 
     async function launchWith (source: () => 'node' | 'gateways') {
@@ -171,12 +171,12 @@ describe('the verifier subsystem', () => {
       return launched
     }
 
-    it.each(['node', 'gateways'] as const)('names no node\'s endpoint to the host, and keeps the gateways, when the person reads IPFS from %s', async (source) => {
+    it.each(['node', 'gateways'] as const)('names no node\'s endpoint to the host, and no server list of any integration, when the person reads IPFS from %s', async (source) => {
       const { request } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       expect(started(0)?.config).not.toHaveProperty('ipfsNode')
-      expect(started(0)?.config?.gateways.length).toBeGreaterThan(0)
+      expect(started(0)?.config).not.toHaveProperty('gateways')
     })
 
     it('puts the host to sleep when the choice changes, and the next request starts it again', async () => {
@@ -378,12 +378,14 @@ describe('the verifier subsystem', () => {
       expect(ipfs.ipfsNode.state()).toEqual({ state: 'off', reason: ipfs.IPFS_NODE_MISSING })
     })
 
-    it('lists the node\'s endpoint in the view while IPFS is read from it, and the gateways alone when it is not', async () => {
+    it('lists no row for IPFS, its node or its gateways, whichever way IPFS is read: what core asks itself is all the view says', async () => {
       let source: 'node' | 'gateways' = 'node'
       const { verifierView } = await launchWith(() => source)
-      expect(verifierView().endpoints.map((group) => group.label)).toContain('IPFS node, on this computer')
+      const aboutIpfs = (): string[] => verifierView().endpoints.map((group) => group.label).filter((label) => /ipfs|gateway|name service/i.test(label))
+      expect(aboutIpfs()).toEqual([])
       source = 'gateways'
-      expect(verifierView().endpoints.map((group) => group.label)).toContain('IPFS gateways')
+      expect(aboutIpfs()).toEqual([])
+      expect(verifierView().endpoints.map((group) => group.label)).toContain('DNS-over-HTTPS, for DNSLink')
     })
   })
 

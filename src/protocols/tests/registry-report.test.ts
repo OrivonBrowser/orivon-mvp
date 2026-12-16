@@ -5,7 +5,7 @@ import type { ContentPointer, NameRecord, RecordType } from '../resolution/recor
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
-import { referenceCid } from '../swarm/reference.js'
+import { referenceCid } from '../../packages/swarm/library/reference.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_HASHING_ROWS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { arweaveContent, ipfsContent, ipnsKey } from '../resolution/tests/content-pointers.test-helpers.js'
 

@@ -6,7 +6,7 @@
 import { CID } from 'multiformats/cid'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
-import type { ContentPointer } from '../resolution/records.js'
+import type { ContentPointer } from '../../../protocols/resolution/records.js'
 
 const SWARM_MANIFEST = 0xfa
 const KECCAK_256 = 0x1b

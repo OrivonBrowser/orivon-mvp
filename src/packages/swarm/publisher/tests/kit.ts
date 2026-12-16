@@ -2,8 +2,8 @@
 // reaches the publisher, so none is asked here. Each test builds its own, so nothing is shared between them.
 
 import { vi } from 'vitest'
-import { feedUpdateAddress } from '../../../../protocols/swarm/chunk.js'
-import type { SignedUpdate } from '../../../../protocols/swarm/feed-update.js'
+import { feedUpdateAddress } from '../../library/chunk.js'
+import type { SignedUpdate } from '../../library/feed-update.js'
 import type { Stamp } from '../../node-protocol/storage-plan.js'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
 import { createFeedKeys } from '../feed-keys.js'

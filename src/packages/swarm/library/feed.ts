@@ -5,8 +5,8 @@
 // first guess, and is probed like any other.
 
 import { bytesToHex } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
-import type { Refusal } from '../resolution/providers.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { Refusal } from '../../../protocols/resolution/providers.js'
 import { lookUpSoc } from './chunk-fetch.js'
 import type { ChunkDeps } from './chunk-fetch.js'
 import { cacAddress, feedUpdateAddress, isZeroPadding, readSpan, SPAN_BYTES, verifySoc } from './chunk.js'

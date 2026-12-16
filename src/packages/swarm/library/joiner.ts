@@ -4,8 +4,8 @@
 // byte yielded and a tree whose sizes lie cannot shift or pad the bytes.
 
 import { bytesToHex } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
-import type { GatherRange } from '../resolution/providers.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { GatherRange } from '../../../protocols/resolution/providers.js'
 import { CHUNK_PAYLOAD_BYTES, REFERENCE_BYTES, SPAN_BYTES, isZeroPadding, readSpan } from './chunk.js'
 import type { SubtreeLeaf } from './chunk-fetch.js'
 
