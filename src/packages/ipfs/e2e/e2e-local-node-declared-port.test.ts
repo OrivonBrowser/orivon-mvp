@@ -2,7 +2,7 @@
 // a fixture packet declares that port in `tcp.listen.local` and its page holds it, relaying each connection to a fixture gateway on another port, and the build's reader is offered by the
 // same packet (as the IPFS package offers its node and its reader), so the two are of one origin, the only one the broker lets reach a port the node's declaration holds; an ipfs:// address loads through the node's port with no other source on the way (every public gateway the reader declares is a refused connection,
 // so none can answer). A node that answers by pointing at a port the pattern does not list is not followed: that port's gateway holds the whole site, is never asked, and the page does not load.
-// Settings' line for the node, on the same two integrations, names the port its declaration lists.
+// Settings, on the same two integrations, names no server of the IPFS package: the node's port is the declaration's (a unit holds that), and what the package asks is on its own page.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-declared-port.test.ts
 import { createServer } from 'node:http'
@@ -79,16 +79,16 @@ it('[local-node-declared-port] the IPFS reader does not follow a node that point
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('[local-node-declared-port] Settings names the port the IPFS node holds, the one its declaration names', async () => {
+it('[local-node-declared-port] Settings\' servers line names no IPFS node, whichever port its declaration holds', async () => {
   const node = await startFixtureGateway({ site: SITE })
   const listing = await listNodeAndReader(Number(new URL(node.url).port))
   const launched = await launchShell({ env: { ...listing.env, ...NO_GATEWAYS } })
   try {
     const settings = await openSettings(launched.app, launched.chrome, '/web3')
     let listed = ''
-    await waitFor(async () => { listed = (await settings.locator('#row-web3-servers .value').textContent().catch(() => '')) ?? ''; return /IPFS node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
-    const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
-    expect(nodePort, `Settings names the port the IPFS node holds, the one its declaration names: ${listed}`).toBe(NODE_API_PORT)
+    await waitFor(async () => { listed = (await settings.locator('#row-web3-servers .value').textContent().catch(() => '')) ?? ''; return /DNS-over-HTTPS, for DNSLink: https:\/\//.test(listed) }, 15_000)
+    expect(listed, 'the line is drawn, and names the servers the shell asks itself').toMatch(/DNS-over-HTTPS, for DNSLink: https:\/\//)
+    expect(listed, `and none of the IPFS package's: its node and its servers are on its own page (${listed})`).not.toMatch(/IPFS|127\.0\.0\.1/)
   } finally {
     await closeElectronApp(launched.app)
     listing.dispose()

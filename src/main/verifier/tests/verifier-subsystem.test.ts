@@ -378,12 +378,14 @@ describe('the verifier subsystem', () => {
       expect(ipfs.ipfsNode.state()).toEqual({ state: 'off', reason: ipfs.IPFS_NODE_MISSING })
     })
 
-    it('lists the node\'s endpoint in the view as the node lent it, and no gateways of IPFS whichever way IPFS is read', async () => {
+    it('lists no row for IPFS, its node or its gateways, whichever way IPFS is read: what core asks itself is all the view says', async () => {
       let source: 'node' | 'gateways' = 'node'
       const { verifierView } = await launchWith(() => source)
-      expect(verifierView().endpoints.map((group) => group.label)).toContain('IPFS node, on this computer')
+      const aboutIpfs = (): string[] => verifierView().endpoints.map((group) => group.label).filter((label) => /ipfs|gateway|name service/i.test(label))
+      expect(aboutIpfs()).toEqual([])
       source = 'gateways'
-      expect(verifierView().endpoints.map((group) => group.label).filter((label) => /gateway/i.test(label))).toEqual([])
+      expect(aboutIpfs()).toEqual([])
+      expect(verifierView().endpoints.map((group) => group.label)).toContain('DNS-over-HTTPS, for DNSLink')
     })
   })
 
