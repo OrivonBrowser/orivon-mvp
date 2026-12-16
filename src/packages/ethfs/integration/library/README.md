@@ -4,10 +4,10 @@
 address on every chain that has it; see [`file-store.ts`](file-store.ts)): it reads a file, holds every byte against the
 address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
 through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
-comes out as transactions whose `signable` part is an element of the argument of `ETH_0_1.signTransactions`. Nothing in the library signs or sends.
+comes out as transactions whose destination, data and gas are the steps of the argument of `ETH_0_1.sendPlan`. Nothing in the library signs or sends.
 
-The protocol that serves `eth://` with it, and the load row it brings, are the package [`../../packages/ethfs/`](../../packages/ethfs/): a File is a one-file
-site there, `eth://0x<pointer>` is the page, and no other path is in it. This folder stays core's until the node and the writer that use it join that package.
+The protocol that serves `eth://` with it, the load row it brings and the integration that stores files are the package [`../../`](../../): a File is a one-file
+site there, `eth://0x<pointer>` is the page, and no other path is in it.
 
 | File | What it does |
 |---|---|
@@ -25,10 +25,10 @@ site there, `eth://0x<pointer>` is the page, and no other path is in it. This fo
 **Not tied to Electron.** Durable. It is pure functions over an injected reader.
 
 **What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip), and
-[`../resolution/`](../resolution/) (the HTML sniff).
+[`../../../../protocols/resolution/`](../../../../protocols/resolution/) (the HTML sniff) and [`../../../../protocols/gateways/bounded.ts`](../../../../protocols/gateways/bounded.ts) (a bounded parallel map).
 
-**What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*` module, another
-protocol's folder, and anything that reaches a network. The Ethereum reads come in as an
+**What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*` module, a
+protocol's folder other than the two it depends on, and anything that reaches a network. The Ethereum reads come in as an
 [`EthfsReader`](reader.ts), which the package that serves `eth://` makes over `ETH_NET_0_1_READONLY`. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
 
 **Owner stream.** `ens-ipfs`.
