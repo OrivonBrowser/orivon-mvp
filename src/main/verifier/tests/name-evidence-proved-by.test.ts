@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { FORGOTTEN_NODE, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
+import { nodeRowsOf } from '../resolver-rows.js'
 import { ipfsContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 // The Ethereum node whose answers a name was read from is named in the evidence by its registry row, so the page can be held to what that node is rated at.
@@ -43,6 +44,11 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
     }
   })
 
+  it('is a row nobody can name for the handle `helios` as for any other no provider main holds: no handle is skipped', () => {
+    expect(nodeRowsOf(['helios'], () => undefined)).toEqual([{ row: 'node:helios', name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(provenance([{ id: 'helios', provider: 'Helios' }]), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'node:helios', name: FORGOTTEN_NODE }])
+  })
+
   it('is the name main gives the node now, not the one the host recorded', () => {
     expect(liveNameEvidence(provenance([{ id: HANDLE, provider: 'Renamed since' }]), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
   })
@@ -52,7 +58,7 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
     expect(liveNameEvidence(none, NOW, {}, false, {}, undefined, nodeRowOf)).not.toHaveProperty('provedBy')
   })
 
-  it('is the node a pin recorded, and none for a pin that says the light client of the build proved it', () => {
+  it('is the node a pin recorded, and none for a pin kept before its node was recorded', () => {
     const pinned = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5, answeredBy: { id: HANDLE, provider: 'Added node', proven: true } } as never
     expect(pinnedNameEvidence(pinned, false, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }])
     expect(pinnedNameEvidence({ identity: `cid:${CID}`, type: 'ipfs', via: 'content', pointersVerified: true, block: 5 } as never, false, nodeRowOf)).not.toHaveProperty('provedBy')

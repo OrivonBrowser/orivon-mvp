@@ -8,9 +8,9 @@
 
 ## Decision
 
-`ETHFS_0_1` is an official Standard code answered by a built-in network node (`builtin:ethfs`). The node opens no
-connection of its own and holds no key: every read it makes is a call of `ETH_NET_0_1`, every signature a call of
-`ETH_0_1`, both through the Standards router as its own principal (`internal:ethfs`), for the site whose work it does.
+`ETHFS_0_1` is an official Standard code answered by a network node of the package `orivon.ethfs`. The node opens no
+connection of its own and holds no key: every read it makes is a call of `ETH_NET_0_1_READONLY` and every store a plan
+handed to the `plan` group of `ETH_0_1`, both through the Standards router, for the site whose work it does.
 It never names a node, so a person who orders their Ethereum nodes, or tunnels a site, orders EthFS too.
 
 - **Read group (risk 2).** `fileExists`, `pointerOf` and `readFile`. A file is found by a storage read of the

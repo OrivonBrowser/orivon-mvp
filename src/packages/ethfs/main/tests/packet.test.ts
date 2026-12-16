@@ -23,9 +23,10 @@ import { PREINSTALLED_SITES } from '../../../../main/preinstalled/sites.js'
 import { PUBLISHER } from '../../../../main/preinstalled/tests/site-fixture.js'
 import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
 import {
-  ETHFS_ADDRESS, ETHFS_DECLARATION, ETHFS_DECLARATION_ID, ETHFS_ICON_PATH, ETHFS_NAME, ETHFS_ORIGIN, ETHFS_PACKAGE, ETHFS_PACKAGE_INFO, ETHFS_ROW_ID, ETHFS_SCRIPT_PATH
+  ETHEREUM_CODE, ETHFS_ADDRESS, ETHFS_CODE, ETHFS_DECLARATION, ETHFS_DECLARATION_ID, ETHFS_ICON_PATH, ETHFS_NAME, ETHFS_NODE_DECLARATION, ETHFS_NODE_ENTRY, ETHFS_NODE_ID, ETHFS_NODE_ROW_ID,
+  ETHFS_NODE_SCRIPT_PATH, ETHFS_ORIGIN, ETHFS_PACKAGE, ETHFS_PACKAGE_INFO, ETHFS_ROW_ID, ETHFS_SCRIPT_PATH, PLAN_CODE
 } from '../../integration/declaration.js'
-import { HOST_PAGE } from '../../integration/pages.js'
+import { HOST_PAGE, NODE_PAGE } from '../../integration/pages.js'
 import { ETHFS_PACKET } from '../index.js'
 
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -40,11 +41,12 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('the EthFS packet the build makes', () => {
-  it('is the package folder as a site: the page, its script, the picture and the manifest, listed under the hash the list records', () => {
+  it('is the package folder as a site: the two pages, their scripts, the picture and the manifest, listed under the hash the list records', () => {
     expect(built.store).toBe('ethfs')
-    expect([...built.files.keys()].sort()).toEqual(['/index.html', MANIFEST_PATH, `/${ETHFS_ICON_PATH}`, ETHFS_SCRIPT_PATH].sort())
+    expect([...built.files.keys()].sort()).toEqual(['/index.html', `/${ETHFS_NODE_ENTRY}`, MANIFEST_PATH, `/${ETHFS_ICON_PATH}`, ETHFS_SCRIPT_PATH, ETHFS_NODE_SCRIPT_PATH].sort())
     expect(text(built.files.get('/index.html'))).toBe(HOST_PAGE)
-    expect(built.site).toMatchObject({ address: 'ethfs.orivon.eth', folder: 'ethfs', ids: ['eth'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
+    expect(text(built.files.get(`/${ETHFS_NODE_ENTRY}`))).toBe(NODE_PAGE)
+    expect(built.site).toMatchObject({ address: 'ethfs.orivon.eth', folder: 'ethfs', ids: ['eth', 'ethfs'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
     expect(built.site.bundleHash).toMatch(/^sha256:[0-9a-f]{64}$/)
   })
 
@@ -53,15 +55,16 @@ describe('the EthFS packet the build makes', () => {
     expect(again.site.bundleHash).toBe(built.site.bundleHash)
   }, 120_000)
 
-  it('declares the package orivon.ethfs and, in it, the integration that serves eth:// with its row of Load sites from, and a picture', () => {
+  it('declares the package orivon.ethfs and, in it, the integration that serves eth:// with its row of Load sites from, the network node of ETHFS_0_1, and a picture', () => {
     const parsed = parseManifest(text(built.files.get(MANIFEST_PATH)))
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
     expect(parsed.manifest.id).toBe(ETHFS_PACKAGE)
     expect(ETHFS_PACKAGE).toBe('orivon.ethfs')
-    const [declared, ...others] = parsed.manifest.integrations ?? []
+    const [declared, node, ...others] = parsed.manifest.integrations ?? []
     expect(others).toEqual([])
     expect(declared).toEqual({ ...ETHFS_DECLARATION, icon: ETHFS_ICON_PATH })
+    expect(node).toEqual({ ...ETHFS_NODE_DECLARATION, icon: ETHFS_ICON_PATH })
     expect(ETHFS_DECLARATION).toMatchObject({ type: 'protocol', id: 'eth', name: 'eth:// on Ethereum', hosting: 'page', schemes: ['eth'], identity: 'ethfs' })
     expect(ETHFS_DECLARATION.loadRows).toEqual([expect.objectContaining({ record: 'ethfs', place: 'early', source: 'Files on Ethereum' })])
     expect(ETHFS_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
@@ -71,12 +74,23 @@ describe('the EthFS packet the build makes', () => {
     expect(parsed.manifest.assets).not.toContain('index.html')
   })
 
+  it('declares the node as a network node of ETHFS_0_1 that reads over the Ethereum read-only code and stores through the wallet\'s plan group, and no socket or capability of its own', () => {
+    expect(ETHFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', id: ETHFS_NODE_ID, name: 'EthFS', hosting: 'page', entry: ETHFS_NODE_ENTRY, codes: ['ETHFS_0_1'] })
+    expect(ETHFS_CODE).toBe('ETHFS_0_1')
+    expect(ETHFS_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'ETH_0_1_PLAN'])
+    expect([ETHEREUM_CODE, PLAN_CODE]).toEqual(['ETH_NET_0_1_READONLY', 'ETH_0_1_PLAN'])
+    for (const use of ETHFS_NODE_DECLARATION.uses ?? []) expect(use.why.length, use.code).toBeGreaterThan(20)
+    expect(ETHFS_NODE_DECLARATION.capabilities).toBeUndefined()
+    expect(ETHFS_NODE_DECLARATION).not.toHaveProperty('net')
+    expect(ETHFS_NODE_ROW_ID).toBe('https://ethfs.orivon.eth#ethfs')
+  })
+
   it('carries a picture the browser draws', () => {
     expect(vetIcon(built.files.get(`/${ETHFS_ICON_PATH}`) as Uint8Array).ok).toBe(true)
   })
 
   it('is listed under the address ethfs.orivon.eth, which is the one origin the browser pairs the name orivon.ethfs with, before web3', () => {
-    expect(ETHFS_PACKET).toEqual({ name: 'ethfs', address: ETHFS_ADDRESS, ids: [ETHFS_DECLARATION_ID], publisher: PREINSTALLED_SITES[0]?.publisher })
+    expect(ETHFS_PACKET).toEqual({ name: 'ethfs', address: ETHFS_ADDRESS, ids: [ETHFS_DECLARATION_ID, ETHFS_NODE_ID], publisher: PREINSTALLED_SITES[0]?.publisher })
     expect(originOf(built.site)).toBe(ETHFS_ORIGIN)
     expect(ETHFS_ROW_ID).toBe('https://ethfs.orivon.eth#eth')
     const names = PREINSTALLED_PACKETS.map((each) => each.name)
@@ -90,13 +104,25 @@ describe('the EthFS packet the build makes', () => {
   })
 })
 
-describe('the script the build makes from the source', () => {
-  it('is a page script that can reach nothing at all: Ethereum is read only through the code the declaration names', () => {
+describe('the scripts the build makes from the source', () => {
+  it('is a protocol page script that can reach nothing at all: Ethereum is read only through the code the declaration names', () => {
     const source = text(built.files.get(ETHFS_SCRIPT_PATH))
     expect(source.length).toBeGreaterThan(1000)
     for (const reach of REACHES) expect(source.includes(reach), `the script names ${reach}`).toBe(false)
     expect(source).toContain('ETH_NET_0_1_READONLY')
     expect(source).toContain('PROTOCOL_0_1')
+    expect(source).not.toContain('ETH_0_1_PLAN')
+  })
+
+  it('is a node page script that can reach nothing at all: Ethereum is read through the one read-only code and a store is a plan handed to the wallet, and it answers ETHFS_0_1', () => {
+    const source = text(built.files.get(ETHFS_NODE_SCRIPT_PATH))
+    expect(source.length).toBeGreaterThan(1000)
+    for (const reach of REACHES) expect(source.includes(reach), `the script names ${reach}`).toBe(false)
+    expect(source).toContain('ETH_NET_0_1_READONLY')
+    expect(source).toContain('ETH_0_1_PLAN')
+    expect(source).toContain('ETHFS_0_1')
+    expect(source).not.toContain('PROTOCOL_0_1')
+    expect(source).not.toMatch(/ETH_0_1[^_]/)
   })
 })
 
@@ -105,9 +131,12 @@ describe('the packet added at a profile\'s first start', () => {
   const rigs: Rig[] = []
   afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
   const rig = (): Rig => { const made = createRig({ paired: PAIRED }); rigs.push(made); return made }
-  /** A host that answers the page script's own functions: the install tests the page as it would in a host of its own, with no network and no grant. */
+  /** A host that answers the page script's own functions, the script of the integration it starts: the install tests each page as it would in a host of its own, with no network and no grant. */
   const nodes: NodeHosting = {
-    start: async () => ({ ok: true, invokeFor: (code) => scriptImplementation(text(built.files.get(ETHFS_SCRIPT_PATH)), code).call, end: async () => undefined })
+    start: async ({ declaration }) => {
+      const path = declaration.type === 'network-node' ? ETHFS_NODE_SCRIPT_PATH : ETHFS_SCRIPT_PATH
+      return { ok: true, invokeFor: (code) => scriptImplementation(text(built.files.get(path)), code).call, end: async () => undefined }
+    }
   }
   const installDeps = (made: Rig): Rig['deps'] => ({ ...made.deps, nodes, extraConformance: schemeConformance })
   const serve = (made: Rig): void => {
@@ -126,7 +155,7 @@ describe('the packet added at a profile\'s first start', () => {
     expect(result).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     const principal = integrationPrincipal(ORIGIN, ETHFS_DECLARATION_ID) ?? ''
     const rows = (target: Rig) => target.integrations.entries().filter((entry) => !entry.builtIn).map(({ installedAt: _at, ...rest }) => rest)
-    expect(rows(made).map((row) => row.id)).toEqual([`${ORIGIN}#eth`, `${ORIGIN}#eth@ethfs`])
+    expect(rows(made).map((row) => row.id)).toEqual([`${ORIGIN}#eth`, `${ORIGIN}#eth@ethfs`, `${ORIGIN}#ethfs`])
     expect(rows(made)).toEqual(rows(network))
     const strip = ({ grantedAt: _granted, conformance, publisher: _publisher, ...rest }: NonNullable<ReturnType<Rig['integrations']['grants']['get']>>) => ({ ...rest, conformance: conformance === undefined ? undefined : { ...conformance, at: undefined } })
     const pre = made.integrations.grants.get(principal)
@@ -140,5 +169,14 @@ describe('the packet added at a profile\'s first start', () => {
     expect(made.packageNames.of(ORIGIN)).toMatchObject({ name: ETHFS_PACKAGE, title: ETHFS_NAME })
     // The integration declares no server: Ethereum is read through the person's nodes, so the record holds no network grant.
     expect(pre?.grants.filter((grant) => grant.id.startsWith('net:'))).toEqual([])
+    // The node is added with the same answer and record, tested through its own page and its own script, and it too holds no network grant: it reads through the person's nodes and stores through the wallet.
+    const nodePrincipal = integrationPrincipal(ORIGIN, ETHFS_NODE_ID) ?? ''
+    const nodePre = made.integrations.grants.get(nodePrincipal)
+    const nodeNet = network.integrations.grants.get(nodePrincipal)
+    expect(nodePre).toBeDefined()
+    expect(strip(nodePre!)).toEqual(strip(nodeNet!))
+    expect(nodePre?.bundleHash).toBe(built.site.bundleHash)
+    expect(nodePre?.conformance).toMatchObject({ failed: [] })
+    expect(nodePre?.grants.filter((grant) => grant.id.startsWith('net:'))).toEqual([])
   })
 })

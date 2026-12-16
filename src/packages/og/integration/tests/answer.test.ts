@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { HELIOS } from '../../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
-import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
+import { ANSWERING_NODE, MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
@@ -132,7 +131,7 @@ describe('slotPointer', () => {
 describe('recordsOf', () => {
   const SLOT = `0x${'12'.repeat(32)}`
   const FROM_SLOT = slotPointer(SLOT)
-  const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: HELIOS }
+  const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: ANSWERING_NODE }
 
   it('lists the records that counted in the fixed order of the keys, each a contenthash record proven at the block', () => {
     const records = recordsOf({ 'content.https': 'https://example.com/', 'content.ipfs': `ipfs://${CID_V1}`, 'content.bzz': `bzz://${REFERENCE}` }, 26_000_000)

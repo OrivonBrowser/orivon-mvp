@@ -2,10 +2,13 @@
 // The follow is the Helios package's own (`followingLookups`, the one implementation of it): an `eth_call` told to follow is followed to the gateway its contract names, every call of it
 // pinned to one block, and the resolver itself never fetches a gateway.
 
-import { HELIOS } from '../../../../protocols/resolution/records.js'
+import type { AnsweredBy } from '../../../../protocols/resolution/records.js'
 import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
 import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../../../../protocols/resolution/eth-net-selection.js'
 import { followingLookups } from '../../../helios/integration/lookup-following.js'
+
+/** The light client as the evidence of a read names it: it proves every answer, whichever provider is behind it. */
+export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: true }
 
 /** The light client as an entry of the selection: it proves every answer, whichever provider is behind it. */
 export function heliosEntry (provider: Eip1193Provider): EthNetEntry {

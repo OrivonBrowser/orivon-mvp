@@ -225,6 +225,35 @@ describe('a stop', () => {
     expect(states(steps)).toEqual(['failed', 'skipped'])
   })
 
+  it('does not fire the signal of a transaction being handed to the node, so the node is not told to drop it, and fires it when the run is aborted', async () => {
+    const handover = (): { signal: () => AbortSignal | undefined, answer: (hash: string) => void } & Rig => {
+      let seen: AbortSignal | undefined
+      let answer: (hash: string) => void = () => {}
+      const made = rig(2, { send: async (_raw, given) => await new Promise<string>((resolve) => { seen = given; answer = resolve }) }, { mineTimeoutMs: 60_000 })
+      return { ...made, signal: () => seen, answer: (hash) => { answer(hash) } }
+    }
+    const stopped = handover()
+    const first = stopped.run.send()
+    await tick()
+    expect(stopped.signal()?.aborted).toBe(false)
+    stopped.run.stop()
+    await tick()
+    expect(stopped.signal()?.aborted).toBe(false)
+    expect(stopped.run.outstanding()).toBe(true)
+    stopped.answer('0xaa')
+    expect(await first).toEqual({ kind: 'stopped' })
+    expect(states(stopped.steps)).toEqual(['mined', 'skipped'])
+    expect(stopped.run.outstanding()).toBe(false)
+
+    const aborted = handover()
+    const second = aborted.run.send().catch((error: unknown) => error)
+    await tick()
+    aborted.abort.abort()
+    expect(aborted.signal()?.aborted).toBe(true)
+    aborted.answer('0xbb')
+    await second
+  })
+
   it('has nothing pending before the first send', () => {
     const { run } = rig(2)
     expect(run.pending()).toBe(false)

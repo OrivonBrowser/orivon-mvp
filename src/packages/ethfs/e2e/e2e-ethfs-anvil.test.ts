@@ -64,10 +64,11 @@ it.skipIf(SKIP !== undefined)('stores a two-file folder with one confirmation, i
     args: ['demo', [{ path: 'index.html', bytes: bytesOf(page), type: 'text/html' }, { path: 'css/app.css', bytes: bytesOf(style), type: 'text/css' }]]
   }], 'confirm')
   const progress = valueOf(run, 0)
-  expect(progress.state).toBe('awaiting-confirmation')
+  // The call answers once the person confirmed the series, with the wallet already sending it.
+  expect(['sending', 'done']).toContain(progress.state)
   expect(progress.files.map((file: { filename: string }) => file.filename)).toEqual(['demo/index.html', 'demo/css/app.css', 'demo/css/.ethfs-folder.json', 'demo/.ethfs-folder.json'])
   expect(read.headline).toBe(`Store 4 files on EthFS with ${String(progress.steps.length)} transactions`)
-  expect(read.confirm).toContain('Sign all')
+  expect(read.confirm).toContain('Sign and send')
   expect(rowsOf(read)['From']).toBe(WALLET_ADDRESS)
 
   const done = await uploadEnded(where, progress.id, 180_000)

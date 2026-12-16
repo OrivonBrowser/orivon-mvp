@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { setOwnRequests } from '../../route/own-requests.js'
 import { buildHostConfig, effectiveLoadOrder } from '../host-config.js'
 import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../../../packages/ipfs/main/node-rows.js'
+import { addLocalNode, resetLocalNodes } from '../local-nodes.js'
 import { configureNodeRoute } from '../node-route.js'
+import { createPageNode } from '../page-node.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
@@ -28,8 +30,13 @@ const PACKAGE_SOURCES = [{ row: PACKAGE_NODE, record: 'ipfs', scheme: 'ipfs', re
 /** The order of a profile that reads IPFS from the node (the node On, the gateways asked) or from public gateways (the node Off, the gateways On). */
 const orderReading = (source: 'node' | 'gateways'): readonly LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: source === 'node' ? 'on' : 'off' }, { id: PACKAGE_GATEWAYS, mode: source === 'node' ? 'ask' : 'on' }]
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, dnsOverHttps: undefined, ...extra })
+/** A local node the shell knows, with a stand-in a test build names for it, or with none. */
+const knowNode = (standsIn: boolean): void => {
+  addLocalNode({ name: 'a-node', node: createPageNode({ node: () => undefined, missing: 'not installed', ...(standsIn && { standIn: () => ({ endpoint: 'http://127.0.0.1:5001' }) }) }) })
+}
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
+  afterEach(() => { resetLocalNodes() })
   // The rows of the IPFS package as the integrations that brought them describe them: one reads through a node on this computer, one reads gateways over the network.
   const NODE = 'https://a.example#t@a.node'
   const GATEWAYS = 'https://a.example#t@a.gateways'
@@ -72,13 +79,15 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     expect(effectiveLoadOrder(rows, undefined)).toEqual(rows)
   })
 
-  it('leaves the node row as the person set it in a test seam with no IPFS node fixture, since the node itself is held back by the seam, and Off stays Off', () => {
+  it('leaves the node row as the person set it in a test seam with no stand-in for a local node, since the node itself is held back by the seam, and Off stays Off', () => {
+    knowNode(false)
     expect(effectiveLoadOrder(rowsOf('on', 'ask'), seam()).find((row) => row.id === NODE)?.mode).toBe('on')
     expect(used(seam(), rowsOf('off', 'ask'))).toBe(false)
   })
 
-  it('keeps the node and the gateways as the person\'s order has them for a test seam that names a fixture for the node, so the gateways Ask or are Off as they are for a person', () => {
-    const named = seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } })
+  it('keeps the node and the gateways as the person\'s order has them for a test seam in which a local node has a stand-in, so the gateways Ask or are Off as they are for a person', () => {
+    knowNode(true)
+    const named = seam()
     const asking = rowsOf('on', 'ask')
     expect(effectiveLoadOrder(asking, named)).toBe(asking)
     expect(effectiveLoadOrder(rowsOf('on', 'off'), named)).toEqual(rowsOf('on', 'off'))
@@ -99,8 +108,9 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
       return lines
     }
 
-    it('names the gateways rows it turned On and why, once the person\'s order had them on Ask or Off and the build runs no node stand-in', () => {
-      expect(told(rowsOf('on', 'ask'), seam())).toEqual([`[test] the load order's gateways rows read as On (${GATEWAYS}): this test build runs no IPFS node stand-in (ORIVON_TEST_IPFS_NODE)`])
+    it('names the gateways rows it turned On and why, once the person\'s order had them on Ask or Off and the build names no stand-in for a local node', () => {
+      knowNode(false)
+      expect(told(rowsOf('on', 'ask'), seam())).toEqual([`[test] the load order's gateways rows read as On (${GATEWAYS}): this test build names no stand-in for a local node`])
       expect(told(rowsOf('on', 'off'), seam())).toHaveLength(1)
     })
 
@@ -109,7 +119,8 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     })
 
     it('is not told when a stand-in is set, where the order is the person\'s', () => {
-      expect(told(rowsOf('on', 'ask'), seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } }))).toEqual([])
+      knowNode(true)
+      expect(told(rowsOf('on', 'ask'), seam())).toEqual([])
     })
 
     it('is not told in a build that is not a test build', () => {

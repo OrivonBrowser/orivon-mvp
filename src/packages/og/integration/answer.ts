@@ -1,9 +1,8 @@
 import { CID } from 'multiformats/cid'
 import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
-import { HELIOS } from '../../../protocols/resolution/records.js'
 import { contentOf, readText, writtenOf } from '../../../standards/record-reading.js'
-import type { ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
+import type { AnsweredBy, ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
 
 // What a `.og` name's counted records become on this build: one `contenthash` record each, in the fixed order of the keys, then the
@@ -11,6 +10,9 @@ import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
 // (Arweave, a magnet link, EthFS, a web address, a DDOC bundle, a contract's web3:// site) is an `unsupported` pointer naming its
 // protocol, so a name with only such a record says so, and a name with an IPFS record opens that one. A value that is not a
 // well-formed address of its kind is no record. Every value is read again by the gatherer that loads it: nothing here is trusted.
+
+/** The node this package's records are said to be read from: the one of the person's order whose answers it asks for with proof (`proof: 'only'`), so it proves every answer it gives. */
+export const ANSWERING_NODE: AnsweredBy = { id: 'og-proven-node', provider: 'Ethereum node', proven: true }
 
 /** The longest value read: the registry stores any length, and a longer one is no address. */
 export const MAX_VALUE = 2048
@@ -109,7 +111,7 @@ const ANSWERED: readonly (readonly [string, string])[] = Object.freeze([...TEXT_
  */
 export function recordsOf (counted: Readonly<Record<string, string | null | undefined>>, block: number): NameRecord[] {
   const records: NameRecord[] = []
-  const add = (pointer: ContentPointer): void => { records.push({ type: 'contenthash', pointer, provenance: { via: 'chain', block, offchain: false, answeredBy: HELIOS } }) }
+  const add = (pointer: ContentPointer): void => { records.push({ type: 'contenthash', pointer, provenance: { via: 'chain', block, offchain: false, answeredBy: ANSWERING_NODE } }) }
   for (const [key, type] of ANSWERED) {
     const raw = counted[key]
     const pointer = typeof raw === 'string' ? pointerOf(type, raw) : null

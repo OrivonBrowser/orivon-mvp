@@ -1,7 +1,7 @@
 // The `plan` group of ETH_0_1: storage the person confirms once, which any caller given the group may ask and the browser alone answers. What the wallet does with it is
 // proven in src/main/wallet/tests/plan-call.test.ts; this file holds what the module says.
 import { describe, expect, it } from 'vitest'
-import { createOfficialRegistry } from '../official/index.js'
+import { createOfficialRegistry, OFFICIAL_MODULES } from '../official/index.js'
 
 const registry = createOfficialRegistry()
 
@@ -13,6 +13,16 @@ describe('ETH_0_1 plan', () => {
     expect([...registry.groupsFor('ETH_0_1_PLAN')]).toEqual(['plan'])
     expect(registry.riskOf('ETH_0_1', 'plan')).toBe(registry.riskOf('ETH_0_1', 'sign'))
     expect([...registry.functionsFor('ETH_0_1_PLAN')].sort()).toEqual(['planCancel', 'planStatus', 'sendPlan'])
+  })
+
+  it('sends a plan through an Account with no deadline of the browser\'s, the person\'s confirmation being what the call waits for, and reads or stops one under a short deadline', () => {
+    const functions = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1')?.functions ?? {}
+    expect(functions['sendPlan']?.effect).toBe('account')
+    expect(functions['sendPlan']).not.toHaveProperty('deadlineMs')
+    for (const name of ['planStatus', 'planCancel']) {
+      expect(functions[name]?.effect, name).toBe('local')
+      expect(functions[name]?.deadlineMs, name).toBeGreaterThan(0)
+    }
   })
 
   it('takes at most 256 transactions of a destination, optional data and a gas limit, and no value, nonce, fee or sender', () => {

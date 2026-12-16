@@ -156,11 +156,19 @@ export interface SeriesStore {
   readonly stopAll: () => void
   /** Whether a series sends from `signer` now: it is going on, or a transaction of it can still be mined. */
   readonly holds: (signer: string) => boolean
+  /**
+   * Takes `signer` for a plan or series that is being asked for, from before its sheet to the moment it starts sending (then `holds` answers for it) or ends with no start: the
+   * answer is the release, or `undefined` when another call has the address already. The check and the take are one synchronous step, so two calls started together never both
+   * reach a sheet. The release is safe to call twice.
+   */
+  readonly reserve: (signer: string) => (() => void) | undefined
   readonly kept: (owner: string) => number
 }
 
 export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptions = {}): SeriesStore {
   const jobs = new Map<string, Job>()
+  /** The addresses a call is asking the person about, each with the token of the call that took it. */
+  const reserved = new Map<string, object>()
   const listeners = new Set<() => void>()
   let told = false
   /** Tells every listener once, after the turn that moved things has finished writing them: a step is read with its reason, which the sender writes just after its state. */
@@ -354,6 +362,13 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
       }
     },
     holds: (signer) => [...jobs.values()].some((job) => job.signer === signer.toLowerCase() && (inFlight(job) || outstanding(job))),
+    reserve: (signer) => {
+      const address = signer.toLowerCase()
+      if (reserved.has(address)) return undefined
+      const token = {}
+      reserved.set(address, token)
+      return () => { if (reserved.get(address) === token) reserved.delete(address) }
+    },
     kept: (owner) => {
       sweep()
       return ownedBy(owner).length

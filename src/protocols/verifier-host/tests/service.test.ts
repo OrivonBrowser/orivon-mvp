@@ -470,7 +470,7 @@ describe('what a name with nothing to load says', () => {
     running.push(host)
     const page = await get(host.port, 'arw.eth', '/', undefined, DOCUMENT)
     expect(page.status).toBe(501)
-    expect(page.body).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+    expect(page.body).toContain('This name points to an Arweave record (content.arw), which this version of Orivon cannot load yet.')
   })
 })
 

@@ -202,7 +202,7 @@ export interface LoadUpdateAvailable {
   readonly manifest: Manifest
   /** Whether every pointer from the name to `toCid` was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
-  /** The Ethereum node that said where the name points, when it is not the light client; absent for Helios and for names that are not read from Ethereum. */
+  /** The Ethereum node that said where the name points; absent for names that are not read from a node. */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
   /** The name resolver that said where the name points, when one did (`ContentAddress.resolver`): its registry row, its word on its proof, and the handles of the nodes its reads went through. */
   readonly resolver?: NonNullable<ContentAddress['resolver']>

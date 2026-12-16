@@ -11,6 +11,7 @@ import { createPageNode, declaredNodeOf } from '../../../main/verifier/page-node
 import { ethTestSeam } from '../../../main/verifier/test-seam.js'
 import { IPFS_NODE_IDENTITY } from '../node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
+import { ipfsNodeStandIn } from './test-seam.js'
 
 /** The code the node answers: the installed row that does is the node. */
 const NODE_CODE = 'IPFS_0_1'
@@ -33,9 +34,9 @@ export const IPFS_NODE_MISSING = "Orivon's IPFS node is not installed. Add it fr
 
 export const ipfsNode = createPageNode({
   node: () => declaredNodeOf(localNodeInputs.entries(), NODE_CODE),
-  disabled: () => ethTestSeam() !== undefined && ethTestSeam()?.ipfsNode === undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
+  disabled: () => ethTestSeam() !== undefined && ipfsNodeStandIn() === undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
   missing: IPFS_NODE_MISSING,
-  standIn: () => ethTestSeam()?.ipfsNode,
+  standIn: ipfsNodeStandIn,
   holder: (principal, port) => localNodeInputs.holder(principal, port)
 })
 

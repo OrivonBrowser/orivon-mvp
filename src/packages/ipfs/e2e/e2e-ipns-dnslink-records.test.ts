@@ -147,7 +147,7 @@ it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the 
       await clickAddressBarRetrying(chrome, 'ipns://arw.example')
       const unsupported = await waitForTab(chrome, { title: 'This kind of site is not supported' }, LOAD_TIMEOUT_MS)
       check(`a name with only an Arweave value gives the unsupported page (${JSON.stringify(unsupported.info)})`, unsupported.ok)
-      const words2 = `This name points to Arweave content (its DNSLink value ${shortDnslinkValue(`/arw/${arweaveId}`)}), which this version of Orivon cannot load yet.`
+      const words2 = `This name points to an Arweave record (its DNSLink value ${shortDnslinkValue(`/arw/${arweaveId}`)}), which this version of Orivon cannot load yet.`
       const text = await pageText()
       check(`it says so in the Arweave words (${text.slice(0, 300).replaceAll('\n', ' | ')})`, text.includes(words2))
 

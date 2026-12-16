@@ -1,7 +1,7 @@
-// The protocol part of the site-info popover: how a `.eth` name or an
-// `ipfs://` address led to its content, in words, and the content evidence
+// The protocol part of the site-info popover: how a name or an address
+// led to its content, in words, and the content evidence
 // the Website level is judged from. For a page served live by the verifier,
-// or an app installed from IPFS and served from its pin.
+// or an app installed from a name or an address and served from its pin.
 
 import { contentCid } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
@@ -9,7 +9,7 @@ import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf } from '../../protocols/resolution/loaded-under.js'
 import { nameOf, readerChecks } from '../../standards/record-reading.js'
-import { HELIOS, followedVersion, rootId } from '../../protocols/resolution/records.js'
+import { followedVersion, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
@@ -45,7 +45,7 @@ export interface LoadedFrom {
   readonly row: string
   /** The source by the name the person reads it under. */
   readonly name: string
-  /** The source and what stands behind its bytes: "Orivon's IPFS node · verified". */
+  /** The source and what stands behind its bytes, as "<source> · verified". */
   readonly text: string
   /** `ok`: every byte was checked. `warn`: nothing vouches for the bytes. `danger`: they travelled in the clear. */
   readonly tone: 'ok' | 'warn' | 'danger'
@@ -87,7 +87,7 @@ export interface NameEvidence {
   /** The row of the person's name resolvers that chose the record this page loaded from; absent when no row did (an address, a pin). A row main no longer holds is named `FORGOTTEN_RESOLVER`, never left out. */
   readonly resolvedBy?: ResolverRow
   /**
-   * The rows of the Ethereum nodes whose answers the record was read from, or that a name resolver's own reads went through (each one a row of the person's node order), which hold the page to what they are rated at
+   * The rows of the chain nodes whose answers the record was read from, or that a name resolver's own reads went through (each one a row of the person's node order), which hold the page to what they are rated at
    * as the resolver's row does: a page is never shown above the level of the node that proved its name. A node main no longer holds is named `FORGOTTEN_NODE`, never left out. Absent when no node answered.
    */
   readonly provedBy?: readonly ResolverRow[]
@@ -116,9 +116,10 @@ function blockNumber (block: number): string {
   return block.toLocaleString('en-US')
 }
 
-/** What a node said about a name and how much that proves, in the words the popover and the pin share. */
-function nodeWords (node: AnsweredBy, block: number | undefined, tail = ''): string {
+/** What a node said about a name and how much that proves, in the words the popover and the pin share. A pin kept before its node was recorded (`node` undefined) reads as proven and names none. */
+function nodeWords (node: AnsweredBy | undefined, block: number | undefined, tail = ''): string {
   const at = block === undefined ? '' : ` at block ${blockNumber(block)}`
+  if (node === undefined) return `Proven${at}${tail}`
   return node.proven ? `Proven by ${node.provider}${at}${tail}` : `As ${node.provider} said${at}, not proven${tail}`
 }
 
@@ -361,18 +362,18 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
 }
 
 /**
- * `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. A pin that records a name resolver holds the page to that row's rating, read now through `heldRowOf`
+ * `address`: the origin is an address that names its content outright, whose pin records no block because none was needed. A pin that records a name resolver holds the page to that row's rating, read now through `heldRowOf`
  * (`resolvedBy`), as the live mount of the name does. A pin of content its reader followed to a version of its own (`ContentAddress.followed`) records the address's id, which names no content, so the evidence says
  * so (`CidEvidence.followed`) and the page is known by the hash of the bundle the pin kept.
  */
 export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined, heldRowOf: HeldRowOf = () => undefined, installed: InstalledRows = {}): NameEvidence {
   const term = address ? 'Address' : 'Name'
-  const node = content.answeredBy ?? HELIOS
+  const node = content.answeredBy
   // The row is read once: it is the registry as it is now, and the words and the cap must come from the same reading.
   const held = content.resolver?.row === undefined ? undefined : heldRowOf(content.resolver.row)
   const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: nameOfRecorded(content.resolver, held, nodeRowOf) }
   const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
-  const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node.proven ? undefined : node.provider
+  const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node === undefined || node.proven ? undefined : node.provider
   const kept = ' when it was kept offline'
   const said = resolver === undefined ? nodeWords(node, content.block, kept) : `${resolverWords({ provider: resolver.provider, proven: resolver.proven, block: content.block })}${kept}`
   const name = unprovenBy !== undefined

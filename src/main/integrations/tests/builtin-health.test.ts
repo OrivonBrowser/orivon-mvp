@@ -16,7 +16,6 @@ import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { HELIOS_DECLARATION, HELIOS_DECLARATION_ID, HELIOS_ORIGIN } from '../../../packages/helios/integration/declaration.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
-import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
@@ -38,6 +37,8 @@ const SWARM_ORIGIN = 'https://swarm.orivon.eth'
 const SWARM_LOAD_ROW_ID = `${SWARM_ORIGIN}#${SWARM_PROTOCOL_DECLARATION.id}@${SWARM_RECORD}`
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
+/** A row a service reports failing: the facilitator row of THORChain, one of the rows the build describes. */
+const OWN_ROW_ID = 'builtin:thorchain'
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
 const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
 /** The Ethereum node as the first start leaves it: the row added from the site of the Helios packet. */
@@ -622,12 +623,12 @@ describe('the health of a row a service reports failing', () => {
   it('reads the failure the service registered, with when it began and how many times, and a failure of one row does not fail another', () => {
     const w = world()
     const of = healthOver(w)
-    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
-    w.own.set(ETHFS_NODE_ID, failing('did not answer 3 times', 900, 3))
-    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(OWN_ROW_ID)).toEqual({ status: 'working' })
+    w.own.set(OWN_ROW_ID, failing('did not answer 3 times', 900, 3))
+    expect(of(OWN_ROW_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(BITCOIN_ROW_ID)).toEqual({ status: 'working' })
     w.own.clear()
-    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(OWN_ROW_ID)).toEqual({ status: 'working' })
   })
 })
 
