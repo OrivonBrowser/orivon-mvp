@@ -1,7 +1,7 @@
 # ADR-TBD: Every built-in service is an integration, and core holds none
 
 - **Status:** proposed, ready for the owner's acceptance
-- **Date:** 2026-12-03, rewritten to what the build holds on 2026-12-08
+- **Date:** 2026-12-03, rewritten to what the build holds on 2026-12-08, and again on 2026-12-17
 - **Type:** architecture / security
 - **Decided by:** owner (every service the browser ships leaves core, and core keeps only the logic that makes
   integrations work together browser-wide, with no code specific to one integration; an integration says whether its
@@ -62,21 +62,38 @@ through the integration host, as an installed integration of that type runs.
   `e2e/` folder and its units beside its code ([`test/README.md`](../../test/README.md) section Layout).
 - **A guard keeps core from regrowing:** `scripts/guards/integration-code.mjs` lists folders in which a core file may
   not name a service beyond a committed baseline, and the baseline only shrinks. The list holds the folders named
-  below, and a folder leaves it when its last core reader does.
+  below, a folder leaves it when its last core reader does, and the files it counts are named there too.
 
 ## What core still holds, and what moves it
 
-These are core's in this build, each planned to leave in its own work, and the guard keeps their folders listed
-until it does:
+These are core's in this build, each planned to leave in its own work. The guard's baseline lists eleven folders, each one
+service that moves as a whole, and keeps them listed until the work that moves each is done:
 
 | Still in core | Where | Moves with |
 |---|---|---|
 | The AI: model connections, the Claude Code connection, the agent | `src/builtin-agent/`, `src/main/builtin-agent/`, `src/main/standards/claude-code/`, `src/main/standards/model-providers/` | M1, M7, M8, M10, M11. The Claude Code connection waits for a way to reach a program on this computer (native messaging, not built) |
 | The Nym tunnel | `src/protocols/nym-tunnel/` | S8a (Nym as a tunnel integration), S8b (the default tunnel as the first row of the order) |
 | The payment facilitators and executors | `src/main/payments/executors/`, `src/payments/facilitators/`, `src/payments/clients/` | S11a to S11f. The THORChain and Boltz packages import their clients until then |
-| Shell pages and health that still draw some built-ins from id tables | the networks, health and marks sources of `src/main/` | S13a, S13b: every row drawn the same way, built in or added |
-| The pages of the IPFS and Swarm packages, drawn from compiled modules of the browser, and the services behind them that run in the browser's main process (the IPFS node settings and pinning service, Swarm storage, the own Swarm node) | `src/renderer/pages/package-gui/`, `src/packages/ipfs/main/`, `src/main/swarm-publish/`, `src/main/verifier/swarm-storage.ts` | The IPFS and Swarm package GUIs, drawn as an added package's page is, with the powers any package page has |
-| Libraries core's own code and the packages both import: the chains' payload codecs, decoders and screens of the Wallet System (`src/wallet/btc`, `eth`, `nostr`), and the address, reader and gateway code of the protocols (`src/protocols/ens`, `gateways`, `ipfs`, `ipfs-node`, `swarm`, `swarm-node`, `local-node`), with the publishing gate (`src/main/announce/`) | those folders | Each leaves when its last core reader does; the guard lists them with a baseline that only shrinks |
+| The chains' payload codecs, decoders and screens of the Wallet System | `src/wallet/btc/`, `src/wallet/eth/`, `src/wallet/nostr/` | The payments step, which decides them: the folders stay listed until it does |
+
+Outside those folders the guard counts the service names of every other core file, and a file may not name one more often than
+its baseline says. The baseline holds 420 files in all. Eleven of them keep names that only a later step removes:
+
+| Still named in core files | Where | Held for |
+|---|---|---|
+| Nym's route kind: the union of the kinds a route has and the tables built on it, in the verifier and its host (nine files) | `src/main/verifier/` (`host-config.ts`, `host-message-guards.ts`, `host-proxy.ts`, `load-steps-check.ts`, `node-route.ts`, `verifier-subsystem.ts`) and `src/protocols/verifier-host/` (`serve/route-of.ts`, `tunnel-routes.ts`, `tunnel-words.ts`) | S8 |
+| The payments test network's seam (one file) | `src/main/verifier/test-seam.ts` | S11 |
+| The name of the file that stores the partition salt (one file) | `src/main/verifier/verifier-store.ts` | Nothing moves it: the salt keys every partition and the route isolation secret, so renaming the file would lose the salt on every profile that has one and key both again. The file name still carries a service's name, which is why the count stays |
+
+The other 409 files are held at their counts as well; the baseline names no step for them, and a count only goes down.
+
+The marks the build bundles for its built-in rows are tables of ids and files (`src/main/integrations/builtins/mark-digests.ts`,
+`src/renderer/pages/shared/service-icon.ts`), and the Available networks popup (`src/main/networks/`) still draws a card of its
+own for Nym: shell pages that draw some built-ins by name, until S13a and S13b draw every row the same way, built in or added. The
+health source (`src/main/integrations/builtin-health.ts`) holds no service name any more.
+
+The pages of the IPFS and Swarm packages are drawn as an added package's page is, from the package's own bundle, and their services
+are the packages' own code behind two doors of core (`src/packages/ipfs/main/`, `src/packages/swarm/main/`): core holds none of them.
 
 No other service is core's, and a new service is a package from its first commit.
 
