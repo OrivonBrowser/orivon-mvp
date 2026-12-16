@@ -8,7 +8,6 @@ import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
 import { codeIconOf } from '../consent/code-grant-facts.js'
 import { budgetSettings } from '../standards/budget-rows.js'
-import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { browserCallsOf } from './browser-calls.js'
@@ -49,8 +48,8 @@ export interface DetailFactsSources {
   readonly folderName?: DetailFacts['folderName']
 }
 
-/** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
-export const providerIdOf = (entry: IntegrationEntry): string => BUILTIN_ROW_PROVIDERS[entry.id] ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
+/** The provider that answers for a row: a built-in's is the one its row names, an installed one is told apart by its row's id. */
+export const providerIdOf = (entry: IntegrationEntry): string => entry.provider ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
 
 async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined

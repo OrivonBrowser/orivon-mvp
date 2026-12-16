@@ -44,6 +44,14 @@ describe('what an integration\'s page reads of the browser', () => {
     expect(refresh).toHaveBeenCalledWith(providerIdOf(helios as never), expect.any(Number))
   })
 
+  it('answers for a built-in row by the provider its description names', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([builtIn('mine', 'crypto', 'XMR_0_1', { provider: 'builtin-mine-provider' }), builtIn('other', 'crypto', 'ABC_0_1')])
+    const [named, unnamed] = service.entries()
+    expect(providerIdOf(named as never)).toBe('builtin-mine-provider')
+    expect(providerIdOf(unnamed as never)).toBe('builtin:other')
+  })
+
   it('asks for the connection of a built-in node run in the main process under the id of the provider that answers for it', async () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     service.seedBuiltIns(networkNodeRows())

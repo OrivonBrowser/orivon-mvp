@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { move, remove, removeIntegration, setState } from '../../../integrations/registry-edit.js'
@@ -8,11 +10,13 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { loadOrderOf } from '../builtins/loading.js'
+import { PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID } from '../builtins/passwords.js'
 import { ENS_PACKET_KEY, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
+import { BUILTINS_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
 import type { MirrorSources } from '../seed-builtins.js'
 import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
 import { grantFor, installed, profile } from './support.js'
@@ -70,6 +74,25 @@ describe('seeding the built-ins', () => {
     expect(stateOf(second, NYM_ID)).toBe('off')
     expect(second.entries().find((row) => row.id === 'builtin:std-SWARM_0_1')?.order).toBe(0)
     expect(describeBuiltins(envOf())).toEqual(describeBuiltins(envOf()))
+  })
+
+  it('reads the provider of a built-in row from its source at each start: a profile saved before names it as a new one does', () => {
+    const userData = profile()
+    const first = open(userData)
+    seedBuiltins(first, envOf())
+    expect(entry(first, PASSWORDS_CRYPTO_ID)?.provider).toBe(PASSWORDS_PROVIDER_ID)
+    expect(first.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'off')).ok).toBe(true)
+    // What is saved is the person's choice for each row, so a file written before a row named its provider is the file written now.
+    const saved = readFileSync(join(userData, INTEGRATIONS_DIR, BUILTINS_FILE), 'utf8')
+    expect(saved).toContain(PASSWORDS_CRYPTO_ID)
+    expect(saved).not.toContain(PASSWORDS_PROVIDER_ID)
+
+    const restarted = open(userData)
+    expect(entry(restarted, PASSWORDS_CRYPTO_ID)?.provider).toBeUndefined()
+    seedBuiltins(restarted, envOf())
+    expect(entry(restarted, PASSWORDS_CRYPTO_ID)?.provider).toBe(PASSWORDS_PROVIDER_ID)
+    expect(stateOf(restarted, NYM_ID)).toBe('off')
+    expect(restarted.entries().filter((row) => row.provider !== undefined).map((row) => [row.id, row.provider])).toEqual([[PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID]])
   })
 
   it('survives every way a row can be removed, and a revocation-list entry turns one off at most', () => {

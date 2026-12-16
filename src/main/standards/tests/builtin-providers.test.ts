@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
-import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
-import { createConnectionLevels } from '../connection-levels.js'
+import { connectionLine, createConnectionLevels } from '../connection-levels.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -76,14 +76,14 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 describe('the connection levels Orivon gives what it ships', () => {
   it('rates no provider of this build: what the browser ships as an integration is rated by the Web3 Score provider, never by itself', () => {
     const levels = createConnectionLevels()
-    rateBuiltins(levels)
-    expect(Object.keys(BUILTIN_CONNECTION)).toEqual([])
+    const rows = describeBuiltins({ modules: OFFICIAL_MODULES })
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(levels.levelOf(row.provider ?? row.id), row.id).toBe('not rated')
     expect(levels.levelOf('builtin-gnosis')).toBe('not rated')
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
     const levels = createConnectionLevels()
-    rateBuiltins(levels)
     expect(connectionLine({ level: 2, by: 'Orivon' })).toBe('Integration L2 · Orivon')
     expect(connectionLine(levels.levelOf('someone-else'))).toBe('Integration not rated')
   })

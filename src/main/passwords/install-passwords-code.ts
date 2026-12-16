@@ -1,6 +1,6 @@
 // Gives the standards the provider of `PASSWORD_0_1`: the browser's own Crypto over the built-in vault Account. The
 // registry row of that Crypto (`../integrations/builtins/passwords.ts`) is bound to it in
-// `../standards/builtin-providers/builtin-connection.ts` and is exclusive, so it only has Default and Make default. The
+// `NewBuiltIn.provider` and is exclusive, so it only has Default and Make default. The
 // switch is the one on the `builtin:saved-passwords` Account row, read at each call: off, the code lists nothing and reveals nothing.
 import type { SubsystemContext } from '../registry.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'

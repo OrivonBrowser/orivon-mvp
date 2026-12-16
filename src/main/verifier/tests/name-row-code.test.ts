@@ -3,7 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { nameResolutionSource } from '../../integrations/tests/ens-row.test-helpers.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
-import { codeOf, mayAnswerAddress } from '../name-row-code.js'
+import { codeOf, mayAnswerAddress, providerOf } from '../name-row-code.js'
 
 const [ENS_ROW] = nameResolutionSource() as [NewBuiltIn]
 
@@ -27,6 +27,13 @@ describe('what a name resolver row provides', () => {
     expect(mayAnswerAddress(rowOf(resolver('a', ['NAMES_0_1', 'NAMES_0_3'])))).toBe(true)
     expect(mayAnswerAddress(rowOf(resolver('b', ['NAMES_0_1'])))).toBe(false)
     expect(mayAnswerAddress(rowOf(resolver('c')))).toBe(false)
+  })
+
+  it('is behind a shipped row by the provider its description names, and behind an installed row by its principal', () => {
+    expect(providerOf(rowOf(builtIn('other', 'name-resolution', '.orv', { provider: 'builtin-other' })))).toBe('builtin-other')
+    expect(providerOf(rowOf(builtIn('plain', 'name-resolution', '.orv')))).toBeUndefined()
+    const row = rowOf(resolver('a'))
+    expect(providerOf(row)).toBe(row.principal)
   })
 
   it('is never the host\'s own ENS row, and never a shipped row no provider of the build stands behind, whatever it provides', () => {
