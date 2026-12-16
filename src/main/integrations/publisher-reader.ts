@@ -1,8 +1,8 @@
 // Reads who publishes the site that offers an integration, as far as this build can tell, for the baseline an add records and the
 // comparison every later check makes (`../../integrations/publisher.ts`). A name whose namespace has a resolver that answers who controls a name
-// (`NAMES_OWNER_0_1`) is read through the person's name resolvers: the account that controls it and, when the name's default record is an IPNS key, that key,
+// (`NAMES_OWNER_0_1`) is read through the person's name resolvers: the account that controls it and, when the name's default record is a key, that key,
 // and both answers must be proven, else the read says so and is never taken for an answer. An address of a claimed scheme that is its own content (a name in the one fixed form of the claim's record type, or a key of it)
-// cannot change hands; a DNS name the claim reads through DNSLink is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
+// cannot change hands; a DNS name the claim reads through DNSLink is read for the key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
 import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
 import { dnslinkTypeOf, readDefault, readText } from '../../standards/record-reading.js'
