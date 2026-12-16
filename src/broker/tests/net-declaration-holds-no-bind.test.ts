@@ -91,6 +91,17 @@ describe('a port a listener really runs on', () => {
     expect(opened, 'nothing was opened for the refused caller').toHaveBeenCalledTimes(1)
   })
 
+  it('is taken for another principal whether or not any integration declared it, and is free beside it', async () => {
+    const broker = await world({ listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })) })
+    declare(DECLARED)
+    await broker.net.listen(X, { port: DECLARED + 20 })
+
+    const refused = await rejection(broker.net.listen(Y, { port: DECLARED + 20 }))
+
+    expect([refused.code, refused.platformCode]).toEqual(['limit', 'EADDRINUSE'])
+    expect((await broker.net.listen(Y, { port: DECLARED + 21 })).localPort, 'the port beside it').toBe(DECLARED + 21)
+  })
+
   it('reads as a real program holding the port does: the same code, words and platform code', async () => {
     const holder = createServer()
     await new Promise<void>((resolve) => { holder.listen(0, '127.0.0.1', resolve) })
