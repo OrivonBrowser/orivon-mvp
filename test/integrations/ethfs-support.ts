@@ -36,9 +36,12 @@ export function rowsOf (read: ConfirmText): Record<string, string> {
   return Object.fromEntries([...read.shellRows, ...read.payloadRows].map((row) => row.split(/: (.*)/s).slice(0, 2) as [string, string]))
 }
 
-/** Starts the call that plans the series, whose record then draws the sheet; reads the sheet, answers it, and returns what the page came to (the record, awaiting its confirmation) with the sheet as read. */
-export async function uploadWithSheet (app: ElectronApplication, where: Where, calls: readonly CodeStep[], answer: 'confirm' | 'reject'): Promise<{ run: CodeRun, read: ConfirmText }> {
-  const pending = runCode(where.server, where.view, ETHFS, calls, { groups: where.groups })
+/**
+ * Starts the call that plans the series; the wallet draws the one sheet while the call waits. Reads the sheet, answers it, and returns what the page came to with the sheet as read:
+ * on Confirm the call answers with the upload's progress, already sending; on Reject it is refused, and nothing was signed. `words` asks the run to keep the words of each refusal.
+ */
+export async function uploadWithSheet (app: ElectronApplication, where: Where, calls: readonly CodeStep[], answer: 'confirm' | 'reject', options: { readonly words?: boolean } = {}): Promise<{ run: CodeRun, read: ConfirmText }> {
+  const pending = runCode(where.server, where.view, ETHFS, calls, { groups: where.groups, ...(options.words === true ? { words: true } : {}) })
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   if (answer === 'confirm') await pressConfirm(sheet)
@@ -47,13 +50,13 @@ export async function uploadWithSheet (app: ElectronApplication, where: Where, c
   return { run: await pending, read }
 }
 
-/** Asks `uploadStatus` until the upload is no longer awaiting its confirmation or sending, and returns its last progress. */
+/** Asks `uploadStatus` until the upload is no longer sending or stopping, and returns its last progress. */
 export async function uploadEnded (where: Where, id: string, timeoutMs = 60_000): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
   let progress: any // eslint-disable-line @typescript-eslint/no-explicit-any
   const ended = await waitFor(async () => {
     const run = await runCode(where.server, where.view, ETHFS, [{ fn: 'uploadStatus', args: [id] }], { groups: where.groups })
     progress = valueOf(run, 0)
-    return progress?.state !== undefined && progress.state !== 'sending' && progress.state !== 'awaiting-confirmation' && progress.state !== 'stopping'
+    return progress?.state !== undefined && progress.state !== 'sending' && progress.state !== 'stopping'
   }, timeoutMs)
   expect(ended, 'the upload ends').toBe(true)
   return progress

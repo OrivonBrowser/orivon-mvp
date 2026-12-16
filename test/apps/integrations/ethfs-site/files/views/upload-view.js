@@ -14,8 +14,19 @@ import { addressOf } from '../target.js'
 
 const CANCELLED_UNSENT = 'You did not confirm, so nothing was sent.'
 const STORING_UNAVAILABLE = "Storing did not start. Either no Ethereum node can be asked, or the EthFS answering here is this site's own copy, which only reads; storing needs the EthFS built into Orivon."
+const STORING_REFUSED = 'Storing did not start: '
 const STORING_BUSY = 'Storing did not start. This account is busy with another upload: one being confirmed or sent, or one you stopped whose last transaction is still to be mined, which can take several minutes. Or this page has too many uploads kept. Try again when it ends.'
 const STOPPING = 'You stopped this upload, but a transaction already sent may still be mined. Upload stays off until it is, because the next upload would use the same transaction number.'
+
+/**
+ * What a store that was refused before anything was signed or sent is told as: the words of the integration that was asked (`<its name>: you did not confirm it, so nothing was signed or sent`),
+ * which say why storing did not start better than a guess; null when the browser gave no such words.
+ * @param {unknown} error
+ */
+function unsentWords (error) {
+  const message = error instanceof Error ? error.message : ''
+  return /nothing was (signed|sent)/.test(message) ? `${STORING_REFUSED}${message}.` : null
+}
 
 /**
  * @param {HTMLElement} root
@@ -204,7 +215,7 @@ export function uploadView (root, app) {
       await follow(handle, started, keep)
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? /** @type {any} */ (error).code : undefined
-      const text = code === 'denied' ? CANCELLED_UNSENT : code === 'unavailable' ? STORING_UNAVAILABLE : code === 'limit' ? STORING_BUSY : describeError(error)
+      const text = code === 'denied' ? CANCELLED_UNSENT : code === 'unavailable' ? (unsentWords(error) ?? STORING_UNAVAILABLE) : code === 'limit' ? STORING_BUSY : describeError(error)
       fill(progress, el('p', { class: 'problem', role: 'alert', text }))
     } finally {
       busy = false

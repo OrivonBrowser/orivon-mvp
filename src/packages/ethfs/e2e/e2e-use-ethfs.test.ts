@@ -120,14 +120,17 @@ it('[app:ethfs-0-1-uploads-a-folder-after-one-confirmation] shows the whole seri
   const { run, read } = await uploadWithSheet(app, where, [{ fn: 'uploadFolder', args: ['site', files] }], 'confirm')
   const progress = valueOf(run, 0)
   expect(steps(run)[0]).toMatchObject({ ok: true })
-  // The call answered once the series was planned; the sheet was asked by the record it made.
-  expect(progress.state).toBe('awaiting-confirmation')
+  // The call answers once the person confirmed the series: the wallet has begun to send it (or, on a chain this quick, has sent all of it).
+  expect(['sending', 'done']).toContain(progress.state)
   expect(progress.files.map((file: { filename: string }) => file.filename)).toEqual(['site/index.html', 'site/css/app.css', 'site/css/.ethfs-folder.json', 'site/.ethfs-folder.json'])
   const total = progress.steps.length
 
   // One sheet for the series, with its totals read from the transactions to be signed.
   expect(read.headline).toBe(`Store 4 files on EthFS with ${String(total)} transactions`)
-  expect(read.confirm).toContain('Sign all')
+  expect(read.confirm).toContain('Sign and send')
+  // The wallet draws it: the integration that stores is named, and the site it stores for is named beside it.
+  expect(read.asker).toContain('ethfs.orivon.eth')
+  expect(read.onBehalfOf).toBe(`for ${where.server.origin}`)
   const rows = rowsOf(read)
   expect(rows['Files']).toContain('site/index.html')
   expect(rows['Transactions']).toBe(`${String(total)} (${String(total - 4)} data, 4 files)`)
@@ -173,13 +176,11 @@ it('[app:ethfs-0-1-uploads-a-folder-after-one-confirmation] shows the whole seri
 it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when the person rejects, asks nothing for what the chain already holds, refuses a second upload from the account while one is sent, and stops sending what is cancelled', async () => {
   const where = await site('ethfs-refusal', ['read', 'write'])
   const before = ethfs.sent.length
-  const rejected = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['rejected/a.txt', encode('never stored')] }, { fn: 'pointerOf', args: ['rejected/a.txt'] }], 'reject')
-  expect(steps(rejected.run)[0]).toMatchObject({ ok: true })
+  const rejected = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['rejected/a.txt', encode('never stored')] }, { fn: 'pointerOf', args: ['rejected/a.txt'] }], 'reject', { words: true })
+  // Rejecting the one sheet refuses the call, in words that say nothing was signed or sent: no upload exists to ask about, and nothing is held.
+  expect(steps(rejected.run)[0]).toMatchObject({ ok: false, code: 'unavailable', message: expect.stringContaining('nothing was signed or sent') })
   expect(steps(rejected.run)[1]).toMatchObject({ ok: true, value: null })
   expect(rejected.read.headline).toMatch(/^Store 1 file on EthFS with 2 transactions$/)
-  const declined = await uploadEnded(where, valueOf(rejected.run, 0).id)
-  expect(declined.state).toBe('cancelled')
-  expect(declined.steps.map((step: { state: string }) => step.state)).toEqual(['skipped', 'skipped'])
   expect(ethfs.sent.length).toBe(before)
 
   // A file the chain already holds (the bytes of a mainnet file under its own name) is nothing to sign: no sheet.
