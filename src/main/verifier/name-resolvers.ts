@@ -1,5 +1,5 @@
 // The rows of the groups of name resolvers, as the verifier host is told of them: every group in the person's order, each row an installed resolver, the host's
-// own (Orivon's ENS) or the built-in engine, with its state. A row of a group is never left out: one main cannot map to a provider that answers a names code is
+// own (Orivon's name service) or the built-in engine, with its state. A row of a group is never left out: one main cannot map to a provider that answers a names code is
 // sent as a row that fails when asked, in its place. The host never learns a provider's id: it is handed a short handle for each resolver, and main maps a handle
 // back only for the list it last sent (`code-call-answerer.ts`), and only for a row that is on.
 

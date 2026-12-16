@@ -8,7 +8,7 @@ export const GUEST_DATA_DIR = '/data'
 export interface NodeIdentity {
   /** The resources folder and the manifest's name (`resources/<name>/<name>.json`), and the key a kind is found by. */
   readonly name: string
-  /** How a sentence names it after "the": `Swarm node`. */
+  /** How a sentence names it after "the": `Example node`. */
   readonly noun: string
 }
 

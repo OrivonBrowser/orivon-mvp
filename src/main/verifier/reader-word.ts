@@ -1,4 +1,4 @@
-// What a read by address tells an app about the bytes it returns. The host checks no IPFS or Swarm block itself, so the reader that serves the
+// What a read by address tells an app about the bytes it returns. The host checks no block or chunk itself, so the reader that serves the
 // record type (one whose protocol declares the type its identity) is the check (`ServedFrom.checkedBy`), and what the Web3 Score providers rate it at limits what the word is worth. A page shows that rating as a cap on
 // its level; a read by address carries no level, so the rating decides the one yes or no it gives (`checked` of `orivon.fetch`, the content a record's `fetch` returns), under the rule
 // `readerWordCounts` states (ADR-TBD a protocol's report of an identity is believed up to its own level). Tied to the main process through the providers' ratings it is handed.

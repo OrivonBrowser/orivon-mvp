@@ -60,7 +60,7 @@ reached from the page by [`chain-use.ts`](../integration/chain-use.ts), which ca
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
-[`../../../protocols/local-node/chain-limits.ts`](../../../protocols/local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
+[`../node/chain-limits.ts`](../node/chain-limits.ts) (the request text, at most 266,240 characters, the data, at most 131,072 bytes, and a filter's 32 addresses and 4 topics: the standard's own bounds and a little room, *provisional*) answers `invalid` before a call is made of it.
 
 **A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
