@@ -43,6 +43,16 @@ describe('what the node keeps of an upload', () => {
     expect(keep.get(OWNER, 'nothing')?.nothingToSend).toEqual({ chainId: 1 })
   })
 
+  it('answers the status of a plan the person did not confirm from its own record, which keeps the steps it would have taken', () => {
+    const keep = createUploadKeep(createMemoryStorage())
+    keep.keep('declined', { ...upload(), declined: { chainId: 1 } })
+    const record = keep.get(OWNER, 'declined')
+    expect(record?.declined).toEqual({ chainId: 1 })
+    expect(record?.nothingToSend).toBeUndefined()
+    expect(record?.steps).toEqual(STEPS)
+    expect(keep.get('space-of-another-site', 'declined')).toBeUndefined()
+  })
+
   it('replaces the record of an id kept again, and forgets one on request, the id of no record included', () => {
     const storage = createMemoryStorage()
     const keep = createUploadKeep(storage)

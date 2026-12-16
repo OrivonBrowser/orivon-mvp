@@ -247,9 +247,7 @@ it('sends nothing when the person rejects, and does not offer a name another fil
   await pressReject(sheet)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
   await view.waitForSelector('.progress .problem', { timeout: 20_000 })
-  // Rejecting refuses the call, in the words of the integration that was asked: nothing was signed, and no upload exists to follow.
-  expect(await textOf('.progress .problem')).toMatch(/^Storing did not start: .*you did not confirm it, so nothing was signed or sent\.$/)
-  expect(await view.locator('#upload-state').count()).toBe(0)
+  expect(await textOf('.progress .problem')).toBe('You did not confirm, so nothing was sent.')
   expect(ethfs.sent.length).toBe(before)
 
   // The name snake.svg is the mainnet file's for good: a page offering other bytes under it says so and asks the browser for no sheet.

@@ -572,9 +572,10 @@ that tunnel.
   `uploadFolder` plan everything first and hand the plan to the wallet, which draws ONE sheet for the whole plan on the tab that asked, naming the
   integration beside the site, and answers once the person confirmed it. The call then answers the progress, with a step for each transaction
   (`sending`), or `nothing-to-send` at once, with no sheet, when the chain holds it all. The wallet signs exactly the transactions the sheet showed and
-  sends them in the background, each after the one before was mined; a rejection or a closed sheet signs nothing, and the site is told that the upload
-  sent nothing (`unavailable`, with words that say so). One account holds one plan at a time, from its sheet to its last transaction, because a plan takes the
-  account's next nonces: the wallet refuses another from that address with `limit` before any sheet. A cancel that finds a transaction handed to the node or
+  sends them in the background, each after the one before was mined; a rejection signs nothing and answers the upload `cancelled`, every step `skipped`; a closed sheet or a wallet that cannot sign
+  signs nothing, and the site is told that the upload sent nothing (`unavailable`, with words that say so). One account holds one plan or series at a time, from its call
+  to its last transaction, the wait for the person's answer included, because a plan takes the account's next nonces: the wallet refuses another from that address with `limit`
+  before any sheet. A cancel that finds a transaction handed to the node or
   sent leaves the upload `stopping`, with the account still held, until that transaction is mined or its wait ends, and then `cancelled`.
   `uploadStatus` and `uploadCancel` answer to the caller and the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. The state of an upload is the wallet's, in memory: a quit loses the record, not what was sent. The node keeps only the files each upload stores, in the page's own storage.

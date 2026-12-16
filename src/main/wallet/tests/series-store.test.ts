@@ -295,6 +295,29 @@ describe('an address a series holds', () => {
   })
 })
 
+describe('an address a call has taken before it starts', () => {
+  it('is taken by one call at a time, in any case of the address, and is let go by the call\'s own release alone, which is safe to call twice', () => {
+    const { store } = rig()
+    const first = store.reserve(SIGNER)
+    expect(first).toBeTypeOf('function')
+    expect(store.reserve(SIGNER.toUpperCase().replace('0X', '0x'))).toBeUndefined()
+    expect(store.reserve('0x1111111111111111111111111111111111111111')).toBeTypeOf('function')
+    first?.()
+    const second = store.reserve(SIGNER)
+    expect(second).toBeTypeOf('function')
+    first?.()
+    expect(store.reserve(SIGNER)).toBeUndefined()
+    second?.()
+    expect(store.reserve(SIGNER)).toBeTypeOf('function')
+  })
+
+  it('is not a series that holds the address: only a series that sends does', () => {
+    const { store } = rig()
+    store.reserve(SIGNER)
+    expect(store.holds(SIGNER)).toBe(false)
+  })
+})
+
 describe('a record that cannot start', () => {
   it('lets every signed transaction go when the numbers it was given disagree, and starts nothing', async () => {
     const { start, told, sent, store } = rig()

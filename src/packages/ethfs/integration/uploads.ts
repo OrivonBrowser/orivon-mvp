@@ -1,7 +1,7 @@
 // What the node keeps of the uploads it started: for each plan the wallet is sending, the files it stores and what each of its steps is, in the page's own storage, so a status asked
 // after the page slept still names the files. The wallet keeps the rest (the signing, the sending, the state of each step) and answers it to the caller that asked and the site it works for;
 // this record is read only once the wallet has answered, so it is never a way to learn another site's upload. A record ends with the wallet's: the wallet forgets a plan an hour after it
-// ended, and the first status that finds it gone drops the record too. A store of nothing new (the chain already holds every file) has no plan, so its record is the whole answer.
+// ended, and the first status that finds it gone drops the record too. A store of nothing new (the chain already holds every file), and a plan the person did not confirm, have no plan, so their record is the whole answer.
 
 export type StepKind = 'chunk' | 'file' | 'manifest'
 
@@ -19,6 +19,8 @@ export interface KeptUpload {
   readonly steps: readonly { readonly kind: StepKind, readonly pointer: string }[]
   /** Set for a store that had nothing to send: there is no plan, and this record answers its status. */
   readonly nothingToSend?: { readonly chainId: number }
+  /** Set for a plan the person did not confirm: nothing was signed or sent, there is no plan, and this record answers its status as an upload cancelled with every step skipped. */
+  readonly declined?: { readonly chainId: number }
   readonly savedAt: number
 }
 

@@ -175,13 +175,17 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
     return handle as Record<string, (...args: unknown[]) => Promise<unknown>>
   }
 
-  /** What a refusal of the wallet's `sendPlan` is told as, in words that say whether anything was signed or sent: nothing was, except for a timeout, which does not say. */
-  function unsigned (error: unknown): Error {
+  /** The code and the words of a refusal of the wallet's `sendPlan`; the log has both. */
+  function refusalOf (error: unknown): { readonly code: string | undefined, readonly said: string } {
     const code = codeOf(error)
     const said = typeof (error as { message?: unknown } | null)?.message === 'string' ? String((error as { message: string }).message).slice(0, 200) : ''
     log(`ethfs: the wallet's plan was not taken (${code ?? 'no code'}): ${said}`)
+    return { code, said }
+  }
+
+  /** What a refusal of the wallet's `sendPlan` is told as, in words that say whether anything was signed or sent: nothing was, except for a timeout, which does not say. */
+  function unsigned (code: string | undefined, said: string): Error {
     switch (code) {
-      case 'denied':
       case 'closed': return surface.unsent('you did not confirm it, so nothing was signed or sent')
       case 'limit': return surface.limit(said, 'an earlier upload or request on this account has not ended: try again once it has')
       case 'timeout': return surface.unavailable('your wallet did not answer: the upload may or may not have started')
@@ -198,6 +202,15 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
       steps: kept.steps.map((step, at) => ({ kind: step.kind, pointer: step.pointer, hash: plan.steps[at]?.hash ?? null, state: plan.steps[at]?.state ?? 'waiting', error: plan.steps[at]?.error ?? null }))
     }
   }
+
+  /** What a plan the person did not confirm is answered as: the upload cancelled and every step skipped, which its status answers too, since nothing was signed or sent. */
+  const declinedProgress = (id: string, chainId: number, kept: { readonly files: readonly UploadFile[], readonly steps: ReadonlyArray<{ readonly kind: StepKind, readonly pointer: string }> }): UploadProgress => ({
+    id,
+    state: 'cancelled',
+    chainId,
+    files: kept.files,
+    steps: kept.steps.map((step) => ({ kind: step.kind, pointer: step.pointer, hash: null, state: 'skipped', error: null }))
+  })
 
   /** The plan, once made: the wallet is asked for it, and answers once the person confirmed it. */
   async function store (context: IntegrationCallContext, chainId: number, files: readonly UploadFile[], transactions: readonly PlannedTransaction[], manifests: ReadonlySet<string>, single: boolean): Promise<UploadProgress> {
@@ -219,25 +232,37 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
       plan = await wallet['sendPlan']?.({ chainId, steps: transactions.map(planStep) }) as PlanProgress
     } catch (error) {
       if (context.signal.aborted) throw error
-      throw unsigned(error)
+      const { code, said } = refusalOf(error)
+      // The person's no is an answer and not a failure: the site reads it from the state, as it reads a plan the person stopped.
+      if (code === 'denied') {
+        const id = globalThis.crypto.randomUUID()
+        keep.keep(id, { owner, files, steps, declined: { chainId } })
+        return declinedProgress(id, chainId, { files, steps })
+      }
+      throw unsigned(code, said)
     }
     if (typeof plan?.id !== 'string' || !Array.isArray(plan.steps)) throw surface.unavailable('your wallet answered the plan in a form this node does not know')
     keep.keep(plan.id, { owner, files, steps })
     return progressOf({ files, steps }, plan)
   }
 
-  /** An integration working for a site is not let store: the sheet would name the site and drop the integration that asked. */
-  function mustServeSite (context: IntegrationCallContext): void {
+  /**
+   * An integration working for a site is not let store, read or stop the site's uploads: the sheet would name the site and drop the integration that asked, and the wallet answers
+   * a plan to the pair of the caller and the site whatever integration sits between them.
+   */
+  function mustServeSite (context: IntegrationCallContext, doing: string): void {
     if (context.depth > 1) {
-      log('ethfs: an upload was asked from inside another integration\'s call; refused')
-      throw surface.refusal('an integration cannot store files on a site\'s behalf', 'an integration cannot store files on a site\'s behalf')
+      log(`ethfs: an integration inside another integration's call asked to ${doing}; refused`)
+      throw surface.refusal(`an integration cannot ${doing}`, `an integration cannot ${doing}`)
     }
   }
+  const STORE_FOR_SITE = 'store files on a site\'s behalf'
+  const ASK_AFTER_SITE = 'read or stop a site\'s uploads'
 
   async function uploadFile (context: IntegrationCallContext, args: readonly unknown[]): Promise<UploadProgress> {
     const [filename, content, given] = args as [string, Uint8Array, { readonly type?: string, readonly license?: string, readonly gzip?: boolean } | undefined]
     checkFilename(filename)
-    mustServeSite(context)
+    mustServeSite(context, STORE_FOR_SITE)
     if (given?.gzip !== true && uploaderEncoding(filename).gzip) throw new EthfsRefused('bad-name', `${filename} ends in .gz, so it would be read back as gzip, which this file is not stored as: pick another name, or let Orivon compress it (gzip) and add the .gz itself`)
     const upload = encodeUpload(content, filename, { ...(given?.gzip === true ? { gzip: true } : {}), ...(given?.type === undefined ? {} : { type: given.type }), ...(given?.license === undefined ? {} : { license: given.license }) })
     const { reader, block, id: chainId } = await reading(context)
@@ -247,7 +272,7 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
 
   async function uploadFolder (context: IntegrationCallContext, args: readonly unknown[]): Promise<UploadProgress> {
     const [prefix, given] = args as [string, ReadonlyArray<{ readonly path: string, readonly bytes: Uint8Array, readonly type?: string }>]
-    mustServeSite(context)
+    mustServeSite(context, STORE_FOR_SITE)
     const zipped = given.find((file) => uploaderEncoding(file.path).gzip)
     if (zipped !== undefined) throw new EthfsRefused('bad-name', `${zipped.path} ends in .gz, so it would be read back as gzip, and a folder is stored without compression: rename it`)
     const files = given.map((file) => {
@@ -262,9 +287,11 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
   }
 
   async function uploadStatus (context: IntegrationCallContext, id: string): Promise<UploadProgress> {
+    mustServeSite(context, ASK_AFTER_SITE)
     const owner = context.partition ?? ''
     const kept = keep.get(owner, id)
     if (kept?.nothingToSend !== undefined) return { id, state: 'nothing-to-send', chainId: kept.nothingToSend.chainId, files: kept.files, steps: [] }
+    if (kept?.declined !== undefined) return declinedProgress(id, kept.declined.chainId, kept)
     const plan = await (await planOf(context))['planStatus']?.(id) as PlanProgress | null | undefined
     if (plan === null || plan === undefined) {
       // Only the owner's own record goes with the wallet's: an id asked by another space forgets nothing.
@@ -275,9 +302,10 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
   }
 
   async function uploadCancel (context: IntegrationCallContext, id: string): Promise<boolean> {
+    mustServeSite(context, ASK_AFTER_SITE)
     const owner = context.partition ?? ''
     const kept = keep.get(owner, id)
-    if (kept?.nothingToSend !== undefined) return false
+    if (kept?.nothingToSend !== undefined || kept?.declined !== undefined) return false
     const wallet = await planOf(context)
     if (await wallet['planStatus']?.(id) === null) {
       if (kept !== undefined) keep.forget(id)

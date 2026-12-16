@@ -9,12 +9,12 @@ import type { ProviderContext, ServedParties } from '../standards/standard-route
 import { rootOf } from './asking-place.js'
 import { activeCrypto } from './active-crypto.js'
 import type { WalletProvidersDeps } from './code-providers.js'
-import { ownerOf } from './series-call.js'
+import { ownerOf, takeAddress } from './series-call.js'
 import { MAX_KEPT_PER_OWNER, seriesWireOver } from './series-store.js'
 import type { SeriesProgress } from './series-store.js'
 import { memoized } from './sign-plan.js'
 import { signStoragePlan } from './sign-storage.js'
-import { addressInTheWay, placeTransaction, placingOf } from './site-transaction.js'
+import { placeTransaction, placingOf } from './site-transaction.js'
 import { openSession } from './wallet-session.js'
 
 const CODE = 'ETH_0_1'
@@ -37,34 +37,38 @@ async function startPlan (deps: WalletProvidersDeps, context: ProviderContext, p
   const crypto = activeCrypto(deps.cryptos, CODE, context)
   const session = await openSession(deps, crypto, CODE, context, 'key', { forSite: true })
   // One series or plan at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
-  if (store.holds(session.text)) throw addressInTheWay()
-  const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-  const signed = await signStoragePlan(deps.flow, { session, context, crypto, ask: asked, place })
-  const wire = deps.reads.series(parties)
-  // The grant is read here and not before, once every signature is made: one that cannot be read is not held, so the plan stops at its first step rather than send for a caller that may have lost it.
-  const watch = deps.seriesGrants?.(parties.caller, rootOf(parties), GROUP) ?? null
+  const release = takeAddress(store, session.text)
   try {
-    return store.start(owner, {
-      chainId: signed.chainId,
-      site: rootOf(parties),
-      signer: signed.signer,
-      nonces: signed.nonces,
-      bytes: signed.bytes,
-      wire: seriesWireOver(wire),
-      granted: async () => watch?.stands() === true,
-      release: () => { watch?.release() },
-      // A data contract another transaction created meanwhile reverts the step that creates it, and the content is there all the same: the step counts as mined.
-      afterReceipt: async (at, _receipt, signal) => {
-        const pointer = signed.pointers[at]
-        if (pointer === null || pointer === undefined) return false
-        const code = await wire.read('getCode', [pointer, 'latest'], signal)
-        return code instanceof Uint8Array && code.length > 0
-      }
-    })
-  } catch (error) {
-    watch?.release()
-    for (const each of signed.placed) each.unsigned()
-    throw error
+    const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
+    const signed = await signStoragePlan(deps.flow, { session, context, crypto, ask: asked, place })
+    const wire = deps.reads.series(parties)
+    // The grant is read here and not before, once every signature is made: one that cannot be read is not held, so the plan stops at its first step rather than send for a caller that may have lost it.
+    const watch = deps.seriesGrants?.(parties.caller, rootOf(parties), GROUP) ?? null
+    try {
+      return store.start(owner, {
+        chainId: signed.chainId,
+        site: rootOf(parties),
+        signer: signed.signer,
+        nonces: signed.nonces,
+        bytes: signed.bytes,
+        wire: seriesWireOver(wire),
+        granted: async () => watch?.stands() === true,
+        release: () => { watch?.release() },
+        // A data contract another transaction created meanwhile reverts the step that creates it, and the content is there all the same: the step counts as mined.
+        afterReceipt: async (at, _receipt, signal) => {
+          const pointer = signed.pointers[at]
+          if (pointer === null || pointer === undefined) return false
+          const code = await wire.read('getCode', [pointer, 'latest'], signal)
+          return code instanceof Uint8Array && code.length > 0
+        }
+      })
+    } catch (error) {
+      watch?.release()
+      for (const each of signed.placed) each.unsigned()
+      throw error
+    }
+  } finally {
+    release()
   }
 }
 
