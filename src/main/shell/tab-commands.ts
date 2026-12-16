@@ -14,7 +14,7 @@ type Strip = { readonly tabs: ReadonlyArray<Pick<TabState, 'id' | 'pinned' | 'sp
 type MenuStrip = { readonly tabs: ReadonlyArray<Pick<TabState, 'id' | 'pinned' | 'splitWith' | 'muted' | 'isNewTab' | 'isInternal'>> }
 
 /** Where the tab, with the one it is joined to, ends: the last place either holds in the strip. */
-export function endOf (state: Strip, id: string): number {
+function endOf (state: Strip, id: string): number {
   const tab = state.tabs.find((candidate) => candidate.id === id)
   const partner = tab?.splitWith ?? null
   return Math.max(state.tabs.findIndex((candidate) => candidate.id === id), partner === null ? -1 : state.tabs.findIndex((candidate) => candidate.id === partner))

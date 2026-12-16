@@ -117,6 +117,10 @@ describe('the IPFS row serving a kept copy', () => {
     // A policy the browser enforces beside its own, so the copy's page reaches nothing by fetch, XHR, a socket, a beacon or a form.
     expect(KEPT_CSP).toContain("connect-src 'none'")
     expect(KEPT_CSP).toContain("form-action 'none'")
+    // No plugin, no framing by another origin, and no source that names another host or any host.
+    expect(KEPT_CSP).toContain("object-src 'none'")
+    expect(KEPT_CSP).toContain("frame-ancestors 'self'")
+    expect(KEPT_CSP).not.toMatch(/https?:|wss?:|\*/)
     expect(KEPT_PERMISSIONS).toMatch(/camera=\(\)/)
     expect(KEPT_PERMISSIONS).not.toMatch(/=\(self\)|=\*/)
     for (const answer of answers) {
