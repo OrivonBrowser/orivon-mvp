@@ -81,7 +81,7 @@ export const ETHFS_NODE_DECLARATION: NetworkNodeIntegration = {
 
 /** How the package is described on its card. */
 export const ETHFS_PACKAGE_INFO: PackageInfo = {
-  summary: 'Opens eth:// addresses and names that point to a file kept on Ethereum, each byte checked against its address, and reads and stores files there for the sites that ask.',
+  summary: 'Opens eth:// files kept on Ethereum, each byte checked against its address, and reads and stores files there for sites.',
   picture: ETHFS_ICON_PATH
 }
 
