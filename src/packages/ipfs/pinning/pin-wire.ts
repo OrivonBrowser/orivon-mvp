@@ -2,7 +2,7 @@
 // the request and nowhere else, and no word the person is shown comes from the service's text except a plain error code and the detail of a failed pin,
 // which is cut to plain text first. Pure over the `fetch` it is given.
 
-import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { canonicalCid } from '../library/names.js'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 

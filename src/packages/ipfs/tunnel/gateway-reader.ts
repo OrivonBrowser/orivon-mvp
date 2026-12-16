@@ -2,10 +2,10 @@
 // cannot change it. The reads go over the page's own `fetch`, which the browser holds to the gateways its declaration names and sends by the route of the instance that runs it.
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/resolution/dnslink.js'
-import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
-import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
-import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
-import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
+import { createIpfsGatherer } from '../library/gatherer.js'
+import type { IpfsGatherer } from '../library/gatherer.js'
+import type { IpfsLimits } from '../library/limits.js'
+import { memorySequenceStore } from '../library/ipns.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { GATEWAYS } from '../integration/declaration.js'
 

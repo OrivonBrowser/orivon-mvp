@@ -4,14 +4,14 @@
 // under its id (`IntegrationCallContext.siteId`): the keys the node made for it stay in reach across a Clear, and a call that carries no id has no keys to make or list. Only a folder in the caller's own space is
 // announced or named, and anything else is as unknown as one never imported.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
-import { reachOf } from '../../../protocols/ipfs-node/reach.js'
-import type { NodeReach, Reach } from '../../../protocols/ipfs-node/reach.js'
+import { reachOf } from './reach.js'
+import type { NodeReach, Reach } from './reach.js'
 import { KEY_LABEL, MAX_KEYS, MAX_NAME_LIFETIME_SECONDS, NAME_LIFETIME_DEFAULT_SECONDS } from '../integration/keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPublished } from '../integration/keep-protocol.js'
 import { NO_WAY_WORDS, PAUSED_WORDS, keepWordsOf, lacksWords } from '../integration/keep-words.js'
 import { MAX_PEER_ADDRESS } from '../integration/keep-protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
+import type { MappingState } from './reach.js'
 import { unsentOf } from './keep.js'
 import type { Keeps } from './keep.js'
 import type { PublishOps } from './publish.js'

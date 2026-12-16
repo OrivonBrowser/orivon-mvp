@@ -5,7 +5,7 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { toHex } from 'viem'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { NAMES_RESOLVE_FN } from '../protocol.js'
 import { startHost } from '../service.js'

@@ -2,7 +2,7 @@
 // in being reached, how many names sites keep put again, what the node last said it holds, and how many ended sites and retired spaces the page has yet to let go of. Counts and closed words only. `counting` wraps an implementation so that each of its calls in a group is counted once, as it ends, and the
 // reporter says the counts at its next look.
 import type { IntegrationImplementation } from '../../../contracts/index.js'
-import type { Reach } from '../../../protocols/ipfs-node/reach.js'
+import type { Reach } from './reach.js'
 import { PUBLISH_GROUPS, READ_GROUPS, groupReportOf, pageLoad, readEndingOf, readReportOf, stateReportOf } from '../publish-report.js'
 import type { KeyWord, PublishGroup, PublishOutcome, PublishReport, ReachWord, ReadEnding, ReadGroup, ReasonWord } from '../publish-report.js'
 

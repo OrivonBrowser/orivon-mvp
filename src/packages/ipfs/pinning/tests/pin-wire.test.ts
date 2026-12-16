@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalCid } from '../../../../protocols/ipfs/names.js'
+import { canonicalCid } from '../../library/names.js'
 import { createPinWire, madeByOrivon, MAX_ANSWER_BYTES, MAX_NAME, pinNameOf } from '../pin-wire.js'
 import type { Fetch } from '../pin-wire.js'
 

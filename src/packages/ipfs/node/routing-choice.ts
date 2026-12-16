@@ -9,7 +9,7 @@
 // A read that fails while the node runs is read as off, as at a start: a node that started with the lookup services on is started again without them, so a switch turned off that
 // cannot be read never leaves the lookup services asked; a node already without them stays as it is.
 import { OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
-import { routingOptions } from '../../../protocols/ipfs-node/protocol.js'
+import { routingOptions } from './protocol.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 
 /** How the page asks its own host: the page's `fetch` over a path of its own origin. */

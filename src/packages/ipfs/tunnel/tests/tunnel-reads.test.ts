@@ -5,7 +5,7 @@ import type { IntegrationCallContext, Pattern } from '../../../../contracts/inde
 import { checkRoutedConnect } from '../../../../broker/policy/connect-routed.js'
 import { parseManifest } from '../../../../loader/manifest/manifest.js'
 import type { Fetch } from '../../../../protocols/gateways/gateways.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { GATEWAYS, IPFS_DECLARATION } from '../../integration/declaration.js'
 import { ipfsManifest } from '../../manifest.js'
 import { IPFS_NODE_DECLARATION } from '../../node/declaration.js'

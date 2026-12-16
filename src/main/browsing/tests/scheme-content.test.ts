@@ -9,7 +9,7 @@ import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { referenceCid } from '../../../packages/swarm/library/reference.js'
-import { canonicalKey } from '../../../protocols/ipfs/names.js'
+import { canonicalKey } from '../../../packages/ipfs/library/names.js'
 
 const PAGE = 'https://asking.example'
 const CID_V1 = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'

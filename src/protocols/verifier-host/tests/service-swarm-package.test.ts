@@ -2,7 +2,7 @@
 // integration channel would, and the host serves, orders and reports what it mounted. Nothing here reaches a network.
 import { request } from 'node:https'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { ROW_HANDLE, CLAIM_HANDLE, SWARM_ROW_ID, swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'

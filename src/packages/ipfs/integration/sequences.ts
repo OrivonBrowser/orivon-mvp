@@ -1,6 +1,6 @@
 // The newest IPNS record sequence seen of each key, kept in the page's own storage so a record older than one already seen is never taken after a restart. A key is a name a person read, not a site's,
 // so the list is dropped as a whole when the person clears cached data.
-import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
+import type { SequenceStore } from '../library/ipns.js'
 
 const KEY = 'ipns-sequences'
 /** The keys remembered: the oldest are forgotten past it. */

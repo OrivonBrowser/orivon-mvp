@@ -10,7 +10,7 @@ import { createFixtureNetwork, startFixtureGateway } from '../../../../../test/a
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { codePartition } from '../../../../main/verifier/code-partitions.js'
 import { siteIdOf } from '../../../../main/verifier/site-ids.js'
-import { KEYS_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
+import { KEYS_HEADER } from '../protocol.js'
 import { NO_WAY_WORDS, PAUSED_WORDS } from '../../integration/keep-words.js'
 import { keyScopeOf } from '../../../../protocols/verifier-host/partition-key.js'
 import { createAnnounced } from '../announce.js'

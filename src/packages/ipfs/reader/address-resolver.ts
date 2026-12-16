@@ -4,9 +4,9 @@
 import { MAX_ADDRESS_NAME } from '../../../protocols/address.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
-import { parseContentPath } from '../../../protocols/ipfs/names.js'
-import type { PathTarget } from '../../../protocols/ipfs/names.js'
-import { pointerOfTarget } from '../../../protocols/ipfs/pointers.js'
+import { parseContentPath } from '../library/names.js'
+import type { PathTarget } from '../library/names.js'
+import { pointerOfTarget } from '../library/pointers.js'
 
 export type AddressScheme = 'ipfs' | 'ipns'
 

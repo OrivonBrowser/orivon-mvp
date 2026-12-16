@@ -1,8 +1,8 @@
 // The reader a keep's read-back goes through: the node has just said it stored the bytes, so a block it does not give ends the read at once, where a read of a site's code is patient with a node
 // asked for something the person kept (`LOCAL_NODE_BLOCK_RETRY`, a wait of about half a minute).
 import { describe, expect, it } from 'vitest'
-import { LOCAL_NODE_BLOCK_RETRY } from '../../../../protocols/ipfs/gatherer.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { LOCAL_NODE_BLOCK_RETRY } from '../../library/gatherer.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import { READ_BACK_LIMITS, createReadBackReader } from '../node-reader.js'
 import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'

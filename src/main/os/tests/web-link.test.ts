@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { canonicalCid } from '../../../packages/ipfs/library/names.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'

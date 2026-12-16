@@ -3,10 +3,10 @@
 // call's `siteId` as it is: it does not change when cached data is cleared, so the keys the node holds already stay in reach). The node refuses a root or a key the space or the id does not hold. This page trusts the node
 // for announcing and for nothing else: it checks the shape of every answer, and a node that does not advertise `provide`, or `ipns` and `sealed-keys` for a key, answers `unavailable`. Also here is what the page asks of the
 // node itself, which no site can ask: what it holds, and the removal of a key.
-import { publicAddresses } from '../../../protocols/ipfs-node/dialable-addresses.js'
-import { PUNCH_STATES } from '../../../protocols/ipfs-node/reach.js'
-import type { PunchState } from '../../../protocols/ipfs-node/reach.js'
-import { KEYS_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import { publicAddresses } from './dialable-addresses.js'
+import { PUNCH_STATES } from './reach.js'
+import type { PunchState } from './reach.js'
+import { KEYS_HEADER } from './protocol.js'
 import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_NAME_LIFETIME_SECONDS, MAX_ORIGIN, MAX_ORIGINS, MAX_PEER_ADDRESS, MAX_PEER_ADDRESSES, MAX_PROVIDED } from '../integration/keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPublished, IpfsPublishing, IpfsPunching, KeyMode } from '../integration/keep-protocol.js'
 import type { NodeFeature } from '../integration/keep-words.js'

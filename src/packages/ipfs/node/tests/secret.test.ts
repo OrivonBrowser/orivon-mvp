@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { KEY_SECRET } from '../config.js'
-import { featureOptions } from '../../../../protocols/ipfs-node/protocol.js'
-import { keepAnnouncedOptions, relayOptions } from '../../../../protocols/ipfs-node/relay.js'
+import { featureOptions } from '../protocol.js'
+import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 import { keySecretOf, startSecretOf } from '../secret.js'
 import type { CipherStore, SecretsApi } from '../secret.js'
 

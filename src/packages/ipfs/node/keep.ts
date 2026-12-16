@@ -4,10 +4,10 @@
 // way, and a node that does not advertise `add`, `pin` or `car` in `x-orivon-node-features` answers `unavailable`. The node pins one DAG at a time for every space, so a space has one pin or import
 // running or waiting (`PinTurns`).
 import { readCapped } from '../../../protocols/gateways/gateways.js'
-import { carRoot } from '../../../protocols/ipfs/car-root.js'
-import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
-import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
-import { ipfsContentPointer } from '../../../protocols/ipfs/pointers.js'
+import { carRoot } from '../library/car-root.js'
+import { PARTITION_HEADER } from './protocol.js'
+import type { IpfsGatherer } from '../library/gatherer.js'
+import { ipfsContentPointer } from '../library/pointers.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
 import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../integration/keep-words.js'
 import type { NodeFeature } from '../integration/keep-words.js'

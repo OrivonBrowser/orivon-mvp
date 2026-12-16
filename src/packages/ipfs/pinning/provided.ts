@@ -1,7 +1,7 @@
 // The functions of PINNING_0_1 as the page answers them: what core asks of the service the person chose (its name, what it holds of a folder, to keep one, to let it go) and what the package's GUI asks to
 // set the connection up. Each function ends in a word and never in a throw, but for an argument that is no content id, which is a refusal. The token is in no answer.
 import type { IntegrationImplementation, OrivonIntegrationHost } from '../../../contracts/index.js'
-import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { canonicalCid } from '../library/names.js'
 import type { PinningActs } from './pinning-service.js'
 import type { ConnectInput, PinningSetup } from './pinning-setup.js'
 

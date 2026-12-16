@@ -2,7 +2,7 @@
 // store a space's keep asks for), so the page answers at once and the browser stops owing the stamps to it.
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { NODE_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 

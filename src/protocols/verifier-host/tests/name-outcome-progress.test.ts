@@ -2,7 +2,7 @@
 // `load-progress` for the host, in the origin of its page, and the load the mount makes after it is told apart from it.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig, NameResolverEntry } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'

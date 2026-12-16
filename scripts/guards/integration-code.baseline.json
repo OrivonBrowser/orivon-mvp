@@ -8,8 +8,6 @@
     "src/main/verifier",
     "src/payments/clients",
     "src/payments/facilitators",
-    "src/protocols/ipfs",
-    "src/protocols/ipfs-node",
     "src/protocols/nym-tunnel",
     "src/protocols/verifier-host",
     "src/wallet/btc",

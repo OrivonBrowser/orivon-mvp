@@ -3,8 +3,8 @@
 // Delete ends takes its names with it (`forget`). The page checks the record itself (the key of the name signed it, it has not ended), keeps the one book (`SiteBook`: a name two sites keep is one name and one place in
 // all, and the node holds one record of it, the highest sequence anyone gave), saves the book in its own durable storage and trusts the node to put and for nothing else: no key is handed in and none signs.
 import { unmarshalIPNSRecord } from 'ipns'
-import { checkSignedRecord } from '../../../protocols/ipfs/ipns-record-check.js'
-import { putNameOf } from '../../../protocols/ipfs/put-name.js'
+import { checkSignedRecord } from '../library/ipns-record-check.js'
+import { putNameOf } from '../library/put-name.js'
 import { MAX_KEEP_EVERY_SECONDS, MAX_KEPT_LISTED, MAX_SITE_KEPT, MIN_KEEP_EVERY_SECONDS } from '../integration/keep-protocol.js'
 import type { IpfsKept, IpfsPublished } from '../integration/keep-protocol.js'
 import type { NodeFeature } from '../integration/keep-words.js'

@@ -3,8 +3,8 @@
 // Every block is checked against its CID before a byte of it is used, a path never leaves the content, and one file is at most 4 MiB. The node's page gives the gatherer over the node on this computer and
 // nowhere else, so its read asks no gateway, whatever the person's order of sources says; the page that reads for a site on a tunnel gives the gateways' (`../tunnel/`).
 import { CID } from 'multiformats/cid'
-import type { IpfsGatherer, IpfsSite } from '../../../protocols/ipfs/gatherer.js'
-import { ipfsContentPointer } from '../../../protocols/ipfs/pointers.js'
+import type { IpfsGatherer, IpfsSite } from '../library/gatherer.js'
+import { ipfsContentPointer } from '../library/pointers.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { MountedSite } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'

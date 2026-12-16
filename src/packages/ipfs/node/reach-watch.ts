@@ -3,8 +3,8 @@
 // keeps published sites announced or has no way to be reached, and once the page holds nothing. A node that says punching a hole cannot work is started again to listen on its port, once: whoever holds the node
 // does that (`fallBack`), and the looks that follow read it again, so a reason that only the hole explains is the one stated. It waits on the node and the clock, never on a call of a site, and nothing it does fails one.
 // It does not start the node: a node that is not running says nothing (`reachNow` answers none), and the condition stays as it was. Durable: the node's answer, the clock and the host come in.
-import { punchFailureOf, reachOf } from '../../../protocols/ipfs-node/reach.js'
-import type { MappingState, NodeReach, PunchFailure, Reach, Unreachable } from '../../../protocols/ipfs-node/reach.js'
+import { punchFailureOf, reachOf } from './reach.js'
+import type { MappingState, NodeReach, PunchFailure, Reach, Unreachable } from './reach.js'
 
 /** The id the page states the matter under: the integration's fourth and last id, after `node`, `port` and `earlier-node`. */
 export const REACH_CONDITION_ID = 'reach'

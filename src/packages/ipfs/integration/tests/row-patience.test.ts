@@ -2,7 +2,7 @@
 // the gatherer's own 30 s then still arrives, while a call given no more time ends where it did. The node's row keeps its own waits.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { GATEWAYS_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 

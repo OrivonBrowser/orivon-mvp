@@ -6,8 +6,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-punch-fallback.test.ts
 import { afterAll, beforeEach, afterEach, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
-import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { carOfDag } from '../library/tests/car.test-helpers.js'
+import { buildDag } from '../library/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'

@@ -2,7 +2,7 @@
 // with a record of what was asked. Each row spells the way its own package does, and refuses (undefined) what it does not take. The one place the readers do not follow a row is the fast path of
 // `scheme-content.ts`, which takes a libp2p key written as a CID for content and asks nobody, where the IPFS row spells it as the key (the unit of `scheme-content.test.ts` names the divergence).
 import { CID } from 'multiformats/cid'
-import { canonicalKey } from '../../../protocols/ipfs/names.js'
+import { canonicalKey } from '../../../packages/ipfs/library/names.js'
 import { parseReference, referenceCid } from '../../../packages/swarm/library/reference.js'
 import { canonicalContentId } from '../../../standards/content-id.js'
 import type { SpellAddress } from '../scheme-content.js'

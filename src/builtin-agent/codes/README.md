@@ -26,7 +26,7 @@ code's own import calls.
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the counts take the storage they are given and run under
 `fake-indexeddb`. Durable: the module of a code is its standard, not an engine's API.
 
-**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../protocols/ipfs/folder-car.ts`](../../protocols/ipfs/folder-car.ts) for the CAR of a folder;
+**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../protocols/car/`](../../protocols/car/) for the CAR's bytes;
 [`../../standards/`](../../standards/) for the JSON modules the tools are made from;
 [`../../broker/policy/`](../../broker/policy/) for the code grammar, the shape language's checker and its quantity expression, so a
 tool refuses an argument in the words and by the rule the browser would; the tool type of `@earendil-works/pi-agent-core`.
@@ -108,7 +108,7 @@ caller can read of a no.
 
 **`keep_site` sends a folder the page made, and the model sends nothing of it.** A CAR is bytes no model can write, and a CAR in base64 through
 `importChunk` would put a whole site into the model's context twice. So the tool reads the folder from the workspace, makes the directory
-with the importer's fixed parameters ([`folder-car.ts`](../../protocols/ipfs/folder-car.ts): the same files always come to the same content id),
+with the importer's fixed parameters ([`folder-car.ts`](folder-car.ts): the same files always come to the same content id),
 and makes `importBegin`, one `importChunk` for each part the node says it takes, and `importEnd` through the handle the person's grant gave.
 Every floor applies to those calls as it does to a model's own: the browser draws the plan card, then the sheet of each call, and a call
 outside the plan is a question of its own. A Not now or a Reject on any one of them ends the tool there, so no later part is sent, and the card and the Record read it as the person's no, as for any call; the node

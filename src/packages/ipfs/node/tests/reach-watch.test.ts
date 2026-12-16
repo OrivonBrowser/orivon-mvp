@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { conditionWordsOf } from '../../../../integrations/condition-report.js'
-import type { MappingState, NodeReach, Reach, Unreachable } from '../../../../protocols/ipfs-node/reach.js'
+import type { MappingState, NodeReach, Reach, Unreachable } from '../reach.js'
 import { REACH_CONDITION_ID, REACH_EVERY_MS, createReachWatch, reachWords } from '../reach-watch.js'
 import type { ReachWatchDeps } from '../reach-watch.js'
 

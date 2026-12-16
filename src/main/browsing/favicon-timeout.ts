@@ -3,7 +3,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 
 export const FAVICON_TIMEOUT_MS = 5_000
 /** The budget for an icon on a host the verifier serves (`<cid>.ipfs.orivon`, `.eth`): its bytes arrive block by
- * block from gateways, each block allowed 30 s (`protocols/ipfs/limits.ts`), so a few seconds is a slow gateway, not a
+ * block from gateways, each block allowed 30 s (`packages/ipfs/library/limits.ts`), so a few seconds is a slow gateway, not a
  * dead host. Two block timeouts: the icon sits in a nested directory, and a failed capture leaves the globe until the
  * page announces another icon set. Provisional: not measured against real gateways. */
 export const VERIFIED_FAVICON_TIMEOUT_MS = 60_000

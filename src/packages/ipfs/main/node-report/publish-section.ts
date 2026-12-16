@@ -7,7 +7,7 @@ import { SECTION_LIMITS, registerReportSection } from '../../../../main/diagnost
 import type { ReportSection } from '../../../../main/diagnostics/package-sections.js'
 import { API_PORT_WORDS } from '../../../../main/verifier/page-node.js'
 import type { ApiPortWord } from '../../../../main/verifier/page-node.js'
-import { PUNCH_FAILURES } from '../../../../protocols/ipfs-node/reach.js'
+import { PUNCH_FAILURES } from '../../node/reach.js'
 import { MAPPING_WORDS, VIA_WORDS } from '../../node-report.js'
 import type { NodeReachReport } from '../../node-report.js'
 import { KEY_WORDS, PUBLISH_GROUPS, PUBLISH_OUTCOMES, READ_ENDINGS, READ_GROUPS, REACH_WORDS, REASON_WORDS, isPublishReport, partOfPublishReport } from '../../publish-report.js'

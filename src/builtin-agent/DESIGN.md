@@ -63,3 +63,9 @@ page does, so only it can read `agent.mode()`. The hidden page says the mode it 
 when the person starts a new conversation and, while the empty conversation is in view, every 1.5 seconds. The empty conversation is the one place the
 panel words what the agent does, so it is the one place a stale mode would say something untrue; every later message the person reads comes from a request
 that told the model its mode (`modes.ts`).
+
+**A folder's content id is fixed by [`folder-car.ts`](codes/folder-car.ts), not by whoever calls it.** The importer is run with CIDv1, raw
+leaves, a directory wrapping the files, and its own default chunker and layout, and the files are taken in the order of their paths, so
+the same files come to the same content id from any caller and in any order. A test holds it equal to the content id the tests' own DAG
+builder gives, which would catch a new version of the importer that changed a default. The CAR is written root first by
+[`car-write.ts`](../protocols/car/car-write.ts), the one place a CAR header is written; the reader of a header is [`car-root.ts`](../packages/ipfs/library/car-root.ts).
