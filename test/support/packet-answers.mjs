@@ -73,8 +73,8 @@ async function listsNoPackets (listing) {
 /**
  * The fixture names a launch that names fixtures of its own (a rig's `launchPhase`) adds so that the provider a built packet declares is answered at once: each `.eth` name a packet's provider is read at
  * is held with no records, so the packet's install check is refused as soon as the name is asked, as it is before the name's resolver is added. Without it the name goes to the resolver row the
- * launch installs, which has no node in a test build and answers "unavailable" only after about twelve seconds, and a lookup of a site's score that begins inside that time waits for the try (`JOIN_WAIT_MS`)
- * past what a spec waits for the page to show it. The provider stays out of the profile, as it does for a launch that names no fixtures and has no packet to add, so the rig's own provider is the only one asked.
+ * launch installs, which has no node in a test build: that read takes up to a few seconds to answer "unavailable", where a name held with no records is refused at once. The provider stays out of the
+ * profile, as it does for a launch that names no fixtures and has no packet to add, so the rig's own provider is the only one asked.
  * Nothing is added when the launch asks for no answers (`ORIVON_TEST_PROVIDER_ANSWERS=off`), when its list of pre-installed packets holds none, or when the build holds no such packet.
  * @param {Record<string, string | undefined>} env The environment the launch starts with; read, never changed.
  * @param {string} appPath Directory of the app a launch runs.

@@ -67,17 +67,20 @@ describe('a site added from the build\'s snapshot', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#trade`])
   })
 
-  it('asks no score for the site it adds, as nothing shows it and a lookup would wait for the try that makes it', async () => {
-    const listed = await listedFrom(rig({ site: served }), ['trade'])
+  it('asks no score for the plan of a provider\'s packet, as a lookup there would wait for the try that makes it', async () => {
+    const listed = await listedFrom(rig({ site: { integrations: [scoreDeclaration()] } }), ['score'])
     const made = rig()
     const lookup = vi.fn(made.deps.softeningFor)
     expect(await startPreinstalls({ install: { ...made.deps, softeningFor: lookup }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(lookup).not.toHaveBeenCalled()
-    // A person's add of the same files asks it: the lookup above is not one the rig never makes.
-    const network = rig({ site: served })
-    const asked = vi.fn(network.deps.softeningFor)
-    expect((await createInstallRunner({ ...network.deps, softeningFor: asked }, createTurns()).install({ hintedUrl: `${ORIGIN}/` })).outcome).toBe('installed')
-    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the score of any other site it adds, as an install does, since a carried extension keeps the judgement it gives', async () => {
+    const listed = await listedFrom(rig({ site: served }), ['trade'])
+    const made = rig()
+    const lookup = vi.fn(made.deps.softeningFor)
+    expect(await startPreinstalls({ install: { ...made.deps, softeningFor: lookup }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(lookup).toHaveBeenCalledTimes(1)
   })
 
   it('writes the row and the record a network add of the same files writes, and is judged under the same identity', async () => {

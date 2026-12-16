@@ -1,6 +1,7 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed.
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed, and a fifth for a score provider's packet.
 // The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
 // recorded is the one the build read; and a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`).
+// A packet that carries a Web3 Score provider asks no score for its own plan; every other site is scored as an install scores it, and a carried extension keeps the judgement that score gives it.
 // Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
@@ -11,6 +12,7 @@ import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.
 import { originOf } from '../integrations/install-entry-points.js'
 import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
+import { SCORE_KEY } from '../integrations/builtins/scores.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
@@ -109,20 +111,23 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
         }
       }
     },
-    runnerFor: (site, origin, files, notices) => createInstallRunner({
-      ...base,
-      ...overFiles(base, deps.userData, origin, files),
-      ...(carried === undefined ? {} : { siteExtensions: carried }),
-      ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declaredBy(site, files)) } : {}),
-      // The score of a site the build adds is drawn on a question nobody sees, and no tab is on its address. A lookup would also wait for the try it is made in, since a try of a provider's packet holds
-      // every score lookup until it ends (`joining.ts`): the plan of that try would wait out `JOIN_WAIT_MS` for itself.
-      softeningFor: async () => ({ level: undefined, badge: undefined }),
-      ask: async (_caller, spec) => {
-        if (spec.kind === 'notice') notices.push(spec.message)
-        return answerAsDrawn(spec)
-      },
-      publisher: async () => ({ ok: true, publisher: site.publisher })
-    }, deps.turns)
+    runnerFor: (site, origin, files, notices) => {
+      const declared = declaredBy(site, files)
+      return createInstallRunner({
+        ...base,
+        ...overFiles(base, deps.userData, origin, files),
+        ...(carried === undefined ? {} : { siteExtensions: carried }),
+        ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
+        // A try of a provider's packet holds every score lookup until it ends (`joining.ts`), so the plan of that try asks none: a lookup there would wait out `JOIN_WAIT_MS` for the very try that
+        // makes it. Any other site the build adds is scored as an install scores it, which is also how a carried extension gets its judgement.
+        ...(declared.some((declaration) => declaration.type === SCORE_KEY) ? { softeningFor: async () => ({ level: undefined, badge: undefined }) } : {}),
+        ask: async (_caller, spec) => {
+          if (spec.kind === 'notice') notices.push(spec.message)
+          return answerAsDrawn(spec)
+        },
+        publisher: async () => ({ ok: true, publisher: site.publisher })
+      }, deps.turns)
+    }
   })
 }
 
