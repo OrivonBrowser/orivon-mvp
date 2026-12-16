@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
+import { lacksWords } from '../../integration/keep-words.js'
 import { createForget, createSiteForget, siteForgetHandler, takeEndedIds } from '../forget.js'
 import type { Keeps } from '../keep.js'
 import { siteLetGo, withdrawnUnder } from '../let-go.js'

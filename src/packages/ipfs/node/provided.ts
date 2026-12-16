@@ -4,7 +4,7 @@
 // never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
-import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
+import { keepWordsOf } from '../integration/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { PublishOutcome, ReadGroup } from '../publish-report.js'

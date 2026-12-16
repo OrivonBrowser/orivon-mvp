@@ -18,7 +18,6 @@ import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessag
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
 import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
@@ -40,8 +39,6 @@ export * from './reader-word-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The most pins one listing holds. */
-export const MAX_PINS = 1000
 /** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
 export const MAX_SOURCE_ID = 512
 /** The longest name a source may be given in a mount's provenance. */
@@ -300,21 +297,11 @@ export interface HostLoadChoice {
   readonly scope?: string
 }
 
-/** A pin the IPFS node holds in a partition. */
-export interface IpfsPin {
-  readonly cid: string
-  readonly blocks?: number
-  readonly bytes?: number
-}
-
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. `lane: 'page'`: the mount is for a page the person asked to open (the loader's first look at it), so an installed resolver is asked for room beside the lookups a page's own files cause; never with `latest`. */
   | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true, readonly lane?: 'page' } & HostLoadChoice)
-  /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. The reply names the file that was served and the type the source gave it, so a page of the browser's own can serve it as a site would. */
-  | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
   | { readonly kind: 'name-forget', readonly host: string }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
@@ -332,8 +319,6 @@ export type HostRequest =
 export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
-  'ipfs-get': CodeReply<ServedFile>
-  'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   /** `forgotten`: the mounts dropped. */
   'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>

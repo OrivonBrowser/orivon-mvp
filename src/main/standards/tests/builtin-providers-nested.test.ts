@@ -18,10 +18,7 @@ const ctx: ProviderContext = { depth: 2, deadlineAt: NOW + 20_000, signal: new A
 const envFor = (parties: ServedParties, routed: (origin: string) => boolean = () => false): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === ctx ? parties : undefined, routedApp: routed })
 
 function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
-  const bytes = { ok: true as const, bytes: new Uint8Array([1]) }
   return {
-    verifierIpfsGet: vi.fn(async () => bytes),
-    verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
   } as never

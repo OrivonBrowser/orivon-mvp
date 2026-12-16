@@ -255,7 +255,7 @@ describe('verifierNameRecords', () => {
   })
 })
 
-describe('the reads and keeps for a principal\'s code', () => {
+describe('the reads for a principal\'s code', () => {
   function up (profileOf: (origin: string) => Profile | undefined = () => undefined) {
     const gate = new ListeningGate(10_000)
     gate.starting()
@@ -264,14 +264,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     return { request, requests }
   }
-
-  it('reads in the partition of the principal and no other, on the route of the origin it runs for', async () => {
-    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
-    await requests.verifierIpfsGet('app.example', 'bafy', 'docs/b.txt', 1000, 9_000, 'https://tunnelled.eth')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:nym:app.example', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
-    await requests.verifierIpfsGet('app.example', READ_CID, undefined, 500, 8_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: READ_CID, partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
-  })
 
   it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
@@ -287,17 +279,11 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ party: 'fetch for a-page' }), 8_000, undefined)
   })
 
-  it('lists in the same partition', async () => {
-    const { request, requests } = up()
-    await requests.verifierIpfsPins('app.example', 6_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
-  })
-
   it('keeps what a principal stores apart for each profile its website runs in, so a site moved into a tunnel\'s profile does not find what it kept outside it', async () => {
     const profiles: Readonly<Record<string, Profile>> = { 'https://nym.example': 'nym', 'https://proxied.example': 'socks5', 'https://off.example': 'direct' }
     const { request, requests } = up((origin) => profiles[origin])
     const partitionOf = async (origin: string | undefined): Promise<unknown> => {
-      await requests.verifierIpfsPins('app.example', 6_000, origin)
+      await requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 500, 6_000, origin)
       return (request.mock.lastCall as unknown as [{ partition: string }])[0].partition
     }
     expect(await partitionOf('https://elsewhere.example')).toBe('code:app.example')
@@ -307,15 +293,13 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(await partitionOf('https://off.example')).toBe('code:direct:app.example')
   })
 
-  it('puts every read and keep of a principal in the partition of its profile', async () => {
+  it('puts every read of a principal in the partition of its profile', async () => {
     const { request, requests } = up(() => 'nym')
     const origin = 'https://nym.example'
-    await requests.verifierIpfsGet('app.example', 'bafy', undefined, 1000, 9_000, origin)
-    await requests.verifierIpfsGet('app.example', READ_CID, undefined, 500, 8_000, origin)
-    await requests.verifierIpfsPins('app.example', 6_000, origin)
+    await requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 500, 8_000, origin)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(4).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(2).fill('code:nym:app.example'))
   })
 })
 
@@ -355,24 +339,22 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     const request = vi.fn(async () => ({ ok: true }))
     let generation = 0
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => generation, noteKept: () => {} })
-    const asked = requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
+    const asked = requests.verifierRecordFetch('https://app.example', 'ipfs', READ_CID, undefined, 10, 1_000)
     generation = 1
     gate.listening()
     await asked
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example' }), 1_000, undefined)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'record-fetch', partition: 'code:https://app.example' }), 1_000, undefined)
   })
 
-  it('reads and lists in the generation the principal has reached, and in no other', async () => {
+  it('reads in the generation the principal has reached, and in no other', async () => {
     const generations = new Map([['https://app.example', 3]])
     const { request, requests } = upWith((principal) => generations.get(principal) ?? 0)
-    await requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsGet('https://app.example', READ_CID, undefined, 10, 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsPins('https://app.example', 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsPins('https://other.example', 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://other.example' }), 1_000, undefined)
+    await requests.verifierRecordFetch('https://app.example', 'ipfs', READ_CID, undefined, 10, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'record-fetch', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierRecordFetch('https://app.example', 'arw', 'A'.repeat(43), undefined, 10, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'record-fetch', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierRecordFetch('https://other.example', 'ipfs', READ_CID, undefined, 10, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'record-fetch', partition: 'code:https://other.example' }), 1_000, undefined)
   })
 
 })
@@ -388,11 +370,7 @@ describe('a request nobody waits for any more', () => {
     const lastSignal = (): unknown => request.mock.calls.at(-1)?.at(2)
     await requests.verifierNameRecords('https://example.eth', 'vitalik.eth', 1_000, left.signal)
     expect(lastSignal()).toBe(left.signal)
-    await requests.verifierIpfsGet('app.example', 'bafy', undefined, 10, 1_000, undefined, left.signal)
-    expect(lastSignal()).toBe(left.signal)
-    await requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 1_000, undefined, left.signal)
-    expect(lastSignal()).toBe(left.signal)
-    await requests.verifierIpfsPins('app.example', 1_000, undefined, left.signal)
+    await requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)
   })
 })
@@ -429,7 +407,7 @@ describe('a read the browser put the host to sleep under', () => {
 
   it('is asked again and answered, and the host is asked to be awake for each try', async () => {
     const { request, requests, started } = scripted((call) => call === 1 ? asleep() : { ok: true })
-    await expect(requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).resolves.toEqual({ ok: true })
+    await expect(requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000)).resolves.toEqual({ ok: true })
     expect(request).toHaveBeenCalledTimes(2)
     expect(started()).toBe(2)
   })
@@ -442,8 +420,6 @@ describe('a read the browser put the host to sleep under', () => {
       ['dnslink-values', async (r) => await r.verifierDnslinkValues('https://x.example', 'a.example', 5_000), { ok: true }],
       ['canonical', async (r) => await r.verifierCanonical('ipfs', 'Qm', 'https://x.example'), { ok: true, name: 'bafy' }],
       ['name-outcome', async (r) => await r.askOutcome('a.eth', undefined), outcome],
-      ['ipfs-get', async (r) => await r.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000), { ok: true }],
-      ['ipfs-pins', async (r) => await r.verifierIpfsPins('app.example', 5_000), { ok: true }],
       ['record-fetch', async (r) => await r.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000), { ok: true }]
     ]
     for (const [kind, ask, answer] of calls) {
@@ -463,14 +439,14 @@ describe('a read the browser put the host to sleep under', () => {
     let generation = 0
     let choice: object = {}
     const { request, requests } = scripted((call) => call === 1 ? asleep() : { ok: true }, { profileOf: () => profile, generationOf: () => generation, choiceOf: () => choice })
-    const asked = requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000, 'https://site.example')
+    const asked = requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000, 'https://site.example')
     // The person switched the tab to a tunnel and deleted the site while the host slept.
     profile = 'nym'
     generation = 1
     await asked
-    expect(messageOf(request, 1)).toMatchObject({ kind: 'ipfs-get', partition: codePartition('app.example', 0, undefined) })
+    expect(messageOf(request, 1)).toMatchObject({ kind: 'record-fetch', partition: codePartition('app.example', 0, undefined) })
     expect(messageOf(request, 1)).not.toHaveProperty('route')
-    expect(messageOf(request, 2)).toMatchObject({ kind: 'ipfs-get', partition: codePartition('app.example', 1, 'nym'), route: 'nym' })
+    expect(messageOf(request, 2)).toMatchObject({ kind: 'record-fetch', partition: codePartition('app.example', 1, 'nym'), route: 'nym' })
 
     const mounts = scripted((call) => call === 1 ? asleep() : new Error('stop here'), { choiceOf: () => choice })
     choice = { loadFrom: 'ipfs-node' }
@@ -494,22 +470,22 @@ describe('a read the browser put the host to sleep under', () => {
 
   it('is never asked again when the person asked for the sleep to clear what the host held, nor after its caller gave up, nor when the host failed', async () => {
     const forgetting = scripted(() => asleep(true))
-    await expect(forgetting.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toMatchObject({ forgetting: true })
+    await expect(forgetting.requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000)).rejects.toMatchObject({ forgetting: true })
     expect(forgetting.request).toHaveBeenCalledTimes(1)
 
     const left = new AbortController()
     const gaveUp = scripted(() => { left.abort(); return asleep() })
-    await expect(gaveUp.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000, undefined, left.signal)).rejects.toBeInstanceOf(HostIdleError)
+    await expect(gaveUp.requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000, undefined, left.signal)).rejects.toBeInstanceOf(HostIdleError)
     expect(gaveUp.request).toHaveBeenCalledTimes(1)
 
     const down = scripted(() => new Error('the verifier host exited with code 9'))
-    await expect(down.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toThrow('exited with code 9')
+    await expect(down.requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000)).rejects.toThrow('exited with code 9')
     expect(down.request).toHaveBeenCalledTimes(1)
   })
 
   it('is asked again a few times and no more, then fails with the sleep', async () => {
     const { request, requests } = scripted(() => asleep())
-    await expect(requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toThrow('the verifier host is idle')
+    await expect(requests.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000)).rejects.toThrow('the verifier host is idle')
     expect(request).toHaveBeenCalledTimes(1 + IDLE_RETRIES)
   })
 
