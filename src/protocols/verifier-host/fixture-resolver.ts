@@ -1,5 +1,5 @@
-// Test builds only: names mapped to content with no light client or resolver, so the end-to-end suite loads `fixture.eth`
-// and `fixture.og` without reaching mainnet. A name maps to one contenthash, or to an object of its records. The seam answers in
+// Test builds only: names mapped to content with no light client or resolver, so the end-to-end suite loads fixture names
+// without reaching mainnet. A name maps to one contenthash, or to an object of its records. The seam answers in
 // place of one row of the name's group (`name-chains.ts`), at that row's turn in the person's order, for the names its map holds
 // and no others, whatever namespace they are in; a row above it that answers a name answers it first. The host installs it only
 // when the dev-grant build flag is compiled in.

@@ -10,7 +10,7 @@ import type { CodeReply, DnslinkValuesAnswer, HostRequest } from './protocol.js'
 
 type DnslinkValuesRequest = Extract<HostRequest, { kind: 'dnslink-values' }>
 
-/** A name DNS can be asked about: labels of letters, digits and hyphens, with at least one dot, so a bare IPNS key is never sent to a resolver. */
+/** A name DNS can be asked about: labels of letters, digits and hyphens, with at least one dot, so a bare content key is never sent to a resolver. */
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason })

@@ -228,7 +228,7 @@ export function scoreMarksStartDelayMs (): number | undefined {
 }
 
 /**
- * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (`ORIVON_TEST_BITCOIN_NETWORK=regtest`), so an invoice and a refund address of that network are the
+ * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (the environment switch the function reads), so an invoice and a refund address of that network are the
  * ones a payment takes; undefined in an ordinary build, which is on the main network.
  */
 export function paymentsTestNetwork (): 'regtest' | undefined {
