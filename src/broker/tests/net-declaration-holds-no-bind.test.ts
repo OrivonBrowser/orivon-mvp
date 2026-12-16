@@ -23,7 +23,16 @@ const everyLocalPort = ['localhost:*', '127.0.0.1:*']
 let closedPort: number | undefined
 let declared: Array<{ principal: string, lo: number, hi: number }> = []
 let changed: Array<() => void> = []
-const ownLoopbackPort = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => declared, routeFront: () => false, closed: () => closedPort })
+let live: Broker | undefined
+/** The check the browser builds: the declared ranges, and the broker's own record of who listens, read at each ask. */
+const ownLoopbackPort = ownLoopbackPortCheck({
+  verifier: () => new Set(),
+  nodes: () => new Set(),
+  declared: () => declared,
+  routeFront: () => false,
+  closed: () => closedPort,
+  listenedByOthers: (caller) => live?.app.listenedByOthersSync(caller) ?? new Set()
+})
 
 /** X declares its range as an installed integration does, and the registry tells the broker. */
 function declare (lo: number, hi = lo): void {
@@ -40,6 +49,7 @@ async function world (deps: Partial<CreateBrokerOptions> = {}): Promise<Broker> 
     heldPortsChanged: (listener) => { changed.push(listener); return () => { changed = changed.filter((one) => one !== listener) } },
     ...deps
   }))
+  live = broker
   for (const holder of [APP, X, SIBLING, Y]) {
     broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGE }, connect: everyLocalPort }, udp: { bind: { local: RANGE } } } }))
     await broker.grant(holder, 'tcp.listen.local', RANGE)
@@ -161,30 +171,58 @@ describe('the port the broker keeps closed', () => {
 })
 
 describe('a dial to a port another principal declares', () => {
+  const refusedAsClosed = (error: { code: string, platformCode?: string }): unknown => ({ code: error.code, platformCode: error.platformCode })
+
   it('is answered as a dial to a closed port while nothing listens there, as before, and the declaring integration reaches it', async () => {
     const dial = vi.fn(async () => okSocket())
     const broker = await world({ dial })
     declare(DECLARED)
 
-    for (const holder of [APP, Y]) {
-      const refused = await rejection(broker.net.connect(holder, { host: '127.0.0.1', port: DECLARED }))
-      expect({ code: refused.code, platformCode: refused.platformCode }, holder).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
-    }
+    for (const holder of [APP, Y]) expect(refusedAsClosed(await rejection(broker.net.connect(holder, { host: '127.0.0.1', port: DECLARED }))), holder).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
     expect(dial).not.toHaveBeenCalled()
     expect((await broker.net.connect(X, { host: '127.0.0.1', port: DECLARED })).id).toEqual(expect.any(String))
     expect(dial).toHaveBeenCalledTimes(1)
   })
 
-  it('is still answered as a dial to a closed port when another principal has taken the port, so the declaring integration\'s declaration keeps every other caller off it', async () => {
+  it('is still answered as a dial to a closed port when another principal has taken the port, so the declaration keeps every other caller off it', async () => {
     const dial = vi.fn(async () => okSocket())
     const broker = await world({ dial, listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })) })
     declare(DECLARED)
     await broker.net.listen(Y, { port: DECLARED })
 
-    const refused = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: DECLARED }))
-
-    expect({ code: refused.code, platformCode: refused.platformCode }).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+    expect(refusedAsClosed(await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: DECLARED })))).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
     expect(dial).not.toHaveBeenCalled()
+  })
+
+  it('is answered as a dial to a closed port for the declaring integration and its package too while a listener of another principal holds the port, and that listener sees no connection', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await world({ dial, listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })) })
+    declare(DECLARED)
+    const squatter = await broker.net.listen(Y, { port: DECLARED })
+
+    for (const holder of [X, SIBLING]) {
+      for (const host of ['127.0.0.1', 'localhost']) {
+        expect(refusedAsClosed(await rejection(broker.net.connect(holder, { host, port: DECLARED }))), `${holder} ${host}`).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+      }
+    }
+    expect(dial, 'no connection was made to the port').not.toHaveBeenCalled()
+    expect(squatter.id).toEqual(expect.any(String))
+
+    await squatter.close()
+    expect((await broker.net.connect(X, { host: '127.0.0.1', port: DECLARED })).id, 'the port is the declaring integration\'s again once the listener is gone').toEqual(expect.any(String))
+  })
+
+  it('reaches a listener of the declaring integration, and of its package, for both', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await world({ dial, listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })) })
+    declare(DECLARED, DECLARED + 1)
+    await broker.net.listen(X, { port: DECLARED })
+    await broker.net.listen(SIBLING, { port: DECLARED + 1 })
+
+    for (const holder of [X, SIBLING]) {
+      for (const port of [DECLARED, DECLARED + 1]) expect((await broker.net.connect(holder, { host: '127.0.0.1', port })).id, `${holder} ${String(port)}`).toEqual(expect.any(String))
+    }
+    expect(dial).toHaveBeenCalledTimes(4)
   })
 })
 

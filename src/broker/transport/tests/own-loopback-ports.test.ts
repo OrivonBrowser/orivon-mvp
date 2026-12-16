@@ -168,6 +168,47 @@ describe('a port an installed integration declares its page listens on', () => {
   })
 })
 
+describe('a port an installed integration declares, with a listener of another principal on it', () => {
+  const SIBLING = 'integration:https://nodes.example#reader'
+  const listening = new Map<string, Set<number>>()
+  /** The broker's own record, as `Broker.app.listenedByOthersSync` reads it: every principal's listeners but the caller's and its package's. */
+  const othersOf = (caller: string): ReadonlySet<number> => new Set([...listening].filter(([principal]) => principal !== caller && !(principal.split('#')[0] === caller.split('#')[0] && caller.startsWith('integration:'))).flatMap(([, ports]) => [...ports]))
+  const held = ownLoopbackPortCheck({
+    verifier: () => new Set(),
+    nodes: () => new Set(),
+    declared: () => [{ principal: NODE, lo: 24_451, hi: 24_452 }],
+    routeFront: () => false,
+    listenedByOthers: othersOf
+  })
+
+  it('is held against the integration that declared it and the others of its package while it is held by a listener that is none of theirs, and is open to them again once it is gone', () => {
+    listening.clear()
+    expect([NODE, SIBLING].map((caller) => held(24_451, caller)), 'nothing listens').toEqual([false, false])
+    listening.set(OTHER, new Set([24_451]))
+    expect([NODE, SIBLING].map((caller) => held(24_451, caller)), 'a listener of another principal').toEqual([true, true])
+    expect([NODE, SIBLING].map((caller) => held(24_452, caller)), 'the port beside it').toEqual([false, false])
+    expect([SITE, OTHER].map((caller) => held(24_451, caller)), 'every other caller is held as before, the listener itself included').toEqual([true, true])
+    listening.clear()
+    expect(held(24_451, NODE)).toBe(false)
+  })
+
+  it('is open to the integration that declared it and its package while the listener is one of theirs', () => {
+    listening.clear()
+    listening.set(NODE, new Set([24_451]))
+    listening.set(SIBLING, new Set([24_452]))
+    expect([24_451, 24_452].flatMap((port) => [NODE, SIBLING].map((caller) => held(port, caller)))).toEqual([false, false, false, false])
+  })
+
+  it('asks the record only for a port a declaration lets the caller through, so every other port is answered as before', () => {
+    let asked = 0
+    const counting = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_451 }], routeFront: () => false, listenedByOthers: () => { asked += 1; return new Set([24_451, 30_000]) } })
+    expect([counting(30_000, NODE), counting(30_000, SITE), counting(24_451, SITE)]).toEqual([false, false, true])
+    expect(asked).toBe(0)
+    expect(counting(24_451, NODE)).toBe(true)
+    expect(asked).toBe(1)
+  })
+})
+
 describe('a port an installed integration declares, asked by the integrations of its own package', () => {
   const NODE_PAGE = 'integration:https://nodes.example#node'
   const SIBLING = 'integration:https://nodes.example#reader'

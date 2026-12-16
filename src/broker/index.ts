@@ -36,7 +36,7 @@ import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
-import { bindCheckOf } from './capabilities/net-bind-grant.js'
+import { bindCheckOf, listenedByOthers } from './capabilities/net-bind-grant.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
@@ -401,7 +401,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), onListenersChanged: listeners.onChange },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

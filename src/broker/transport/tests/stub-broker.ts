@@ -98,6 +98,7 @@ export function stubBroker (
     integrationListenPortsSync: Broker['app']['integrationListenPortsSync']
     listenPortsSync: Broker['app']['listenPortsSync']
     listenedPortsSync: Broker['app']['listenedPortsSync']
+    listenedByOthersSync: Broker['app']['listenedByOthersSync']
     onListenersChanged: Broker['app']['onListenersChanged']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
@@ -179,6 +180,7 @@ export function stubBroker (
       integrationListenPortsSync: () => overrides.integrationListenPortsSync?.() ?? new Set(),
       listenPortsSync: (principal) => overrides.listenPortsSync?.(principal) ?? new Set(),
       listenedPortsSync: () => overrides.listenedPortsSync?.() ?? new Set(),
+      listenedByOthersSync: (principal) => overrides.listenedByOthersSync?.(principal) ?? new Set(),
       onListenersChanged: (listener) => overrides.onListenersChanged?.(listener) ?? (() => {}),
       socketAllowanceSync: (origin) => {
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })

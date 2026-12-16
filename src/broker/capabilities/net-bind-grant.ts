@@ -43,9 +43,10 @@ export function bindCheckOf (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>)
 /**
  * The ports the listeners of other principals hold now, at either scope and plain or secure: those of every holder but `key` and the integrations of its package (same origin), which
  * the broker's own record of listeners knows. The system refuses a port a listener holds on the same address, but a listener on the other address family, or on another interface
- * of the same port, can sit beside it, so a port another principal listens on is taken here whatever the system says.
+ * of the same port, can sit beside it, so a port another principal listens on is taken here whatever the system says. A dial of `key` to a port its declaration lists reads it too
+ * (`Broker.app.listenedByOthersSync`).
  */
-function listenedByOthers (listeners: ListenerRegistry, key: string): ReadonlySet<number> {
+export function listenedByOthers (listeners: ListenerRegistry, key: string): ReadonlySet<number> {
   return listeners.portsOf((origin) => origin !== key && !ofSamePackage(origin, key))
 }
 
@@ -53,10 +54,11 @@ function listenedByOthers (listeners: ListenerRegistry, key: string): ReadonlySe
  * The ports an adapter treats as taken for a bind by `key`: the loopback listeners Orivon runs and the port kept closed (`ownLoopbackPort`), and the ports a listener of another principal
  * really holds at this moment (the broker's record of listeners). A port an integration's declaration lists, and nothing has opened, is taken by none of these: a declaration holds nothing for a bind.
  * The sets are read once, when the adapter asks first, and each port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by `landedOnTaken`,
- * which reads live. A check with no `snapshot` is read for each port.
+ * which reads live. A check with no `snapshot` is read for each port. Nothing when no check is given and no other principal listens, so a bind of one is as before.
  */
-export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string): TakenPort {
+export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string): TakenPort | undefined {
   const held = bindCheckOf(deps)
+  if (held === undefined && listenedByOthers(listeners, key).size === 0) return undefined
   let others: ReadonlySet<number> | undefined
   let own: ((port: number) => boolean) | undefined
   return (port) => {

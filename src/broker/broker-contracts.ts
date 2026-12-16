@@ -198,6 +198,8 @@ export interface Broker extends BrokerPresenceGrants {
     listenPortsSync(principal: string): ReadonlySet<number>
     /** The TCP ports held now by any principal, a site's as an integration's: who holds a port a page is to take. Read at each ask, allocates a set and nothing else. Never throws. */
     listenedPortsSync(): ReadonlySet<number>
+    /** The TCP ports the listeners of every principal but `principal` and the integrations of its package (same origin) hold now: where a dial of `principal` to a port its declaration lists would reach a listener that is not its own. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenedByOthersSync(principal: string): ReadonlySet<number>
     /** Calls `listener` whenever a port starts being listened on or stops being listened on by every principal, so a reading of the above can be drawn again. Returns the unsubscribe. */
     onListenersChanged(listener: () => void): () => void
   }

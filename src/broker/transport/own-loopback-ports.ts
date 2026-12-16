@@ -26,6 +26,11 @@ export interface OwnLoopbackSources {
   readonly routeFront: (port: number) => boolean
   /** The loopback port the broker keeps free of every listener, which a held port is dialled as (`CreateBrokerOptions.closedPort`), or none while none is picked. */
   readonly closed?: () => number | undefined
+  /**
+   * The ports the listeners of every principal but `caller` and the integrations of its package hold now (the broker's own record of listeners). A declared port is open to a dial from its integration and
+   * its package only while none of these listens there. Without it, a declared port is open to them whoever listens there.
+   */
+  readonly listenedByOthers?: (caller: string) => ReadonlySet<number>
 }
 
 /**
@@ -35,15 +40,16 @@ export interface OwnLoopbackSources {
  * names the port opens nothing here: the broker checks that grant separately, for any port. The closed port is held for every caller, the integration whose range covers it
  * included (its pick avoids every declared range), so nobody can listen on it and watch the dials to it arrive.
  *
- * A declaration holds a port against a dial and against nothing else: a bind reads `forBind`, which holds only the listeners Orivon itself runs and the closed port, so a port a
- * declaration lists and nothing has opened is free to every caller to listen on. Ports another principal's listener really holds are the broker's own record of listeners (`takenPorts`).
+ * A declaration holds a port against a dial and against nothing else. A dial to a declared port from its integration or its package reaches only a listener of theirs: where a listener of another principal
+ * runs (a bind may have taken the port, since a declaration holds nothing for a bind) the dial is held too (`listenedByOthers`). A bind reads `forBind`, which holds only the listeners Orivon itself runs and the
+ * closed port, so a port a declaration lists and nothing has opened is free to every caller to listen on; the ports another principal's listener really holds are the broker's own record of listeners (`takenPorts`).
  *
  * `forBind.snapshot(caller)` reads the verifier's ports and the nodes' once and answers for any number of ports from that read (a route front and the closed port are asked per
  * port, a lookup and no walk): a bind that tries up to 64 ports asks it once per call. Both answer for the same sources, the closed port among them, so a bind loop finds the closed
  * port taken as a dial to it is told it is held.
  */
 export function ownLoopbackPortCheck (sources: OwnLoopbackSources): OwnLoopbackPort {
-  const dial = (port: number, caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(sources.declared(), port, caller)
+  const dial = (port: number, caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port || heldAgainst(sources.declared(), port, caller, sources.listenedByOthers)
   const forBind = (port: number, _caller: string): boolean => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || sources.closed?.() === port
   const snapshot = (_caller: string): ((port: number) => boolean) => {
     const verifier = sources.verifier()
@@ -53,13 +59,18 @@ export function ownLoopbackPortCheck (sources: OwnLoopbackSources): OwnLoopbackP
   return Object.assign(dial, { forBind: Object.assign(forBind, { snapshot }) })
 }
 
-/** Whether a range covers `port` and none of the ranges that do is `caller`'s, or its package's. */
-function heldAgainst (ranges: readonly DeclaredListenRange[], port: number, caller: string): boolean {
+/**
+ * Whether a dial of `caller` to `port` is held: a range covers it and none of the ranges that do is `caller`'s, or its package's; or one does and a listener of another principal runs there, which a
+ * bind may have taken because a declaration holds nothing for a bind (`listenedByOthers`), so a dial of the declaring integration never reaches a listener that is not its package's.
+ */
+function heldAgainst (ranges: readonly DeclaredListenRange[], port: number, caller: string, listenedByOthers?: (caller: string) => ReadonlySet<number>): boolean {
   let covered = false
+  let letThrough = false
   for (const range of ranges) {
     if (port < range.lo || port > range.hi) continue
-    if (range.principal === caller || ofSamePackage(range.principal, caller)) return false
-    covered = true
+    if (range.principal === caller || ofSamePackage(range.principal, caller)) letThrough = true
+    else covered = true
   }
+  if (letThrough) return listenedByOthers?.(caller).has(port) === true
   return covered
 }

@@ -53,7 +53,7 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /**
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
-   * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A bind reads `forBind`: the
+   * is that integration and no listener of another principal runs there: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A bind reads `forBind`: the
    * listeners Orivon runs, and a declared port only once something listens on it.
    */
   readonly ownLoopbackPort?: OwnLoopbackPort
