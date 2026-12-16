@@ -11,6 +11,7 @@ import { loadOrderOf } from '../builtins/loading.js'
 import { ENS_PACKET_KEY, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
+import { RegistryStore, readBuiltInChoicesIfPresent, readInstalledEntries } from '../registry-store.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
@@ -90,6 +91,26 @@ describe('seeding the built-ins', () => {
     seedBuiltins(restarted, envOf())
     expect(stateOf(restarted, NYM_ID)).toBe('off')
     expect(restarted.entries()).toHaveLength(before)
+  })
+
+  it('starts a profile whose file keeps a choice for the EthFS row of an earlier build, describes no such row, and loses nothing else', () => {
+    const userData = profile()
+    const first = open(userData)
+    seedBuiltins(first, envOf())
+    first.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'off'))
+    const rowsBefore = first.entries().map((row) => ({ id: row.id, key: row.key, state: row.state, order: row.order }))
+    const earlier = { id: 'builtin:ethfs', key: 'ETHFS_0_1', order: 0, state: 'off' as const, privateWindows: false }
+    const kept = readBuiltInChoicesIfPresent(userData) ?? []
+    new RegistryStore(userData, { writable: true, log: () => {} }).save([...kept, earlier], readInstalledEntries(userData))
+    expect(readBuiltInChoicesIfPresent(userData)).toContainEqual(earlier)
+
+    const restarted = open(userData)
+    seedBuiltins(restarted, envOf())
+    // The registry keeps no row it does not describe: the choice stays in the file for a build that describes the row again, and draws nothing.
+    expect(entry(restarted, 'builtin:ethfs')).toBeUndefined()
+    expect(restarted.entries().some((row) => row.id === 'builtin:ethfs' || row.key === 'ETHFS_0_1' && row.builtIn)).toBe(false)
+    expect(restarted.entries().map((row) => ({ id: row.id, key: row.key, state: row.state, order: row.order }))).toEqual(rowsBefore)
+    expect(stateOf(restarted, NYM_ID)).toBe('off')
   })
 
   it('lets the person remove the row of the ENS package as any row added from a site, which seeding the built-ins does not bring back', () => {
