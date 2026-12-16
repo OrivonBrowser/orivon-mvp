@@ -65,7 +65,7 @@ cooldown), and a block that fails its hash sits the node out for 30 seconds inst
 session. The hedge delay (2 s) is unchanged: a hedge has no second endpoint to ask here.
 
 **A DNS name's DNSLink values are its records.** The verifier host reads the typed `ipns://<dns name>` of a scheme whose claim names IPFS content as one record per usable value of `_dnslink.<name>`:
-`dnslinkRecords` ([`dnslink.ts`](dnslink.ts), over `dnslinkValues`: trimmed, deduplicated and sorted, at most 8, each visible ASCII of at most 2048 characters) is injected into the table of sites
+`dnslinkRecords` ([`dnslink.ts`](../resolution/dnslink.ts)) is injected into the table of sites
 (`../verifier-host/serve/sites.ts`, wired per route in `service.ts`), so the walk tries the values in the person's order through the rows that read IPFS, and
 the host knows nothing of the package. DNSLink gives a sort and no priority: the first `/ipfs/` or `/ipns/` value is the Site Owner Default (`contenthash`), every other one an `ipfs` record, a `/arw/` or
 `/magnet/` value an `arw` or `magnet` record no row loads yet, and any other namespace is ignored. Each record's pointer carries its value (`target`), so a row asks the integration about the content the value
