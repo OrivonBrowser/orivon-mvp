@@ -19,7 +19,8 @@ import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, finalStep, lastCard, queueScripts } from './builtin-agent-task-support.js'
 import { INDEX_FIRST, INDEX_SECOND, NOTES, PROMPT, STYLE, closeFiles, filesOf, openFiles, pointsOf, slowWrite, startWithFiles, treeOf } from './builtin-agent-workspace-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { launchModelsWithNode } from './builtin-agent-codes-support.js'
+import { modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -59,7 +60,7 @@ it('[app:builtin-ai-agent-keeps-its-files-in-a-workspace-no-site-can-read] [app:
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       await stubNativeDialogs(run.app)
       const panel = await startWithFiles(run)
 
@@ -159,7 +160,7 @@ it('[app:builtin-ai-agent-saves-its-workspace-as-a-folder-only-where-the-person-
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       await stubNativeDialogs(run.app)
       const panel = await startWithFiles(run)
       const folder = pickableDir('orivon-agent-export-')

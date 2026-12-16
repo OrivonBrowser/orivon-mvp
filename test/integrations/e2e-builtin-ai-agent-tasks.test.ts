@@ -16,7 +16,8 @@ import { profileOf } from '../web3/app-update-support.js'
 import { framedOverlay, hostPages, live, panelPage, panelPages, reportedAgent, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { launchModelsWithNode } from './builtin-agent-codes-support.js'
+import { modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -50,7 +51,7 @@ it('[app:builtin-ai-agent-works-a-task-in-steps] a message is worked as a task: 
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       await stubNativeDialogs(run.app)
       const panel = await startAgent(run)
 
@@ -131,7 +132,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
     const check = printing(record)
     let run: ModelRun | undefined
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       const first = run
       await stubNativeDialogs(run.app)
       const userData = profileOf(run.app)
@@ -165,7 +166,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       check('a second task is at its second step', await waitFor(async () => (await lastAnswer(fresh)) === 'Starting' && await fresh.locator('#stop').isVisible(), 30_000))
       await killProcessTree(first.app.process().pid)
       await closeElectron(first.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       const reopened = await reopen(run)
       check('after the crash the panel opens with no question', reopened !== null)
       const back = reopened as Page
@@ -184,7 +185,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       await back.locator('#pause').click()
       check('and is paused once the step has finished', await waitFor(async () => (await lastCard(back))?.heading === 'Paused after 1 step', 30_000))
       await closeElectron(run.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       const again = await reopen(run)
       check('after the quit the panel opens with no question', again !== null)
       const quit = again as Page
@@ -200,7 +201,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       await say(quit, 'Work until the browser quits')
       check('a fourth task is at its second step, written as far as it came', await waitFor(async () => (await lastAnswer(quit)) === 'Starting' && await quit.locator('#stop').isVisible(), 30_000))
       await closeElectron(run.app, { keepProfile: true })
-      run = await launchModels({ reuse: userData, rig: first.rig })
+      run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
       const afterAnswer = await reopen(run)
       check('after the quit the panel opens with no question', afterAnswer !== null)
       const cut = afterAnswer as Page
