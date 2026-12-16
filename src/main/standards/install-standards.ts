@@ -155,7 +155,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [], registry: standards.view })
     // A built-in row of the build names the provider that answers for it in its own description, so a row and its provider never part.
     for (const row of describeBuiltins(builtinEnv(ctx.integrations))) if (row.provider !== undefined) table.bind(row.id, row.provider)
-    for (const node of made) table.bind(node.rowId, node.provider.id)
     const installed = models === undefined ? undefined : installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
     standards.providers.govern(installed === undefined ? table : installed.forSites(table))
     exposeRoutingForTests({
