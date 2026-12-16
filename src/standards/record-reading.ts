@@ -4,6 +4,7 @@
 // a path, a stray space or an unknown form is no record.
 
 import { varint } from 'multiformats'
+import type { CID } from 'multiformats/cid'
 import type { ContenthashEntry, RecordTypeDefinition, TextForm } from './record-type.js'
 import { RECORD_TYPES, UNREAD_CODE_NAMES } from './record-types/index.js'
 import { contentReaderOf, keyReaderOf, type ContentRead, type ContentReader, type KeyRead, type KeyReader } from './record-spellings.js'
@@ -282,4 +283,37 @@ export function textKeyOf (type: string): string | undefined {
 /** Whether only a reader that hashes every block itself checks a record of `type`: a source's word that it checked the bytes is not the check. */
 export function readerChecks (type: string): boolean {
   return TYPES.get(type)?.definition.readerChecks === true
+}
+
+/** The record types whose content is a digest: a hash's bytes, written in records as hex and as the CID of the one codec the type fixes. */
+const DIGEST_TYPES: readonly Typed[] = [...TYPES.values()].filter((typed) => typed.definition.content?.spelling === 'digest')
+
+/**
+ * The digest `text` names, as lower case hex, for the record types that spell their content as one: the hex itself, or any CID, of any codec,
+ * whose hash is the type's. Undefined for any other text, and in a build with no such type.
+ */
+export function digestHexOf (text: string): string | undefined {
+  for (const { content } of DIGEST_TYPES) {
+    const identity = content?.typed?.(text)
+    const hex = identity === undefined ? undefined : content?.written(identity)
+    if (hex !== undefined) return hex
+  }
+  return undefined
+}
+
+/** The digest a CID names, as lower case hex; undefined when the CID's hash is not the one a record type spells its content as. */
+export function digestHexOfContentId (cid: CID): string | undefined {
+  return digestHexOf(cid.toString())
+}
+
+/**
+ * The CID the digest `hex` (in either case) is identified as, in the codec the record type fixes: the same content id a record of that type
+ * carries after its identifier's prefix. Throws for text that is not a digest's hex, and in a build with no record type that spells its content as one.
+ */
+export function digestContentId (hex: string): string {
+  for (const { content } of DIGEST_TYPES) {
+    const identity = content?.typed?.(hex)
+    if (identity !== undefined && content?.written(identity) === hex.toLowerCase()) return identity.slice(identity.indexOf(':') + 1)
+  }
+  throw new Error('not the hex of a digest a record type spells its content as')
 }

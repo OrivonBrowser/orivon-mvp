@@ -2,8 +2,8 @@
 // what an AI agent was shown is compared by: a web address is its normalised form (scheme, host in lower case, default port left out, no fragment;
 // the query stays, since it is where data hides), and a content reference is the canonical content id or Swarm reference with the path after it.
 import { CID } from 'multiformats/cid'
-import { canonicalCid } from '../../protocols/ipfs/names.js'
-import { parseReference, referenceCid, referenceOfCid } from '../../protocols/swarm/reference.js'
+import { canonicalContentId as canonicalCid } from '../../standards/content-id.js'
+import { digestContentId as referenceCid, digestHexOf as parseReference, digestHexOfContentId as referenceOfCid } from '../../standards/record-reading.js'
 
 /** The longest address a key is made of: one a read can name (`web-fetch/limits.ts`), so a longer one can never be compared with. */
 export const MAX_ADDRESS_CHARS = 2048
