@@ -170,6 +170,8 @@ export interface PageNode {
   state: () => LocalNodeState
   /** The node's API origin, `http://127.0.0.1:<port>`. */
   endpoint: () => string
+  /** Whether a test build stands a server in for the node now (`PageNodeSpec.standIn`); never in an ordinary build. */
+  standsIn: () => boolean
   /** The person's switch for the node changed: reads it again, so a node that must not run says why. */
   reconsider: () => void
   /** The verifier host went to sleep: no process of the browser's own sleeps with it, so this does nothing. */
@@ -223,6 +225,7 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     ensure: async () => state(),
     state,
     endpoint,
+    standsIn: () => spec.standIn?.() !== undefined,
     reconsider: () => { refresh() },
     verifierIdle: () => {},
     recycle: () => {},

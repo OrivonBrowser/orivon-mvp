@@ -168,6 +168,15 @@ describe('a node that runs as an integration\'s page', () => {
     expect(node.state()).toEqual({ state: 'ready', peers: 0 })
   })
 
+  it('says whether a stand-in is named now, and never has one unless the build names it', () => {
+    let named: { endpoint: string } | undefined
+    const node = createPageNode({ node: () => undefined, missing: MISSING, standIn: () => named })
+    expect(node.standsIn()).toBe(false)
+    named = { endpoint: 'http://127.0.0.1:5555' }
+    expect(node.standsIn()).toBe(true)
+    expect(createPageNode({ node: () => ({ name: 'A node', port: 24_451, on: true }), missing: MISSING }).standsIn()).toBe(false)
+  })
+
   it('tells its listeners once when a refresh finds the state or the endpoint changed, and the endpoint\'s listeners only for the endpoint', () => {
     let declared: { name: string, port: number, on: boolean } | undefined
     const node = createPageNode({ node: () => declared, missing: MISSING })
