@@ -1,5 +1,5 @@
 // The local nodes the shell knows by name. Each is an installed integration's page read at the loopback port its declaration lists (`page-node.ts`); the code
-// that ships a node adds it here (`addLocalNode`), and what the shell does for every node it knows (ask for it, follow its state, put the verifier host to sleep when
+// that ships a node adds it here (`addLocalNode`), and what the shell does for every node it knows (follow its state, put the verifier host to sleep when
 // its endpoint moves, show where it listens) reads this list, so nothing here names a node. Tied to Electron through nothing: plain TypeScript.
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -8,7 +8,7 @@ import { NOWHERE } from './page-node.js'
 import type { PageNode, PortHolder } from './page-node.js'
 
 export interface LocalNodeEntry {
-  /** The name the verifier host asks the node by. */
+  /** The name the node is known by. */
   readonly name: string
   readonly node: PageNode
   /** The row the Settings section and the popover give the node's endpoint, when they show it ("Name, on this computer"). */
@@ -38,9 +38,6 @@ export const localNodeInputs: LocalNodeInputs = {
   entries: () => inputs.entries?.() ?? [],
   holder: (principal, port) => inputs.holder?.(principal, port)
 }
-
-/** The node the verifier host asks for by `name`, if one is known: read at each ask, so a node added later is found too. */
-export const localNode = (name: string): PageNode | undefined => known.get(name)?.node
 
 /** The endpoint of the node known as `name`: where its page listens, or a port nothing listens on while no node of that name is known. */
 export const localNodeEndpoint = (name: string): string => known.get(name)?.node.endpoint() ?? NOWHERE

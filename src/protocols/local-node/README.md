@@ -32,7 +32,6 @@ The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, stil
 
 **A page never reaches a node's port.** Main cancels every request from any tab, app or frame, in any session, to a
 loopback port a local node holds, whichever spelling of loopback it uses ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)).
-The verifier host reads a node from a process of its own, which is no session.
 
 **Durable.** No file here uses Electron: each takes what it needs as arguments (a channel to a parent, a directory or a source of checked bytes)
 and runs under plain vitest, so a node's page and a process share them.

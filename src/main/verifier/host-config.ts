@@ -85,7 +85,7 @@ export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowF
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
 
-/** The node's trustless-gateway endpoint the IPFS protocol reads from: where the list of local nodes says the node the host asks for by that name listens. */
+/** Where the list of local nodes says the IPFS node listens: the address Settings lists while the node's row is used (`verifier-view.ts`). */
 export const ipfsNodeEndpoint = (): string => localNodeEndpoint(IPFS_NODE_IDENTITY.name)
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {

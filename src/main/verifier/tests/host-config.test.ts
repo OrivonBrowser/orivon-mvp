@@ -233,7 +233,7 @@ describe('buildHostConfig', () => {
     }
   })
 
-  it('hands the host the partition salt only as the rows read it, with no key scope: the node\'s keys are the node page\'s', async () => {
+  it('hands the host the partition salt, with no key scope: the node\'s keys are the node page\'s', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.protocolPartitionSalt).toBe('salt')
     expect(config).not.toHaveProperty('keyScopeSalt')

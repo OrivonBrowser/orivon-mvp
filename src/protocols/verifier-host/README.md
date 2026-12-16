@@ -46,8 +46,7 @@ the request's own partition, and redirects back to the page. The yes is for one 
 different row is pending (`pending`), for a page load the person starts (a document navigation), so a reload or a new tab asks again. The
 mounted site says which row served it and why (`servedFrom`). A reply carries `servedFrom` and the rows the order could load through
 [`provenance-limits.ts`](provenance-limits.ts), which cuts them to the caps `protocol.ts` names, because main refuses a whole reply that exceeds one.
-A name
-service is still asked for an IPNS record after the node, unless the lookup service is off. Each read from the node
+A name service is still asked for an IPNS record after the node, unless the lookup service is off. Each read from the node
 carries the key of the mount's partition (`partition-key.ts`; header `x-orivon-partition`) and no other source sees it. A block the node could not give is asked for again after the node's own memory of it has passed (`../ipfs/README.md`); a test build can name a fixture endpoint as the node (the test seam's `ipfsNode`), and lends the IPFS reader's page the shorter wait it asks again after.
 
 **A host the shell serves from a copy it keeps is not served from here at all.** An allowed app is answered by the handler its partition uses, in main; for a

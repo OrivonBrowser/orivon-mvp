@@ -250,7 +250,7 @@ works with one that cannot load.
 
 **A local node runs as its package's page, beside the verifier host.** Each node is an installed integration's
 page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
-adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes the host may ask for, whose state the host is told, whose endpoint the popover shows and whose person's choice a load order change reads: the
+adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes whose changes the shell follows (`follow-node.ts`), whose endpoint the popover shows and whose person's choice a load order change reads: the
 IPFS package's is [`../../packages/ipfs/main/node-subsystem.ts`](../../packages/ipfs/main/node-subsystem.ts), the Swarm package's [`../../packages/swarm/main/node-subsystem.ts`](../../packages/swarm/main/node-subsystem.ts); the list names no node of its own.
 The verifier forks no process for a node and neither restarts nor stops one: the node's page is an integration host, which [the integration host pool](../integration-host/README.md) starts, restarts on a backoff and keeps awake only while its "Runs while the browser runs" grant is on, else puts to sleep after ten idle minutes. The page holds the port from its own start and starts the node at its first connection,
 and the node answers `ready`, `starting`, `failed` or `off` with the reason in words. So `recycle` (which `tunnelDefaultChanged` calls) and `verifierIdle` do nothing
@@ -284,7 +284,7 @@ running host as a `load-order` message (the host keeps mounts per generation of 
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): the config names no endpoint of a node, a test
 build with no node fixture is given the gateways order (`effectiveLoadOrder`), and a build that names a fixture for the node reads the person's rows as they are. The node's reason for being off
-names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
+names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. When the node cannot serve a page, the load fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
