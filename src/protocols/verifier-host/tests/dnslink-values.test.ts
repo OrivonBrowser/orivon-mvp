@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_SOURCE_MESSAGE } from '../protocol.js'
-import type { ResolveTxt } from '../../ipfs/dnslink.js'
+import type { ResolveTxt } from '../../resolution/dnslink.js'
 import { dnslinkValuesOf } from '../dnslink-values.js'
 
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'

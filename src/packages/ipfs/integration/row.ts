@@ -8,7 +8,7 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
-import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
+import type { ResolveTxt } from '../../../protocols/resolution/dnslink.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
 import type { IpfsGatherer, PatientSite } from '../../../protocols/ipfs/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'

@@ -2,7 +2,7 @@
 // for DNSLink. Every answer here is still unauthenticated DNS -- a DNSLink
 // hop is never a verified one, whoever answers it.
 
-import type { ResolveTxt } from '../ipfs/dnslink.js'
+import type { ResolveTxt } from '../resolution/dnslink.js'
 import { dohQuery } from '../gateways/doh-query.js'
 import type { WebFetch } from './egress.js'
 import { DIRECT_ROUTE } from '../route-pace.js'

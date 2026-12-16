@@ -1,7 +1,7 @@
 // The verifying reader over the public gateways alone, for a read a site on a tunnel makes: every block is hashed against its CID before a byte of it is used, so a gateway can serve what it holds and
 // cannot change it. The reads go over the page's own `fetch`, which the browser holds to the gateways its declaration names and sends by the route of the instance that runs it.
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
-import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
+import type { ResolveTxt } from '../../../protocols/resolution/dnslink.js'
 import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
