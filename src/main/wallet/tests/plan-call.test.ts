@@ -22,8 +22,8 @@ import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
-/** The name the browser's own EthFS node once called as. It is no caller any more, so the wallet answers it as it answers any name that is no internal principal. */
-const FORMER_ETHFS_CALLER = 'internal:ethfs'
+/** A key shaped like an internal principal that no list holds: the router's internal door refuses it before any provider is asked, so the wallet is never reached. */
+const UNLISTED_INTERNAL = 'internal:unlisted'
 
 interface Step { to: string, data: Uint8Array, gas: number }
 
@@ -558,7 +558,7 @@ describe('who may ask for a plan', () => {
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const plan = planOf(await storage(1))
-    for (const caller of [FORMER_ETHFS_CALLER, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendPlan', [plan]], ['planStatus', ['a']], ['planCancel', ['a']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, [...args], { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }

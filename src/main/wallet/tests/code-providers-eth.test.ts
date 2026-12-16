@@ -9,8 +9,8 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
-/** The name the browser's own EthFS node once called as. It is no caller any more, so the wallet answers it as it answers any name that is no internal principal. */
-const FORMER_ETHFS_CALLER = 'internal:ethfs'
+/** A key shaped like an internal principal that no list holds: the router's internal door refuses it before any provider is asked, so the wallet is never reached. */
+const UNLISTED_INTERNAL = 'internal:unlisted'
 
 const message = new TextEncoder().encode('hello from the shop')
 
@@ -163,9 +163,9 @@ describe('the series functions of ETH_0_1', () => {
     expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
   })
 
-  it('is a site\'s to ask and nobody else\'s: the payments, and the name the EthFS node once called as, are denied every function of it', async () => {
+  it('is a site\'s to ask and nobody else\'s: the payments, and a key shaped like an internal principal that no list holds, are denied every function of it', async () => {
     const fixture = await walletFixture()
-    for (const caller of [FORMER_ETHFS_CALLER, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendSeries', [{ chainId: 1, steps: [] }]], ['seriesStatus', ['0']], ['seriesCancel', ['0']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }

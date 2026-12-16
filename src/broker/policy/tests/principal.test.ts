@@ -103,7 +103,7 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:passwords')).toBe(true)
     expect(isInternalPrincipal('internal:wallet')).toBe(true)
     expect(isInternalPrincipal('internal:payments')).toBe(true)
-    // A name an earlier build listed is a reserved key and no internal caller.
+    // A name on no list, however it is cased or padded, is a reserved key and no internal caller.
     expect(isInternalPrincipal('internal:ethfs')).toBe(false)
     expect(isInternalPrincipal('internal:ethfs ')).toBe(false)
     expect(isInternalPrincipal('internal:EthFS')).toBe(false)
