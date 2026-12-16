@@ -2,8 +2,8 @@
 // and runs on that call's grants and deadline. Nothing here names a node: the person's own nodes answer, in the person's order. The handle is asked for with the proof the read wants
 // (`UseOptions.proof`), so every answer says whether the node that gave it proved it, and the read remembers whether any did not.
 import type { CodeHandle, OrivonUse } from '../../../contracts/index.js'
-import type { EthfsReader } from '../../../protocols/ethfs/reader.js'
-import { EthfsRefused } from '../../../protocols/ethfs/refused.js'
+import type { EthfsReader } from './library/reader.js'
+import { EthfsRefused } from './library/refused.js'
 import { ETHEREUM_CODE } from './declaration.js'
 
 /** What a read of Ethereum may fail on that is no verdict on the file: no node answers, a grant is gone, a deadline passed. The browser reads a throw of it as the integration being unable to answer now. */

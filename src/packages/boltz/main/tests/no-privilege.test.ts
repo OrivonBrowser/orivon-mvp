@@ -36,8 +36,7 @@ describe('the Boltz node the browser adds holds no privilege', () => {
   })
 
   it('leaves the main process with no node, no way out, no row and no test seam of its own', () => {
-    for (const path of sourcesUnder('src/main/network-nodes')) expect(/boltz/i.test(readFileSync(join(ROOT, path), 'utf8')), path).toBe(false)
-    for (const path of ['src/main/verifier/test-seam.ts', 'src/main/network-nodes/builtins.ts', 'src/main/standards/install-standards.ts', 'src/main/index.ts']) {
+    for (const path of ['src/main/verifier/test-seam.ts', 'src/main/standards/install-standards.ts', 'src/main/index.ts']) {
       const text = readFileSync(join(ROOT, path), 'utf8')
       expect(/ORIVON_TEST_BOLTZ_URL|boltzTestUrl|NodeSources|mainNodeSources|fetchFor\(BOLTZ/.test(text), path).toBe(false)
     }

@@ -1,18 +1,13 @@
-// ETH_0_1's `signTransactions`: a series of transactions the browser's own EthFS node planned, signed after ONE confirmation. The sheet is the
-// ordinary one with the series' facts: they are read from the unsigned bytes of every member (`readEthPlan`), the members are prepared in full
-// before the person is asked, and what is signed afterwards is those bytes and no others. A member the sheet did not show cannot be signed,
-// and a series that changes asks again, because a new call prepares and shows its own. The members' nonces are taken through the door a site's own
-// transaction takes its nonce through (`site-transaction.ts`): the first after the payments of the address, the others in a row behind it, and every one stays
-// held until the EthFS node tells how its send ended, so no payment is signed at a nonce of the series and the series is never signed at a payment's.
-// Taking the places and preparing (`prepareSeries`), the sheet and the signing of all or none (`signShown`, `signAll`) are the part a site's series (`sign-series.ts`) and a storage plan
-// (`sign-storage.ts`) share; their checks are their own.
+// What a site's series (`sign-series.ts`) and a storage plan (`sign-storage.ts`) share: taking a place for each member among the transactions of the address (`prepareSeries`), the
+// sheet over the unsigned bytes of every member (`signShown`) and the signing of all or none (`signAll`). The members' nonces are taken through the door a site's own transaction
+// takes its nonce through (`site-transaction.ts`): the first after the payments of the address, the others in a row behind it, and every one stays held until the send ends, so no
+// payment is signed at a nonce of the series and the series is never signed at a payment's. A member the sheet did not show cannot be signed, and a series that changes asks again,
+// because a new call prepares and shows its own. What each may sign is its own check.
 import { fail } from '../../broker/errors.js'
-import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import type { FactRow } from '../../wallet/eth/eth-facts.js'
-import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import type { PlanReading } from '../../wallet/eth/plan-reading.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
 import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
@@ -45,15 +40,8 @@ export function memoized (net: EthNetCall): EthNetCall {
   }
 }
 
-export interface PlanJob {
-  readonly session: Session
-  readonly context: ProviderContext
-  readonly crypto: CoreCrypto
-  /** The members as the module shaped them: to, data, value, gas and chainId. */
-  readonly transactions: readonly unknown[]
-  /** Takes the place of one member among the transactions of the address, held until its send is told; none when the member is not one a place can be taken for. */
-  readonly place: (args: readonly unknown[]) => Promise<PlacedTransaction | undefined>
-}
+/** Takes the place of one member among the transactions of the address, held until its send is told; none when the member is not one a place can be taken for. */
+export type PlaceMember = (args: readonly unknown[]) => Promise<PlacedTransaction | undefined>
 
 /** One member of a series once the Crypto prepared it: what it was asked and the request the Account will sign. */
 export interface Member {
@@ -63,15 +51,13 @@ export interface Member {
 
 export const refused = (): never => { throw fail('invalid', 'the request was refused') }
 
-const isMember = (member: unknown): member is Record<string, PlainValue> => typeof member === 'object' && member !== null && !Array.isArray(member)
-
 export interface PrepareJob {
   readonly session: Session
   readonly context: ProviderContext
   readonly crypto: CoreCrypto
   /** The transactions as the Crypto is asked for them, in order, without a nonce. */
   readonly transactions: readonly Record<string, PlainValue>[]
-  readonly place: PlanJob['place']
+  readonly place: PlaceMember
 }
 
 export type Prepared = { readonly ok: true, readonly members: readonly Member[] } | { readonly ok: false, readonly reason: CryptoRefusal | 'not-placed' }
@@ -179,37 +165,6 @@ export function signAll (job: SignJob): (signal: AbortSignal) => Promise<{ reado
   }
 }
 
-/** The signed transactions of the series, in its order, once the person confirmed all of it. */
-export async function signPlan (deps: SignFlowDeps, job: PlanJob): Promise<Uint8Array[]> {
-  const { session, context } = job
-  // The series is the EthFS node's alone, and only for a call main made through `callInternal`: the group is browser-only, and this is the second lock.
-  if (session.parties.caller !== ETHFS_PRINCIPAL || session.parties.internal !== true) throw fail('denied', 'this call is not allowed')
-  mustBeWanted(context)
-  if (!job.transactions.every(isMember)) return refused()
-  const placed: PlacedTransaction[] = []
-  try {
-    const signed = await signPlaced(deps, job, placed)
-    // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
-    if (context.signal.aborted) for (const each of placed) each.unsigned()
-    return signed
-  } catch (error) {
-    for (const each of placed) each.unsigned()
-    throw error
-  }
-}
-
-/** The series with a place taken for each member, which `placed` holds as they are taken so that the caller can let every one go when the series ends unsigned. */
-async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTransaction[]): Promise<Uint8Array[]> {
-  const { session, context, crypto } = job
-  const prepared = await prepareSeries({ session, context, crypto, transactions: job.transactions as readonly Record<string, PlainValue>[], place: job.place }, placed)
-  if (!prepared.ok) return refused()
-  const { members } = prepared
-  mustBeWanted(context)
-  const reading = readEthPlan(members.map(({ ready }) => ready.request.payload), session.text)
-  if (reading === null) return refused()
-  return await signShown(deps, job, members, placed, { reading, confirmLabel: 'Sign all' })
-}
-
 /** What the sheet of a series says beyond the reading of its members, and how the signatures are checked. */
 export interface Shown {
   readonly reading: PlanReading
@@ -224,7 +179,7 @@ export interface Shown {
  * The sheet of `members`, drawn from the unsigned bytes of each under the totals of `shown.reading`, and what the Account does once the person confirmed: every member signed,
  * or none. The signed bytes are those of the members the sheet showed.
  */
-export async function signShown (deps: SignFlowDeps, job: Pick<PlanJob, 'session' | 'context' | 'crypto'>, members: readonly Member[], placed: readonly PlacedTransaction[], shown: Shown): Promise<Uint8Array[]> {
+export async function signShown (deps: SignFlowDeps, job: Pick<PrepareJob, 'session' | 'context' | 'crypto'>, members: readonly Member[], placed: readonly PlacedTransaction[], shown: Shown): Promise<Uint8Array[]> {
   const { session, context, crypto } = job
   const { reading } = shown
   const origin = originOf(session.root)

@@ -3,7 +3,7 @@ import { parseTransaction, serializeTransaction } from 'viem'
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts'
 import type { TransactionSerializableEIP1559 } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { nativeFee } from '../../../wallet/eth/eth-known.js'
 import type { CryptoProvider, FinishResult, PrepareResult } from '../../../wallet/crypto.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -17,6 +17,9 @@ import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 type Cryptos = NonNullable<FixtureOptions['cryptos']>
 import { PHRASE_A } from './phrases.js'
+
+/** A key shaped like an internal principal that no list holds: the router's internal door refuses it before any provider is asked, so the wallet is never reached. */
+const UNLISTED_INTERNAL = 'internal:unlisted'
 
 const bodyOf = (spec: ConfirmSpec): SeriesBody => {
   if (spec.body.kind !== 'series') throw new Error(`a ${spec.body.kind} body`)
@@ -374,20 +377,21 @@ describe('what is signed is what was shown', () => {
 })
 
 describe('who may ask for a series', () => {
-  it('is a site\'s to ask: the browser\'s own callers are denied it, and a site is still denied the series signing that is the EthFS node\'s', async () => {
+  it('is a site\'s to ask: the browser\'s own callers are denied it, and a site cannot ask a call that signs a series and hands the bytes back, which the module does not have', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
       expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', 'sendSeries', [seriesOf([transfer()])], { onBehalfOf: SITE, sender: 1 })), caller).toBe('denied')
     }
-    expect(await codeOf(fixture.call('ETH_0_1', 'signTransactions', [[{ to: PAYEE_TWO, gas: 21_000, chainId: 1 }]], { tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signTransactions', [[{ to: PAYEE_TWO, gas: 21_000, chainId: 1 }]], { tab }))).toBe('invalid')
     expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
   })
 
   it('is read and stopped by a site and by no browser caller, which is denied even an id it was never given', async () => {
     const fixture = await walletFixture()
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
       for (const fn of ['seriesStatus', 'seriesCancel']) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, ['a'], { onBehalfOf: SITE, sender: 1 })), `${caller} ${fn}`).toBe('denied')
       }

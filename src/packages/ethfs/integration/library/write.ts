@@ -2,7 +2,7 @@
 // sent here; `signable` of each transaction is the argument of `ETH_0_1.signTransaction`, to be signed and broadcast in order.
 
 import { bytesToHex, encodeFunctionData, hexToBytes } from 'viem'
-import { mapBounded } from './bounded.js'
+import { mapBounded } from '../../../../protocols/gateways/bounded.js'
 import { encodeFile } from './file.js'
 import { ETHFS_CHAIN_IDS, FILE_STORE_ABI, FILE_STORE_ADDRESS, POINTER_SALT, SINGLETON_FACTORY } from './file-store.js'
 import { checkFilename } from './filename.js'

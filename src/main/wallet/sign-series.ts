@@ -23,7 +23,7 @@ import type { SeriesCheck } from './series-checks.js'
 import { confirmed, frame, readRequest } from './sign-flow.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
 import { prepareSeries, RANK, refused, signAll } from './sign-plan.js'
-import type { PlanJob } from './sign-plan.js'
+import type { PlaceMember } from './sign-plan.js'
 import type { PlacedTransaction } from './site-transaction.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
@@ -145,7 +145,7 @@ export interface SeriesJob {
   readonly net: EthNetCall
   /** The series as the site asked for it. */
   readonly ask: unknown
-  readonly place: PlanJob['place']
+  readonly place: PlaceMember
   /** The caller a step's declared call is looked up for: the one that asked for the series. */
   readonly caller: string
   /** Where a step to a contract a name system declared is found; a build with none reads every step as it was always read. */

@@ -14,7 +14,7 @@ handed to the `plan` group of `ETH_0_1`, both through the Standards router, for 
 It never names a node, so a person who orders their Ethereum nodes, or tunnels a site, orders EthFS too.
 
 - **Read group (risk 2).** `fileExists`, `pointerOf` and `readFile`. A file is found by a storage read of the
-  FileStore's `files` mapping and its bytes are held against the pointer that names them (`src/protocols/ethfs/`), so
+  FileStore's `files` mapping and its bytes are held against the pointer that names them (`src/packages/ethfs/integration/library/`), so
   a node that answers other bytes is `unavailable` and never handed over. A filename answers the file as its uploader
   stored it (base64 undone, gunzipped when the name ends in `.gz`); a pointer or an `eth://` address answers the stored
   text, or the base64-decoded bytes when asked. A result is at most 4 MiB.
@@ -28,17 +28,20 @@ It never names a node, so a person who orders their Ethereum nodes, or tunnels a
   upload `cancelled`, and a wallet that cannot sign leaves it `failed`, with nothing sent.
 - **One series at a time for an account.** A series takes the account's next nonces and is sent one transaction after the
   other over minutes, so a second series signed meanwhile would take nonces the first still holds, and a series that ends
-  midway leaves nonces unsent that a later one would wait behind for ever. The node asks the wallet for the address a
-  site's series is signed from and refuses another upload from it (`limit`) from the plan until the last transaction is
-  mined, on the chain the person's node serves. The count the series starts from is the mined one: a light client proves
+  midway leaves nonces unsent that a later one would wait behind for ever. The wallet takes the address a site's plan is
+  signed from and refuses another plan or series from it (`limit`) from the plan until the last transaction is mined, on
+  the chain the person's node serves; the node tells the page so. The count the series starts from is the mined one: a light client proves
   no pending block, so a transaction the person sent from another page and that is not mined yet is not seen. A cancel
   cannot take a transaction back: while one the node was handed, or one sent, may still be mined, the upload reads
   `stopping` and the account stays held, up to the time one transaction is waited for, and a stopped upload is not
   cancelled again. A hand-over the node never answered holds the account for that time too.
-- **The series is signed by the plan group of `ETH_0_1`.** `signTransactions` takes at most 256 transactions
-  (`{ to, data, value, gas, chainId }`) and answers their signed bytes. It sits in a group no page can be given
-  (browser-only), and the provider refuses every caller but `internal:ethfs`, which for its part may call nothing else
-  of `ETH_0_1` but `getAddresses`, for the hold above. The sheet is built from the unsigned bytes of every member, the members are prepared before the person is
+- **The series is signed by the plan group of `ETH_0_1`.** `sendPlan` takes at most 256 transactions
+  (`{ to, data, gas }`, at most 960,000 bytes of data in all) and answers the plan's id; `planStatus` and `planCancel`
+  answer it to the caller and the site it works for and no one else, and the signed bytes never leave the wallet. Any
+  caller that was given the group may ask, for the site it works for, and the browser's own callers are denied it. What
+  fences it is what the plan signs: the wallet reads every transaction to be signed and refuses the plan unless the
+  whole of it is storage (data contracts and the FileStore's calls), so a plan that carried a transfer would ask the
+  person nothing. The sheet is built from the unsigned bytes of every member, the members are prepared before the person is
   asked, and nonces run from the account's count. Nothing the sheet did not show can be signed.
 - **Chains.** Ethereum and its test networks Sepolia and Holesky, with the other chains that hold the FileStore at its
   one address. Hoodi has no FileStore: the node refuses it with a plain reason in the log, and the page is told
@@ -65,9 +68,9 @@ place a node is chosen and a key is used, so EthFS has to sit on top of them rat
 
 - **Sign each transaction with its own sheet.** Rejected: a folder of 20 files is 40 to 60 sheets, and a person
   confirming that many stops reading them. One sheet that shows the series' totals is a stronger question.
-- **Let a page call `signTransactions`.** Rejected: a series signed after one question is only safe when the browser
-  planned it. A page could present a list of transfers as a file upload. The group is browser-only and the one caller
-  allowed is the EthFS principal.
+- **Sign whatever plan a caller hands over.** Rejected: a series signed after one question is only safe when the browser
+  knows what it is. A page could present a list of transfers as a file upload. The wallet signs only what it reads as
+  storage, and no function hands signed bytes back.
 - **Pin the EthFS node to a node of its own.** Rejected: the person's order of Ethereum nodes, the tunnel of a site
   and the verified path of `ETH_NET_0_1` would all be bypassed, and the privacy page would need a new row.
 - **Persist uploads and resume after a restart.** Deferred, not needed to be correct: a transaction not yet sent is
@@ -104,7 +107,7 @@ gas of what was sent, not a mess.
 
 ## Reversibility
 
-- **Cost to reverse:** moderate. The module is a JSON file and a provider; the `plan` group of `ETH_0_1` is
-  browser-only, so removing it changes no page. A page that stored files has the files, which are on the chain.
-- **What would make us revisit:** a second consumer of `signTransactions` (it would need its own principal and its own
-  check), a FileStore deployed at another address on a chain people use, or uploads that must survive a restart.
+- **Cost to reverse:** moderate. The module is a JSON file and a provider; a page that asks for the `plan` group
+  loses it if it is removed. A page that stored files has the files, which are on the chain.
+- **What would make us revisit:** a plan that signs something other than storage (it would need its own reading and its
+  own sheet), a FileStore deployed at another address on a chain people use, or uploads that must survive a restart.

@@ -1,4 +1,4 @@
-// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/marks/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/ src/main/wallet/ src/main/network-nodes/
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/marks/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/ src/main/wallet/
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +12,7 @@ const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust'
  * host, the router's list of providers), and the wallet, which an EthFS upload's plan reaches, and the folder of the nodes the main process runs: each tells built-in rows from installed
  * ones for many types, so only a line that does it for a protocol is refused.
  */
-const SETTINGS = ['src/main/integrations', 'src/main/integration-host', 'src/main/wallet', 'src/main/network-nodes']
+const SETTINGS = ['src/main/integrations', 'src/main/integration-host', 'src/main/wallet']
 const SETTINGS_FILES = ['src/main/standards/registry-providers.ts']
 /**
  * The files that say what a protocol row is filed under, revoked by, claimed through and capped by: none of them may mention a row being built in at all.
@@ -39,7 +39,7 @@ describe('the eth:// integration holds no privilege', () => {
     const settings = [...SETTINGS.flatMap(sourcesUnder), ...SETTINGS_FILES]
     expect(serving.length).toBeGreaterThan(60)
     expect(settings.length).toBeGreaterThan(60)
-    expect(settings).toEqual(expect.arrayContaining(['src/main/integration-host/channel.ts', 'src/main/standards/registry-providers.ts', 'src/main/wallet/sign-plan.ts', 'src/main/network-nodes/builtins.ts']))
+    expect(settings).toEqual(expect.arrayContaining(['src/main/integration-host/channel.ts', 'src/main/standards/registry-providers.ts', 'src/main/wallet/sign-plan.ts']))
     const offending = [
       ...serving.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8')).map((line) => `${path}: ${line.trim()}`)),
       ...settings.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))

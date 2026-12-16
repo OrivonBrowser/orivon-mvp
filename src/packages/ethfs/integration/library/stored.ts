@@ -4,7 +4,7 @@
 import { decodeBase64, gunzipBounded } from './encoding.js'
 import { DEFAULT_LIMITS } from './limits.js'
 import { EthfsRefused } from './refused.js'
-import { SNIFF_BYTES, looksLikeHtml } from '../resolution/sniff.js'
+import { SNIFF_BYTES, looksLikeHtml } from '../../../../protocols/resolution/sniff.js'
 
 const GZIP_MAGIC = [0x1f, 0x8b]
 

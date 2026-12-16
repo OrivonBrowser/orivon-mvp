@@ -106,7 +106,6 @@
       "seriesStatus": "series",
       "signMessage": "sign",
       "signTransaction": "sign",
-      "signTransactions": "batch",
       "signTypedData": "sign"
     },
     "profiles": {

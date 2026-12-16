@@ -16,7 +16,6 @@ import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { describeBuiltins } from '../integrations/builtins/index.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
-import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { packageAnswered } from '../integrations/package-use.js'
 import { builtinEnv } from '../integrations/seed-builtins.js'
 import { defaultHealth } from '../integrations/page-rows.js'
@@ -27,12 +26,10 @@ import type { RetiredSettingsPort } from '../integration-host/install-carries.js
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
-import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
 import { installIpfsPackage, publishedAddressesThrough } from '../../packages/ipfs/main/index.js'
 import { knownSiteOwners } from '../pages/known-site-owners.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
 import { WALLET_PROVIDER_BY_CODE } from '../wallet/builtins.js'
-import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
@@ -40,7 +37,7 @@ import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProviders } from './fixture-names.js'
 import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
-import { RATER, isConnectionLevel, type ConnectionSource } from './connection-levels.js'
+import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
@@ -48,7 +45,6 @@ import { installModels } from './install-models.js'
 import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
-import { firstAnswering } from './followed-code.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
 import { readerWordCounts, useReaderWordRule } from '../verifier/reader-word.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
@@ -123,13 +119,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
   // A test build's suite may map names to records, owners and accounts, answered at the turn of the last resolver of the name's namespace.
   for (const { provider, inPlaceOf } of fixtureNamesProviders(verifier, env)) standards.providers.add(provider, { inPlaceOf })
-  const made = createNetworkNodes({ ...env, report: nodeConditions.reporter, callInternal: async (...call) => await standards.router.callInternal(...call) })
-  registerNodeConditions(ownConditionsOf(ctx), nodeConditions)
-  for (const node of made) {
-    standards.providers.add(node.provider)
-    if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
-    else standards.connectionLevels.follow(node.provider.id, firstAnswering(standards, { code: node.rating.follows.code, groups: [node.rating.follows.group] }))
-  }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
   // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards, and without the payments in progress, which no site is told of.
@@ -166,7 +155,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [], registry: standards.view })
     // A built-in row of the build names the provider that answers for it in its own description, so a row and its provider never part.
     for (const row of describeBuiltins(builtinEnv(ctx.integrations))) if (row.provider !== undefined) table.bind(row.id, row.provider)
-    for (const node of made) table.bind(node.rowId, node.provider.id)
     const installed = models === undefined ? undefined : installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
     standards.providers.govern(installed === undefined ? table : installed.forSites(table))
     exposeRoutingForTests({

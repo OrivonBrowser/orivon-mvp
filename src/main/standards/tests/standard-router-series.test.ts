@@ -70,11 +70,11 @@ describe('the series group of ETH_0_1', () => {
     expect(other.asked).toEqual([])
   })
 
-  it('is no more than a grant of series: a site that may ask for it still cannot reach the signing of a planned series, which the browser\'s EthFS node alone asks', async () => {
+  it('is no more than a grant of series: a site that may ask for it cannot reach a call that signs a series and hands the bytes back, which the module does not have, and no provider is asked', async () => {
     const other = integration()
     const own = browser()
     const router = setup([other, own], [own])
-    expect(await failure(router.call(useCall('signTransactions', [[{ to: ADDRESS, gas: 21_000, chainId: 1 }]]), never))).toBe('denied')
+    expect(await failure(router.call(useCall('signTransactions', [[{ to: ADDRESS, gas: 21_000, chainId: 1 }]]), never))).toBe('invalid')
     expect(other.asked).toEqual([])
     expect(own.asked).toEqual([])
     expect(router.hasProvider(CODE, SITE)).toBe(true)

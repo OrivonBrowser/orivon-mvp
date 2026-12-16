@@ -146,8 +146,6 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_0_1.signMessage': 'free',
   'ETH_0_1.signTypedData': 'free',
   'ETH_0_1.signTransaction': 'free',
-  // Browser-only: the browser's own EthFS node asks for a batch of its transactions to be signed after one confirmation, and no integration can use it.
-  'ETH_0_1.signTransactions': 'free',
   // The series group is the browser's alone to answer: it puts a series of transactions the person confirmed on a network, and its status and cancel belong to the series they follow.
   'ETH_0_1.sendSeries': 'writes',
   'ETH_0_1.seriesStatus': 'writes',

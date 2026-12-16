@@ -27,7 +27,7 @@ export interface SiteNonceRequest {
    */
   readonly given?: number
   /**
-   * The caller signs the bytes now and sends them later, one after another (a series of the EthFS node): it tells how each send ended through `SiteNonces.sent`, and `not-sent` for each
+   * The caller signs the bytes now and sends them later, one after another (a series, or a plan of storage): it tells how each send ended through `SiteNonces.sent`, and `not-sent` for each
    * it never sends. Until then a signed transaction the node does not know keeps its nonce held, though no send was told, because it has not been sent yet.
    */
   readonly sendsLater?: true

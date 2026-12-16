@@ -3,10 +3,9 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { mnemonicToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
-import { planWrite, signable } from '../../../protocols/ethfs/write.js'
-import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
+import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CryptoProvider, FinishResult } from '../../../wallet/crypto.js'
 import { ethDigest } from '../../../wallet/sign-payloads/eth.js'
@@ -15,6 +14,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 
 import { PHRASE_A } from './phrases.js'
+import { storeAsIntegration } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
@@ -173,7 +173,7 @@ describe('a series signed after one confirmation', () => {
       return { ok: true, signature: wrong ? signEthPayload(request.payloadType, request.payload, OTHER_KEY) as Uint8Array : await rightAnswer(request.payloadType, request.payload) }
     })
     const members = await planned(2)
-    expect(await codeOf(fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'signTransactions', [members], { onBehalfOf: SITE, sender: 4 }))).toBe('unavailable')
+    expect((await storeAsIntegration(fixture, members)).answer).toBe('unavailable')
     expect(fixture.sheets).toHaveLength(1)
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(Array.from({ length: members.length }, () => 'failed'))

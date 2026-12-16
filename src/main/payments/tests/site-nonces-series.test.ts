@@ -1,129 +1,218 @@
-// An EthFS series takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
-import { describe, expect, it, vi } from 'vitest'
-import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
-import { planWrite, signable } from '../../../protocols/ethfs/write.js'
+// A plan of storage takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
+// The plan is asked as an integration of the person's asks it, and the series sender tells the door how each send ended: the fake node's answers decide sent, not sent and unknown.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
+import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import { planWrite } from '../../../packages/ethfs/integration/library/write.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
+import type { SeriesProgress } from '../../wallet/series-store.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
-import { nodeAnswers } from '../../wallet/tests/series-support.js'
-import { codeOf, ETH_ADDRESS_0, INTEGRATION, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
+import { call as unknownCall, nodeAnswers } from '../../wallet/tests/series-support.js'
+import { codeOf, ETH_ADDRESS_0, INTEGRATION, MINED, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { claimOf, KEY, later, nonceOf, pass, rawAt, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
-/** A series of `files` files, two transactions each, as the EthFS node plans it. */
-async function series (files: number): Promise<Array<ReturnType<typeof signable>>> {
+const OWNER = `${INTEGRATION}\n${SITE}`
+
+type Steps = Array<{ to: string, data: Uint8Array, gas: number }>
+
+/** The steps of a plan that stores `files` files, two transactions each, as the library plans them. */
+async function series (files: number): Promise<Steps> {
   const chain = new FakeChain()
-  const planned = []
+  const planned: Steps = []
   for (let i = 0; i < files; i++) {
     const upload = encodeUpload(new TextEncoder().encode(`file number ${String(i)}`), `site/f${String(i)}.txt`, { type: 'text/plain' })
     const plan = await planWrite(chain.reader(), { chainId: 1, filename: upload.filename, content: upload.content, metadata: upload.metadata })
-    planned.push(...plan.transactions.map(signable))
+    planned.push(...plan.transactions.map((tx) => ({ to: tx.to, data: tx.data, gas: tx.gas })))
   }
   return planned
 }
 
-/** The series as main asks for it, inside a call that has `deadlineMs` left, for the tab of the site. */
-const ask = async (w: World, transactions: unknown, deadlineMs = 60_000): Promise<unknown> =>
-  await w.fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'signTransactions', [transactions], {
-    parent: { caller: SITE, onBehalfOf: SITE, sender: w.tab.id, depth: 1, deadlineAt: Date.now() + deadlineMs }
+/** An integration of the person's asks for the plan for the site, on the tab of the site, inside a call that has `deadlineMs` left; `abandoned` is the page leaving. */
+const askPlan = async (w: World, steps: unknown, deadlineMs = 60_000, abandoned?: AbortSignal): Promise<SeriesProgress> =>
+  await w.fixture.call('ETH_0_1', 'sendPlan', [{ chainId: 1, steps }], { caller: INTEGRATION, onBehalfOf: SITE, sender: w.tab.id, deadlineMs }, abandoned) as SeriesProgress
+
+/** Waits for the plan to be over, sent or stopped, and answers its record. */
+async function untilOver (w: World, id: string): Promise<SeriesProgress> {
+  for (let turn = 0; turn < 1_000; turn += 1) {
+    const status = w.fixture.series?.status(OWNER, id)
+    if (status !== undefined && status.state !== 'sending' && status.state !== 'stopping') return status
+    await later(5)
+  }
+  throw new Error('the plan did not end')
+}
+
+/** The bytes the Account signed, in the order the door was told of them: every member of a plan, whether or not the browser ever sends it. Taken before the plan is asked. */
+function signedBytes (w: World): Uint8Array[] {
+  const signed: Uint8Array[] = []
+  const claim = w.door.claim
+  w.door.claim = async (request) => {
+    const taken = await claim(request)
+    return { ...taken, signed: (raw) => { if (raw !== undefined) signed.push(raw); taken.signed(raw) } }
+  }
+  return signed
+}
+
+/** How the node ends a send it was handed: `refused` is a refusal that certainly took nothing, `unanswered` a send with no answer that the node never saw, and `unanswered-known` one with no answer that its pool holds. */
+type Ending = 'refused' | 'unanswered' | 'unanswered-known'
+
+interface Node {
+  /** Every transaction the wallet handed the node, in the order it did. */
+  readonly sent: Uint8Array[]
+  /** No transaction is in a block, and no receipt shows, until it is open. */
+  readonly gate: { open: boolean }
+  /** How the node ends the send at a place of `sent`; a place with no entry is taken, and the node's pool knows it. */
+  readonly ends: Map<number, Ending>
+  /** Makes every send wait, from now on, until the returned release is called. */
+  readonly stall: () => () => void
+}
+
+/** Every node answers its waits after a test, so no plan is left sending. */
+const lettingGo: Array<() => void> = []
+afterEach(() => { for (const letGo of lettingGo.splice(0)) letGo() })
+
+/** The node the wallet's plan is sent to. */
+function node (w: World, options: { readonly open?: boolean } = {}): Node {
+  const sent: Uint8Array[] = []
+  const gate = { open: options.open ?? false }
+  const ends = new Map<number, Ending>()
+  const releases: Array<() => void> = []
+  let waiting: Promise<void> | undefined
+  nodeAnswers(w.fixture, {
+    sendRawTransaction: async (args: readonly unknown[]) => {
+      const raw = args[0] as Uint8Array
+      const at = sent.length
+      sent.push(raw)
+      await waiting
+      const end = ends.get(at)
+      if (end === 'refused') throw fail('invalid', 'the network refused the transaction')
+      if (end !== 'unanswered') w.pool(raw)
+      if (end !== undefined) throw fail('timeout', 'the node did not answer')
+      return txidOf(raw)
+    },
+    getTransactionReceipt: () => gate.open ? MINED : null
   })
+  lettingGo.push(() => { gate.open = true; for (const release of releases.splice(0)) release() })
+  return {
+    sent,
+    gate,
+    ends,
+    stall: () => {
+      let release: () => void = () => {}
+      waiting = new Promise<void>((resolve) => { release = resolve })
+      releases.push(release)
+      return () => { waiting = undefined; release() }
+    }
+  }
+}
 
-/** How the EthFS node tells the door each send ended. */
-const sent = (w: World, raw: unknown, outcome: 'sent' | 'not-sent' | 'unknown'): void => { w.door.sent(ETH_ADDRESS_0, raw as Uint8Array, outcome) }
-
-describe('a series among the payments of its address', () => {
+describe('a plan among the payments of its address', () => {
   it('waits for a payment that holds a nonce and ends with the limit, with no sheet and nothing signed', async () => {
     const w = await world(7)
+    const n = node(w)
     w.inFlight(7)
     w.fixture.auto.answer = 'confirm'
     const began = Date.now()
-    const ended = await ask(w, await series(2), 800).then(() => undefined, (error: unknown) => error)
+    const ended = await askPlan(w, await series(2), 800).then(() => undefined, (error: unknown) => error)
     expect((ended as { code?: string }).code).toBe('limit')
     expect(isAddressHeld(ended)).toBe(true)
     expect(Date.now() - began).toBeLessThan(780)
     expect(w.fixture.sheets).toHaveLength(0)
     expect(w.fixture.operate).not.toHaveBeenCalled()
     expect(w.ledger.heldAt(KEY, 8)).toBe(false)
+    expect(n.sent).toEqual([])
   })
 
   it('goes on once the payment is in a block, and signs from the nonce after it', async () => {
     const w = await world(7)
+    const signed = signedBytes(w)
+    node(w, { open: true })
     w.inFlight(7)
     w.fixture.auto.answer = 'confirm'
-    const signing = ask(w, await series(1), 5_000)
+    const signing = askPlan(w, await series(1), 5_000)
     expect(await waits(signing)).toBe(true)
     w.node.count = 8
     w.ledger.unhold(KEY, 7)
-    expect(((await signing) as Uint8Array[]).map(nonceOf)).toEqual([8, 9])
+    await untilOver(w, (await signing).id)
+    expect(signed.map(nonceOf)).toEqual([8, 9])
   })
 
   it('signs every member at the nonce it holds, the first after the payments and the rest in a row', async () => {
     const w = await world(7)
+    const signed = signedBytes(w)
+    node(w)
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(2)) as Uint8Array[]
-    expect(raws.map(nonceOf)).toEqual([7, 8, 9, 10])
+    await askPlan(w, await series(2))
+    expect(signed.map(nonceOf)).toEqual([7, 8, 9, 10])
     expect(w.seen.claims).toBe(4)
     expect(w.seen.signed).toBe(4)
     for (const nonce of [7, 8, 9, 10]) expect(w.ledger.heldAt(KEY, nonce)).toBe(true)
   })
 
-  it('makes a payment wait once it is signed, until the sends are told, and the payment then signs after the series', async () => {
+  it('makes a payment wait once it is signed, until the sends are told, and the payment then signs after the plan', async () => {
     const w = await world(7)
+    const n = node(w)
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(2)) as Uint8Array[]
+    await askPlan(w, await series(2))
     let floor: number | undefined
     const paying = w.payment().then((value) => { floor = value })
     expect(await waits(paying)).toBe(true)
-    // Signed and nothing sent for longer than the grace of a transaction sent at once: the series still has bytes to send, so the address stays held.
+    // The first is sent and no block shows it, and three have not been sent: for longer than the grace of a transaction sent at once the plan still has bytes to send, so the address stays held.
     await pass(w, UNCONFIRMED_HOLD_MS + PROBE_EVERY_MS)
     expect(floor).toBeUndefined()
-    for (const raw of raws) { sent(w, raw, 'sent'); w.pool(raw) }
+    expect(n.sent).toHaveLength(1)
+    n.gate.open = true
     await paying
     expect(floor).toBe(11)
   })
 
   it('is told to a payment as a request the person has not answered while its sheet is open, and as one being signed by the Account once the person confirmed it', async () => {
     const w = await world(7)
+    const signed = signedBytes(w)
+    node(w, { open: true })
     const { account } = w.fixture
     w.fixture.operate.mockRestore()
     const original = account.accountOperate.bind(account)
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => { release = resolve })
     vi.spyOn(account, 'accountOperate').mockImplementation(async (...args) => { await gate; return await original(...args) })
-    const asking = ask(w, await series(1))
+    const asking = askPlan(w, await series(1))
     const sheet = await nextSheet(w.fixture)
     expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
     sheet.answer('confirm')
     await later(40)
     expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false, signing: true })
     release()
-    expect((await asking as Uint8Array[]).map(nonceOf)).toEqual([7, 8])
+    await untilOver(w, (await asking).id)
+    expect(signed.map(nonceOf)).toEqual([7, 8])
   })
 
-  it('leaves nothing held or taken when the person rejects it, when the sheet closes, and when a member is refused', async () => {
+  it('leaves nothing held or taken when the person rejects it, when the sheet closes, and when a member is not storage', async () => {
     const w = await world(7)
+    const n = node(w)
     w.fixture.auto.answer = 'reject'
-    expect(await codeOf(ask(w, await series(2)))).toBe('denied')
+    expect(await codeOf(askPlan(w, await series(2)))).toBe('denied')
     w.fixture.auto.answer = 'cancelled'
-    expect(await codeOf(ask(w, await series(2)))).toBe('closed')
+    expect(await codeOf(askPlan(w, await series(2)))).toBe('closed')
     w.fixture.auto.answer = 'confirm'
-    const planned = await series(1)
-    expect(await codeOf(ask(w, planned.map((tx, i) => i === 1 ? { ...tx, chainId: 11155111 } : tx)))).toBe('invalid')
+    expect(await codeOf(askPlan(w, [...await series(1), unknownCall()]))).toBe('invalid')
     expect(w.seen.claims).toBeGreaterThanOrEqual(6)
     expect(w.seen.unsigned).toBe(w.seen.claims)
     expect(w.ledger.holdsOf(KEY)).toEqual([])
     expect(w.ledger.floorOf(KEY)).toBe(0)
     expect(await w.payment()).toBe(7)
+    expect(n.sent).toEqual([])
   })
 
   it('gives every nonce back when the page leaves while the key is still being used, and the floor stays', async () => {
     const w = await world(7)
+    const n = node(w)
     w.fixture.auto.answer = 'confirm'
     const gone = new AbortController()
     w.fixture.operate.mockRestore()
@@ -136,49 +225,48 @@ describe('a series among the payments of its address', () => {
       if (used === 2) gone.abort()
       return answer
     })
-    const planned = await series(2)
-    const code = await codeOf(w.fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'signTransactions', [planned], {
-      parent: { caller: SITE, onBehalfOf: SITE, sender: w.tab.id, depth: 1, deadlineAt: Date.now() + 60_000 },
-      signal: gone.signal
-    }))
+    const code = await codeOf(askPlan(w, await series(2), 60_000, gone.signal))
     spy.mockRestore()
     expect(code).toBe('closed')
     await vi.waitFor(() => { expect(w.seen.unsigned).toBe(4) })
     expect(w.seen.claims).toBe(4)
     expect(w.ledger.holdsOf(KEY)).toEqual([])
     expect(w.ledger.floorOf(KEY)).toBe(0)
+    expect(n.sent).toEqual([])
+    expect(w.fixture.series?.kept(OWNER)).toBe(0)
   })
 })
 
-describe('the sends of a series, told to the door one by one', () => {
+describe('the sends of a plan, told to the door one by one by the sender', () => {
   it('leaves the floor at the first member that was not sent, and a payment signs there', async () => {
     const w = await world(7)
+    const n = node(w, { open: true })
+    n.ends.set(2, 'refused')
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(2)) as Uint8Array[]
-    sent(w, raws[0], 'sent')
-    w.pool(raws[0])
-    sent(w, raws[1], 'sent')
-    w.pool(raws[1])
-    sent(w, raws[2], 'not-sent')
-    sent(w, raws[3], 'not-sent')
+    const ended = await untilOver(w, (await askPlan(w, await series(2))).id)
+    expect(ended.state).toBe('failed')
+    expect(n.sent).toHaveLength(3)
     expect(w.ledger.floorOf(KEY)).toBe(9)
     expect(w.ledger.heldAt(KEY, 9)).toBe(false)
     expect(w.ledger.heldAt(KEY, 10)).toBe(false)
     expect(await w.payment()).toBe(9)
   })
 
-  it('lets a payment fill a nonce given back below the series, and then sign at the first member that was not sent', async () => {
+  it('lets a payment fill a nonce given back below the plan, and then sign at the first member that was not sent', async () => {
     const w = await world(7)
+    const signed = signedBytes(w)
+    const n = node(w)
+    n.ends.set(2, 'refused')
     w.fixture.auto.answer = 'confirm'
     w.inFlight(7)
     w.ledger.unhold(KEY, 7)
-    const raws = await ask(w, await series(2)) as Uint8Array[]
-    expect(raws.map(nonceOf)).toEqual([8, 9, 10, 11])
-    // The network refuses the payment's bytes after the series was signed: 7 is given back, below every member, so a take of a member would leave it a gap.
+    const { id } = await askPlan(w, await series(2))
+    expect(signed.map(nonceOf)).toEqual([8, 9, 10, 11])
+    // The network refuses the payment's bytes after the plan was signed: 7 is given back, below every member, so a take of a member would leave it a gap.
     w.ledger.release(KEY, 7)
     expect(w.ledger.floorOf(KEY)).toBe(7)
-    for (const raw of raws.slice(0, 2)) { sent(w, raw, 'sent'); w.pool(raw) }
-    for (const raw of raws.slice(2)) sent(w, raw, 'not-sent')
+    n.gate.open = true
+    await untilOver(w, id)
     expect(w.ledger.floorOf(KEY)).toBe(7)
     const paying = async (): Promise<number> => await w.ledger.exclusive(KEY, async (floor) => {
       const nonce = Math.max(w.node.count, floor)
@@ -191,11 +279,11 @@ describe('the sends of a series, told to the door one by one', () => {
 
   it('keeps a member whose send ended with no answer held until a block has it or the node does not know it, and takes nothing for it', async () => {
     const w = await world(7)
+    const n = node(w, { open: true })
+    n.ends.set(1, 'unanswered')
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
-    sent(w, raws[0], 'sent')
-    w.pool(raws[0])
-    sent(w, raws[1], 'unknown')
+    const ended = await untilOver(w, (await askPlan(w, await series(1))).id)
+    expect(ended.steps.map((step) => step.state)).toEqual(['mined', 'failed'])
     expect(w.ledger.floorOf(KEY)).toBe(8)
     const paying = w.payment()
     expect(await waits(paying)).toBe(true)
@@ -205,45 +293,46 @@ describe('the sends of a series, told to the door one by one', () => {
 
   it('keeps a member held when the node knows it, past the grace', async () => {
     const w = await world(7)
+    const n = node(w, { open: true })
+    n.ends.set(1, 'unanswered-known')
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
-    sent(w, raws[0], 'sent')
-    w.pool(raws[0])
-    sent(w, raws[1], 'unknown')
-    w.pool(raws[1])
+    await untilOver(w, (await askPlan(w, await series(1))).id)
     const paying = w.payment()
     await pass(w, UNCONFIRMED_HOLD_MS)
     expect(await waits(paying)).toBe(true)
-    w.mine(raws[1])
+    w.mine(n.sent[1] as Uint8Array)
     await pass(w, PROBE_EVERY_MS)
     expect(await paying).toBe(9)
   })
 })
 
-describe('a site\'s own transaction beside a series', () => {
-  it('waits for the series, which the wallet\'s single signTransaction asks of the same door, and ends with the limit', async () => {
+describe('a site\'s own transaction beside a plan', () => {
+  it('waits for the plan, which the wallet\'s single signTransaction asks of the same door, and ends with the limit', async () => {
     const w = await world(7)
+    node(w)
     w.fixture.auto.answer = 'confirm'
-    await ask(w, await series(1))
+    await askPlan(w, await series(1))
     const began = Date.now()
     expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
     expect(Date.now() - began).toBeLessThan(780)
   })
 
-  it('signs after the series once its sends are told', async () => {
+  it('signs after the plan once its sends are told', async () => {
     const w = await world(7)
+    const n = node(w)
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
+    await askPlan(w, await series(1))
     const signing = w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab, deadlineMs: 5_000 })
     expect(await waits(signing)).toBe(true)
-    for (const raw of raws) { sent(w, raw, 'sent'); w.pool(raw) }
+    n.gate.open = true
     expect(nonceOf(await signing)).toBe(9)
   })
 
   it('does not let a page that names the nonce of a member not sent yet replace it: the page waits and ends with the limit, with no sheet', async () => {
     const w = await world(7)
+    const n = node(w)
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
+    const { id } = await askPlan(w, await series(1))
     const sheets = w.fixture.sheets.length
     const began = Date.now()
     expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 8 }], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
@@ -251,33 +340,33 @@ describe('a site\'s own transaction beside a series', () => {
     expect(w.fixture.sheets).toHaveLength(sheets)
     expect(w.ledger.heldAt(KEY, 8)).toBe(true)
     // Once the member's send is told it is a sent transaction, and a page may speed it up.
-    sent(w, raws[0], 'sent')
-    sent(w, raws[1], 'sent')
-    w.pool(raws[0])
-    w.pool(raws[1])
+    n.gate.open = true
+    await untilOver(w, id)
     w.fixture.auto.answer = 'reject'
     expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [{ ...site, nonce: 8 }], { tab: w.tab, deadlineMs: 5_000 }))).toBe('denied')
     expect(w.fixture.sheets).toHaveLength(sheets + 1)
   })
 
-  it('ends a series at once, with the limit and the words of a request that waits for the person, when a transaction of the site has its sheet open', async () => {
+  it('ends a plan at once, with the limit and the words of a request that waits for the person, when a transaction of the site has its sheet open', async () => {
     const w = await world(7)
+    const n = node(w)
     const signing = w.send()
     await waits(signing)
     w.fixture.auto.answer = 'confirm'
     const began = Date.now()
-    const ended = await ask(w, await series(1), 60_000).then(() => undefined, (error: unknown) => error)
+    const ended = await askPlan(w, await series(1)).then(() => undefined, (error: unknown) => error)
     expect((ended as { code?: string }).code).toBe('limit')
     expect((ended as Error).message).toContain('waiting for the person')
     expect(isAddressHeld(ended)).toBe(true)
     expect(Date.now() - began).toBeLessThan(5_000)
     expect(w.fixture.operate).not.toHaveBeenCalled()
+    expect(n.sent).toEqual([])
     w.fixture.sheets[0]?.answer('reject')
     await signing.catch(() => undefined)
   })
 })
 
-describe('what the person may let go of beside a series', () => {
+describe('what the person may let go of beside a plan', () => {
   it('is no member whose send is not told, though it is a plain site transaction signed and not sent', async () => {
     const plain = await world(7)
     plain.fixture.auto.answer = 'confirm'
@@ -285,22 +374,28 @@ describe('what the person may let go of beside a series', () => {
     expect(siteHoldOf([], txidOf(raw), plain.ledger)).toBe(txidOf(raw))
 
     const w = await world(7)
+    const signed = signedBytes(w)
+    const n = node(w)
+    // The node is handed the first member and does not answer: no send of the plan is told yet.
+    const letGo = n.stall()
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
-    // The browser will still send each of these: letting go of one would hand its nonce to a payment while the series signs on.
-    for (const each of raws) expect(siteHoldOf([], txidOf(each), w.ledger)).toBeUndefined()
+    await askPlan(w, await series(1))
+    await later(40)
+    expect(signed).toHaveLength(2)
+    // The browser will still send each of these: letting go of one would hand its nonce to a payment while the plan signs on.
+    for (const each of signed) expect(siteHoldOf([], txidOf(each), w.ledger)).toBeUndefined()
+    letGo()
   })
 
   it('is offered for a member whose send ended with no answer, which the browser will not send again', async () => {
     const w = await world(7)
+    const n = node(w, { open: true })
+    n.ends.set(1, 'unanswered-known')
     w.fixture.auto.answer = 'confirm'
-    const raws = await ask(w, await series(1)) as Uint8Array[]
-    sent(w, raws[0], 'sent')
-    w.pool(raws[0])
-    sent(w, raws[1], 'unknown')
-    w.pool(raws[1])
-    expect(w.ledger.holdOn(txidOf(raws[1]))).toEqual({})
-    expect(siteHoldOf([], txidOf(raws[1]), w.ledger)).toBe(txidOf(raws[1]))
+    await untilOver(w, (await askPlan(w, await series(1))).id)
+    const unanswered = n.sent[1] as Uint8Array
+    expect(w.ledger.holdOn(txidOf(unanswered))).toEqual({})
+    expect(siteHoldOf([], txidOf(unanswered), w.ledger)).toBe(txidOf(unanswered))
   })
 })
 
@@ -375,10 +470,11 @@ describe('the room the door keeps when uploads follow one another on other addre
   }, UPLOADS_MS)
 })
 
+
 describe('how long a site can take to sign', () => {
   it('is not bounded by the standard, which gives the functions that sign no deadline: the time the door holds an address for a sheet is not set against one', () => {
     const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1')
-    for (const fn of ['signTransaction', 'signTransactions']) {
+    for (const fn of ['signTransaction', 'sendPlan']) {
       expect(eth?.functions[fn], fn).toMatchObject({ effect: 'account' })
       expect(eth?.functions[fn], fn).not.toHaveProperty('deadlineMs')
     }
@@ -420,20 +516,10 @@ describe('what a transaction of the site is told it waits for', () => {
 })
 
 describe('two plans asked for together for one address', () => {
-  /** The steps of a plan that stores a file, as the library plans them: what an integration hands the wallet's plan group. */
-  async function steps (): Promise<Array<{ to: string, data: Uint8Array, gas: number }>> {
-    const upload = encodeUpload(new TextEncoder().encode('one file'), 'site/f.txt', { type: 'text/plain' })
-    const plan = await planWrite(new FakeChain().reader(), { chainId: 1, filename: upload.filename, content: upload.content, metadata: upload.metadata })
-    return plan.transactions.map((tx) => ({ to: tx.to, data: tx.data, gas: tx.gas }))
-  }
-  /** An integration of the person's asks for the plan for the site, on the tab of the site. */
-  const askPlan = async (w: World, plan: unknown): Promise<{ readonly id: string }> =>
-    await w.fixture.call('ETH_0_1', 'sendPlan', [{ chainId: 1, steps: plan }], { caller: INTEGRATION, onBehalfOf: SITE, sender: w.tab.id }) as { readonly id: string }
-
   it('opens one sheet and signs once: the call that reaches the address second ends at once with the limit and the words of a request that waits for the person', async () => {
     const w = await world(7)
     nodeAnswers(w.fixture, { sendRawTransaction: (args: readonly unknown[]) => txidOf(args[0]), getTransactionReceipt: null })
-    const plan = await steps()
+    const plan = await series(1)
     const ended: Array<{ readonly progress: { readonly id: string } } | { readonly error: Error }> = []
     const asking = [askPlan(w, plan), askPlan(w, plan)].map(async (call) => await call.then((progress) => { ended.push({ progress }) }, (error: unknown) => { ended.push({ error: error as Error }) }))
     const sheet = await nextSheet(w.fixture)
@@ -453,6 +539,6 @@ describe('two plans asked for together for one address', () => {
     expect(w.fixture.sheets).toHaveLength(1)
     expect(w.seen.signed).toBe(plan.length)
     for (const at of plan.keys()) expect(w.ledger.heldAt(KEY, 7 + at)).toBe(true)
-    w.fixture.series?.cancel(`${INTEGRATION}\n${SITE}`, taken.progress.id)
+    w.fixture.series?.cancel(OWNER, taken.progress.id)
   })
 })

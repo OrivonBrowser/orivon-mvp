@@ -6,7 +6,7 @@ import { readEthfsFile } from '../read.js'
 import { cachedReader } from '../reader.js'
 import { EthfsRefused } from '../refused.js'
 import { describeFile, planWrite } from '../write.js'
-import { loadTree } from '../../../../test/apps/integrations/ethfs-site/files/tree.js'
+import { loadTree } from '../../../../../../test/apps/integrations/ethfs-site/files/tree.js'
 import { FakeChain } from './chain.test-helpers.js'
 
 const CHUNK = 0x6000 - 1

@@ -1,14 +1,14 @@
 // A JSON-RPC endpoint with a small chain that holds EthFS files, for the specs that read or store them without a container: the code of a
 // data contract, the FileStore's filenames, and the transactions that make both (the factory's chunk and the FileStore's `createFileFromPointers`)
-// run the way `src/protocols/ethfs/tests/chain.test-helpers.ts` says the contracts do. Every other method is `eth-rpc-fixture.ts`'s table.
+// run the way `src/packages/ethfs/integration/library/tests/chain.test-helpers.ts` says the contracts do. Every other method is `eth-rpc-fixture.ts`'s table.
 // What it cannot show is the FileStore's own bytecode; `test/support/devnets/ethfs.ts` puts that on a real node.
 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { bytesToHex, hexToBytes, keccak256, parseTransaction, recoverTransactionAddress } from 'viem'
 import type { Hex } from 'viem'
-import { FakeChain } from '../../src/protocols/ethfs/tests/chain.test-helpers.js'
-import type { PlannedTransaction } from '../../src/protocols/ethfs/write.js'
+import { FakeChain } from '../../src/packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import type { PlannedTransaction } from '../../src/packages/ethfs/integration/library/write.js'
 import { BLOCK_HASH, ethRpcHandler, HEAD, freshFeeds } from './eth-rpc-fixture.js'
 import type { RpcCall } from './eth-rpc-fixture.js'
 

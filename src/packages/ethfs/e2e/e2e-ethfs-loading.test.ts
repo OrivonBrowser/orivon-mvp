@@ -1,6 +1,6 @@
 // A file stored on Ethereum in EthFS loads as a page, served by the pre-installed eth:// integration (the package orivon.ethfs) over the
 // Ethereum node the person put first, and every byte is held against the address that names it. The node is a page (test/apps/integrations/node-pages/eth/) that holds the code of a small chain, and the files
-// on it are made by the library that stores them (src/protocols/ethfs/), so nothing here is written by hand:
+// on it are made by the library that stores them (src/packages/ethfs/integration/library/), so nothing here is written by hand:
 //   - with no Ethereum node on, an `eth://` address says it cannot be checked and shows nothing, and Health says the row needs an Ethereum node;
 //   - with the node first, `eth://0x<pointer>` loads the page, shown as itself, and a `.eth` name loads one from its `content.ethfs` record and
 //     from an `eth://` contenthash, a file gzipped as the web uploader writes it included;
@@ -16,9 +16,9 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { formatEthUrl } from '../../../protocols/ethfs/eth-url.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
+import { encodeUpload } from '../integration/library/encoding.js'
+import { formatEthUrl } from '../integration/library/eth-url.js'
+import { FakeChain } from '../integration/library/tests/chain.test-helpers.js'
 import { ETHFS_ADDRESS, ETHFS_DECLARATION, ETHFS_NAME, ETHFS_ROW_ID } from '../integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { findChrome, evaluateRetrying, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'

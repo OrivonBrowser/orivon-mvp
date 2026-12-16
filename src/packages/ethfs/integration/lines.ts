@@ -5,8 +5,8 @@
 import { countLine, PieceTally } from '../../../protocols/resolution/piece-tally.js'
 import type { PieceNoun } from '../../../protocols/resolution/piece-tally.js'
 import type { StepReport } from '../../../protocols/resolution/progress.js'
-import { DATA_OFFSET, decodeFile } from '../../../protocols/ethfs/file.js'
-import type { EthfsReader } from '../../../protocols/ethfs/reader.js'
+import { DATA_OFFSET, decodeFile } from './library/file.js'
+import type { EthfsReader } from './library/reader.js'
 
 /** The chunks once `readEthfsFile` has held each against its pointer, which it does after the last one arrived. */
 const CHECKED: PieceNoun = { one: 'chunk', many: 'chunks' }
