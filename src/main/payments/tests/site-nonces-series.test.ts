@@ -8,7 +8,8 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
-import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
+import { nodeAnswers } from '../../wallet/tests/series-support.js'
+import { codeOf, ETH_ADDRESS_0, INTEGRATION, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
@@ -415,5 +416,43 @@ describe('what a transaction of the site is told it waits for', () => {
     const payment = await world(7)
     payment.inFlight(7)
     expect(await toldWhileWaiting(payment)).toEqual(['other'])
+  })
+})
+
+describe('two plans asked for together for one address', () => {
+  /** The steps of a plan that stores a file, as the library plans them: what an integration hands the wallet's plan group. */
+  async function steps (): Promise<Array<{ to: string, data: Uint8Array, gas: number }>> {
+    const upload = encodeUpload(new TextEncoder().encode('one file'), 'site/f.txt', { type: 'text/plain' })
+    const plan = await planWrite(new FakeChain().reader(), { chainId: 1, filename: upload.filename, content: upload.content, metadata: upload.metadata })
+    return plan.transactions.map((tx) => ({ to: tx.to, data: tx.data, gas: tx.gas }))
+  }
+  /** An integration of the person's asks for the plan for the site, on the tab of the site. */
+  const askPlan = async (w: World, plan: unknown): Promise<{ readonly id: string }> =>
+    await w.fixture.call('ETH_0_1', 'sendPlan', [{ chainId: 1, steps: plan }], { caller: INTEGRATION, onBehalfOf: SITE, sender: w.tab.id }) as { readonly id: string }
+
+  it('opens one sheet and signs once: the call that reaches the address second ends at once with the limit and the words of a request that waits for the person', async () => {
+    const w = await world(7)
+    nodeAnswers(w.fixture, { sendRawTransaction: (args: readonly unknown[]) => txidOf(args[0]), getTransactionReceipt: null })
+    const plan = await steps()
+    const ended: Array<{ readonly progress: { readonly id: string } } | { readonly error: Error }> = []
+    const asking = [askPlan(w, plan), askPlan(w, plan)].map(async (call) => await call.then((progress) => { ended.push({ progress }) }, (error: unknown) => { ended.push({ error: error as Error }) }))
+    const sheet = await nextSheet(w.fixture)
+    await later(60)
+    // Before the person answered, one of the two had ended, and it is the one that never reached a sheet.
+    expect(ended).toHaveLength(1)
+    const refusal = (ended[0] as { readonly error: Error }).error
+    expect((refusal as { code?: string }).code).toBe('limit')
+    expect(refusal.message).toContain('waiting for the person')
+    expect(isAddressHeld(refusal)).toBe(true)
+    expect(w.fixture.sheets).toHaveLength(1)
+    expect(w.fixture.operate).not.toHaveBeenCalled()
+    sheet.answer('confirm')
+    await Promise.all(asking)
+    const taken = ended[1] as { readonly progress: { readonly id: string } }
+    expect(taken.progress.id).toEqual(expect.any(String))
+    expect(w.fixture.sheets).toHaveLength(1)
+    expect(w.seen.signed).toBe(plan.length)
+    for (const at of plan.keys()) expect(w.ledger.heldAt(KEY, 7 + at)).toBe(true)
+    w.fixture.series?.cancel(`${INTEGRATION}\n${SITE}`, taken.progress.id)
   })
 })

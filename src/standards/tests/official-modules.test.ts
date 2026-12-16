@@ -768,6 +768,22 @@ describe('ETHFS_0_1', () => {
     for (const group of registry.groupsFor(code)) expect(registry.isBrowserOnly(code, group), group).toBe(false)
   })
 
+  it('reads over the network under a deadline, and stores through an Account with no deadline of the browser\'s, the person\'s confirmation being what the call waits for', () => {
+    const functions = byCode(code)?.functions ?? {}
+    for (const name of ['fileExists', 'pointerOf', 'readFile']) {
+      expect(functions[name]?.effect, name).toBe('network')
+      expect(functions[name]?.deadlineMs, name).toBeGreaterThan(0)
+    }
+    for (const name of ['uploadFile', 'uploadFolder']) {
+      expect(functions[name]?.effect, name).toBe('account')
+      expect(functions[name], name).not.toHaveProperty('deadlineMs')
+    }
+    for (const name of ['uploadStatus', 'uploadCancel']) {
+      expect(functions[name]?.effect, name).toBe('local')
+      expect(functions[name]?.deadlineMs, name).toBeGreaterThan(0)
+    }
+  })
+
   it('takes a filename, a pointer or an address to read, and bounds a name, a file and a folder', () => {
     const check = (fn: string, ...args: unknown[]): boolean => registry.checkCall(code, fn, args).ok
     expect(check('fileExists', 'snake.svg')).toBe(true)

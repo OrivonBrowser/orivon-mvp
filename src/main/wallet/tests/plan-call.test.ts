@@ -11,6 +11,7 @@ import type { CryptoProvider, FinishResult, PrepareResult } from '../../../walle
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createConnections } from '../connections.js'
+import { isAddressHeld } from '../../standards/standard-router.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { PHRASE_A } from './phrases.js'
@@ -389,7 +390,9 @@ describe('how a plan is sent', () => {
     fixture.newTab(4)
     const { gate } = watched(fixture, { open: false })
     const first = await askFor(fixture, planOf(await storage(1)))
-    expect(await codeOf(askFor(fixture, planOf(await storage(1, 21))))).toBe('limit')
+    const second = await askFor(fixture, planOf(await storage(1, 21))).then(() => undefined, (error: unknown) => error as { code?: string })
+    expect(second?.code).toBe('limit')
+    expect(isAddressHeld(second)).toBe(true)
     expect(fixture.sheets).toHaveLength(1)
     gate.open = true
     await untilEnds(fixture, first.id)
