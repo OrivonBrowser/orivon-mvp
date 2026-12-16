@@ -88,7 +88,7 @@ describe('seeding the built-ins', () => {
     expect(saved).not.toContain(PASSWORDS_PROVIDER_ID)
 
     const restarted = open(userData)
-    expect(entry(restarted, PASSWORDS_CRYPTO_ID)?.provider).toBeUndefined()
+    expect(entry(restarted, PASSWORDS_CRYPTO_ID)).toBeUndefined()
     seedBuiltins(restarted, envOf())
     expect(entry(restarted, PASSWORDS_CRYPTO_ID)?.provider).toBe(PASSWORDS_PROVIDER_ID)
     expect(stateOf(restarted, NYM_ID)).toBe('off')

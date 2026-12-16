@@ -46,6 +46,11 @@ describe('the name of a built-in row and of the provider that answers for it', (
   })
 
   it('names every provider that answers for no row too: the wallet\'s by the code it answers', () => {
-    expect(otherProviders().map((provider) => provider.id).sort()).toEqual([...Object.values(WALLET_PROVIDER_BY_CODE)].sort())
+    const pairs = otherProviders().map((provider) => [provider.codes[0], provider.id] as const)
+    expect([...pairs].sort()).toEqual(Object.entries(WALLET_PROVIDER_BY_CODE).sort())
+  })
+
+  it('keeps the three ids the wallet\'s providers have had, since the levels of a connection and the notes of a report are keyed by them', () => {
+    expect(WALLET_PROVIDER_BY_CODE).toEqual({ ETH_0_1: 'builtin-eth-wallet', BTC_0_1: 'builtin-btc-wallet', NOSTR_0_1: 'builtin-nostr-wallet' })
   })
 })

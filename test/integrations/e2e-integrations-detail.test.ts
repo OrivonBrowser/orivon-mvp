@@ -326,7 +326,7 @@ it('gives a built-in the same page with its switch and no Remove, and the sites 
     expect(await page.locator('h2.type-title').textContent()).toBe('First node')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
     expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ])
-    // No built-in of this build is rated by the standards (no built-in row carries a rating), so the line says so; a rated built-in's line is `connectionLine`'s, in its unit test.
+    // Orivon rates no built-in of this build, so the line says so; a rated built-in's line is `connectionLine`'s, in its unit test.
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)

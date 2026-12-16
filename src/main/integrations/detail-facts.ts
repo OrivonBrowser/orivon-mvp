@@ -48,8 +48,8 @@ export interface DetailFactsSources {
   readonly folderName?: DetailFacts['folderName']
 }
 
-/** The provider that answers for a row: a built-in's is the one its row names, an installed one is told apart by its row's id. */
-export const providerIdOf = (entry: IntegrationEntry): string => entry.provider ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
+/** The provider that answers for a row: a built-in's is the one its row names, an installed one is told apart by its row's id, and a field an installed row carries is never read. */
+export const providerIdOf = (entry: IntegrationEntry): string => (entry.builtIn ? entry.provider : undefined) ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
 
 async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined
