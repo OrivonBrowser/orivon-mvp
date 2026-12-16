@@ -1,7 +1,7 @@
 import { createServer } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer, okSocket, okUdpSocket, skippingTaken } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer, okSecureSocket, okSocket, okUdpSocket, skippingTaken } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import { noFreePort } from '../errors.js'
 import type { Datagram } from '../../contracts/index.js'
@@ -56,7 +56,8 @@ async function world (deps: Partial<CreateBrokerOptions> = {}): Promise<Broker> 
   }))
   live = broker
   for (const holder of [APP, X, SIBLING, Y]) {
-    broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGE }, connect: everyLocalPort }, udp: { bind: { local: RANGE }, send: SEND } } }))
+    broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGE }, connect: everyLocalPort }, udp: { bind: { local: RANGE }, send: SEND }, https: { connect: SEND } } }))
+    await broker.grant(holder, 'https.connect', SEND)
     await broker.grant(holder, 'tcp.listen.local', RANGE)
     await broker.grant(holder, 'udp.bind.local', RANGE)
     await broker.grant(holder, 'tcp.connect', everyLocalPort)
@@ -195,7 +196,7 @@ describe('the port the broker keeps closed', () => {
 })
 
 describe('a dial to a port another principal declares', () => {
-  it('is answered as a dial to a closed port while nothing listens there, as before, and the declaring integration reaches it', async () => {
+  it('is answered as a dial to a closed port for every caller but the declaring integration while nothing listens there, and the declaring integration reaches it', async () => {
     const dial = vi.fn(async () => okSocket())
     const broker = await world({ dial })
     declare(DECLARED)
@@ -245,6 +246,48 @@ describe('a dial to a port another principal declares', () => {
       for (const port of [DECLARED, DECLARED + 1]) expect((await broker.net.connect(holder, { host: '127.0.0.1', port })).id, `${holder} ${String(port)}`).toEqual(expect.any(String))
     }
     expect(dial).toHaveBeenCalledTimes(4)
+  })
+
+  // A name that resolves to `::1` and `127.0.0.1` is dialled on the second address once the first is refused, so a listener of another principal can come up on the port between the check and the
+  // connect. The held answer is read again once the connection stands: a listener of another principal that registered meanwhile is not reached, and one of the package's own is.
+  describe('that connects after a listener of another principal registered on the port while the dial ran', () => {
+    /** A broker whose dial, once asked, lets `who` come up listening on the declared port, then connects to `reached`: the port was free when the dial's check ran. */
+    async function squattedWhileDialling (who: string): Promise<{ readonly broker: Broker, readonly reached: ReturnType<typeof okSocket> }> {
+      const reached = okSocket()
+      let broker: Broker | undefined
+      const arrive = async (): Promise<void> => { await broker?.net.listen(who, { port: DECLARED }) }
+      broker = await world({
+        listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })),
+        dial: async () => { await arrive(); return reached },
+        dialSecure: async () => { await arrive(); return okSecureSocket({ destroy: reached.destroy }) }
+      })
+      declare(DECLARED)
+      return { broker, reached }
+    }
+
+    it.each([[X, '127.0.0.1'], [X, 'localhost'], [SIBLING, '127.0.0.1'], [SIBLING, 'localhost']])('is closed unread and answered as a dial to a closed port for %s dialling %s, and the squatter sees no connection', async (holder, host) => {
+      const { broker, reached } = await squattedWhileDialling(Y)
+
+      expect(refusedAsClosed(await rejection(broker.net.connect(holder, { host, port: DECLARED })))).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+
+      expect(reached.destroy, 'the connection was reset before anything was written to it').toHaveBeenCalledWith('aborted')
+      expect(broker.app.listenedByOthersSync(holder), 'the squatter is still the one listening').toEqual(new Set([DECLARED]))
+    })
+
+    it('is closed and answered the same for connectSecure, which has sent its handshake by then', async () => {
+      const { broker, reached } = await squattedWhileDialling(Y)
+
+      expect(refusedAsClosed(await rejection(broker.net.connectSecure(X, { host: '127.0.0.1', port: DECLARED, rejectUnauthorized: false })))).toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+
+      expect(reached.destroy).toHaveBeenCalledWith('aborted')
+    })
+
+    it('is kept when the listener that registered is the declaring integration\'s package\'s', async () => {
+      const { broker, reached } = await squattedWhileDialling(SIBLING)
+
+      expect((await broker.net.connect(X, { host: '127.0.0.1', port: DECLARED })).id).toEqual(expect.any(String))
+      expect(reached.destroy).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -325,6 +368,65 @@ describe('a datagram to a port another principal declares', () => {
     expect((await broker.net.connect(X, { host: '127.0.0.1', port: DECLARED + 1 })).id, 'a UDP socket of another principal on the number: the connection goes there').toEqual(expect.any(String))
     expect(dial).toHaveBeenCalledTimes(1)
     expect(refusedAsClosed(await rejection(broker.net.connect(X, { host: '127.0.0.1', port: DECLARED }))), 'and the TCP listener itself holds its own port').toEqual({ code: 'unreachable', platformCode: 'ECONNREFUSED' })
+  })
+})
+
+// A UDP socket is recorded until its socket has closed: a routed socket closes its route's channel before it closes the bound socket, and for that while the port is still bound.
+describe('a UDP socket of another principal that is closing', () => {
+  const sendTo = (port: number): Datagram => ({ data: new Uint8Array([7]), address: '127.0.0.1', port, family: 'IPv4' })
+
+  /** The socket on the declared port takes `closing` to close; every other socket closes at once. `started` is settled when its teardown has begun. */
+  async function closingSocket (closing: () => Promise<void>, started: () => void): Promise<{ readonly broker: Broker, readonly sent: Array<[number, number]> }> {
+    const sent: Array<[number, number]> = []
+    const send = vi.fn(async (datagram: Datagram) => { sent.push([datagram.port, datagram.data.byteLength]); return { sent: true as const } })
+    const broker = await world({
+      bind: skippingTaken.bind(async (ranges) => okUdpSocket({ localPort: ranges[0]!.lo, send, destroy: ranges[0]!.lo === DECLARED ? vi.fn(async () => { started(); await closing() }) : vi.fn() })),
+      closedPort: { current: () => KEPT, taken: vi.fn() }
+    })
+    declare(DECLARED)
+    return { broker, sent }
+  }
+
+  it.each(['close', 'abort', 'fail'] as const)('keeps its port taken and held against the declaring integration\'s datagrams until the socket has closed, ending by %s, and frees it then', async (how) => {
+    let finish = (): void => {}
+    const closing = new Promise<void>((resolve) => { finish = resolve })
+    let begun = (): void => {}
+    const teardown = new Promise<void>((resolve) => { begun = resolve })
+    const { broker, sent } = await closingSocket(async () => { await closing }, begun)
+    const mine = await broker.net.udpBind(X, { port: DECLARED + 10 })
+    const squatter = await broker.net.udpBind(Y, { port: DECLARED })
+
+    let ended: Promise<unknown>
+    if (how === 'close') ended = squatter.close()
+    else {
+      ended = squatter.closed.catch(() => {})
+      if (how === 'abort') squatter.abort()
+      else squatter.fail('unreachable')
+    }
+    await teardown
+
+    expect(broker.app.boundByOthersSync(X).has(DECLARED), 'the socket is still bound, so the port is still recorded').toBe(true)
+    expect((await rejection(broker.net.udpBind(APP, { port: DECLARED }))).platformCode, 'and still taken').toBe('EADDRINUSE')
+    expect(await mine.send(sendTo(DECLARED))).toEqual({ sent: true })
+    expect(sent, 'a datagram of the declaring integration is still held: an empty one goes to the port kept closed').toEqual([[KEPT, 0]])
+
+    finish()
+    await ended
+
+    await vi.waitFor(() => { expect(broker.app.boundByOthersSync(X).has(DECLARED), 'closed, so no longer recorded').toBe(false) })
+    sent.length = 0
+    await mine.send(sendTo(DECLARED))
+    expect(sent, 'and the declared port is the integration\'s again').toEqual([[DECLARED, 1]])
+  })
+
+  it('is forgotten even when its socket fails to close', async () => {
+    const { broker } = await closingSocket(async () => { throw new Error('the socket would not close') }, () => {})
+    const squatter = await broker.net.udpBind(Y, { port: DECLARED })
+
+    await squatter.close().catch(() => {})
+    await squatter.closed.catch(() => {})
+
+    await vi.waitFor(() => { expect(broker.app.boundByOthersSync(X).has(DECLARED)).toBe(false) })
   })
 })
 

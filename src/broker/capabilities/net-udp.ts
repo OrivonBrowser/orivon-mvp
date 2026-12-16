@@ -107,6 +107,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // (`CreateBrokerOptions.closedPort`) on the first address that reaches this computer, so the system gives its own answer for that address family (a send to `::1` from this IPv4 socket is
     // refused, one to a closed `127.0.0.1` port is `sent`, one to `0.0.0.0` follows the system) and its own time. The payload never leaves, and the held port is never sent anything. With no such
     // port picked it is reported `sent`, as a datagram to a port nothing listens on is on most addresses.
+    // Judged and sent in one run with nothing awaited between them, so no socket registers between the check and the call that sends (a routed socket's loopback datagram goes straight to the bound socket's send).
     if ((reachesThisComputer(decision.addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort?.forDatagram ?? deps.ownLoopbackPort, key)) {
       const decoy = deps.closedPort?.current()
       const local = decision.addresses.find((address) => reachesThisComputer([address]))
@@ -193,8 +194,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         origin: key,
         kind: 'udpSocket',
         authorisedBy: { by: 'grant', grantId: current.id },
-        // Forgotten from the resource's own teardown, which every close path reaches, so no path leaves a port recorded that nothing holds.
-        destroy: async (reason) => { forget(); await socket.destroy(reason) },
+        // Forgotten from the resource's own teardown, which every close path reaches, and once the socket has closed (a routed socket closes its route's channel first): while it is still bound its
+        // port stays taken and held against the datagrams of the integration that declared it. A teardown that fails forgets it too, so no path leaves a port recorded that nothing holds.
+        destroy: async (reason) => { try { await socket.destroy(reason) } finally { forget() } },
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
       })
