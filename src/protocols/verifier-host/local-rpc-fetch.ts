@@ -1,4 +1,4 @@
-// A fetch for the Ethereum servers the person runs on this computer or on their home network, at an address literal they
+// A fetch for the chain servers the person runs on this computer or on their home network, at an address literal they
 // typed in Settings. Node sockets straight to that address: never a proxy and never the tunnel, so a request can not reach
 // the network of a tunnel's exit, and nothing the person did not name is reachable. It is the reverse of direct-fetch.ts's
 // fence (public addresses only) and keeps its own: only localhost, a loopback literal or a private one is dialled, and
@@ -17,7 +17,7 @@ export interface LocalRpcFetchOptions {
   readonly maxResponseBytes?: number
   /** Test builds only: trusts a private CA for an https fixture. */
   readonly ca?: string | Buffer
-  /** Also lets DELETE through, for a service the person runs that removes what it holds that way. Never for an Ethereum server. */
+  /** Also lets DELETE through, for a service the person runs that removes what it holds that way. Never for a chain server. */
   readonly deletes?: boolean
 }
 

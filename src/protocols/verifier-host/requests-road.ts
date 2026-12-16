@@ -1,4 +1,4 @@
-// Whether the requests the host makes with `net` (a gateway, an Ethereum node, a checkpoint, a DNS-over-HTTPS server) leave by a front of Orivon's that decides a
+// Whether the requests the host makes with `net` (a gateway, a chain node, a checkpoint, a DNS-over-HTTPS server) leave by a front of Orivon's that decides a
 // name on the integration path, as main last said (`HostConfig.requestsCarried`, then `requests-carried`). Those requests have no session, so no hook in main sees
 // them: where they leave by the computer's own setting, such a name would reach its DNS or its proxy, and `integration-guard.ts` refuses it. Main says so before
 // the road stops being carried and after it begins, and until it has said anything the road is not carried.

@@ -1,7 +1,7 @@
 // The code grants (`orivon.use`) a site is asked about again when it loads from a server Orivon cannot check: the groups it was allowed
 // at a broad risk (the one risk table, `../../standards/risk-table.ts`) while its files were checked. A group allowed on a page that
 // was already unchecked is not asked about again over the transport it was given under or a stronger one, because the person saw it then;
-// over a weaker transport, over an Ethereum node that chooses the content itself, and with no record of the page it was given on, it is, which is the safe side.
+// over a weaker transport, over a node that chooses the content itself, and with no record of the page it was given on, it is, which is the safe side.
 // The same rows are asked about at their use: a page whose document came over plain HTTP is asked before it gets a handle to a group given under a
 // checked load, whatever mount the site holds by then (`./unchecked-source.ts`). A yes records the group as given under plain HTTP, which this reads
 // back as seen over every transport but a node's; a no takes it back.
