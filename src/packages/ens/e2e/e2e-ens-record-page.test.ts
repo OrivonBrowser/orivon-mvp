@@ -37,7 +37,7 @@ const RECORDS_URL = `${ENS_ORIGIN}/records.html`
 const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const FOREIGN = `ipns://${FOREIGN_KEY}`
 /** The IPFS example of EIP-1577: the folder the names point at before a change. */
-const old = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+const old = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4', ['ipfs', 'bzz'])
 if (!old.ok) throw new Error('the old address is not one')
 const OLD_ADDRESS = old.address
 const OLD_HEX = bytesToHex(old.bytes)

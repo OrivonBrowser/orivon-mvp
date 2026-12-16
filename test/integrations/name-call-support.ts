@@ -30,13 +30,13 @@ export const setTextData = (label: string, key: string, value: string): string =
 export const HOLDER_SELECTOR = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
 export const CONTENT_SELECTOR = encodeFunctionData({ abi: parseAbi(['function contentOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
 /** The address the fixture node says every name points at before a change: a folder (the example of EIP-1577), and the contenthash that spells it. */
-const held = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+const held = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4', ['ipfs', 'bzz'])
 if (!held.ok) throw new Error('the held address is not a contenthash')
 export const CONTENT_HELD_ADDRESS = held.address
 const CONTENT_HELD = `0x${bytesToHex(held.bytes)}` as const
 /** The contenthash of an address, as a call to the declared contract carries it. */
 export const contenthashOf = (address: string): string => {
-  const encoded = writeContenthash(address)
+  const encoded = writeContenthash(address, ['ipfs', 'bzz'])
   if (!encoded.ok) throw new Error(`not an address: ${address}`)
   return `0x${bytesToHex(encoded.bytes)}`
 }

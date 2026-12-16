@@ -32,11 +32,11 @@ describe('spelling a contenthash', () => {
   it('says the same as the encoder of the resolver side for every address it writes', () => {
     const addresses = ['ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', `ipns://${KEY}`, `bzz://${'ab'.repeat(32)}`]
     for (const address of addresses) {
-      const encoded = writeContenthash(address)
+      const encoded = writeContenthash(address, ['ipfs', 'bzz'])
       expect(encoded.ok, address).toBe(true)
       if (!encoded.ok) continue
       expect(spellContenthash(encoded.bytes)).toBe(address)
-      expect(contenthashAddress(encoded.bytes)).toBe(address)
+      expect(contenthashAddress(encoded.bytes, ['ipfs', 'bzz'])).toBe(address)
     }
   })
 

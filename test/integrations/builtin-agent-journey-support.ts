@@ -36,7 +36,7 @@ export const NAME = 'site.eth'
 export const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 /** The address the test wallet signs from, and the folder the name pointed at before the agent changed it. */
 export const PERSON = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
-const BEFORE = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+const BEFORE = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4', ['ipfs', 'bzz'])
 if (!BEFORE.ok) throw new Error('the name\'s old address is not one')
 export const BEFORE_ADDRESS = BEFORE.address
 export const BEFORE_HEX = bytesToHex(BEFORE.bytes)

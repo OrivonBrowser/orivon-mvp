@@ -199,7 +199,7 @@ describe('recordsOfReply, a contentHash record', () => {
 
   /** The contenthash of `address` as the chain stores it (EIP-1577), written the way a resolver for a name registry hands it over. */
   const hexOf = (address: string): string => {
-    const encoded = writeContenthash(address)
+    const encoded = writeContenthash(address, ['ipfs', 'bzz'])
     if (!encoded.ok) throw new Error(`${address} has no contenthash`)
     return bytesToHex(encoded.bytes)
   }

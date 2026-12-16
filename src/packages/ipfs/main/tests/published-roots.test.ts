@@ -15,7 +15,7 @@ const entry = (cid: string, announced: string): Record<string, unknown> => ({ ci
 describe('publishedAddressesThrough', () => {
   const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
   const ask = { caller: SITE, origin: 'https://page.example', sender: 7, ms: 5000, signal: never }
-  const spelled = (address: string): string => { const encoded = writeContenthash(address); if (!encoded.ok) throw new Error(address); return encoded.address }
+  const spelled = (address: string): string => { const encoded = writeContenthash(address, ['ipfs']); if (!encoded.ok) throw new Error(address); return encoded.address }
 
   it('lists the ipns name of each key the site made and the ipfs address of each root it announces, asked as the site through its own route', async () => {
     const seen: UseCall[] = []

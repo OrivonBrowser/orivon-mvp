@@ -26,7 +26,7 @@ README is about the resolver.
 **Not tied to Electron.** Durable. It runs in the hidden page of its package's integration host, but nothing here knows that.
 
 **What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
-[`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`record-reading.ts`](../../../standards/record-reading.ts) (the one reading of
+[`../../../protocols/resolution/eth-net-selection.ts`](../../../protocols/resolution/eth-net-selection.ts), [`record-reading.ts`](../../../standards/record-reading.ts) (the one reading of
 an address a record holds, in the spellings the record types' data gives: `readText`, `contentOf` and `writtenOf`), `viem` (ABI coding,
 keccak-256, ENSIP-15 normalisation) and `multiformats` (CIDs).
 

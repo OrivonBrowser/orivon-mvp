@@ -51,7 +51,7 @@ const OLD = 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4'
 const abi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
 
 const hashOf = (address: string): Hex => {
-  const encoded = writeContenthash(address)
+  const encoded = writeContenthash(address, ['ipfs', 'bzz'])
   if (!encoded.ok) throw new Error(address)
   return `0x${Buffer.from(encoded.bytes).toString('hex')}`
 }

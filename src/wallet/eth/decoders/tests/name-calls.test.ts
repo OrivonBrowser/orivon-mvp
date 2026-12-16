@@ -73,7 +73,7 @@ const call = (functionName: string, args: readonly unknown[] = []): Hex => encod
 const label32 = (text: string): Hex => stringToHex(text, { size: 32 })
 const dnsOf = (name: string): Hex => bytesToHex(Uint8Array.from([...name.split('.').flatMap((part) => { const bytes = new TextEncoder().encode(part); return [bytes.length, ...bytes] }), 0]))
 const hashOf = (address: string): Hex => {
-  const encoded = writeContenthash(address)
+  const encoded = writeContenthash(address, ['ipfs', 'bzz'])
   if (!encoded.ok) throw new Error(address)
   return bytesToHex(encoded.bytes)
 }

@@ -30,7 +30,7 @@ const base = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas
 
 const bytesOf = (hex: Hex): Uint8Array => hexToBytes(hex.slice(2))
 const hashOf = (address: string): Hex => {
-  const encoded = writeContenthash(address)
+  const encoded = writeContenthash(address, ['ipfs', 'bzz'])
   if (!encoded.ok) throw new Error(address)
   return bytesToHex(encoded.bytes)
 }

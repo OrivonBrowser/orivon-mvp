@@ -37,7 +37,7 @@ const WRITERS: readonly Writer[] = RECORD_TYPES.flatMap((definition): Writer[] =
   return form === undefined ? [] : [{ definition, reads: entry.reads, code: entry.code, prefix: form.prefixes[0] as string }]
 }))
 
-const allowed = (writer: Writer, types: readonly string[] | undefined): boolean => types === undefined || types.includes(writer.definition.recordType)
+const allowed = (writer: Writer, types: readonly string[]): boolean => types.includes(writer.definition.recordType)
 
 function attempt<T> (read: () => T | undefined): T | undefined {
   try {
@@ -89,10 +89,10 @@ function readsBack (written: RecordPointer, read: RecordPointer | undefined): bo
 
 /**
  * The contenthash of `address`, written as a record type spells its addresses (`<prefix><value>`, the first prefix of a text form of the type) with no path,
- * query or fragment: a content id or a key the type reads, never a DNS name. `types` limits the record types written (all of those whose data gives a
- * contenthash code and a text form, when omitted). `address` in the answer is the one spelling the codec reads the bytes back as.
+ * query or fragment: a content id or a key the type reads, never a DNS name. `types` names the record types written, and the caller always names them: a type
+ * it did not choose is never written, whatever its data gives. `address` in the answer is the one spelling the codec reads the bytes back as.
  */
-export function writeContenthash (address: string, types?: readonly string[]): WrittenContenthash {
+export function writeContenthash (address: string, types: readonly string[]): WrittenContenthash {
   const writer = WRITERS.find((candidate) => address.startsWith(candidate.prefix) && allowed(candidate, types))
   if (writer === undefined) return REFUSED
   const pointer = readText(writer.definition.recordType, address)
@@ -105,7 +105,7 @@ export function writeContenthash (address: string, types?: readonly string[]): W
 }
 
 /** The address a stored contenthash names, spelled as `writeContenthash` spells it; null for no record and for a kind it does not write (a type outside `types` included). */
-export function contenthashAddress (bytes: Uint8Array, types?: readonly string[]): string | null {
+export function contenthashAddress (bytes: Uint8Array, types: readonly string[]): string | null {
   const pointer = readContenthash(bytes)
   if (pointer?.kind !== 'content' && pointer?.kind !== 'key') return null
   const reads: Reads = pointer.kind === 'content' ? 'content' : 'key-or-dns'
