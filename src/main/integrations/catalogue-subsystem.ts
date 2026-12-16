@@ -47,8 +47,21 @@ const servedOriginOf = (address: string): string | undefined => NAME_ROUTER.hasR
 /** Whether a name resolver the person has on serves the name `address` now: what the catalogue reads before it rates or offers an entry at a name. */
 export const servesName = (address: string): boolean => servedOriginOf(address) !== undefined
 
-/** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at (the address itself for a content address). */
-export const callerOf = (address: string): string => servedOriginOf(address) ?? address
+/**
+ * The origin a content address of a served scheme is shown at, as its own spelling gives it: the origin of its name when it is written as an origin holds it, else the scheme's endpoint, which
+ * redirects there. A caller of a lookup must be an origin, since the lookup reads the address in that caller's own space; undefined for an address no served scheme holds.
+ */
+function contentOriginOf (address: string): string | undefined {
+  const served = BUILTIN_ADDRESSES.servedUrl(address)
+  if (served === undefined) return undefined
+  const url = new URL(served)
+  const scheme = BUILTIN_ADDRESSES.schemeEndpoint(url.hostname)
+  const name = url.pathname.split('/')[1]
+  return (scheme === undefined || name === undefined || name === '' ? undefined : BUILTIN_ADDRESSES.originFor(scheme, name)) ?? url.origin
+}
+
+/** The caller a score lookup is made as: the site itself, which is the origin the shield would show it at (the address itself when no served name or scheme holds it). */
+export const callerOf = (address: string): string => servedOriginOf(address) ?? contentOriginOf(address) ?? address
 
 export async function levelOfAddress (ctx: Pick<SubsystemContext, 'websiteScore'>, address: string): Promise<ScoreLevel | null | undefined> {
   const score = await ctx.websiteScore?.(callerOf(address), address)

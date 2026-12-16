@@ -154,6 +154,8 @@ it('asks a page\'s alert, confirm and prompt in the panel, headed with the page\
     await answerQuestion(app, 'OK')
     const third = await waitQuestionSaying(app, 'three')
     expect(await third.locator('.q-check').count()).toBe(1)
+    // The box takes a tick only once the panel has armed: a click that lands while it arms ticks nothing, as no other control of the panel answers then.
+    await third.waitForSelector('.q:not(.arming)')
     await third.check('.q-check input')
     await answerQuestion(app, 'OK')
     await looping

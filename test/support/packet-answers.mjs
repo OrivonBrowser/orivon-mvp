@@ -3,7 +3,8 @@
 // read from the manifests the build wrote into its packet store, so the one place that says which provider a packet names is the packet, and a packet added to the build
 // is answered with no change here. The answer is the fixture seam's own: the name is mapped to a site served from a loopback gateway this launch started, and the site
 // holds the provider's description and an empty bucket file for every integration bucket, so a lookup of an integration the provider judged nothing about is answered
-// "no evaluation" at once, as a provider that holds nothing about it answers, instead of staying asked for ever. A launch that gives its own fixture names is left alone.
+// "no evaluation" at once, as a provider that holds nothing about it answers, instead of staying asked for ever. A launch that gives its own fixture names is left alone, except that a rig's launch holds each provider's
+// name with no records (`refusedProviderNames`), so the provider is refused at once and not after the wait for a resolver that has no node.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
@@ -67,6 +68,21 @@ async function listsNoPackets (listing) {
     const { packets } = JSON.parse(await readFile(listing, 'utf8'))
     return Array.isArray(packets) && packets.length === 0
   } catch { return false }
+}
+
+/**
+ * The fixture names a launch that names fixtures of its own (a rig's `launchPhase`) adds so that the provider a built packet declares is answered at once: each `.eth` name a packet's provider is read at
+ * is held with no records, so the packet's install check is refused as soon as the name is asked, as it is before the name's resolver is added. Without it the name goes to the resolver row the
+ * launch installs, which has no node in a test build: that read takes up to a few seconds to answer "unavailable", where a name held with no records is refused at once. The provider stays out of the
+ * profile, as it does for a launch that names no fixtures and has no packet to add, so the rig's own provider is the only one asked.
+ * Nothing is added when the launch asks for no answers (`ORIVON_TEST_PROVIDER_ANSWERS=off`), when its list of pre-installed packets holds none, or when the build holds no such packet.
+ * @param {Record<string, string | undefined>} env The environment the launch starts with; read, never changed.
+ * @param {string} appPath Directory of the app a launch runs.
+ * @returns {Promise<Record<string, Record<string, string>>>} The fixture entry of each provider name the launch is to answer: spread under the launch's own names, so a name a spec gives wins.
+ */
+export async function refusedProviderNames (env, appPath) {
+  if (env['ORIVON_TEST_PROVIDER_ANSWERS'] === 'off' || await listsNoPackets(env['ORIVON_TEST_PREINSTALLED_SITES'])) return {}
+  return Object.fromEntries((await packetProviders(appPath)).map(({ host }) => [host, {}]))
 }
 
 /**

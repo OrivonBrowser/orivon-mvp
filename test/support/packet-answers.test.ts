@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { findEvaluation } from '../../src/trust/score-provider.js'
-import { answerPacketProviders, emptyProviderFiles, packetProviders } from './packet-answers.mjs'
+import { answerPacketProviders, emptyProviderFiles, packetProviders, refusedProviderNames } from './packet-answers.mjs'
 
 const folders: string[] = []
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
@@ -117,6 +117,23 @@ describe('the answer a test launch gives the provider a built packet names', () 
     const stop = await answerPacketProviders({ ORIVON_TEST_PREINSTALLED_SITES: sitesOnly }, app)
     expect(stop).toBeDefined()
     await stop?.()
+  })
+
+  it('holds the name of each provider the packet store declares with no records, so a rig\'s launch has the provider refused at once and starts no gateway', async () => {
+    const app = appWith(provider('https://scores.example.eth/score'), provider('https://other.example.eth', 'Other'), provider('https://scores.example.com/score'))
+    expect(await refusedProviderNames({}, app)).toEqual({ 'scores.example.eth': {}, 'other.example.eth': {} })
+    expect(await refusedProviderNames({}, appWith())).toEqual({})
+  })
+
+  it('holds no provider name for a launch that asks for no answers or lists no packets, as it adds no packet whose provider is read', async () => {
+    const app = appWith(provider('https://scores.example.eth/score'))
+    expect(await refusedProviderNames({ ORIVON_TEST_PROVIDER_ANSWERS: 'off' }, app)).toEqual({})
+    const none = join(app, 'none.json')
+    writeFileSync(none, JSON.stringify({ sites: [], packets: [] }))
+    expect(await refusedProviderNames({ ORIVON_TEST_PREINSTALLED_SITES: none }, app)).toEqual({})
+    const sitesOnly = join(app, 'sites-only.json')
+    writeFileSync(sitesOnly, JSON.stringify({ sites: [] }))
+    expect(await refusedProviderNames({ ORIVON_TEST_PREINSTALLED_SITES: sitesOnly }, app)).toEqual({ 'scores.example.eth': {} })
   })
 
   it('serves the description and, for every integration bucket, a file that holds no evaluation, so a lookup the provider judged nothing about is settled as none', () => {

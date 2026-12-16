@@ -3,11 +3,12 @@ import type { WebsiteScore } from '../../../contracts/index.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { NameRow } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { callerOf, levelOfAddress, servesName } from '../catalogue-subsystem.js'
 
 const CID_ADDRESS = `ipfs://bafy${'a'.repeat(50)}`
 
-afterEach(() => { routeNothing() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 describe('the caller the score of a catalogue entry is looked up as', () => {
   it('is the https origin of a name, under whichever top-level domain a name resolver serves', () => {
@@ -24,10 +25,16 @@ describe('the caller the score of a catalogue entry is looked up as', () => {
     expect(callerOf('node.fixturens')).toBe('node.fixturens')
   })
 
-  it('is the address itself for a name no resolver serves and for a content address', () => {
+  it('is the address itself for a name no resolver serves and for a content address no served scheme holds', () => {
     routeDomains('fixturens')
     expect(callerOf('node.nobody')).toBe('node.nobody')
     expect(callerOf(CID_ADDRESS)).toBe(CID_ADDRESS)
+  })
+
+  it('is an origin for a content address a served scheme holds, which the lookup reads in the caller\'s own space and cannot read in an address', () => {
+    claimIpfsAndSwarm()
+    expect(callerOf(CID_ADDRESS)).toBe(`https://${CID_ADDRESS.slice('ipfs://'.length)}.ipfs.orivon`)
+    expect(new URL(callerOf(CID_ADDRESS)).origin).toBe(callerOf(CID_ADDRESS))
   })
 })
 

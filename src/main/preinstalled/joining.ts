@@ -8,7 +8,8 @@ import type { Holds } from './holds.js'
 
 /**
  * The longest a lookup waits for a try of a provider's packet that is in hand, counted from the first lookup of the try that waited. A try whose check hangs lasts longer (the packet's own check has
- * `ANSWER_MS`, 15 s, to read the provider, and the add follows it): its lookups go on without it. Provisional: a measured try took 12.4 to 13.3 s.
+ * `ANSWER_MS`, 15 s, to read the provider, and the add follows it): its lookups go on without it. Provisional: a try that is refused in a test launch ends in about 85 ms, and a try that adds a
+ * provider read over the network has not been measured, so the bound rests on no measured time.
  */
 export const JOIN_WAIT_MS = 12_000
 
