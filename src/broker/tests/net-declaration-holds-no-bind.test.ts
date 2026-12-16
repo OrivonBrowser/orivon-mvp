@@ -13,6 +13,7 @@ import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 // listener Orivon runs, the port the broker keeps closed, or a listener of another principal.
 
 const X = 'integration:https://nodes.example#node'
+const SIBLING = 'integration:https://nodes.example#reader'
 const Y = 'integration:https://other.example#thing'
 const DECLARED = 24_451
 const RANGE = ['24400-24500']
@@ -39,7 +40,7 @@ async function world (deps: Partial<CreateBrokerOptions> = {}): Promise<Broker> 
     heldPortsChanged: (listener) => { changed.push(listener); return () => { changed = changed.filter((one) => one !== listener) } },
     ...deps
   }))
-  for (const holder of [APP, X, Y]) {
+  for (const holder of [APP, X, SIBLING, Y]) {
     broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGE }, connect: everyLocalPort }, udp: { bind: { local: RANGE } } } }))
     await broker.grant(holder, 'tcp.listen.local', RANGE)
     await broker.grant(holder, 'udp.bind.local', RANGE)
@@ -120,6 +121,14 @@ describe('a port a listener really runs on', () => {
 
     expect(real?.code, 'a port a program holds is a limit').toBe('limit')
     expect([refused.code, refused.platformCode, refused.message]).toEqual([real?.code, real?.platformCode, real?.message])
+  })
+
+  it('is not taken for the integrations of the listener\'s own package on another protocol, as it is for every other principal', async () => {
+    const broker = await world({ listen: skippingTaken.listen(async (ranges) => okListenedServer({ localPort: ranges[0]!.lo })), bind: skippingTaken.bind(async (ranges) => okUdpSocket({ localPort: ranges[0]!.lo })) })
+    await broker.net.listen(X, { port: DECLARED })
+
+    expect((await broker.net.udpBind(SIBLING, { port: DECLARED })).localPort).toBe(DECLARED)
+    expect((await rejection(broker.net.udpBind(Y, { port: DECLARED }))).platformCode).toBe('EADDRINUSE')
   })
 
   it('is free again once its listener is closed', async () => {

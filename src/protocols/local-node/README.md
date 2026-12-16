@@ -106,8 +106,8 @@ Electron 44 has without a flag. No other route is needed. The core modules
 compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles
 near 270 MB.
 
-**A node's port is the integration's declared port.** The page that runs a node holds that loopback port from its own start
-(`page-node.ts` reads the declaration and who listens), so a port another principal holds is a node that cannot run, which the
+**A node's port is the integration's declared port.** The page that runs a node listens on that loopback port from its own start
+(`page-node.ts` reads the declaration and who listens). A declaration holds nothing for a bind, so a principal that listens on the port first makes it a node that cannot run, which the
 shell reads as failed. A start that cannot bind its port says so (`failed`, stage `port`).
 
 **A node runs only bytes it hashed itself.** A page checks its bundle's files against the pinned hashes, and the loader reads each file once

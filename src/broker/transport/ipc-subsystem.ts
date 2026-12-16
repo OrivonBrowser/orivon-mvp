@@ -130,8 +130,9 @@ export const brokerIpcSubsystem: Subsystem = {
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
-      // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12). So are the ports an installed integration's declaration lists for its page's listeners,
-      // held for that integration and the others of its package (same origin): another principal's `localhost:*` never reaches them. The rows are read at every ask, and a registry that is not up holds none. The registry is subscribed to once, as the broker is built, so it must be up by then (`main/subsystems.ts` lists it above this subsystem).
+      // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12), and none listens on them. So are the ports an installed integration's declaration lists for its page's listeners,
+      // against a dial only: held for that integration and the others of its package (same origin), another principal's `localhost:*` never reaches them, and a bind reads none of it (`forBind`: a declared port nothing
+      // listens on is free to listen on). The rows are read at every ask, and a registry that is not up holds none. The registry is subscribed to once, as the broker is built, so it must be up by then (`main/subsystems.ts` lists it above this subsystem).
       heldPortsChanged: (listener) => ctx.integrations?.onChange(listener) ?? (() => {}),
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,

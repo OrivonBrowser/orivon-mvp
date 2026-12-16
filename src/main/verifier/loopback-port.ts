@@ -10,7 +10,7 @@ type DeclaredRange = { readonly lo: number, readonly hi: number }
 let declaredRanges: () => readonly DeclaredRange[] = () => []
 
 /**
- * Where every pick of this file reads the ports the rows' declarations hold for their pages' listeners, once per pick: the source the broker's own-port check reads (`declaredListensOf`, `page-node.ts`),
+ * Where every pick of this file reads the ports the rows' declarations hold for their pages' listeners, once per pick: the source the broker's check of a dial reads (`declaredListensOf`, `page-node.ts`),
  * given by the verifier subsystem once the registry is up. A declaration steers a pick, never denies it: a pick takes a quiet port no declaration holds, so a page that declares a port can listen on it, and
  * when declarations hold every free port of the quiet band it takes a quiet port ignoring them and says so in the log. A pick made before this is given skips none, and a port chosen stays chosen when a row
  * declaring it is installed later (the next pick skips it).

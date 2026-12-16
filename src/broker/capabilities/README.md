@@ -11,8 +11,10 @@ withdrawn), plus the helpers they share.
 listener on, written by `net-listen.ts`'s `listen` and `listenSecure` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
 once and hands the same object to both; it also lists each TLS listener with a reader of its facts, which
-`Broker.app.tlsListenersSync` returns for `orivon://report`. Each listener is recorded with the way to end it, so a port that becomes held
-for another principal (`CreateBrokerOptions.heldPortsChanged`) ends the listeners other principals already had there.
+`Broker.app.tlsListenersSync` returns for `orivon://report`. It is also the broker's record of which ports are taken for a bind: `net-bind-grant.ts`'s `takenPorts` reads it, so a port is
+taken for a principal while a listener of another principal (not one of its package) runs there, as it is while a loopback listener of Orivon's holds it, and a port an integration's declaration lists
+and nothing has opened is not. Each listener is recorded with the way to end it, so a port that a loopback listener of Orivon's comes to hold
+(`CreateBrokerOptions.heldPortsChanged`) ends the listeners other principals already had there; a declaration an integration adds ends none.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory
 decline-tracking surface (A145) `createBroker` returns directly, split out here for the same
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
@@ -49,7 +51,8 @@ capability moves here
 instance: its connections leave by `routeFor`'s route, never by a test's stand-in server (`testServer`), and `loopbackGate(port)` refusing a loopback port makes `connect`,
 `connectSecure` and a UDP send to it answer as one to a closed port does, in code, words, the system's word and time: a connection is dialled at the port the broker keeps closed
 (`CreateBrokerOptions.closedPort`) in the held port's place, on the addresses that reach this computer, and for a datagram an empty one is sent from the same socket to that port and the system's answer returned (the payload is dropped). The gate answers for a port another route's host listens on, and the same answer is given for a
-port Orivon or an installed integration holds (`ownLoopbackPort`).
+port Orivon or an installed integration holds (`ownLoopbackPort`): a declaration holds a port against a dial, and a bind reads `ownLoopbackPort`'s `forBind` instead, which holds the listeners Orivon runs and
+the port kept closed alone.
 
 ### `net-connect-secure.ts`: an option that unbinds the name adds the address check
 
