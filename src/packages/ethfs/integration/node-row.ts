@@ -267,7 +267,8 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
     if (kept?.nothingToSend !== undefined) return { id, state: 'nothing-to-send', chainId: kept.nothingToSend.chainId, files: kept.files, steps: [] }
     const plan = await (await planOf(context))['planStatus']?.(id) as PlanProgress | null | undefined
     if (plan === null || plan === undefined) {
-      keep.forget(id)
+      // Only the owner's own record goes with the wallet's: an id asked by another space forgets nothing.
+      if (kept !== undefined) keep.forget(id)
       throw new EthfsRefused('not-found', 'no upload has this id')
     }
     return progressOf(kept ?? { files: [], steps: plan.steps.map(() => ({ kind: 'chunk' as const, pointer: `0x${'0'.repeat(40)}` })) }, plan)
@@ -275,10 +276,11 @@ export function createEthfsNode (host: Surface, options: NodeOptions): Integrati
 
   async function uploadCancel (context: IntegrationCallContext, id: string): Promise<boolean> {
     const owner = context.partition ?? ''
-    if (keep.get(owner, id)?.nothingToSend !== undefined) return false
+    const kept = keep.get(owner, id)
+    if (kept?.nothingToSend !== undefined) return false
     const wallet = await planOf(context)
     if (await wallet['planStatus']?.(id) === null) {
-      keep.forget(id)
+      if (kept !== undefined) keep.forget(id)
       throw new EthfsRefused('not-found', 'no upload has this id')
     }
     return await wallet['planCancel']?.(id) === true
