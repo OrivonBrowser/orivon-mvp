@@ -21,7 +21,6 @@ describe('the marks of the built-in rows', () => {
     expect(marks.has('ens')).toBe(false)
     expect(marks.has('ipfs')).toBe(false)
     const own: Readonly<Record<string, string>> = {
-      'builtin:ethfs': 'ethereum',
       'builtin:thorchain': 'thorchain',
       'builtin:boltz-swap': 'boltz',
       'builtin:uniswap': 'uniswap',
@@ -50,7 +49,7 @@ describe('the marks of the built-in rows', () => {
     const standIns = rows.filter((row) => row.placeholder === true)
     expect(standIns.map((row) => row.id).sort()).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
     for (const row of standIns) expect(row.icon, row.id).toBe(ORIVON_MARK)
-    expect([...marks].sort()).toEqual(['boltz', 'ethereum', 'nym', ORIVON_MARK, 'sqlite', 'thorchain', 'uniswap'])
+    expect([...marks].sort()).toEqual(['boltz', 'nym', ORIVON_MARK, 'sqlite', 'thorchain', 'uniswap'])
   })
 
   it('describe no search engine, which the package\'s site adds with the icon each carries in its own files', () => {

@@ -92,7 +92,7 @@ core keeps is the machinery between them: the registry, the standards, the code 
 integration host, the name router and the load walk, the Wallet System's generic layers, trust and the Web3
 Score, and the pages that draw what integrations declare. The services still in core, each planned to leave,
 are the AI (the model connections, Claude Code, the agent), the Nym tunnel, the payment facilitators and
-executors, Gnosis Chain's light client, EthFS's upload node, and the pages and services behind the IPFS
+executors, Gnosis Chain's light client, and the pages and services behind the IPFS
 and Swarm package pages, besides the libraries both core and the packages import; the ADR lists them.
 
 The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built

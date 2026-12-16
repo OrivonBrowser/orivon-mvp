@@ -4,7 +4,6 @@ import { detailFactsOf, providerIdOf } from '../detail-facts.js'
 import type { DetailFactsSources } from '../detail-facts.js'
 import type { ConnectionRating } from '../../standards/connection-levels.js'
 import { createIntegrationsService } from '../integrations-service.js'
-import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
 const RATED: ConnectionRating = { level: 2, by: 'Orivon' }
@@ -55,16 +54,6 @@ describe('what an integration\'s page reads of the browser', () => {
   it('reads the provider a row names only on a built-in: an installed row is told apart by its id whatever it carries', () => {
     const [, mine] = rows()
     expect(providerIdOf({ ...mine, provider: 'builtin-other-provider' } as never)).toBe(mine?.id)
-  })
-
-  it('asks for the connection of a built-in node run in the main process under the id of the provider that answers for it', async () => {
-    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-    service.seedBuiltIns(networkNodeRows())
-    const [node] = service.entries()
-    const refresh = vi.fn(async () => ({ level: 1, by: 'Orivon' }) as ConnectionRating)
-    expect(providerIdOf(node as never)).toBe('builtin-ethfs')
-    expect(await detailFactsOf(sources({}, { refresh })).connectionOf(node as never)).toEqual({ level: 1, by: 'Orivon' })
-    expect(refresh).toHaveBeenCalledWith('builtin-ethfs', expect.any(Number))
   })
 
   it('does not wait for a rating that does not come: it answers what is known', async () => {

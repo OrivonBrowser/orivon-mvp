@@ -404,7 +404,7 @@ carries nothing, and the load fails with a message that says so. The
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
 person gave it, and a row can be switched off but never removed. They are the rows core itself still holds. A service the
-browser ships as a package (Helios, ENS, `.og`, IPFS, Swarm, EthFS's `eth://` protocol, `web3://`, the wallet, the Bitcoin, prices, THORNode and Boltz nodes, the search
+browser ships as a package (Helios, ENS, `.og`, IPFS, Swarm, EthFS's `eth://` protocol and node, `web3://`, the wallet, the Bitcoin, prices, THORNode and Boltz nodes, the search
 engines, Attila, the default extensions) has no row here: its integrations are added at a profile's first start through the install an added
 integration takes, so each is an installed row of its package's origin, removable, judged and updated as one, and off in a private window until the person allows it
 ([`src/packages/README.md`](../../src/packages/README.md)). The table lists a few of them where a row's words name one.
@@ -423,7 +423,7 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `builtin:load-owner`, `builtin:load-https` and `builtin:load-http`, the three sources of 'Load sites from' that are no integration's | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view and the migration of `web3.loadOrder`; every other source is a row of the integration that brings it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
-| `builtin:ethfs` (the EthFS upload node) | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry; core still holds it, planned to join the EthFS package |
+| `https://ethfs.orivon.eth#ethfs` (the EthFS node, an added row of the package `orivon.ethfs`) | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1_READONLY` and `ETH_0_1_PLAN`; a hidden page of the site `ethfs.orivon.eth`, declared as an installed node declares itself, with no server | its row in the registry and its record of what the person accepted, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 
 **Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, named in the literal that
 describes the row, and never a path or an address). A service shows its own mark, taken from its
@@ -1216,7 +1216,7 @@ description, the homepage, the member of each integration and the Web3 Score of 
 every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
 that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A package the browser carries as a packet is the rows of one origin, as an installed one is, and has no
 line in [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which describes only the rows core still holds
-(the components, the payment facilitators, Nym, the EthFS node, Gnosis Chain's light client). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
+(the components, the payment facilitators, Nym, Gnosis Chain's light client). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
 (the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap,
 Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so

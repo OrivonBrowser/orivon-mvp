@@ -9,8 +9,8 @@ import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
 const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/marks']
 /**
  * What draws and keeps the person's choices about every row (Settings, Health, the registry's rules), what runs, routes and answers for the rows the person installed (the integration
- * host, the router's list of providers), and the wallet and the nodes the main process runs, which an EthFS file's upload still reaches: each tells built-in rows from installed ones for
- * many types, so only a line that does it for a protocol is refused.
+ * host, the router's list of providers), and the wallet, which an EthFS upload's plan reaches, and the folder of the nodes the main process runs: each tells built-in rows from installed
+ * ones for many types, so only a line that does it for a protocol is refused.
  */
 const SETTINGS = ['src/main/integrations', 'src/main/integration-host', 'src/main/wallet', 'src/main/network-nodes']
 const SETTINGS_FILES = ['src/main/standards/registry-providers.ts']
@@ -20,7 +20,7 @@ const SETTINGS_FILES = ['src/main/standards/registry-providers.ts']
  */
 const TRUST_PATH = ['src/integrations/claimed-schemes.ts', 'src/integrations/revocations.ts', 'src/integrations/protocol-scopes.ts', 'src/main/browsing/site-trust.ts', 'src/main/permissions/site-trust-reader.ts']
 
-/** The load row and the package's origin and files. The browser's own EthFS node row, `builtin:ethfs`, is a node the main process runs and no protocol row: it names the node, never the integration. */
+/** The load row and the package's origin and files. The package's network node is no protocol row: its own row names the node, never the protocol integration. */
 const NAMES_THE_ROW = /builtin:load-ethfs|packages\/ethfs|\bETHFS_(?:ROW_ID|ORIGIN|ADDRESS|PACKAGE|DECLARATION\w*)\b|ethfs\.orivon\.(?:invalid|eth)/
 const SPEAKS_OF_PROTOCOL_ROWS = /PROTOCOL_0_1|PROTOCOL_CODE|protocolProviderOf|'protocol'|claimedSchemes/
 const BRANCHES_ON_BUILT_IN = /\bbuiltIn\b/

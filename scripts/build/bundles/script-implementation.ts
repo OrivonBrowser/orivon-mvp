@@ -1,5 +1,5 @@
-// Runs the script of a hidden page offline, with an `orivonIntegration` that only records what the page
-// provides, and answers a call of it the way a call that reads nothing is answered: the context it is given has no code it may use and says
+// Runs the script of a hidden page offline, with an `orivonIntegration` that records what the page
+// provides and makes the coded errors a function throws, and answers a call of it the way a call that reads nothing is answered: the context it is given has no code it may use and says
 // nothing to a loading screen. Only the build's own output is run here, never a site's.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../src/contracts/index.js'
 
@@ -19,7 +19,16 @@ export interface ScriptImplementation {
 
 export function scriptImplementation (script: string, code: string): ScriptImplementation {
   const provided = new Map<string, IntegrationImplementation>()
-  const orivonIntegration = { version: 0, provide: (provides: string, implementation: IntegrationImplementation) => { provided.set(provides, implementation) } }
+  // The errors a function throws to be answered as a refusal, a limit or unavailable: coded as the browser reads them, with their words as the message.
+  const coded = (code: string) => (words?: unknown): Error => Object.assign(new Error(typeof words === 'string' ? words : code), { code })
+  const orivonIntegration = {
+    version: 0,
+    provide: (provides: string, implementation: IntegrationImplementation) => { provided.set(provides, implementation) },
+    refusal: coded('invalid'),
+    limit: coded('limit'),
+    unavailable: coded('unavailable'),
+    unsent: coded('unavailable')
+  }
   new Function('window', script)({ orivonIntegration })
   const implementation = provided.get(code)
   if (implementation === undefined) throw new Error(`the page script provides no ${code}`)

@@ -81,7 +81,9 @@ describe('the packages this build ships', () => {
     expect(of('builtin:gnosis-light-client')).toBeUndefined()
     expect(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes')).toEqual([])
     expect(of('builtin:thorchain')).toBe('orivon.thorchain')
-    expect(of('builtin:ethfs')).toBe('orivon.ethfs')
+    // EthFS is a package of its own made by its packet: core describes no row of it, so no card is left for it here.
+    expect(of('builtin:ethfs')).toBeUndefined()
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethfs')).toBe(false)
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 

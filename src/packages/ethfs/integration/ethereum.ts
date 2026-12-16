@@ -28,6 +28,8 @@ export interface EthereumReads {
   readonly block: string
   /** Whether every answer so far was proven by the node that gave it. */
   readonly proven: () => boolean
+  /** The chain the nodes serve. */
+  readonly chainId: () => Promise<number>
 }
 
 /**
@@ -78,5 +80,10 @@ export async function ethereumReads (use: OrivonUse, proof: 'with' | 'only'): Pr
       return bytesOf(await ask('getStorageAt', [address, slot, block]), `getStorageAt for ${address}`)
     }
   }
-  return { reader, block: `0x${head.toString(16)}`, proven: () => !unproven }
+  const chainId = async (): Promise<number> => {
+    const id = await ask('chainId', [])
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) throw new EthfsRefused('bad-answer', 'the Ethereum node returned no chain id')
+    return id
+  }
+  return { reader, block: `0x${head.toString(16)}`, proven: () => !unproven, chainId }
 }
