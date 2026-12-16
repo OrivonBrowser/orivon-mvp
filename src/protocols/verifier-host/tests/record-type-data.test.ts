@@ -52,7 +52,7 @@ describe('the node rule of the order a principal\'s code reads in, from a type\'
     'a-node': { type: 'alpha', name: 'A node', reachesNode: true }, 'a-web': { type: 'alpha', name: 'A web' },
     'b-node': { type: 'beta', name: 'B node', reachesNode: true }, 'b-web': { type: 'beta', name: 'B web' },
     'c-web': { type: 'gamma', name: 'C web' }
-  } as InstalledRows
+  } as unknown as InstalledRows
   const order = (node: LoadRow['mode']): readonly LoadRow[] => [{ id: 'a-node', mode: node }, { id: 'a-web', mode: 'on' }, { id: 'b-node', mode: node }, { id: 'b-web', mode: 'on' }, { id: 'c-web', mode: 'on' }]
   const modes = (rows: readonly LoadRow[]): Record<string, string> => Object.fromEntries(rows.map((row) => [row.id, row.mode]))
 
