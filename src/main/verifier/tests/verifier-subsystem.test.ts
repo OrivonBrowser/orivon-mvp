@@ -160,7 +160,7 @@ describe('the verifier subsystem', () => {
   })
 
   describe('where IPFS is read from', () => {
-    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string }, gateways: string[] } }
+    type StartMessage = { type: string, config?: { protocolPartitionSalt?: string, gateways: string[] } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
 
     async function launchWith (source: () => 'node' | 'gateways') {
@@ -171,30 +171,20 @@ describe('the verifier subsystem', () => {
       return launched
     }
 
-    it('gives the host the node\'s loopback endpoint, and keeps the gateways for the node that cannot run, when the person reads IPFS from the node', async () => {
-      const { request } = await launchWith(() => 'node')
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
-      const config = started(0)?.config
-      expect(config?.ipfsNode?.endpoint).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-      expect(config?.gateways.length).toBeGreaterThan(0)
-    })
-
-    it('gives the host no node, and the gateways as before, when the person chose gateways', async () => {
-      const { request } = await launchWith(() => 'gateways')
+    it.each(['node', 'gateways'] as const)('names no node\'s endpoint to the host, and keeps the gateways, when the person reads IPFS from %s', async (source) => {
+      const { request } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       expect(started(0)?.config).not.toHaveProperty('ipfsNode')
       expect(started(0)?.config?.gateways.length).toBeGreaterThan(0)
     })
 
-    it('puts the host to sleep when the choice changes, and its next start follows the new choice', async () => {
+    it('puts the host to sleep when the choice changes, and the next request starts it again', async () => {
       let source: 'node' | 'gateways' = 'node'
       const { request, loadOrderChanged } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      expect(started(0)?.config).toHaveProperty('ipfsNode')
       source = 'gateways'
       loadOrderChanged()
       expect(forks()[0]?.killed).toBe(true)
@@ -202,7 +192,6 @@ describe('the verifier subsystem', () => {
       void request()
       await vi.advanceTimersByTimeAsync(0)
       expect(forks()).toHaveLength(2)
-      expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
     it('asks the IPFS node to recycle, and does not tell it the host slept, when the tunnel setting changes', async () => {
@@ -334,18 +323,18 @@ describe('the verifier subsystem', () => {
       }
     })
 
-    it('hands the host a per-profile salt for the node\'s partition keys, the same at every start', async () => {
+    it('hands the host a per-profile salt for the partition keys, the same at every start', async () => {
       const { request, idleHost } = await launchWith(() => 'node')
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      const salt = started(0)?.config?.ipfsNode?.partitionSalt
+      const salt = started(0)?.config?.protocolPartitionSalt
       expect(salt).toMatch(/^[0-9a-f]{64}$/)
       idleHost()
       forks()[0]?.emit('exit', 0)
       void request()
       await vi.advanceTimersByTimeAsync(0)
-      expect(started(1)?.config?.ipfsNode?.partitionSalt).toBe(salt)
+      expect(started(1)?.config?.protocolPartitionSalt).toBe(salt)
     })
 
     it('replaces the salt and puts the host to sleep when the nodes\' data is forgotten, so the next start keys its reads anew', async () => {
@@ -353,26 +342,24 @@ describe('the verifier subsystem', () => {
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      const salt = started(0)?.config?.ipfsNode?.partitionSalt
+      const salt = started(0)?.config?.protocolPartitionSalt
       const forgotten = forgetNodeData()
       await vi.waitFor(() => { expect(forks()[0]?.killed).toBe(true) })
       forks()[0]?.emit('exit', 0)
       await forgotten
       void request()
       await vi.advanceTimersByTimeAsync(0)
-      const next = started(1)?.config?.ipfsNode?.partitionSalt
+      const next = started(1)?.config?.protocolPartitionSalt
       expect(next).toMatch(/^[0-9a-f]{64}$/)
       expect(next).not.toBe(salt)
     })
 
-    it('never forks the IPFS node for a host that asks for it while IPFS is read from public gateways, and says where to switch it on', async () => {
+    it('never forks the IPFS node while IPFS is read from public gateways, and says where to switch it on', async () => {
       let source: 'node' | 'gateways' = 'gateways'
       const { request, ipfs } = await launchWith(() => source)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-      await vi.advanceTimersByTimeAsync(0)
       expect(forks()).toHaveLength(1)
       expect(ipfs.ipfsNode.state()).toMatchObject({ state: 'off', reason: expect.stringContaining('public gateways') as string })
       expect(ipfs.ipfsNode.state()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
@@ -385,8 +372,6 @@ describe('the verifier subsystem', () => {
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-      await vi.advanceTimersByTimeAsync(0)
       source = 'node'
       loadOrderChanged()
       // The gateways' refusal is gone: what is left is that no node is installed in this test.
@@ -499,35 +484,6 @@ describe('the verifier subsystem', () => {
     rowOn = false
     subsystem.loadOrderChanged()
     expect(forks()[0]?.killed).toBe(true)
-  })
-
-  it('keeps what the host counted of the nodes it knows and forgets any other name, which a hostile host could send for ever', async () => {
-    const { request, nodeTraffic } = await launch()
-    void request()
-    await vi.advanceTimersByTimeAsync(0)
-    forks()[0]?.listens()
-    forks()[0]?.emit('message', { type: 'node-traffic', node: 'ipfs-node', active: 2, bytes: 500 })
-    forks()[0]?.emit('message', { type: 'node-traffic', node: 'made-up-node', active: 9, bytes: 9_000 })
-    expect(nodeTraffic('ipfs-node')).toEqual({ active: 2, bytes: 500 })
-    expect(nodeTraffic('made-up-node')).toEqual({ active: 0, bytes: 0 })
-    forks()[0]?.emit('exit', 1)
-    expect(nodeTraffic('ipfs-node')).toEqual({ active: 0, bytes: 500 })
-  })
-
-  it('does not count a report twice that a host sends after it failed and before it exited, and counts the next host', async () => {
-    const { request, nodeTraffic } = await launch()
-    void request()
-    await vi.advanceTimersByTimeAsync(0)
-    forks()[0]?.listens()
-    forks()[0]?.emit('message', { type: 'node-traffic', node: 'ipfs-node', active: 2, bytes: 500 })
-    forks()[0]?.emit('message', { type: 'failed', stage: 'listen', message: 'port taken' })
-    forks()[0]?.emit('message', { type: 'node-traffic', node: 'ipfs-node', active: 2, bytes: 600 })
-    forks()[0]?.emit('exit', 1)
-    expect(nodeTraffic('ipfs-node')).toEqual({ active: 0, bytes: 500 })
-    await vi.advanceTimersByTimeAsync(60_000)
-    forks()[1]?.listens()
-    forks()[1]?.emit('message', { type: 'node-traffic', node: 'ipfs-node', active: 1, bytes: 40 })
-    expect(nodeTraffic('ipfs-node')).toEqual({ active: 1, bytes: 540 })
   })
 
   it('keeps the partition stamp and the listening gate registered on the default session through start and sleep', async () => {

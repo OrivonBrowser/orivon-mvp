@@ -377,9 +377,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
-    case 'node-wanted': return typeof message['node'] === 'string'
     case 'shell-serves-applied': return isCount(message['seq'])
-    case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'load-progress': return isLoadProgress(message)

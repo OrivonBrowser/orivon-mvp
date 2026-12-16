@@ -118,8 +118,6 @@ describe('startHost with the IPFS package\'s rows', () => {
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
     expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: NODE_ROW_ID, record: 'ipfs' }, rows: [{ row: NODE_ROW_ID, record: 'ipfs' }] })
-    // The reader reaches the node's port itself; nothing asks main to start a node for it.
-    expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
   })
 
   it('reads no gateway, and offers one, when the node cannot serve; the person\'s yes loads this site through them and says why', async () => {
@@ -261,7 +259,6 @@ describe('startHost with the IPFS package\'s rows', () => {
     const gw = fakeGateways(dag.blocks)
     const { host, posted } = await hostOver(gw, {}, deps(), ipfsOrder('off', 'on'))
     expect((await get(host.port, 'fixture.eth')).status).toBe(200)
-    expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
     expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: GATEWAYS_ROW_ID } })
     expect(await provenanceOf(host)).not.toHaveProperty('servedFrom.reason')
@@ -328,7 +325,7 @@ describe('startProtocols', () => {
     const reads = (): SchemeReads => { asked += 1; return NO_SCHEME_READS }
     const row = 'https://web3.example#fixture@web3'
     const source = { row, record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'Fixture' }
-    const rows = startProtocols(config({ protocolRows: [source, source] }), deps(), undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((each) => each.row === row)
+    const rows = startProtocols(config({ protocolRows: [source, source] }), deps(), reads).protocols.flatMap((protocol) => protocol.sources).filter((each) => each.row === row)
     expect(rows).toHaveLength(1)
     expect(asked).toBe(0)
     const record: NameRecord = { type: 'web3', key: 'contentcontract', pointer: { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }, provenance: { via: 'fixture' } }

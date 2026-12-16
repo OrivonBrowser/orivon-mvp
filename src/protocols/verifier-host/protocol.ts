@@ -7,7 +7,6 @@ import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../r
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
-import type { LocalNodeState } from '../local-node/protocol.js'
 import type { NameOutcome } from '../name-outcome.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
@@ -106,11 +105,6 @@ export const ADD_TO_BROWSER_FRAGMENT = 'orivon-add-to-browser'
 /** The longest web server (`host:port`) a held-source notice may name. */
 export const MAX_HELD_SERVER = 261
 
-/** A mount needs the local node `node` (a kind's name): main starts it if it is not running. */
-export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
-/** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
-export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
-
 /** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
 export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
@@ -147,7 +141,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
   readonly gateways: readonly string[]
-  /** The person's order of sources and what each does. Absent: the order a new profile starts with, with the public gateways On when there is no `ipfsNode` to read first. */
+  /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */
   readonly loadOrder?: readonly LoadRow[]
   /** Which of `gateways` main found to have no proxy configured, as of this
    * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
@@ -196,12 +190,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly ipnsSequences: Readonly<Record<string, string>>
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
-  /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
-  readonly ipfsNode?: {
-    readonly endpoint: string
-    /** Per-profile random bytes in hex that the partition keys the node's store by are made with (`partition-key.ts`). Never sent anywhere else. */
-    readonly partitionSalt: string
-  }
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
    * the whole browser is on it, so a tunnel is true when "Use tunnel to run network nodes" is off (the person accepted direct nodes),
@@ -342,7 +330,6 @@ export type ToHost =
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
   /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
   | { readonly type: 'cancel', readonly id: number }
-  | NodeNotice
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
@@ -372,9 +359,6 @@ export type FromHost =
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
-  | NodeWanted
-  /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
-  | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
   | SourceHeldNotice
   | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */

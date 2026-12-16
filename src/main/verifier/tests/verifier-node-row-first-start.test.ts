@@ -92,16 +92,12 @@ describe('the IPFS node on the first start after an update', () => {
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
-    forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-    await vi.advanceTimersByTimeAsync(0)
     return { ...launched, ipfsNodeState: () => ipfsNode.state() }
   }
-  const nodeOf = (index: number): unknown => (started(index)?.config as { ipfsNode?: unknown } | undefined)?.ipfsNode
 
-  it('configures no node and lets none run while the old id is dropped and the packet\'s row is not in the registry yet', async () => {
+  it('lets no node run while the old id is dropped and the packet\'s row is not in the registry yet', async () => {
     const launched = await launchWith(() => EARLIER_NODE_OFF, () => [])
     expect(started(0), 'the host started').toBeDefined()
-    expect(nodeOf(0)).toBeUndefined()
     expect(launched.ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
     expect(forks()).toHaveLength(1)
   })
@@ -120,27 +116,22 @@ describe('the IPFS node on the first start after an update', () => {
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
     expect(started(1), 'a host started again').toBeDefined()
-    expect(nodeOf(1)).toBeUndefined()
-    expect(nodeOf(0)).toBeUndefined()
   })
 
-  it('configures no node when no row of an integration reaches one, as when the package was removed', async () => {
+  it('lets no node run when no row of an integration reaches one, as when the package was removed', async () => {
     const launched = await launchWith(() => DEFAULT_LOAD_ORDER, () => [])
-    expect(nodeOf(0)).toBeUndefined()
     expect(launched.ipfsNodeState()).toMatchObject({ state: 'off' })
   })
 
-  it('configures no node and lets none run while the person\'s node row is Off and another integration\'s row for the same record reaches a node and is On', async () => {
+  it('lets no node run while the person\'s node row is Off and another integration\'s row for the same record reaches a node and is On', async () => {
     const other = { row: 'https://other.example#mynet@ipfs.local', record: 'ipfs', scheme: 'mynet', reachesNode: true } as never as SchemeRowSource
     const launched = await launchWith(() => [...withNode('off'), { id: other.row, mode: 'on' }], () => [...SOURCES, other])
     expect(started(0), 'the host started').toBeDefined()
-    expect(nodeOf(0)).toBeUndefined()
     expect(launched.ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
   })
 
-  it('gives the host the node once a row that reaches it is in the order and is not Off', async () => {
+  it('lets the node run once a row that reaches it is in the order and is not Off', async () => {
     const launched = await launchWith(() => withNode('on'), () => SOURCES)
-    expect(nodeOf(0)).toMatchObject({ endpoint: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/) as string })
     expect(launched.ipfsNodeState()).not.toMatchObject({ reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
   })
 })

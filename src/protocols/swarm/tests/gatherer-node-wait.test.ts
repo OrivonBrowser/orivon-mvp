@@ -3,8 +3,8 @@ import { concat } from 'viem'
 import { BlockCache } from '../../gateways/cache.js'
 import type { BlockMemory } from '../../gateways/cache.js'
 import type { MountedSite } from '../../resolution/providers.js'
+import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
-import { NodeUnavailable } from '../../verifier-host/node-link.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import type { SwarmGathererOptions } from '../gatherer.js'
 import { referenceCid } from '../reference.js'
@@ -16,7 +16,7 @@ import { swarmContent } from '../../resolution/tests/content-pointers.test-helpe
 const PARTITION = 'https://one.example'
 const SITE = { 'index.html': '<h1>home</h1>', 'style.css': 'body{}' }
 const BIG = Uint8Array.from({ length: 4096 * 5 + 300 }, (_, i) => 97 + (i % 26))
-const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
+const REFUSAL = new ResolutionError('unavailable', 'Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
   return { type: 'contenthash', pointer: swarmContent(referenceCid(reference)), provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }

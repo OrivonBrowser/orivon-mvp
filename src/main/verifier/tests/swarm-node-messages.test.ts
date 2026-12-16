@@ -53,12 +53,11 @@ describe('failure', () => {
   })
 })
 
-describe('the verifier host asking for a node', () => {
-  it('is a message the host may post, for a node it names, and nothing the node may', () => {
-    expect(isFromHost({ type: 'node-wanted', node: 'swarm-node' })).toBe(true)
-    expect(isFromHost({ type: 'node-wanted', node: 'ipfs-node' })).toBe(true)
-    expect(isFromHost({ type: 'node-wanted' })).toBe(false)
-    expect(isFromHost({ type: 'node-wanted', node: 7 })).toBe(false)
+describe('the verifier host and a local node', () => {
+  it('says nothing of a node: a message that asks for one, or counts what was read from one, is an unknown kind', () => {
+    expect(isFromHost({ type: 'node-wanted', node: 'swarm-node' })).toBe(false)
+    expect(isFromHost({ type: 'node-wanted', node: 'ipfs-node' })).toBe(false)
+    expect(isFromHost({ type: 'node-traffic', node: 'ipfs-node', active: 1, bytes: 10 })).toBe(false)
     expect(isFromNode({ type: 'node-wanted', node: 'swarm-node' })).toBe(false)
   })
 })

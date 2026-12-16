@@ -225,17 +225,19 @@ describe('buildHostConfig', () => {
     }
   })
 
-  it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
-    const config = await buildHostConfig(inputs('node'))
-    expect(config.ipfsNode).toBeDefined()
-    expect(config).not.toHaveProperty('swarmEndpoints')
+  it('names no node\'s endpoint, whatever the person\'s order reads: the host asks for no node', async () => {
+    for (const reading of ['node', 'gateways'] as const) {
+      const config = await buildHostConfig(inputs(reading))
+      expect(config, reading).not.toHaveProperty('ipfsNode')
+      expect(config, reading).not.toHaveProperty('swarmEndpoints')
+    }
   })
 
-  it('gives the node its partition salt and no key scope: the node\'s keys are the node page\'s', async () => {
+  it('hands the host the partition salt only as the rows read it, with no key scope: the node\'s keys are the node page\'s', async () => {
     const config = await buildHostConfig(inputs('node'))
-    expect(config.ipfsNode).toMatchObject({ partitionSalt: 'salt' })
-    expect(config.ipfsNode).not.toHaveProperty('keyScopeSalt')
-    expect(config.ipfsNode).not.toHaveProperty('siteNames')
+    expect(config.protocolPartitionSalt).toBe('salt')
+    expect(config).not.toHaveProperty('keyScopeSalt')
+    expect(config).not.toHaveProperty('siteNames')
   })
 
   it('hands the host the order it loads by, the seam\'s conversion included', async () => {
@@ -249,22 +251,6 @@ describe('buildHostConfig', () => {
     let list: Array<{ namespace: string, handle: string, name: string, reaches: boolean }> = []
     vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }]; return false })
     expect((await buildHostConfig({ ...inputs('node'), nameResolvers: () => list })).nameResolvers).toEqual([{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }])
-  })
-
-  it('gives the host no node while the package\'s node row is Off, whatever another integration\'s row that reaches a node says', async () => {
-    const other = { row: 'https://other.example#mynet@ipfs.local', record: 'ipfs', scheme: 'mynet', reachesNode: true }
-    const config = await buildHostConfig({
-      ...inputs('gateways'),
-      loadOrder: () => [...orderReading('gateways'), { id: other.row, mode: 'on' }],
-      installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [...PACKAGE_SOURCES, other] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']> }
-    })
-    expect(config.ipfsNode).toBeUndefined()
-  })
-
-  it('gives the node while its row is Ask, and none while it is Off', async () => {
-    const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(orderReading('node'), PACKAGE_NODE, mode) })
-    expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()
-    expect((await buildHostConfig(withMode('off'))).ipfsNode).toBeUndefined()
   })
 
   it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
@@ -298,15 +284,6 @@ describe('buildHostConfig', () => {
     } finally {
       configureNodeRoute({ followTunnel: () => false })
     }
-  })
-
-  it('gives no node when the person reads IPFS from gateways', async () => {
-    expect((await buildHostConfig(inputs('gateways'))).ipfsNode).toBeUndefined()
-  })
-
-  it('gives no node to a test seam with no IPFS node fixture', async () => {
-    vi.mocked(ethTestSeam).mockReturnValue(seam())
-    expect((await buildHostConfig(inputs('node'))).ipfsNode).toBeUndefined()
   })
 
   it('hands the host a test seam\'s object fixtures and loopback record urls, and nothing in an ordinary build', async () => {

@@ -68,8 +68,8 @@ describe('HostSupervisor: the steps of a load', () => {
   it('logs a malformed message of another kind in full, every time', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { host } = harness()
-    host.emit('message', { type: 'node-traffic', node: 5 })
-    host.emit('message', { type: 'node-traffic', node: 5 })
+    host.emit('message', { type: 'ipns-sequence', key: 5 })
+    host.emit('message', { type: 'ipns-sequence', key: 5 })
     expect(error).toHaveBeenCalledTimes(2)
   })
 

@@ -20,10 +20,9 @@ import { loopbackAllowed } from './record-source.js'
 import { fixtureSeamOf, startProtocols } from './protocols.js'
 import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
-import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
-import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
 import { paceOn } from './pace.js'
@@ -119,8 +118,6 @@ export interface RunningHost {
   readonly fingerprint: string
   /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
   answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
-  /** What main says a local node is doing. */
-  node: (notice: NodeNotice) => void
   /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
@@ -156,7 +153,6 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
-  const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
   let order = config.loadOrder ?? DEFAULT_LOAD_ORDER
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
@@ -190,7 +186,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, rowReadsIn(undefined))
+  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, rowReadsIn(undefined))
   // The installed name resolvers are asked through main by one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, askNode)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -270,7 +266,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, tunnel, rowReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, tunnel, rowReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
@@ -375,7 +371,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     routePorts,
     fingerprint: certificate.fingerprint,
     answer,
-    node: (notice) => { nodes.notice(notice) },
     nameSchemes: (schemes) => {
       learned.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)

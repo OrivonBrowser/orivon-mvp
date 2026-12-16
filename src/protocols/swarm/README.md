@@ -84,12 +84,12 @@ imports nothing from `node:`. A mount with no partition keeps nothing in either 
 say how many chunks `recallKept` took from disk for that mount or that read alone, whatever else was running.
 
 **A mount starts the node and waits for it only where a chunk must come from an endpoint.** `SwarmGathererOptions.beforeMount` asks for
-the node the endpoints name (the verifier host's `NodeLink.ensure`) as a mount begins, and the mount carries on without the answer
+the node the endpoints name (the reader's wake of its node) as a mount begins, and the mount carries on without the answer
 ([`node-wait.ts`](node-wait.ts)). `ChunkSource` takes a `ready` wait and calls it only after the memory and the store have missed, and
 before the request, its timers and its pool slot, so a wait of seconds never counts against `chunkTimeoutMs`: for one chunk before its
 shared fetch, and for a file's leaves before the `/bytes` request and before any leaf fetched alone. A feed's lookup waits, because
 its newest update is mutable, unless the feed is followed from the update kept for it (below). So a site whose every chunk is in memory or in the store opens, and is read, while the node is
-starting, slow or failed, and a read that needs the network fails with the node's own error (`NodeUnavailable`: off, failed, or still
+starting, slow or failed, and a read that needs the network fails with the node's own error (`unavailable`: off, failed, or still
 starting), never with "no endpoint answered". A refusal is the node's answer to the ask that was made, and a node can be ready by the
 time a page asks for a file the mount did not need, so a file read that begins after a refusal asks again, once for all its chunks. The
 answer is always observed, so a mount that finishes without it leaves no rejection unhandled. `holdMounts` is for the one case where the
