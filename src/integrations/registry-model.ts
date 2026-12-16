@@ -173,6 +173,8 @@ export interface IntegrationEntry {
   readonly note?: string
   /** The id of the mark a built-in shows beside its name: a file the build bundles, never a path or an address. An installed row has none, so a site cannot show another's mark. */
   readonly icon?: string
+  /** The id of the provider the browser runs for a built-in row, which answers for it and under which its connection level is read. A built-in that runs a bundle, and an installed row, have none: they are told apart by their principal. */
+  readonly provider?: string
   /** The part of the load order a built-in row of data gathering joins (`LoadRowDeclaration.place`), which a new row lands by; an installed row's comes from its declaration (`placeOf`). */
   readonly place?: 'early' | 'late'
   readonly installedAt: number

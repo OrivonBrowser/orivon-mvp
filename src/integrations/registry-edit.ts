@@ -63,6 +63,8 @@ export interface NewBuiltIn {
   readonly note?: string
   /** The id of a mark the build bundles (`IntegrationEntry.icon`); never a path or an address. */
   readonly icon?: string
+  /** The id of the provider the browser runs for this row, which answers for it and under which its connection level is read (`IntegrationEntry.provider`). */
+  readonly provider?: string
   /** The part of the load order a built-in row of data gathering joins, which a row a declaration adds lands by (`IntegrationEntry.place`). */
   readonly place?: 'early' | 'late'
   /**

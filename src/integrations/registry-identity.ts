@@ -16,7 +16,7 @@ export const SHA256 = /^[0-9a-f]{64}$/
 export const MARK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'gateways' | 'library' | 'placeholder' | 'note' | 'icon' | 'engine' | 'place'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'gateways' | 'library' | 'placeholder' | 'note' | 'icon' | 'provider' | 'engine' | 'place'>
 
 /** The principal, origin and declaration of a built-in that runs a bundle the browser ships, or why they cannot be a row's. */
 function hostedIdentity (hosted: NonNullable<NewBuiltIn['hosted']>): Pick<Identity, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration'> | RegistryRefusal {
@@ -46,6 +46,7 @@ export function identityOf (input: NewEntry, type: IntegrationType): Identity | 
       ...(input.library === undefined ? {} : { library: input.library }),
       ...(input.note === undefined ? {} : { note: input.note }),
       ...(input.icon === undefined ? {} : { icon: input.icon }),
+      ...(input.provider === undefined ? {} : { provider: input.provider }),
       ...(input.place === undefined ? {} : { place: input.place })
     }
   }
