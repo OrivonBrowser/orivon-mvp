@@ -5,7 +5,7 @@
 // a verified one, whoever answers it, and an address comparison is only
 // ever a SIGNAL that something is wrong, never proof of what is right.
 
-import type { ResolveTxt } from '../ipfs/dnslink.js'
+import type { ResolveTxt } from '../resolution/dnslink.js'
 import { dohHostAddresses, dohQuery } from '../gateways/doh-query.js'
 import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import type { WebFetch } from './egress.js'

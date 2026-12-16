@@ -10,7 +10,7 @@ import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_C
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
-import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
+import { MAX_DNSLINK_VALUES } from '../../protocols/resolution/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'

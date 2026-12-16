@@ -1,13 +1,12 @@
-// DNSLink: `_dnslink.<domain>` TXT records naming content by namespace (`/ipfs/...`, `/ipns/...`, `/arw/...`, `/magnet/...`).
-// DNS is unauthenticated here, so whatever this returns is only ever a
-// pointer "via DNS", never a verified one.
+// DNSLink: `_dnslink.<domain>` TXT records naming content by namespace. Which namespace is whose record type, and which of them are checked by
+// their own spelling, is the record types' data (`dnslinkTypeOf`); nothing here names one. DNS is unauthenticated here, so whatever this returns is
+// only ever a pointer "via DNS", never a verified one.
 
-import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, RECORD_TYPES, ResolutionError } from '../resolution/records.js'
-import type { NameRecord } from '../resolution/records.js'
-import { parseDdocTxt } from '../resolution/pointer-text.js'
-import { dnslinkTypeOf } from '../../standards/record-reading.js'
-import { withTimeout } from '../resolution/timing.js'
-import { parseContentPath } from './names.js'
+import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, RECORD_TYPES, ResolutionError } from './records.js'
+import type { NameRecord } from './records.js'
+import { parseDdocTxt } from './pointer-text.js'
+import { dnslinkTypeOf, readText, readsDnsNames } from '../../standards/record-reading.js'
+import { withTimeout } from './timing.js'
 
 /**
  * Answers a TXT query: each record is the list of its strings. A lookup may name `refuses`, the domains whose records it is never asked for because the query would name
@@ -26,11 +25,21 @@ export const MAX_DNSLINK_VALUES = 8
 /** The text of each TXT record of an answer: its strings joined, which is how DNSLink and DDOC read a record split in 255-byte pieces. */
 const textsOf = (records: readonly (readonly string[])[]): string[] => records.map((strings) => strings.join('').trim())
 
+/** Whether the records of the type `dnslinkTypeOf` found name a DNS name: such a type's value is a path (`<namespace><name>`), the one form its text records are also written in. */
+const namesDnsNames = (type: string | undefined): boolean => type !== undefined && readsDnsNames(type)
+
+/**
+ * Whether `value`, of the namespace of `type`, is one this build can follow. A type whose records name a DNS name reads its value as it reads
+ * a text record of the form (one slash after it is not part of the name): content, a key or a DNS name, never a path inside any of them.
+ * A namespace of any other type is checked by `dnslinkTypeOf` itself.
+ */
+const followable = (type: string, value: string): boolean => !namesDnsNames(type) || readText(type, value.replace(/\/$/, '')) !== undefined
+
 /**
  * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
  * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` and of a
- * namespace `dnslinkTypeOf` knows; an IPFS value counts only when `parseContentPath` follows it (a subpath, a bad CID or a bad
- * name is no value). A value of another form or namespace is no value either, and none counts toward the cap.
+ * namespace `dnslinkTypeOf` knows; a value of a type that names DNS names counts only when its text reads (a subpath, a bad
+ * content id or a bad name is no value). A value of another form or namespace is no value either, and none counts toward the cap.
  * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
 export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string[]> {
@@ -50,7 +59,7 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
   const values: string[] = []
   for (const value of sorted) {
     const type = dnslinkTypeOf(value)
-    if (type === undefined || (type === 'ipfs' && parseContentPath(value) === undefined)) continue
+    if (type === undefined || !followable(type, value)) continue
     values.push(value)
     if (values.length === MAX_DNSLINK_VALUES) break
   }
@@ -59,11 +68,11 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
 }
 
 /**
- * The DNSLink value a pointer hop follows: the first `/ipfs/` or `/ipns/` value of `dnslinkValues`, so every
- * resolver of the same answer picks the same one.
+ * The DNSLink value a pointer hop follows: the first value of `dnslinkValues` whose type names DNS names (a hop that names a DNS name is
+ * read through the type that names it), so every resolver of the same answer picks the same one.
  */
 export async function resolveDnslink (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string> {
-  const first = (await dnslinkValues(domain, resolveTxt, signal)).find((value) => dnslinkTypeOf(value) === 'ipfs')
+  const first = (await dnslinkValues(domain, resolveTxt, signal)).find((value) => namesDnsNames(dnslinkTypeOf(value)))
   if (first === undefined) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
   return first
 }
@@ -90,14 +99,14 @@ export async function ddocTxtOf (domain: string, resolveTxt: ResolveTxt, signal:
 }
 
 /** The record type whose records name a DNS name: the type of the pointer a DNSLink value is read through. */
-const DNS_TYPE = 'ipfs'
+const DNS_TYPE = RECORD_TYPES.find(readsDnsNames)
 
 /** How long a name waits for its `DDOC=` record after its DNSLink values have answered: the record is a check, and never holds a load. */
 export const DDOC_TXT_GRACE_MS = 1000
 
 /**
- * One record per usable DNSLink value of `domain`, in the order the values sort: the first IPFS value is the Site Owner Default,
- * the rest are `ipfs` records, and an Arweave or torrent value is typed as such. A `DDOC=` record on the domain follows them.
+ * One record per usable DNSLink value of `domain`, in the order the values sort: the first value of the type that names DNS names is the
+ * Site Owner Default, and every other value is a record of its own type. A `DDOC=` record on the domain follows them.
  */
 export async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<NameRecord[]> {
   const lookups = new AbortController()
@@ -110,10 +119,10 @@ export async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, si
       const type = RECORD_TYPES.find((known) => known === word)
       return type === undefined ? [] : [{ value, type }]
     })
-    if (usable.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
-    const firstIpfs = usable.findIndex((entry) => entry.type === 'ipfs')
+    if (usable.length === 0 || DNS_TYPE === undefined) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
+    const firstDefault = usable.findIndex((entry) => namesDnsNames(entry.type))
     const records: NameRecord[] = usable.map(({ value, type }, index): NameRecord => ({
-      type: index === firstIpfs ? 'contenthash' : type,
+      type: index === firstDefault ? 'contenthash' : type,
       key: 'dnslink',
       pointer: { kind: 'dnslink', type: DNS_TYPE, domain, target: value },
       provenance: { via: 'address' }

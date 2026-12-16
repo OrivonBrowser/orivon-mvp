@@ -4,7 +4,7 @@
 
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
-import { dnslinkRecords, resolveDnslink } from '../ipfs/dnslink.js'
+import { dnslinkRecords, resolveDnslink } from '../resolution/dnslink.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import type { DnsRecordsOf } from './serve/scheme-mount.js'
