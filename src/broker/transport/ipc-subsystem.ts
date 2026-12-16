@@ -132,10 +132,12 @@ export const brokerIpcSubsystem: Subsystem = {
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
+      // Told at each change of the integration registry and at no other moment: a route front or a node port that came up on a port a page listens on ends that listener at the next change, not when it comes up.
+      // The registry is subscribed to once, as the broker is built, so it must be up by then (`main/subsystems.ts` lists it above this subsystem).
+      heldPortsChanged: (listener) => ctx.integrations?.onChange(listener) ?? (() => {}),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12), and none listens on them. So are the ports an installed integration's declaration lists for its page's listeners,
       // against a dial only: held for that integration and the others of its package (same origin), another principal's `localhost:*` never reaches them, and a bind reads none of it (`forBind`: a declared port nothing
-      // listens on is free to listen on). A declared port a listener of another principal took is held against that integration's own dial as well, so its dial never reaches a listener that is not its package's. The rows are read at every ask, and a registry that is not up holds none. The registry is subscribed to once, as the broker is built, so it must be up by then (`main/subsystems.ts` lists it above this subsystem).
-      heldPortsChanged: (listener) => ctx.integrations?.onChange(listener) ?? (() => {}),
+      // listens on is free to listen on). A declared port a listener of another principal took is held against that integration's own dial as well, so its dial never reaches a listener that is not its package's on a port the check holds (every port of a range of `HELD_RANGE_PORTS` or fewer, and the ports a wider range's integration listens on). The rows are read at every ask, and a registry that is not up holds none.
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,
         nodes: heldNodePorts,

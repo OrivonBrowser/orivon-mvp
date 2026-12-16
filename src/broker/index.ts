@@ -118,8 +118,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const listeners = createListenerRegistry()
   // The UDP sockets each principal holds, kept beside the TCP listeners and apart from them: a port the system lets a TCP listener and a UDP socket share is one in each record.
   const udpSockets = createListenerRegistry()
-  // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended, as one opened there later is refused. A declaration holds
-  // no port for a bind, so an integration installed or updated to declare one ends no listener.
+  // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended when the browser next tells the broker (it does at each change
+  // of the integration registry, not when the front opens), and one opened there later is refused. A declaration holds no port for a bind, so an integration installed or updated to declare one ends no listener.
   deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
   const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, socketAllowance: socketAllowanceSync })
   /**

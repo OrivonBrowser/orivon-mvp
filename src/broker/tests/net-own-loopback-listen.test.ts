@@ -298,7 +298,8 @@ describe('a port Orivon listens on itself is neither listened on nor dialled', (
 })
 
 // A declaration an integration is installed or updated with holds no port for a bind, so it ends no listener another principal already has on a port it lists. A listener of Orivon's
-// own that comes up on a port a page listens on does: the registry tells the broker, which ends every other principal's listener on a port the loopback listeners Orivon runs hold.
+// own that holds a port a page listens on ends that listener when the broker is told: the browser tells it at each change of the integration registry and at no other moment, so a
+// route front that opens alone ends nothing until the next change, and the broker then ends every other principal's listener on a port the loopback listeners Orivon runs hold.
 describe('what ends the listeners other principals already have on a port', () => {
   function changing () {
     const declared: Array<{ principal: string, lo: number, hi: number }> = []
@@ -312,10 +313,12 @@ describe('what ends the listeners other principals already have on a port', () =
         declared.push({ principal, lo, hi })
         tell()
       },
+      /** A route front starts listening: nothing tells the broker, as in the browser. */
       openFront: (port: number) => {
         fronts.add(port)
-        tell()
-      }
+      },
+      /** The integration registry changes: what the browser tells the broker. */
+      registryChanged: tell
     }
   }
 
@@ -355,7 +358,7 @@ describe('what ends the listeners other principals already have on a port', () =
     expect(alsoKept).not.toHaveBeenCalled()
   })
 
-  it('ends the listeners of a site and of another integration on a port a listener of Orivon\'s own comes up on, plain and secure, and keeps every other port', async () => {
+  it('ends the listeners of a site and of another integration on a port a listener of Orivon\'s own holds when the registry next changes, plain and secure, and keeps every other port', async () => {
     const world = changing()
     const opened: Array<{ port: number, destroy: ReturnType<typeof vi.fn> }> = []
     const open = (port: number) => { const destroy = vi.fn(); opened.push({ port, destroy }); return destroy }
@@ -372,11 +375,15 @@ describe('what ends the listeners other principals already have on a port', () =
     world.openFront(DECLARED)
     world.openFront(DECLARED + 1)
     world.openFront(DECLARED + 3)
+    expect(opened.map((one) => one.destroy.mock.calls.length), 'a front that opens alone ends nothing: the broker is told at registry changes only').toEqual([0, 0, 0, 0])
+
+    world.registryChanged()
 
     expect(opened.map((one) => one.destroy.mock.calls.length), 'the listeners on a port Orivon listens on are ended, the integration\'s own among them, and nothing else').toEqual([1, 1, 0, 1])
     await expect(site.closed, 'the site learns its listener was refused').rejects.toMatchObject({ code: 'denied' })
     // Ended once: another change has nothing left to end.
     world.openFront(DECLARED + 100)
+    world.registryChanged()
     expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([1, 1, 0, 1])
   })
 
@@ -388,6 +395,7 @@ describe('what ends the listeners other principals already have on a port', () =
     await broker.net.listen(APP, { port: DECLARED + 1, scope: 'local' })
     world.declare(NODE, DECLARED)
     world.openFront(DECLARED)
+    world.registryChanged()
     expect(destroy).not.toHaveBeenCalled()
   })
 })

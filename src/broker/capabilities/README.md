@@ -11,8 +11,8 @@ withdrawn), plus the helpers they share.
 listener on, written by `net-listen.ts`'s `listen` and `listenSecure` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
 once and hands the same object to both; it also lists each TLS listener with a reader of its facts, which
-`Broker.app.tlsListenersSync` returns for `orivon://report`. Each is recorded with the way to end it, so a loopback listener of Orivon's on a port
-(`CreateBrokerOptions.heldPortsChanged`) ends other principals' listeners there; a declaration ends none.
+`Broker.app.tlsListenersSync` returns for `orivon://report`. Each is recorded with the way to end it, so a loopback listener of Orivon's on a port, when the integration registry next changes
+(`CreateBrokerOptions.heldPortsChanged`), ends other principals' listeners there; a declaration ends none.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory
 decline-tracking surface (A145) `createBroker` returns directly, split out here for the same
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape

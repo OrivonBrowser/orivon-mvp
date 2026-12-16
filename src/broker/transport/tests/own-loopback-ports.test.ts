@@ -187,7 +187,7 @@ describe('a port an installed integration declares, with a listener of another p
     listening.set(OTHER, new Set([24_451]))
     expect([NODE, SIBLING].map((caller) => held(24_451, caller)), 'a listener of another principal').toEqual([true, true])
     expect([NODE, SIBLING].map((caller) => held(24_452, caller)), 'the port beside it').toEqual([false, false])
-    expect([SITE, OTHER].map((caller) => held(24_451, caller)), 'every other caller is held as before, the listener itself included').toEqual([true, true])
+    expect([SITE, OTHER].map((caller) => held(24_451, caller)), 'every other caller is held, the listener itself included: a caller that listens on a declared port cannot dial its own listener').toEqual([true, true])
     listening.clear()
     expect(held(24_451, NODE)).toBe(false)
   })
@@ -211,10 +211,10 @@ describe('a port an installed integration declares, with a listener of another p
     tcp.clear()
     udp.add(24_452)
     expect([both(24_452, NODE), datagram(24_452, NODE)], 'a UDP socket of another principal holds the datagram and not the connection').toEqual([false, true])
-    expect([both(24_452, SITE), datagram(24_452, SITE)], 'every other caller is held in both as before').toEqual([true, true])
+    expect([both(24_452, SITE), datagram(24_452, SITE)], 'every other caller is held in both').toEqual([true, true])
   })
 
-  it('asks the record only for a port a declaration lets the caller through, so every other port is answered as before', () => {
+  it('asks the record only for a port a declaration lets the caller through, so every other port is answered without it', () => {
     let asked = 0
     const counting = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: 24_451, hi: 24_451 }], routeFront: () => false, listenedByOthers: () => { asked += 1; return new Set([24_451, 30_000]) } })
     expect([counting(30_000, NODE), counting(30_000, SITE), counting(24_451, SITE)]).toEqual([false, false, true])

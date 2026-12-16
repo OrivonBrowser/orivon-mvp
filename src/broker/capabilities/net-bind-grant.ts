@@ -54,7 +54,7 @@ export function listenedByOthers (listeners: ListenerRegistry, key: string): Rea
  * The ports an adapter treats as taken for a bind by `key`: the loopback listeners Orivon runs and the port kept closed (`ownLoopbackPort`), and the ports a listener of another principal
  * really holds at this moment (the broker's record of listeners). A port an integration's declaration lists, and nothing has opened, is taken by none of these: a declaration holds nothing for a bind.
  * The sets are read once, when the adapter asks first, and each port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by `landedOnTaken`,
- * which reads live. A check with no `snapshot` is read for each port. Nothing when no check is given and no other principal listens, so a bind of one is as before.
+ * which reads live. A check with no `snapshot` is read for each port. Nothing when no check is given and no other principal listens: the adapter is given no list.
  */
 export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string): TakenPort | undefined {
   const held = bindCheckOf(deps)

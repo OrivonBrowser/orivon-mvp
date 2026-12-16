@@ -162,7 +162,7 @@ export function nodePort (name: string): number {
   return port
 }
 
-/** The ports local nodes hold now, for the gate that keeps every page away from them. A node whose port was never chosen holds none. */
+/** The ports chosen for local nodes in this run, whether or not a node listens on one yet (a dead end's, a tunnel server's, a node's API port): the ports Orivon's own listeners are given, for the gate that keeps every page away from them. A node whose port was never chosen holds none. */
 export function heldNodePorts (): ReadonlySet<number> {
   return new Set(chosenNodePorts.values())
 }
