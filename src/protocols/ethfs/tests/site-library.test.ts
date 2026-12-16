@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// test:changed reads src/protocols/ethfs/ src/protocols/resolution/pointer-text.ts src/main/network-nodes/ethfs-node.ts
+// test:changed reads src/protocols/ethfs/ src/protocols/resolution/pointer-text.ts src/packages/ethfs/integration/node-row.ts
 
 const root = new URL('../../../../', import.meta.url)
 const textOf = (path: string): string => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n')
@@ -47,6 +47,6 @@ describe('what the site\'s own EthFS tells the browser', () => {
     const reasons = [...textOf('src/protocols/ethfs/refused.ts').matchAll(/^\s+\| '([a-z-]+)'$/gm)].map((match) => match[1])
     expect(reasons.length).toBeGreaterThan(10)
     expect(Object.keys(site).sort()).toEqual([...reasons].sort())
-    expect(site).toEqual(tableOf(textOf('src/main/network-nodes/ethfs-node.ts')))
+    expect(site).toEqual(tableOf(textOf('src/packages/ethfs/integration/node-row.ts')))
   })
 })

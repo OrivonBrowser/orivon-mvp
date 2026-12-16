@@ -1,6 +1,7 @@
-// How the EthFS integration declares itself. It declares itself exactly as a site that offers a protocol would, in the manifest of its packet (`../packet.ts`), and the
-// browser reads that declaration the way it reads any other. Imported by the build (which writes the manifest) and by the browser (which reads the row).
-import type { PackageInfo, ProtocolIntegration } from '../../../contracts/index.js'
+// How the EthFS package declares itself: a `protocol` integration that serves `eth://`, and a `network-node` integration that answers `ETHFS_0_1` (files read from, and stored on, Ethereum).
+// It declares them exactly as a site that offers them would, in the manifest of its packet (`../packet.ts`), and the browser reads the declarations the way it reads any other. Imported by
+// the build (which writes the manifest) and by the browser (which reads the rows).
+import type { NetworkNodeIntegration, PackageInfo, ProtocolIntegration } from '../../../contracts/index.js'
 
 /** The package's name, the `id` of its manifest. The browser holds it for the origin of the build's list only (`../main/index.ts`). */
 export const ETHFS_PACKAGE = 'orivon.ethfs'
@@ -24,6 +25,18 @@ export const ETHFS_SCRIPT_PATH = '/protocol-host.js'
 
 /** The one code the integration reads Ethereum through: every read is made as the call it serves, under the person's order of Ethereum nodes. */
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
+
+/** The code the node answers: files read from the FileStore, and stored in it. */
+export const ETHFS_CODE = 'ETHFS_0_1'
+/** The wallet's group the node stores through: a plan of transactions the person confirms once, which the browser signs and sends from the address of the site that asked. */
+export const PLAN_CODE = 'ETH_0_1_PLAN'
+export const ETHFS_NODE_ID = 'ethfs'
+export const ETHFS_NODE_NAME = 'EthFS'
+/** The registry row of the node once it is added: the id any added integration has. */
+export const ETHFS_NODE_ROW_ID = `${ETHFS_ORIGIN}#${ETHFS_NODE_ID}`
+export const ETHFS_NODE_ENTRY = 'node.html'
+/** The node's one script, as the path it is served at. */
+export const ETHFS_NODE_SCRIPT_PATH = '/node-host.js'
 
 export const ETHFS_DECLARATION: ProtocolIntegration = {
   type: 'protocol',
@@ -49,9 +62,26 @@ export const ETHFS_DECLARATION: ProtocolIntegration = {
   ]
 }
 
+/**
+ * The node: `ETHFS_0_1` over the person's Ethereum nodes, which it reads through `ETH_NET_0_1_READONLY`, and over the wallet, which it asks to sign and send what it stores through the one
+ * group of `ETH_0_1_PLAN`. It declares no socket kind and no capability, so it opens no connection and holds no key: a store is a plan the wallet reads, shows the person once and signs.
+ */
+export const ETHFS_NODE_DECLARATION: NetworkNodeIntegration = {
+  type: 'network-node',
+  id: ETHFS_NODE_ID,
+  name: ETHFS_NODE_NAME,
+  hosting: 'page',
+  entry: ETHFS_NODE_ENTRY,
+  codes: [ETHFS_CODE],
+  uses: [
+    { code: ETHEREUM_CODE, why: 'Reads the files a site asks for, and what a store must know first, from your Ethereum nodes.' },
+    { code: PLAN_CODE, why: 'Asks your wallet to sign and send the transactions that store a file for a site, which you confirm once.' }
+  ]
+}
+
 /** How the package is described on its card. */
 export const ETHFS_PACKAGE_INFO: PackageInfo = {
-  summary: 'Opens eth:// addresses and names that point to a file kept on Ethereum, each byte checked against its address.',
+  summary: 'Opens eth:// addresses and names that point to a file kept on Ethereum, each byte checked against its address, and reads and stores files there for the sites that ask.',
   picture: ETHFS_ICON_PATH
 }
 
@@ -65,7 +95,7 @@ export function ethfsManifest (paths: readonly string[]): string {
     entry: ETHFS_ENTRY,
     assets: paths.filter((path) => path !== ETHFS_ENTRY),
     capabilities: {},
-    integrations: [{ ...ETHFS_DECLARATION, icon: ETHFS_ICON_PATH }],
+    integrations: [{ ...ETHFS_DECLARATION, icon: ETHFS_ICON_PATH }, { ...ETHFS_NODE_DECLARATION, icon: ETHFS_ICON_PATH }],
     package: ETHFS_PACKAGE_INFO
   }, null, 2)
 }

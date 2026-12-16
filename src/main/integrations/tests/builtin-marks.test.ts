@@ -21,7 +21,6 @@ describe('the marks of the built-in rows', () => {
     expect(marks.has('ens')).toBe(false)
     expect(marks.has('ipfs')).toBe(false)
     const own: Readonly<Record<string, string>> = {
-      'builtin:ethfs': 'ethereum',
       'builtin:thorchain': 'thorchain',
       'builtin:boltz-swap': 'boltz',
       'builtin:uniswap': 'uniswap',

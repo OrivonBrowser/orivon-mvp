@@ -233,8 +233,7 @@
           }
         }
       },
-      "deadlineMs": 60000,
-      "effect": "network"
+      "effect": "account"
     },
     "uploadFolder": {
       "group": "write",
@@ -373,8 +372,7 @@
           }
         }
       },
-      "deadlineMs": 60000,
-      "effect": "network"
+      "effect": "account"
     },
     "uploadStatus": {
       "group": "write",
@@ -508,7 +506,7 @@
     }
   },
   "behaviour": {
-    "text": "fileExists answers whether the FileStore holds the filename; pointerOf its address (0x and 40 hex digits) or null. readFile takes a filename, a pointer or an eth:// address, reads its chunks through the person's Ethereum node, checks every byte against the address naming it, and answers the text unwrapped: uploader (the default for a filename) undoes base64 and, for a .gz name, gzip; base64 undoes base64 only (uploader does the same for a pointer); stored answers the text as kept (the default for a pointer). Only which address a filename maps to rests on the node's answer. A result over 4 MiB is refused with limit. uploadFile and uploadFolder plan the transactions (chunks the chain holds are skipped, a stored file costs nothing) and answer at once with the id, each file's address, a step per transaction and the state awaiting-confirmation. The browser then asks the person once for the whole series, with its full confirmation time whatever the plan took, and sends them in order, each once the one before is mined. Not confirming leaves the upload cancelled; a wallet that cannot sign, or no answer in time, leaves it failed; neither sends anything. uploadStatus answers its progress; uploadCancel stops an upload awaiting confirmation or its unsent transactions; with one out it reads stopping until mined, then cancelled. A folder also stores <prefix>/.ethfs-folder.json for each folder; a name in one over 255 UTF-16 code units, or named .ethfs-folder.json, is refused with invalid. A filename no file holds is refused with invalid when read; so is one another file holds when stored, a chain with no FileStore (Hoodi) and a name ending in .gz unless uploadFile is asked to gzip. A series over 256 transactions or about 960,000 bytes (a file of about 700,000), a folder of over 256 files with manifests, and an upload from an account with another awaiting confirmation, being sent or stopping are refused with limit. The browser signs only the series the person saw confirmed.",
+    "text": "fileExists answers whether the FileStore holds the filename; pointerOf its address (0x and 40 hex digits) or null. readFile takes a filename, a pointer or an eth:// address, reads its chunks through the person's Ethereum node, checks every byte against the address naming it, and answers the text unwrapped: uploader (the default for a filename) undoes base64 and, for a .gz name, gzip; base64 undoes base64 only (uploader does the same for a pointer); stored answers the text as kept (the default for a pointer). Only which address a filename maps to rests on the node's answer. A result over 4 MiB is refused with limit. uploadFile and uploadFolder plan the transactions (chunks the chain holds are skipped, a stored file costs nothing) and hand the plan to the person's wallet, which asks them once for the whole plan; the call has no deadline and answers once they confirmed, with the id, each file's address, a step per transaction and the state sending (nothing-to-send, with no step, when the chain already holds every file). The wallet signs the plan from the address the site was given and sends the transactions in order, each once the one before is mined. Not confirming refuses the call with unavailable, and a wallet that cannot sign leaves it unsent too: nothing is signed or sent. uploadStatus answers its progress; uploadCancel stops the transactions not yet sent; with one out it reads stopping until mined, then cancelled. A folder also stores <prefix>/.ethfs-folder.json for each folder; a name in one over 255 UTF-16 code units, or named .ethfs-folder.json, is refused with invalid. A filename no file holds is refused with invalid when read; so is one another file holds when stored, a chain with no FileStore (Hoodi) and a name ending in .gz unless uploadFile is asked to gzip. A series over 256 transactions or about 960,000 bytes (a file of about 700,000), a folder of over 256 files with manifests, and an upload from an account with another plan being sent or stopping are refused with limit. The wallet signs only the plan the person saw confirmed, and only transactions that store data.",
     "vectors": [
       {
         "fn": "fileExists",
