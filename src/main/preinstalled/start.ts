@@ -114,6 +114,9 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       ...overFiles(base, deps.userData, origin, files),
       ...(carried === undefined ? {} : { siteExtensions: carried }),
       ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declaredBy(site, files)) } : {}),
+      // The score of a site the build adds is drawn on a question nobody sees, and no tab is on its address. A lookup would also wait for the try it is made in, since a try of a provider's packet holds
+      // every score lookup until it ends (`joining.ts`): the plan of that try would wait out `JOIN_WAIT_MS` for itself.
+      softeningFor: async () => ({ level: undefined, badge: undefined }),
       ask: async (_caller, spec) => {
         if (spec.kind === 'notice') notices.push(spec.message)
         return answerAsDrawn(spec)
