@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { varint } from 'multiformats'
 import { bytesToHex } from 'viem'
-import { encodeContenthash } from '../../ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
 import { planWalk } from '../../resolution/walk.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { StepReport } from '../../resolution/progress.js'
@@ -199,7 +199,7 @@ describe('recordsOfReply, a contentHash record', () => {
 
   /** The contenthash of `address` as the chain stores it (EIP-1577), written the way a resolver for a name registry hands it over. */
   const hexOf = (address: string): string => {
-    const encoded = encodeContenthash(address)
+    const encoded = writeContenthash(address)
     if (!encoded.ok) throw new Error(`${address} has no contenthash`)
     return bytesToHex(encoded.bytes)
   }

@@ -6,7 +6,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { encodeAbiParameters, encodeFunctionData, namehash, parseAbi } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../src/standards/record-writing.js'
 import { canonicalJson } from '../../src/standards/canonical-json.js'
 import { ERC1967_IMPLEMENTATION_SLOT } from '../../src/wallet/eth/code-walk.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
@@ -30,13 +30,13 @@ export const setTextData = (label: string, key: string, value: string): string =
 export const HOLDER_SELECTOR = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
 export const CONTENT_SELECTOR = encodeFunctionData({ abi: parseAbi(['function contentOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
 /** The address the fixture node says every name points at before a change: a folder (the example of EIP-1577), and the contenthash that spells it. */
-const held = encodeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+const held = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
 if (!held.ok) throw new Error('the held address is not a contenthash')
 export const CONTENT_HELD_ADDRESS = held.address
 const CONTENT_HELD = `0x${bytesToHex(held.bytes)}` as const
 /** The contenthash of an address, as a call to the declared contract carries it. */
 export const contenthashOf = (address: string): string => {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address)
   if (!encoded.ok) throw new Error(`not an address: ${address}`)
   return `0x${bytesToHex(encoded.bytes)}`
 }

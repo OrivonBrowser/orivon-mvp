@@ -10,7 +10,7 @@ import { encodeAbiParameters, encodeFunctionData, parseAbi, serializeTransaction
 import type { Hex, TransactionSerializable } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
-import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
 import type { ConfirmSpec } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import { factsFromLine, withRows } from '../../../main/wallet/confirm-facts.js'
 import type { NameCallContract } from '../../../contracts/index.js'
@@ -51,7 +51,7 @@ const OLD = 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4'
 const abi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
 
 const hashOf = (address: string): Hex => {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address)
   if (!encoded.ok) throw new Error(address)
   return `0x${Buffer.from(encoded.bytes).toString('hex')}`
 }

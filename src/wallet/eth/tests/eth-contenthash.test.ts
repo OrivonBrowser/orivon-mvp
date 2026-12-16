@@ -4,7 +4,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { namehash } from 'viem/ens'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { contenthashAddress, encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { contenthashAddress, writeContenthash } from '../../../standards/record-writing.js'
 import { SWARM_ETH } from '../../../protocols/swarm/tests/live-vectors.js'
 import { base32Lower, base36 as base36Digits, nodeOf, spellContenthash } from '../eth-contenthash.js'
 
@@ -32,7 +32,7 @@ describe('spelling a contenthash', () => {
   it('says the same as the encoder of the resolver side for every address it writes', () => {
     const addresses = ['ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', `ipns://${KEY}`, `bzz://${'ab'.repeat(32)}`]
     for (const address of addresses) {
-      const encoded = encodeContenthash(address)
+      const encoded = writeContenthash(address)
       expect(encoded.ok, address).toBe(true)
       if (!encoded.ok) continue
       expect(spellContenthash(encoded.bytes)).toBe(address)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Address, Hex } from 'viem'
-import { contenthashAddress } from '../../../../protocols/ens/contenthash-encode.js'
+import { contenthashAddress } from '../../../../standards/record-writing.js'
 import { readContenthash } from '../manager.js'
 import { createEnsResolver } from '../../integration/resolver.js'
 import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
 import { RECORD_CHANGE_ELSEWHERE } from '../integration/answers.js'
 import { ENS_NAME } from '../integration/declaration.js'
 import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
@@ -30,7 +30,7 @@ const ME = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const SOMEONE = '0x00000000000000000000000000000000000000d4'
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 /** The IPFS example of EIP-1577: the folder the name points at before the change. */
-const old = encodeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+const old = writeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
 if (!old.ok) throw new Error('the old address is not one')
 const OLD_HEX = bytesToHex(old.bytes)
 /** A key nobody made on this computer. */

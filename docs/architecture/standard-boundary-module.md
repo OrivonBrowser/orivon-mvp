@@ -711,8 +711,10 @@ refused there.
 **The codec.** The records of a name are read through the record types: the host's resolvers, the ENS package, the IPFS and Swarm readers and the typed addresses of a claimed scheme call the codec, and outside the `.og` package no other code says which code, prefix or namespace means which network. The `.og` package reads its counted records by its own table (its README) and writes through `writtenOf`. What a type is called, the key its text record is read from and whether only a reader that hashes every block checks it are read from the data too. The codec, which reads records only through this data, is `src/standards/record-reading.ts`: `readContenthash`, `readText` (a text record, with the
 two records that are no type's), `readDefault` (a resolver's default by its protocol word), `dnslinkTypeOf`, `contentOf` and `keyOf` (a bare
 value in the type's spelling, as a typed address is), and `writtenOf` (the protocol word and address a resolver's answer writes for a
-pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. A
-pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
+pointer). It runs synchronously, imports no network and repairs nothing: a value with a path, a stray space or an unknown form is no record. Its mirror
+is `src/standards/record-writing.ts`: `writeContenthash` writes the contenthash of an address a record type spells (a content id or a key, never a path or a DNS name;
+the types it may write can be named), by the same data and so that the codec reads the bytes back as the address, and `contenthashAddress` names the address a stored
+contenthash holds. A pointer is `content` (an identity in a form its record fixes), `key`, `dnslink` (each with its record type), or one of `url`, `web3`,
 `ddoc-root`, `link` and `unsupported`.
 
 The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a

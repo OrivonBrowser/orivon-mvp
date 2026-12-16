@@ -4,7 +4,7 @@ import type { Hex, TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { NameCallArg, NameCallContract, NameCallFunction } from '../../../../contracts/integrations.js'
 import { factsFromLine } from '../../../../main/wallet/confirm-facts.js'
-import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../../standards/record-writing.js'
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder } from '../../eth-decoder.js'
 import type { EthDecoderContext } from '../../eth-decoder.js'
@@ -30,7 +30,7 @@ const base = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas
 
 const bytesOf = (hex: Hex): Uint8Array => hexToBytes(hex.slice(2))
 const hashOf = (address: string): Hex => {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address)
   if (!encoded.ok) throw new Error(address)
   return bytesToHex(encoded.bytes)
 }

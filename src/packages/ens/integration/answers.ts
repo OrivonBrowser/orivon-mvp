@@ -1,9 +1,10 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { isPayableCoinType } from '../../../protocols/resolution/coin-types.js'
-import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../standards/record-writing.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
+import { CONTENTHASH_TYPES } from './contenthash-forms.js'
 import { ENS_PACKAGE, ETHEREUM_CODE } from './declaration.js'
 import { ensNameFromHost } from './name.js'
 import { readNameOwner } from './owner.js'
@@ -144,7 +145,7 @@ export function createEnsNames (options: EnsNamesOptions): EnsNames {
     async setRecord (_context, name, recordType, value) {
       nameOf(name)
       if (recordType !== 'contenthash' || typeof value !== 'string') throw options.refusal('only a contenthash can be set')
-      const encoded = encodeContenthash(value)
+      const encoded = writeContenthash(value, CONTENTHASH_TYPES)
       if (!encoded.ok) throw options.refusal('a contenthash is an ipfs://, ipns:// or bzz:// address with no path')
       // The resolver reads only: it holds no key and sends nothing, so it can never put a person's address into an answer to a site. A name is changed on the record page of this package.
       throw options.unavailable(RECORD_CHANGE_ELSEWHERE)

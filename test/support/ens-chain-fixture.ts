@@ -1,5 +1,5 @@
 // A fixed Ethereum chain that holds `.eth` names, answered as ENS's contracts do through the shared model of them
-// (src/protocols/ens/tests/ens-chain-model.test-helpers.ts): a name held in ENSv1 has a registry that names its owner and its resolver, which
+// (src/packages/ens/integration/tests/ens-chain-model.test-helpers.ts): a name held in ENSv1 has a registry that names its owner and its resolver, which
 // ENSv2 reaches through the mirror; a name on ENSv2 has an entry that names its owner and the permissioned resolver, whose roles say who may
 // change it and which may serve a default record to a name with none of its own. A node takes a signed change and mines it at once. It is the
 // JSON-RPC fixture (eth-rpc-fixture.ts) with the calls of the registries and the resolvers answered from a table that a change updates.

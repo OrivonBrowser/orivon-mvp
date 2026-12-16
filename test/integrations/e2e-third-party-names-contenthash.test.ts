@@ -14,7 +14,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../src/standards/record-writing.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -47,7 +47,7 @@ async function pageIdentifier (): Promise<string> {
 
 /** The contenthash of `address` as ENS's `contenthash(bytes32)` returns it. */
 function hexOf (address: string): string {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address)
   if (!encoded.ok) throw new Error(`${address} has no contenthash`)
   return bytesToHex(encoded.bytes)
 }

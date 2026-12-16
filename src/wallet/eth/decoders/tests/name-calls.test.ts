@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { NameCallArg, NameCallContract, NameCallFunction, NameCallRead, NameCallShape } from '../../../../contracts/integrations.js'
 import { factsFromLine } from '../../../../main/wallet/confirm-facts.js'
 import { MAX_CHIP } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.js'
+import { writeContenthash } from '../../../../standards/record-writing.js'
 import { screenPayload } from '../../../policy/sign-screening.js'
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder, readEthPayload } from '../../eth-decoder.js'
@@ -73,7 +73,7 @@ const call = (functionName: string, args: readonly unknown[] = []): Hex => encod
 const label32 = (text: string): Hex => stringToHex(text, { size: 32 })
 const dnsOf = (name: string): Hex => bytesToHex(Uint8Array.from([...name.split('.').flatMap((part) => { const bytes = new TextEncoder().encode(part); return [bytes.length, ...bytes] }), 0]))
 const hashOf = (address: string): Hex => {
-  const encoded = encodeContenthash(address)
+  const encoded = writeContenthash(address)
   if (!encoded.ok) throw new Error(address)
   return bytesToHex(encoded.bytes)
 }
