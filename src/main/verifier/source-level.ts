@@ -54,7 +54,7 @@ export interface RowRegistry {
 /** What a provider files the integration behind `row` under: the row's registry id for one Orivon ships, what its install pinned for an installed one, and nothing for a row the registry does not hold. */
 function identityOfRow (registry: RowRegistry | undefined, row: string, protocolRowOf: ProtocolRowOf | undefined): IntegrationIdentity | undefined {
   if ((BUILTIN_ROW_IDS as readonly string[]).includes(row)) return { kind: 'builtin', rowId: loadEntryId(row) }
-  // Any other row Orivon ships is the id of its own registry row: the host's own ENS resolver, a standard.
+  // Any other row Orivon ships is the id of its own registry row: the host's own name resolver, a standard.
   if (row.startsWith(REGISTRY_BUILTIN_PREFIX)) return { kind: 'builtin', rowId: row }
   const protocol = protocolRowOf?.(row)
   if (protocol !== undefined) return protocol.identity

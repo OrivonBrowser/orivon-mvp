@@ -1,5 +1,5 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
-// per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the principals that asked the node to keep something (the ones whose Delete says so when an integration that held data under their stamps did not run), the ones whose code read Swarm content, and the `announced` list an earlier version wrote, which this build reads, retires its principals from with the rest and adds nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's database.
+// per principal and profile, which Delete raises so that what a node cached under the old name can no longer be asked for, the principals that asked the node to keep something (the ones whose Delete says so when an integration that held data under their stamps did not run), the ones whose code read content by address, and the `announced` list an earlier version wrote, which this build reads, retires its principals from with the rest and adds nothing to. All are cleared with the partition salt, because clearing cached data deletes the node's database.
 // A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A generation this build cannot read for a principal's key leaves that partition unnamed, and a
 // file that cannot be used as a whole stops code storage for every principal until the clear: no zero is made of a generation, since naming from 0 would reuse the name a Delete retired. While it is stopped a Delete
@@ -39,7 +39,7 @@ export const MAX_KEEPING_PER_SITE = 4096
  */
 export const MAX_KEEPING_TOTAL = 8192
 /**
- * Principals the list of those that read Swarm content may hold for one top-level site: a sixteenth of the total, so that a few sites cannot fill it for every other as a share of half would
+ * Principals the list of those that read content by address may hold for one top-level site: a sixteenth of the total, so that a few sites cannot fill it for every other as a share of half would
  * (*provisional*: the figure is not measured against what pages do, and sixteen sites at their share fill the list).
  */
 export const MAX_READ_PER_SITE = MAX_KEEPING_TOTAL / 16
@@ -65,7 +65,7 @@ interface State {
   readonly kept: Set<string>
   /** Principals an earlier version recorded as having asked the node to announce a root: read and kept as the file has them, retired with the rest, and added to by nothing in this build. */
   readonly announced: Set<string>
-  /** Principals whose code read Swarm content, and the pairs a nested call was handed a space of: what a host kept under their partitions goes with them, and Delete retires their partitions too. */
+  /** Principals whose code read content by address, and the pairs a nested call was handed a space of: what a host kept under their partitions goes with them, and Delete retires their partitions too. */
   readonly read: Set<string>
 }
 
@@ -233,7 +233,7 @@ export class CodePartitions {
     this.save()
   }
 
-  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete retires its partitions and the stamps the hosts keep for them. Throws when it cannot be recorded or has no room (`KeepingFull`). */
+  /** Records that the principal's code is about to read content by address, or that a pair's space is about to be handed out, so that Delete retires its partitions and the stamps the hosts keep for them. Throws when it cannot be recorded or has no room (`KeepingFull`). */
   noteRead (principal: string, topOrigin?: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
@@ -247,13 +247,13 @@ export class CodePartitions {
     return this.loaded().kept.has(principal) || this.inDoubt('kept', principal)
   }
 
-  /** Whether the principal's code has read Swarm content since the record was last emptied or the principal retired; true when that cannot be told, as `hasKept` is. */
+  /** Whether the principal's code has read content by address since the record was last emptied or the principal retired; true when that cannot be told, as `hasKept` is. */
   hasRead (principal: string): boolean {
     return this.loaded().read.has(principal) || this.inDoubt('read', principal)
   }
 
   /**
-   * The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, each pair of it a nested call was handed a space of, or that an item this build cannot read
+   * The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read content by address, each pair of it a nested call was handed a space of, or that an item this build cannot read
    * names. A site framed by a page runs as its own origin's principal, the one its own tab uses, so a Delete of the page that framed it never lists it (its room in the lists is given back by its own Delete).
    */
   principalsOf (origin: string): string[] {
@@ -349,7 +349,7 @@ export class CodePartitions {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(room)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
       if (!this.refusals.has(`${container}:${cap}`)) {
         this.refusals.add(`${container}:${cap}`)
-        noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : 'read Swarm content'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
+        noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : 'read content by address'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
       }
       throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`, container, cap)
     }

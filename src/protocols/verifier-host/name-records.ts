@@ -1,6 +1,6 @@
 // A name's records for a page's code (`NAMES_0_1.resolve`): the name's resolver and its records, read as a load of the name reads
-// them, written as the addresses a person reads. The answer is records and where they came from; no Ethereum call a page chooses
-// can pass through here, because the only thing asked of Ethereum is the name's own resolution.
+// them, written as the addresses a person reads. The answer is records and where they came from; no chain call a page chooses
+// can pass through here, because the only thing asked of the chain is the name's own resolution.
 
 import { writtenOf } from '../../standards/record-reading.js'
 import { MAX_ADDRESS_NAME } from '../address.js'

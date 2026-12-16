@@ -111,7 +111,7 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed; `topOrigin` is the origin of the page whose load made the record, when it was not the principal's own. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read content by address, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed; `topOrigin` is the origin of the page whose load made the record, when it was not the principal's own. Throws when it cannot be recorded. */
   readonly noteRead?: (principal: string, topOrigin?: string) => void
 }
 
@@ -303,7 +303,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one). A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation and the integration's retirements
    * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal or the removal of the integration names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
    * generation this build cannot read (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written.
-   * Its one caller, `hostedPartitionOf`, refuses the call it serves then. The stamp is the key the IPFS node's store holds that space under.
+   * Its one caller, `hostedPartitionOf`, refuses the call it serves then. The stamp is the key a node's store holds that space under.
    */
   function verifierCodePartition (space: CodeSpace): string {
     const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
