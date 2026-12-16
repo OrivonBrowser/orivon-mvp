@@ -1,10 +1,10 @@
 // What the tests of a site's series share: the steps a site asks for, the call that asks, a wait for the series to end, and a nonce door that records what it was asked.
-import { hexToBytes } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { SeriesProgress } from '../series-store.js'
 import type { SendOutcome, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../site-nonces.js'
-import { SITE } from './wallet-fixture.js'
+import { INTEGRATION, MINED, SITE } from './wallet-fixture.js'
 import type { FakeTab, WalletFixture } from './wallet-fixture.js'
 
 export const CONTRACT = '0x7777777777777777777777777777777777777777'
@@ -89,4 +89,40 @@ export function recordingDoor (options: { readonly replacesAt?: number } = {}): 
     },
     sent: (_address, raw, outcome) => { told.push({ raw, outcome }) }
   }
+}
+
+/** What an integration of the person's asks of the wallet to store files for a site: a plan of the steps the library planned, as `sendPlan` takes it, on the tab of the site. */
+export const storagePlan = (planned: ReadonlyArray<{ readonly to: string, readonly data: Uint8Array, readonly gas: number }>): Record<string, unknown> =>
+  ({ chainId: 1, steps: planned.map(({ to, data, gas }) => ({ to, data, gas })) })
+
+export interface StoredPlan {
+  /** What the wallet sent to the fixture's node, in the order it was sent: the transactions the Account signed. */
+  readonly sent: Uint8Array[]
+  /** The wallet's answer to the call: the plan's record when it was signed, or the code it was refused with. */
+  readonly answer: SeriesProgress | string
+}
+
+/**
+ * Asks, as an integration for the site on tab 4, the plan the library made, lets the fixture's node mine every transaction at once, and waits for the plan to end. What the
+ * Account signed is what reached the node, so `sent` is the signed series.
+ */
+export async function storeAsIntegration (fixture: WalletFixture, planned: ReadonlyArray<{ readonly to: string, readonly data: Uint8Array, readonly gas: number }>): Promise<StoredPlan> {
+  const sent: Uint8Array[] = []
+  nodeAnswers(fixture, {
+    sendRawTransaction: (args: readonly unknown[]) => { sent.push(args[0] as Uint8Array); return `0x${bytesToHex(args[0] as Uint8Array).slice(-64)}` },
+    getTransactionReceipt: MINED,
+    getCode: new Uint8Array(0)
+  })
+  let progress: SeriesProgress
+  try {
+    progress = await fixture.call('ETH_0_1', 'sendPlan', [storagePlan(planned)], { caller: INTEGRATION, onBehalfOf: SITE, sender: 4 }) as SeriesProgress
+  } catch (error) {
+    return { sent, answer: (error as { code?: string }).code ?? String(error) }
+  }
+  for (let turn = 0; turn < 600; turn += 1) {
+    const status = fixture.series?.status(`${INTEGRATION}\n${SITE}`, progress.id)
+    if (status !== undefined && status.state !== 'sending' && status.state !== 'stopping') return { sent, answer: status }
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('the plan did not end')
 }

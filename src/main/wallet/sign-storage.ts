@@ -14,7 +14,7 @@ import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { prepareSeries, refused, signShown } from './sign-plan.js'
-import type { PlanJob } from './sign-plan.js'
+import type { PlaceMember } from './sign-plan.js'
 import type { PlacedTransaction } from './site-transaction.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
@@ -81,7 +81,7 @@ export interface StorageJob {
   readonly crypto: CryptoProvider
   /** The plan as the caller asked for it. */
   readonly ask: unknown
-  readonly place: PlanJob['place']
+  readonly place: PlaceMember
 }
 
 /** A plan the person confirmed and the Account signed, whose places the caller still holds until the record that sends it has taken it over. */

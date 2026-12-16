@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
-import { ETHFS_PRINCIPAL, integrationPrincipal, type Principal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, PAYMENTS_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
 import type { ServedParties } from '../../standards/standard-router.js'
@@ -149,7 +149,7 @@ describe('how the sheet names the agent that comes with the browser', () => {
   it('names it by its name and that it comes with Orivon, whether it is anchored or the chain\'s root, and never by the origin it is served from', async () => {
     const anchored = await askingFor(placeOf({ caller: AGENT }, deps()), { caller: AGENT }, score)
     expect(anchored.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
-    const chain = { caller: ETHFS_PRINCIPAL, onBehalfOf: AGENT }
+    const chain = { caller: PAYMENTS_PRINCIPAL, onBehalfOf: AGENT }
     const worked = await askingFor(placeOf(chain, deps()), chain, score)
     expect(worked.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
     expect(JSON.stringify([anchored, worked])).not.toContain('orivon.invalid')

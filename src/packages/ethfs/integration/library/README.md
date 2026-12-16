@@ -1,4 +1,4 @@
-# `src/protocols/ethfs/`: EthFS files, read and written as pure code
+# `src/packages/ethfs/integration/library/`: EthFS files, read and written as pure code
 
 **What lives here.** A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same
 address on every chain that has it; see [`file-store.ts`](file-store.ts)): it reads a file, holds every byte against the

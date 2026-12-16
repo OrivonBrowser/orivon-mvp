@@ -93,7 +93,7 @@ describe('principalKind and siteOriginOf', () => {
 
 describe('INTERNAL_PRINCIPALS', () => {
   it('names the main-process callers that skip code grants, each a well-formed internal principal', () => {
-    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs'])
+    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments'])
     for (const principal of INTERNAL_PRINCIPALS) expect(principalKind(principal)).toBe('internal')
   })
 
@@ -103,7 +103,8 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:passwords')).toBe(true)
     expect(isInternalPrincipal('internal:wallet')).toBe(true)
     expect(isInternalPrincipal('internal:payments')).toBe(true)
-    expect(isInternalPrincipal('internal:ethfs')).toBe(true)
+    // A name an earlier build listed is a reserved key and no internal caller.
+    expect(isInternalPrincipal('internal:ethfs')).toBe(false)
     expect(isInternalPrincipal('internal:ethfs ')).toBe(false)
     expect(isInternalPrincipal('internal:EthFS')).toBe(false)
     expect(isInternalPrincipal('internal:payments ')).toBe(false)

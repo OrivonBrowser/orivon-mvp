@@ -1,9 +1,9 @@
 // An EthFS series takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
 import { describe, expect, it, vi } from 'vitest'
 import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
-import { planWrite, signable } from '../../../protocols/ethfs/write.js'
+import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
+import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'

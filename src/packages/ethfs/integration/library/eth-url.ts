@@ -3,7 +3,7 @@
 const SCHEME = 'eth://'
 const POINTER = /^0x[0-9a-fA-F]{40}$/
 
-export { parseEthUrl } from '../resolution/pointer-text.js'
+export { parseEthUrl } from '../../../../protocols/resolution/pointer-text.js'
 
 /** The one spelling of the address: `eth://` and the pointer in lower case. */
 export function formatEthUrl (pointer: string): string {

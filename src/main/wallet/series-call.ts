@@ -62,7 +62,7 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   }
 }
 
-/** A series is a site's to ask, or an integration's for its site: the browser's own code (the EthFS node, the payments, the names caller) never asks one. */
+/** A series is a site's to ask, or an integration's for its site: the browser's own code (the payments, the names caller) never asks one. */
 export async function seriesCall (deps: WalletProvidersDeps, context: ProviderContext, parties: ServedParties, fn: string, args: readonly unknown[]): Promise<SeriesProgress | boolean | null> {
   if (parties.internal === true) throw fail('denied', 'this call is not allowed')
   const id = args[0]

@@ -165,7 +165,7 @@ and `sign-many`, its payload fits `maxPayloadSize`, the key at its path is the o
 for each distinct key once, and it has no deadline, as `accountOperate` has none. An Account whose descriptor lacks the word
 answers `unsupported`, and an Account that does not sign several at once still provides the function, answering `unsupported`.
 The word only says what the Account can do; it is never a reason to list an Account or to prefer one. The wallet asks for a series
-(a site's `sendSeries`, an EthFS node's `signTransactions`) in calls of at most 8 requests and 1 MiB of payloads, and one request at a time of an Account
+(a site's `sendSeries`, an integration's `sendPlan`) in calls of at most 8 requests and 1 MiB of payloads, and one request at a time of an Account
 that does not offer it, and judges every signature before it keeps any: one that fails ends the series with nothing sent. The reasons are in
 [`ADR-TBD`](../decisions/ADR-TBD-an-account-may-sign-several-requests-in-one-call.md).
 

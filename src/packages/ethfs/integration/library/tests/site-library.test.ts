@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// test:changed reads src/protocols/ethfs/ src/protocols/resolution/pointer-text.ts src/packages/ethfs/integration/node-row.ts
+// test:changed reads src/packages/ethfs/integration/library/ src/protocols/gateways/bounded.ts src/protocols/resolution/pointer-text.ts src/packages/ethfs/integration/node-row.ts
 
-const root = new URL('../../../../', import.meta.url)
+const root = new URL('../../../../../../', import.meta.url)
 const textOf = (path: string): string => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n')
 
 const SITE = 'test/apps/integrations/ethfs-site/files/'
@@ -18,7 +18,7 @@ describe('the library bundled in the EthFS Web3site', () => {
 
   it('records the sources it was made from', () => {
     expect(recorded, 'the second line of the bundle').not.toBeNull()
-    expect((recorded?.[2] ?? '').split(' ')).toContain('protocols/ethfs/read.ts')
+    expect((recorded?.[2] ?? '').split(' ')).toContain('packages/ethfs/integration/library/read.ts')
   })
 
   it('was made from the sources as they are now', () => {
@@ -27,7 +27,7 @@ describe('the library bundled in the EthFS Web3site', () => {
     for (const file of files) hash.update(`${file}\0${textOf(file)}\0`)
     expect(
       hash.digest('hex').slice(0, 16),
-      'src/protocols/ethfs/ changed after the site\'s bundle was made: make it again with apps/ethfs/build/bundle-library.mjs of the ports repository and copy the site over the fixture'
+      'src/packages/ethfs/integration/library/ changed after the site\'s bundle was made: make it again with apps/ethfs/build/bundle-library.mjs of the ports repository and copy the site over the fixture'
     ).toBe(recorded?.[1])
   })
 })
@@ -44,7 +44,7 @@ describe('what the site\'s own EthFS tells the browser', () => {
   const site = tableOf(textOf(`${SITE}node/service.js`))
 
   it('tells every reason a read can be refused for, as the built-in EthFS does', () => {
-    const reasons = [...textOf('src/protocols/ethfs/refused.ts').matchAll(/^\s+\| '([a-z-]+)'$/gm)].map((match) => match[1])
+    const reasons = [...textOf('src/packages/ethfs/integration/library/refused.ts').matchAll(/^\s+\| '([a-z-]+)'$/gm)].map((match) => match[1])
     expect(reasons.length).toBeGreaterThan(10)
     expect(Object.keys(site).sort()).toEqual([...reasons].sort())
     expect(site).toEqual(tableOf(textOf('src/packages/ethfs/integration/node-row.ts')))

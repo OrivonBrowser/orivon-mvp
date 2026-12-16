@@ -58,7 +58,8 @@ describe('the series group of ETH_0_1', () => {
 
   it('puts data on a network, so each of its functions writes and a type that holds keys is refused it', () => {
     for (const key of series) expect(OFFICIAL_FUNCTION_REACH[key], key).toBe('writes')
-    expect(OFFICIAL_FUNCTION_REACH['ETH_0_1.signTransactions']).toBe('free')
+    // A series is signed for a site only through the group above, never by a function of its own: the table lists none.
+    expect(Object.keys(OFFICIAL_FUNCTION_REACH).filter((key) => key.startsWith('ETH_0_1.sign') && key !== 'ETH_0_1.signMessage' && key !== 'ETH_0_1.signTypedData' && key !== 'ETH_0_1.signTransaction')).toEqual([])
   })
 
   it('says to an integration\'s install prompt that it can send data out through Ethereum, and says nothing of it to a site beside its group', () => {

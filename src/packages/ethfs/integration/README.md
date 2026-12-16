@@ -3,7 +3,7 @@
 **What lives here.** The source of the two hidden pages of the package: the one that answers `eth://` addresses (a file in EthFS's `FileStore`, Ethereum mainnet) and the one that answers `ETHFS_0_1`, the files a site reads from and stores on Ethereum. The package declares a `protocol` integration and a `network-node` integration that come with the browser: the build bundles each page into one script and makes
 the packet of them ([`../packet.ts`](../packet.ts)), with a manifest that declares both like any site would, and the browser adds that packet at the first start of a profile ([`../main/`](../main/)). The protocol page provides `PROTOCOL_0_1` for the scheme `eth`
 and reads Ethereum only through `ETH_NET_0_1_READONLY`, each call over the code it was handed (`context.use`), as an installed protocol's page does. The node page provides `ETHFS_0_1` over the same read-only code, and stores by handing the wallet a plan of transactions through `ETH_0_1_PLAN` (`sendPlan`, `planStatus`, `planCancel`): the person confirms the whole plan once, and the wallet signs and sends it. Reading and verifying a file, and planning a store, is the library
-[`../../../protocols/ethfs/`](../../../protocols/ethfs/); this folder puts the Ethereum reads under it.
+[`library/`](library/); this folder puts the Ethereum reads under it.
 
 | File | Job |
 |---|---|
@@ -17,7 +17,7 @@ and reads Ethereum only through `ETH_NET_0_1_READONLY`, each call over the code 
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `protocol-host.ts` is the only file that touches `window`. Durable: nothing here would change with the engine.
 
-**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declarations, [`../../../protocols/ethfs/`](../../../protocols/ethfs/) for the library, and
+**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declarations, [`library/`](library/) for the library, and
 [`../../../protocols/resolution/`](../../../protocols/resolution/) for the form of an `eth://` address, the record's address and the loading screen's tally. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/` or core's `../../../main/`, `../../../trust/` or `../../../protocols/verifier-host/`, or a module that reaches a network.

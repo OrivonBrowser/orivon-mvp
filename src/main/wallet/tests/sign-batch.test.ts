@@ -5,14 +5,14 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { parseTransaction } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
-import { planWrite, signable } from '../../../protocols/ethfs/write.js'
+import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
+import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { AccountRefusal, SignManyResult, SignRequest } from '../../../wallet/account.js'
 
-import { call, nodeAnswers, recordingDoor, sendSeries, seriesOf, transfer, untilEnds } from './series-support.js'
+import { call, nodeAnswers, recordingDoor, sendSeries, seriesOf, storeAsIntegration, transfer, untilEnds } from './series-support.js'
+import type { StoredPlan } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -229,7 +229,7 @@ describe('what a signature that fails does to the whole series', () => {
   })
 })
 
-describe('a series of the EthFS node, which may be longer than a call carries', () => {
+describe('a plan of storage an integration asks for a site, which may be longer than a call carries', () => {
   async function upload (count: number): Promise<Array<ReturnType<typeof signable>>> {
     const chain = new FakeChain()
     const planned: Array<ReturnType<typeof signable>> = []
@@ -240,8 +240,8 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     }
     return planned
   }
-  const sign = async (fixture: WalletFixture, transactions: unknown): Promise<unknown> =>
-    await fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'signTransactions', [transactions], { onBehalfOf: SITE, sender: 4 })
+  /** The plan as an integration asks for it, and what the Account signed of it, which is what reached the node. */
+  const sign = async (fixture: WalletFixture, transactions: Array<ReturnType<typeof signable>>): Promise<StoredPlan> => await storeAsIntegration(fixture, transactions)
 
   it('is asked in calls of at most eight requests, each in the order of the series, and every transaction is signed once', async () => {
     const fixture = await walletFixture()
@@ -250,7 +250,7 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     const account = batching(fixture)
     const planned = await upload(5)
     expect(planned).toHaveLength(10)
-    const signed = await sign(fixture, planned) as Uint8Array[]
+    const { sent: signed } = await sign(fixture, planned)
     expect(signed.map(nonceOf)).toEqual([...planned.keys()])
     expect(account.asked.map((requests) => requests.length)).toEqual([8, 2])
     expect(account.direct()).toBe(0)
@@ -263,7 +263,7 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     fixture.newTab(4)
     const account = batching(fixture)
     const planned = await upload(5)
-    const signed = await sign(fixture, planned.slice(0, 9)) as Uint8Array[]
+    const { sent: signed } = await sign(fixture, planned.slice(0, 9))
     expect(signed).toHaveLength(9)
     expect(account.asked.map((requests) => requests.length)).toEqual([8])
     expect(account.direct()).toBe(1)
@@ -274,7 +274,7 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: ['unsupported'] })
-    const signed = await sign(fixture, await upload(5)) as Uint8Array[]
+    const { sent: signed } = await sign(fixture, await upload(5))
     expect(signed).toHaveLength(10)
     expect(account.asked).toHaveLength(1)
     expect(account.direct()).toBe(10)
@@ -285,7 +285,7 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: [undefined, 'unsupported'] })
-    expect(await codeOf(sign(fixture, await upload(5)))).not.toBe('resolved')
+    expect(typeof (await sign(fixture, await upload(5))).answer).toBe('string')
     expect(account.asked.map((requests) => requests.length)).toEqual([8, 2])
     expect(account.direct()).toBe(0)
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(Array.from({ length: 10 }, () => 'failed'))
@@ -297,7 +297,7 @@ describe('a series of the EthFS node, which may be longer than a call carries', 
     fixture.newTab(4)
     const account = batching(fixture, { lieAt: 1 })
     // The lie is in the second signature of the first call, so the second call is never made.
-    expect(await codeOf(sign(fixture, await upload(5)))).toBe('unavailable')
+    expect((await sign(fixture, await upload(5))).answer).toBe('unavailable')
     expect(account.asked.map((requests) => requests.length)).toEqual([8])
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])
   })

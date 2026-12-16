@@ -3,7 +3,7 @@
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { ETHFS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import { WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
@@ -110,7 +110,7 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
     console.warn(`[wallet] a call of ${code} is not one the router made`)
     throw fail('unavailable', 'no provider can answer this call now')
   }
-  // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
+  // The payments caller is an internal principal the wallet answers as it answers a site: with the main address, on the
   // site's behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
   const actsForSite = parties.internal === true && WALLET_SERVED_INTERNALS.includes(parties.caller)
   if (!actsForSite && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
@@ -156,8 +156,7 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
     noteProblem({ area: 'wallet', summary: 'An integration asked the wallet to pay a plan with no site behind the call, and was refused.', code: 'plan-without-site', detail: `principal ${principal}` })
     throw fail('denied', 'this call is not allowed')
   }
-  // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
-  const addressOf = (parties.caller === ETHFS_PRINCIPAL || options.forSite === true) && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
+  const addressOf = options.forSite === true && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
   const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
   if (!found.ok) {

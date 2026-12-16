@@ -2,12 +2,15 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { recoverMessageAddress, recoverTypedDataAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { runConformance } from '../../../standards/conformance.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
+
+/** The name the browser's own EthFS node once called as. It is no caller any more, so the wallet answers it as it answers any name that is no internal principal. */
+const FORMER_ETHFS_CALLER = 'internal:ethfs'
 
 const message = new TextEncoder().encode('hello from the shop')
 
@@ -160,9 +163,9 @@ describe('the series functions of ETH_0_1', () => {
     expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
   })
 
-  it('is a site\'s to ask and nobody else\'s: the EthFS node, the payments are denied every function of it', async () => {
+  it('is a site\'s to ask and nobody else\'s: the payments, and the name the EthFS node once called as, are denied every function of it', async () => {
     const fixture = await walletFixture()
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [FORMER_ETHFS_CALLER, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendSeries', [{ chainId: 1, steps: [] }]], ['seriesStatus', ['0']], ['seriesCancel', ['0']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }

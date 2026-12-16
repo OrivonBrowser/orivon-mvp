@@ -723,26 +723,10 @@ describe('PASSWORD_0_1', () => {
 })
 
 describe('ETH_0_1 series', () => {
-  it('signs a planned series in a group of its own that only the browser can ask, so a page never reaches it', () => {
-    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'batch', 'plan', 'series', 'sign'])
-    expect(registry.isBrowserOnly('ETH_0_1', 'batch')).toBe(true)
+  it('has no group that only the browser can ask and no function that signs a series and hands the bytes back: a series is signed and sent by the browser, through the series and plan groups', () => {
+    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'series', 'sign'])
     expect(registry.isBrowserOnly('ETH_0_1', 'sign')).toBe(false)
-    expect([...registry.functionsFor('ETH_0_1', ['batch'])]).toEqual(['signTransactions'])
-    expect(registry.riskOf('ETH_0_1', 'batch')).toBe(registry.riskOf('ETH_0_1', 'sign'))
-  })
-
-  it('takes up to 256 transactions of a destination, a gas limit and a chain, and answers one signed transaction for each', () => {
-    const member = { to: '0x914d7fec6aac8cd542e72bca78b30650d45643d7', data: new Uint8Array(10), value: '0x0', gas: 90_000, chainId: 1 }
-    const check = (transactions: unknown): boolean => registry.checkCall('ETH_0_1', 'signTransactions', [transactions]).ok
-    expect(check([member])).toBe(true)
-    expect(check([{ to: member.to, gas: 21_000, chainId: 1 }])).toBe(true)
-    expect(check(Array.from({ length: 256 }, () => member))).toBe(true)
-    expect(check(Array.from({ length: 257 }, () => member))).toBe(false)
-    expect(check([{ ...member, gas: 20_999 }])).toBe(false)
-    expect(check([{ ...member, nonce: 5 }])).toBe(false)
-    expect(check([{ ...member, data: new Uint8Array(65_537) }])).toBe(false)
-    expect(registry.checkResult('ETH_0_1', 'signTransactions', [new Uint8Array(100)]).ok).toBe(true)
-    expect(registry.checkResult('ETH_0_1', 'signTransactions', ['0x00']).ok).toBe(false)
+    expect(registry.checkCall('ETH_0_1', 'signTransactions', [[]]).ok).toBe(false)
   })
 })
 

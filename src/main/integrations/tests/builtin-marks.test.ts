@@ -65,7 +65,7 @@ describe('the marks of the built-in rows', () => {
 
 describe('the files that read the marks', () => {
   /** What a file of the registry's built-ins imports from the folders of the services the browser still runs. */
-  const SERVICE_FOLDERS = /from '[^']*\/(?:route|network-nodes|payments|builtin-agent|model-providers)\//u
+  const SERVICE_FOLDERS = /from '[^']*\/(?:route|payments|builtin-agent|model-providers)\//u
 
   it('import nothing from a service\'s folder: a row names its own mark, and the file that reads them knows none', () => {
     for (const file of ['marks.ts', '../installed-icons.ts']) {

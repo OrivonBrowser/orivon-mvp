@@ -12,7 +12,6 @@ import { createIntegrationsService } from '../../integrations/integrations-servi
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
-import { NETWORK_NODE_PROVIDERS } from '../../network-nodes/builtins.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
@@ -125,9 +124,9 @@ describe('installing the standards', () => {
     expect(standards.connectionLevels.levelOf('builtin-swarm')).toBe('not rated')
   })
 
-  it('gives no provider of this build a level of its own: what a row or a node of the build shows is rated by a score provider, never by Orivon', () => {
+  it('gives no provider of this build a level of its own: what a row of the build shows is rated by a score provider, never by Orivon', () => {
     const { standards } = setup(undefined, undefined, false, false)
-    const ids = [...describeBuiltins({ modules: OFFICIAL_MODULES }).map((row) => row.provider ?? row.id), ...Object.values(NETWORK_NODE_PROVIDERS)]
+    const ids = describeBuiltins({ modules: OFFICIAL_MODULES }).map((row) => row.provider ?? row.id)
     expect(ids.length).toBeGreaterThan(0)
     for (const id of ids) {
       const level = standards.connectionLevels.levelOf(id)

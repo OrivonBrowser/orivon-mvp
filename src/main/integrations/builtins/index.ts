@@ -2,7 +2,6 @@
 // its source to BUILTIN_SOURCES, one line each.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
-import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { cryptoSource } from '../../wallet/builtins.js'
 import { aiAgentSource } from './ai-agent.js'
@@ -32,7 +31,6 @@ export interface BuiltinEnv {
 export type BuiltinSource = (env: BuiltinEnv, described: readonly NewBuiltIn[]) => readonly NewBuiltIn[]
 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
-  networkNodeRows,
   engineRowsSource,
   tunnelsSource,
   loadingSource,

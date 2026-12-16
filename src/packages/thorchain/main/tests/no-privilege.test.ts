@@ -45,8 +45,8 @@ describe('the THORNode node this build pre-installs holds no privilege', () => {
     expect(served).not.toEqual(expect.arrayContaining(['shipped.ts']))
   })
 
-  it('keeps no strike kind, no node report and no test seam of its own in the nodes of the main process', () => {
-    for (const path of ['src/main/network-nodes/node-conditions.ts', 'src/integrations/strikes.ts', 'src/main/verifier/test-seam.ts']) {
+  it('keeps no strike kind, no node report and no test seam of its own in the core of the main process', () => {
+    for (const path of ['src/integrations/strikes.ts', 'src/main/verifier/test-seam.ts']) {
       const text = readFileSync(join(ROOT, path), 'utf8')
       expect(/differed|agreed\(|vaultsOf|'disagreement'|thornodeTestUrls|ORIVON_TEST_THORNODE_URL/.test(text), path).toBe(false)
     }

@@ -3,10 +3,10 @@ import { parseTransaction, serializeTransaction } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
 import type { TransactionSerializableEIP1559 } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
-import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
-import { planWrite } from '../../../protocols/ethfs/write.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
+import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
+import { planWrite } from '../../../packages/ethfs/integration/library/write.js'
 import type { CryptoProvider, FinishResult, PrepareResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -20,6 +20,9 @@ import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './w
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
+
+/** The name the browser's own EthFS node once called as. It is no caller any more, so the wallet answers it as it answers any name that is no internal principal. */
+const FORMER_ETHFS_CALLER = 'internal:ethfs'
 
 interface Step { to: string, data: Uint8Array, gas: number }
 
@@ -223,7 +226,7 @@ describe('what a plan may sign: storage and nothing else', () => {
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const [chunk] = await storage(1)
-    for (const extra of [{ value: '0x1' }, { nonce: 5 }, { maxFeePerGas: '0x1' }, { from: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94' }]) {
+    for (const extra of [{ value: '0x1' }, { nonce: 5 }, { chainId: 11155111 }, { maxFeePerGas: '0x1' }, { from: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94' }]) {
       expect(await codeOf(askFor(fixture, planOf([{ ...chunk, ...extra }]))), JSON.stringify(extra)).toBe('invalid')
     }
     expect(await codeOf(askFor(fixture, planOf(Array.from({ length: 257 }, () => chunk)))), 'too many steps').toBe('invalid')
@@ -469,11 +472,49 @@ describe('who may ask for a plan', () => {
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const plan = planOf(await storage(1))
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
+    for (const caller of [FORMER_ETHFS_CALLER, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendPlan', [plan]], ['planStatus', ['a']], ['planCancel', ['a']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, [...args], { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }
     }
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+})
+
+describe('what the sheet of a plan shows, and when it is asked at all', () => {
+  it('names the files and the nonces the plan will use, from the count the chain gave, and signs at exactly those', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const seen = fixture.reply.eth
+    fixture.reply.eth = (fn, args) => fn === 'getTransactionCount' ? 7 : seen(fn, args)
+    const { sent } = watched(fixture)
+    await untilEnds(fixture, (await askFor(fixture, planOf(await storage(2)))).id)
+    const facts = JSON.stringify(fixture.sheets[0]?.spec.facts)
+    expect(facts).toContain('Store 2 files on EthFS with 4 transactions')
+    expect(facts).toContain('site/f0.txt')
+    expect(facts).toContain('Nonces')
+    expect(facts).toContain('7 to 10')
+    expect(sent.map(nonceOf)).toEqual([7, 8, 9, 10])
+    expect(fixture.log.recent().map((entry) => [entry.principal, entry.outcome])).toEqual(Array.from({ length: 4 }, () => [INTEGRATION, 'signed']))
+  })
+
+  it('signs nothing when the sheet closes', async () => {
+    const fixture = await walletFixture()
+    fixture.newTab(4)
+    fixture.auto.answer = 'cancelled'
+    expect(await codeOf(askFor(fixture, planOf(await storage(1))))).toBe('closed')
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.series?.kept(OWNER)).toBe(0)
+  })
+
+  it('asks nowhere when no tab asked or the tab is not one', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    const plan = planOf(await storage(1))
+    expect(await codeOf(fixture.call('ETH_0_1', 'sendPlan', [plan], { caller: INTEGRATION, onBehalfOf: SITE }))).toBe('closed')
+    expect(await codeOf(fixture.call('ETH_0_1', 'sendPlan', [plan], { caller: INTEGRATION, onBehalfOf: SITE, sender: 99 }))).toBe('closed')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })

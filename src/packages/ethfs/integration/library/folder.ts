@@ -2,7 +2,7 @@
 // folder's children, so the tree can be read back from the chain alone. Every address is known before anything is sent (a pointer commits to its bytes), so a
 // folder's manifest names its subfolders' manifests, deepest first. Nothing here signs or sends; the transactions come out in the order they must be sent.
 
-import { mapBounded } from './bounded.js'
+import { mapBounded } from '../../../../protocols/gateways/bounded.js'
 import { encodeUpload } from './encoding.js'
 import { SINGLETON_FACTORY } from './file-store.js'
 import { checkFilename, inFolder } from './filename.js'

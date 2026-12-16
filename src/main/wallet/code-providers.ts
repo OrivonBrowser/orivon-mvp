@@ -2,7 +2,7 @@
 // given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
 // ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
 import { fail } from '../../broker/errors.js'
-import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoOperation, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
@@ -34,7 +34,6 @@ import { seriesCall } from './series-call.js'
 import type { SeriesGrantWatch } from './series-grant.js'
 import type { SeriesStore } from './series-store.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
-import { memoized, signPlan } from './sign-plan.js'
 import type { SignFlowDeps, SignJob } from './sign-flow.js'
 import type { SiteNonces } from './site-nonces.js'
 import { placeTransaction, placingOf } from './site-transaction.js'
@@ -141,27 +140,18 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const parties = partiesOfCall(deps, context, code)
-      // A series is the EthFS node's alone, and a series and the address it signs from are all the EthFS node asks of the wallet.
-      if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
       if (SERIES_FUNCTIONS.has(fn)) return await seriesCall(deps, context, parties, fn, args)
       if (PLAN_FUNCTIONS.has(fn)) return await planCall(deps, context, parties, fn, args)
       const reads = deps.reads.eth(context, parties)
       if (fn === 'chainId') return await reads('chainId', [])
-      // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
-      const net = fn === 'signTransactions' ? memoized(reads) : reads
       const crypto = activeCrypto(deps.cryptos, code, context)
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
-      // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
-      const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
+      const use = verb === undefined ? 'address' : 'key'
       const session = await openSession(deps, crypto, code, context, use)
       if (fn === 'getAddresses') return [session.text]
-      if (fn === 'signTransactions') {
-        const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-        return await signPlan(deps.flow, { session, context, crypto, transactions: args[0] as readonly unknown[], place })
-      }
       if (verb === undefined) return unknownFunction()
       const placed = fn === 'signTransaction'
-        ? await placeTransaction(placingOf(deps), { session, context, net, args })
+        ? await placeTransaction(placingOf(deps), { session, context, net: reads, args })
         : undefined
       const asked = placed?.args ?? args
       try {

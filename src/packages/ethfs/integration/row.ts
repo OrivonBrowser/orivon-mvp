@@ -3,12 +3,12 @@
 // between calls is the file, held here under an id only this page can read back. A refusal that is the file's or the address's is an answer that says so; Ethereum not answering is
 // thrown, which the browser reads as the integration being unable to answer now.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
-import { DATA_OFFSET } from '../../../protocols/ethfs/file.js'
-import type { EthfsLimits } from '../../../protocols/ethfs/limits.js'
-import { withLimits } from '../../../protocols/ethfs/limits.js'
-import { readEthfsFile } from '../../../protocols/ethfs/read.js'
-import { EthfsRefused } from '../../../protocols/ethfs/refused.js'
-import { contentTypeOfFile, fileOfStored } from '../../../protocols/ethfs/stored.js'
+import { DATA_OFFSET } from './library/file.js'
+import type { EthfsLimits } from './library/limits.js'
+import { withLimits } from './library/limits.js'
+import { readEthfsFile } from './library/read.js'
+import { EthfsRefused } from './library/refused.js'
+import { contentTypeOfFile, fileOfStored } from './library/stored.js'
 import { pathSegments } from '../../../protocols/resolution/path-segments.js'
 import { parseEthUrl } from '../../../protocols/resolution/pointer-text.js'
 import { ethereumReads, EthereumUnavailable } from './ethereum.js'

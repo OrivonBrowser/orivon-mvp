@@ -4,14 +4,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins, scopedPins } from '../account-key-pins.js'
 import type { KeyPins } from '../account-key-pins.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { SITE, codeOf, walletFixture } from './wallet-fixture.js'
+import { PAYEE, storagePlan } from './series-support.js'
+import { INTEGRATION, SITE, codeOf, walletFixture } from './wallet-fixture.js'
 
 const message = new TextEncoder().encode('hello from the shop')
 const ORIGIN = 'https://acct.example'
@@ -114,11 +114,11 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
     expect(fixture.sheets).toEqual([])
   })
 
-  it('tells the person on the tab when the EthFS node asks for the address a series is signed from, once, and the node is refused as any call is', async () => {
+  it('tells the person on the tab of the site when an integration asks to store files for it, once, and the integration is refused as any call is', async () => {
     setProblemNoter((problem) => { notes.push(problem); return 'id' })
     const fixture = await over(blockedPins())
     const tab = fixture.newTab(4)
-    const ask = async (): Promise<{ code: string, message: string } | undefined> => await failureOf(fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 }))
+    const ask = async (): Promise<{ code: string, message: string } | undefined> => await failureOf(fixture.call('ETH_0_1', 'sendPlan', [storagePlan([{ to: PAYEE, data: new Uint8Array(1), gas: 50_000 }])], { caller: INTEGRATION, onBehalfOf: SITE, sender: 4 }))
     expect(await ask()).toMatchObject({ code: 'unavailable', message: AWAY })
     expect(fixture.notices).toMatchObject([{ reason: 'needs-setup', origin: SITE, tab }])
     // The tab that closed the notice is left alone for a while, so a second upload does not put it up again at once.

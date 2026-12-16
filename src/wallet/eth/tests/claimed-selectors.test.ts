@@ -16,7 +16,7 @@ import { BTC_USD_FEED, ETH_USD_FEED } from '../../../packages/nodes/integration/
 import { UNISWAP_DEPLOYMENTS } from '../uniswap-contracts.js'
 
 // The address scan reads all of src/, and the whole suite runs it there; test:changed brings it for the trees that hold a pinned address today.
-// test:changed reads src/wallet/ src/protocols/ens/ src/protocols/ethfs/ src/packages/swarm/node-protocol/ src/main/payments/dev-fake-executor.ts
+// test:changed reads src/wallet/ src/protocols/ens/ src/packages/ethfs/integration/library/ src/packages/swarm/node-protocol/ src/main/payments/dev-fake-executor.ts
 
 const SRC = resolve(import.meta.dirname, '../../..')
 

@@ -1,7 +1,7 @@
 // Reads one file from a FileStore through a reader: filename (or pointer) -> File -> every chunk, each held against its pointer
 // before any of it is used. Nothing here trusts a node beyond which pointer a filename maps to.
 
-import { mapBounded } from './bounded.js'
+import { mapBounded } from '../../../../protocols/gateways/bounded.js'
 import { decodeFile, type EthfsFile } from './file.js'
 import { SINGLETON_FACTORY } from './file-store.js'
 import { checkFilename } from './filename.js'
