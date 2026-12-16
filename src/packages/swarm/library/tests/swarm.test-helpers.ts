@@ -1,6 +1,6 @@
 import { bytesToHex, concat } from 'viem'
-import type { Fetch } from '../../gateways/gateways.js'
-import type { WebFetch } from '../../verifier-host/egress.js'
+import type { Fetch } from '../../../../protocols/gateways/gateways.js'
+import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 import { CHUNK_PAYLOAD_BYTES, REFERENCE_BYTES, SPAN_BYTES, readSpan } from '../chunk.js'
 
 /** Which endpoints a switch applies to; all of them when omitted. */

@@ -3,7 +3,7 @@ import { concat, hexToBytes, keccak256, toBytes } from 'viem'
 import { openFile, readWhole } from '../joiner.js'
 import { decodeNode, lookup } from '../mantaray.js'
 import type { LoadNode, ManifestNode } from '../mantaray.js'
-import { buildManifest } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { buildManifest } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { SWARM_ETH } from './live-vectors.js'
 
 const LIMITS = { maxBytes: 1024 * 1024, maxTreeDepth: 8 }

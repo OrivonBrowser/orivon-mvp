@@ -9,7 +9,7 @@ import { bytesToHex, hexToBytes } from 'viem'
 import type { Hex } from 'viem'
 import { readContenthash, writtenOf } from '../record-reading.js'
 import { contenthashAddress, writeContenthash } from '../record-writing.js'
-import { SWARM_ETH } from '../../protocols/swarm/tests/live-vectors.js'
+import { SWARM_ETH } from '../../packages/swarm/library/tests/live-vectors.js'
 
 // The first two are the worked examples of EIP-1577 (the contenthash field of a name resolver); the third is the value the swarm.eth resolver holds on
 // mainnet (live-vectors.ts). The standards give no key example, so the key vectors are built from the multicodec table the same standards point to: the

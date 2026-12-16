@@ -5,7 +5,7 @@
 
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
 import { bytesToHex, concatBytes, hexToBytes, recoverMessageAddress } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 
 export const CHUNK_PAYLOAD_BYTES = 4096
 export const SPAN_BYTES = 8

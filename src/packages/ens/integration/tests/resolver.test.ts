@@ -10,7 +10,7 @@ import type { CcipRequest, CcipRequestParameters } from '../../../../protocols/r
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 import { lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
-import { SWARM_ETH } from '../../../../protocols/swarm/tests/live-vectors.js'
+import { SWARM_ETH } from '../../../swarm/library/tests/live-vectors.js'
 import { arweaveContent, ipfsContent, swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const universalResolverAbi = parseAbi([

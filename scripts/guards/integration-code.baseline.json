@@ -15,7 +15,6 @@
     "src/protocols/ipfs",
     "src/protocols/ipfs-node",
     "src/protocols/nym-tunnel",
-    "src/protocols/swarm",
     "src/protocols/verifier-host",
     "src/wallet/btc",
     "src/wallet/eth",

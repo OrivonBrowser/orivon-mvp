@@ -1,29 +1,6 @@
-# `src/protocols/swarm/`: the Swarm protocol
+# Design notes: the Swarm library
 
-**What lives here.** The Swarm protocol ([`protocol.ts`](protocol.ts)): its descriptor, the `bzz`
-scheme and its resolver, and the `DataGatherer` ([`../resolution/`](../resolution/)) that loads
-every record naming Swarm content, a `.eth` name's included. It reads a reference or a feed over
-the Bee API's `/chunks` route, and a file's leaves over `/bytes`, and hashes every chunk against its
-address before any of it is used.
-A site is a Mantaray manifest over a chunk tree; a feed is a topic and an owner whose signed
-updates name the content's newest root. [`ADR-0077`](../../../docs/decisions/ADR-0077-swarm-content-is-verified-chunk-by-chunk-from-a-local-node.md)
-is the design; [`ADR-0099`](../../../docs/decisions/ADR-0099-a-swarm-files-leaves-are-read-together-and-checked-one-by-one.md)
-adds the leaves read together.
-
-**Not tied to Electron.** Durable. It runs over an injected `fetch`.
-
-**What it depends on.** [`../resolution/`](../resolution/), [`../gateways/`](../gateways/) (the
-scheduling every content-addressed protocol shares), `multiformats`, `@noble/hashes` (the keccak-256
-of [`chunk.ts`](chunk.ts)'s chunk tree), `@noble/curves` (the secp256k1 signature of [`feed-update.ts`](feed-update.ts)) and `viem`
-(signature recovery, hex conversion, the manifest's hashes).
-
-**What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*`
-module, and another protocol's folder. The verifier host gives it a `fetch` that reaches only the
-configured endpoints; with none configured, a mount fails as `unavailable` and nothing is asked.
-
-**Owner stream.** `ens-ipfs`.
-
-## Design notes
+Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
 
 **[`chunk-fetch.ts`](chunk-fetch.ts) is the whole defence.** Nothing else reads an endpoint's
 bytes. A chunk is used only after [`chunk.ts`](chunk.ts) has recomputed its address (content
@@ -31,7 +8,7 @@ chunks) or recovered its signer (single-owner chunks); an endpoint that sends by
 quarantined for 30 seconds, not dropped, because the usual endpoint is the one node on this machine
 and a restart can make it send one truncated answer. The refusal is still recorded.
 While the endpoint sits out, the address it forged is remembered with it, so a later read of that chunk that the endpoints left answer with
-404 is still `unverifiable`, and so is one that finds every endpoint sitting out for it, at once and without waiting out the quarantine (the pool's rule, [`../gateways/README.md`](../gateways/README.md)'s Design notes).
+404 is still `unverifiable`, and so is one that finds every endpoint sitting out for it, at once and without waiting out the quarantine (the pool's rule, [`../../../protocols/gateways/README.md`](../../../protocols/gateways/README.md)'s Design notes).
 A feed's end is only a 404 from every endpoint; an endpoint that does not answer makes the lookup
 `unavailable`, never an older update.
 
@@ -72,7 +49,7 @@ single-owner chunk is checked where it was, since a feed update is one chunk. Th
 checks ran: `checked in the host`, the thread that asked.
 
 **The gatherer keeps verified chunks through an option, and never touches a disk.** `SwarmGathererOptions.memory` is the
-`BlockMemory` ([`../gateways/cache.ts`](../gateways/cache.ts)) a gatherer keeps chunks in between mounts; unset, it is an in-memory
+`BlockMemory` ([`../../../protocols/gateways/cache.ts`](../../../protocols/gateways/cache.ts)) a gatherer keeps chunks in between mounts; unset, it is an in-memory
 `BlockCache`. A caller may pass one that also keeps them in a store behind the cache:
 the content-addressed chunks (the ones `ChunkSource.get` and `ChunkSource.leaves` remember), and, apart from them, the one
 single-owner chunk of the update each feed was last followed to (`SwarmGathererOptions.keptUpdates`, below); any other single-owner
@@ -141,4 +118,4 @@ intermediate payload that is not a whole number of references.
 **Named limits**, each refused in words: encrypted references, Mantaray 0.1, epoch feeds, and a
 manifest's `website-error-document`.
 
-**What the gatherer reports of a load.** Handed `MountHints.report`, it says "Reading the site's index from <source>", "Asking <source> for the newest update of a feed", "Waiting for <source> to start" (once, and only while the node is still starting: `NodeStart.waiting`), and from `ChunkSource` "<source>: 12 KB, 3 chunks checked" (a `PieceTally`, [`../resolution/piece-tally.ts`](../resolution/piece-tally.ts)), counting the chunks taken from an endpoint or from the disk. The source is the node by its row's name, or the name an installed source was given (`sourceName`), never the endpoint's address. The mount's tally ends with the mount. A read of a file, which `open` is handed a report for only for a page's document, counts on a tally of its own and says to that report alone, "Waiting for <source> to start" included; a read handed none says nothing, counts nowhere and keeps no reference to the mount's report.
+**What the gatherer reports of a load.** Handed `MountHints.report`, it says "Reading the site's index from <source>", "Asking <source> for the newest update of a feed", "Waiting for <source> to start" (once, and only while the node is still starting: `NodeStart.waiting`), and from `ChunkSource` "<source>: 12 KB, 3 chunks checked" (a `PieceTally`, [`../../../protocols/resolution/piece-tally.ts`](../../../protocols/resolution/piece-tally.ts)), counting the chunks taken from an endpoint or from the disk. The source is the node by its row's name, or the name an installed source was given (`sourceName`), never the endpoint's address. The mount's tally ends with the mount. A read of a file, which `open` is handed a report for only for a page's document, counts on a tally of its own and says to that report alone, "Waiting for <source> to start" included; a read handed none says nothing, counts nowhere and keeps no reference to the mount's report.

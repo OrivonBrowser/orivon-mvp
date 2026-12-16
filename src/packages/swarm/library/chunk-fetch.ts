@@ -3,22 +3,22 @@
 // used after its address has been recomputed from the bytes, and an endpoint
 // that sent bytes failing that sits out for a while.
 
-import { ResolutionError } from '../resolution/records.js'
-import type { Refusal } from '../resolution/providers.js'
-import type { SlotClaim } from '../resolution/slots.js'
-import { BlockCache } from '../gateways/cache.js'
-import type { BlockMemory } from '../gateways/cache.js'
-import { failedAttempt, fetchAcrossGateways } from '../gateways/fetch-passes.js'
-import { GatewayFailure, askGateway, readCapped } from '../gateways/gateways.js'
-import type { Fetch, GatewayPool } from '../gateways/gateways.js'
-import type { AttemptOutcome } from '../gateways/race.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { Refusal } from '../../../protocols/resolution/providers.js'
+import type { SlotClaim } from '../../../protocols/resolution/slots.js'
+import { BlockCache } from '../../../protocols/gateways/cache.js'
+import type { BlockMemory } from '../../../protocols/gateways/cache.js'
+import { failedAttempt, fetchAcrossGateways } from '../../../protocols/gateways/fetch-passes.js'
+import { GatewayFailure, askGateway, readCapped } from '../../../protocols/gateways/gateways.js'
+import type { Fetch, GatewayPool } from '../../../protocols/gateways/gateways.js'
+import type { AttemptOutcome } from '../../../protocols/gateways/race.js'
 import { MAX_CHUNK_BYTES, MAX_SOC_BYTES, SPAN_BYTES, verifySoc } from './chunk.js'
 import type { VerifiedSoc } from './chunk.js'
 import { CHECK_HERE } from './chunk-check.js'
 import type { ChunkChecker } from './chunk-check.js'
 import type { SwarmLimits } from './limits.js'
 import type { NodeWait } from './node-wait.js'
-import type { PieceTally } from '../resolution/piece-tally.js'
+import type { PieceTally } from '../../../protocols/resolution/piece-tally.js'
 
 export interface ChunkDeps {
   readonly fetch: Fetch

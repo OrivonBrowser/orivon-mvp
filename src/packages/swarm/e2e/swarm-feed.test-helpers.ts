@@ -2,7 +2,7 @@
 // through the browser's gate, which asks the person about every update of a feed before the page is.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { feedUpdateAddress, verifySoc } from '../../../protocols/swarm/chunk.js'
+import { feedUpdateAddress, verifySoc } from '../library/chunk.js'
 import { runCode } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import type { PublishNode } from '../../../../test/integrations/swarm-publish-support.js'

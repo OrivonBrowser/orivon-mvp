@@ -5,7 +5,7 @@ page: `defineProtocol` ([`protocol.ts`](protocol.ts)), the one function every pr
 through; [`address.ts`](address.ts), between the address a person reads (`ipfs://<cid>/x`) and the
 URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); each
-protocol ([`og/`](og/), [`ipfs/`](ipfs/), [`swarm/`](swarm/), [`ethfs/`](ethfs/): the EthFS library, files read and checked and uploads planned; `eth://` is the package [`../packages/ethfs/`](../packages/ethfs/)), [`web3/client/`](../packages/web3/client/), the web3:// client kept with its integration, with the gateway scheduling the
+protocol ([`og/`](og/), [`ipfs/`](ipfs/), [`ethfs/`](ethfs/): the EthFS library, files read and checked and uploads planned; `eth://` is the package [`../packages/ethfs/`](../packages/ethfs/)), [`web3/client/`](../packages/web3/client/), the web3:// client kept with its integration, with the gateway scheduling the
 content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`ipfs-node/`](ipfs-node/), the IPFS node that runs in it; and [`nym-tunnel/`](nym-tunnel/), the

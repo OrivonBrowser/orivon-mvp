@@ -5,7 +5,7 @@ import { namehash } from 'viem/ens'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { contenthashAddress, writeContenthash } from '../../../standards/record-writing.js'
-import { SWARM_ETH } from '../../../protocols/swarm/tests/live-vectors.js'
+import { SWARM_ETH } from '../../../packages/swarm/library/tests/live-vectors.js'
 import { base32Lower, base36 as base36Digits, nodeOf, spellContenthash } from '../eth-contenthash.js'
 
 const EIP_1577_IPFS = '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f'

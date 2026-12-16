@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes, keccak256 } from 'viem'
 import { bmtRoot, CHUNK_PAYLOAD_BYTES, cacAddress, feedUpdateAddress, readSpan, verifyCac, verifySoc } from '../chunk.js'
-import { bmtRoot as referenceBmtRoot, buildFile, chunkAddress, feedSocAddress, legacyUpdate, makeChunk, signFeedUpdate, spanBytes } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { bmtRoot as referenceBmtRoot, buildFile, chunkAddress, feedSocAddress, legacyUpdate, makeChunk, signFeedUpdate, spanBytes } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { SWARM_ETH } from './live-vectors.js'
 import { TEST_KEY, TOPIC } from './swarm.test-helpers.js'
 

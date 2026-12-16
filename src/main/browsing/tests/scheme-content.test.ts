@@ -8,7 +8,7 @@ import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
-import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { canonicalKey } from '../../../protocols/ipfs/names.js'
 
 const PAGE = 'https://asking.example'
