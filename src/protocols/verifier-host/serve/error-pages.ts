@@ -63,11 +63,17 @@ export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sour
   return headers
 }
 
-/** What the person calls the node that answers the reads of a name, in the words its standard's module gives for what waits on it ("your <node>"), without the leading "your". */
-const NODE_NOUN = chainNodeModule.waitWords.replace(/^your /, '')
+/** The noun with the indefinite article it takes. */
+const withArticle = (noun: string): string => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`
 
-/** The node noun with the article it takes, for the start of a sentence. */
-const A_NODE = `${/^[aeiou]/i.test(NODE_NOUN) ? 'An' : 'A'} ${NODE_NOUN}`
+/** The words with their first letter capitalised, to start a sentence. */
+const capitalised = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+/** What the person calls the node that answers the reads of a name, in the words its standard's module gives for what waits on it ("your <node>"). */
+const YOUR_NODE = chainNodeModule.waitWords
+
+/** The same without the leading "your", for a sentence that is about a node the person uses. */
+const NODE_NOUN = YOUR_NODE.replace(/^your /, '')
 
 /** The failures a later attempt may pass: the page offers to make one. */
 const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver', 'no-integration'])
@@ -76,7 +82,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'not-synced': {
     status: 503,
     title: 'Cannot verify this name yet',
-    lead: `The ${NODE_NOUN} you use is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime.`
+    lead: `${capitalised(YOUR_NODE)} is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime.`
   },
   unverifiable: {
     status: 502,
@@ -106,7 +112,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'held-node': {
     status: 503,
     title: 'Orivon is asking before this site loads',
-    lead: `${A_NODE} you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put a node that proves its answers first in Integrations.`
+    lead: `${capitalised(withArticle(NODE_NOUN))} you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put a node that proves its answers first in Integrations.`
   },
   'held-resolver': {
     status: 503,
@@ -183,7 +189,7 @@ function listedWebsite (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-/** What a name points to that this build cannot load yet, said as plainly as the record allows: content of a record type that no row loads, built in or installed, named as the type's data names it. */
+/** What a name points to that this build cannot load yet, said as plainly as the record allows: a record of a type that no row loads, built in or installed, named as the type's data names it. */
 function unsupportedLead (records: readonly NameRecord[], installed: InstalledRows = {}): string | undefined {
   const loaded = new Set<string>([...BUILTIN_ROWS.map((row) => row.type), ...Object.values(installed).map((row) => row.type)])
   for (const record of records) {
@@ -192,7 +198,7 @@ function unsupportedLead (records: readonly NameRecord[], installed: InstalledRo
     if (type === undefined || name === undefined || loaded.has(type)) continue
     const where = record.pointer.kind === 'dnslink' && record.pointer.target !== undefined ? `its DNSLink value ${shortDnslinkValue(record.pointer.target)}` : record.key
     const key = where === undefined ? '' : ` (${where})`
-    return `This name points to ${name} content${key}, which this version of Orivon cannot load yet.`
+    return `This name points to ${withArticle(name)} record${key}, which this version of Orivon cannot load yet.`
   }
   return undefined
 }

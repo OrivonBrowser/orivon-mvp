@@ -23,7 +23,7 @@ no address, no socket and no say in which provider answers.
   two nodes that show the same name stay apart. Only a proven answer counts toward
   the name's proof, so a name read from a node that cannot prove it is shown as "As dRPC said, not proven", the
   Delivery level is 1, and the Website level is unchanged, because it describes the files and not the name. A
-  pin or a record that names no node was read by Helios, which proves every answer.
+  pin that names no node reads as proven and names none.
 - **Whom a call serves, kept by the browser.** A call made inside another carries the party it serves ("load of
   bisq.eth"). The browser keeps it for the toolbar and the integration's page; the provider is told only what its
   own call carries. A call that serves a request is metered by that request, so a page cannot drive work to the

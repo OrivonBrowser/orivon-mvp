@@ -159,30 +159,30 @@ describe('the not-found page', () => {
 })
 
 describe('the unsupported page', () => {
-  it('names Arweave content and the record it came from', () => {
+  it('names the type of the record and the record it came from', () => {
     const { html } = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('arw', arweaveContent('abc'), 'content.arw')])
-    expect(html).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+    expect(html).toContain('This name points to an Arweave record (content.arw), which this version of Orivon cannot load yet.')
   })
 
   it('names the DNSLink value of a DNS name that points to Arweave or a torrent, shortened', () => {
     const dnslink = (type: NameRecord['type'], target: string): NameRecord => record(type, dnslinkName('docs.example', target), 'dnslink')
     const id = `${'AbCdEfGh'.repeat(5)}xyz`
     const arweave = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('arw', `/arw/${id}`)]).html
-    expect(arweave).toContain('This name points to Arweave content (its DNSLink value /arw/AbCdEfG\u2026hxyz), which this version of Orivon cannot load yet.')
+    expect(arweave).toContain('This name points to an Arweave record (its DNSLink value /arw/AbCdEfG\u2026hxyz), which this version of Orivon cannot load yet.')
     expect(arweave).not.toContain(id)
     const torrent = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)]).html
-    expect(torrent).toContain('This name points to Torrent content (its DNSLink value /magnet/urn:\u20260a0a), which this version of Orivon cannot load yet.')
+    expect(torrent).toContain('This name points to a Torrent record (its DNSLink value /magnet/urn:\u20260a0a), which this version of Orivon cannot load yet.')
   })
 
   it('names a torrent the same way, and keeps the general words for anything else', () => {
     const magnet = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('magnet', magnetContent('a'.repeat(40), 1), 'content.magnet')]).html
-    expect(magnet).toContain('This name points to Torrent content (content.magnet), which this version of Orivon cannot load yet.')
+    expect(magnet).toContain('This name points to a Torrent record (content.magnet), which this version of Orivon cannot load yet.')
     expect(renderErrorPage('unsupported', 'a.eth', 'd').html).toContain('points to content this version of Orivon cannot load and verify')
   })
 
   it('names the type of a record only when no row loads it, built in or installed, and keeps the general words for a type some row loads', () => {
     const arweave = [record('arw', arweaveContent('abc'), 'content.arw')]
-    expect(renderErrorPage('unsupported', 'a.eth', 'd', undefined, arweave, undefined, {}).html).toContain('This name points to Arweave content (content.arw)')
+    expect(renderErrorPage('unsupported', 'a.eth', 'd', undefined, arweave, undefined, {}).html).toContain('This name points to an Arweave record (content.arw)')
     const installed = { 'https://arweave.example#arweave': { type: 'arw' as const, name: 'Arweave reader' } }
     expect(renderErrorPage('unsupported', 'a.eth', 'd', undefined, arweave, undefined, installed).html).toContain('points to content this version of Orivon cannot load and verify')
     expect(renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('https', { kind: 'unsupported', protocol: 'https' }, 'content.https')]).html).toContain('points to content this version of Orivon cannot load and verify')
@@ -191,12 +191,12 @@ describe('the unsupported page', () => {
 
 describe('the words that name the node a name is read through', () => {
   it('say it as its standard words it, and name no package, on the page for a node still syncing and the page for a node that does not prove its answers', () => {
+    const words = { 'not-synced': 'Your Ethereum node is not following the chain yet', 'held-node': 'An Ethereum node you use said where this name points' } as const
     for (const page of ['not-synced', 'held-node'] as const) {
       const { html } = renderErrorPage(page, 'a.eth', 'd')
-      expect(html, page).toContain('Ethereum node you use')
+      expect(html, page).toContain(words[page])
       expect(html, page).not.toMatch(/Helios|light client/)
     }
-    expect(renderErrorPage('held-node', 'a.eth', 'd').html).toContain('An Ethereum node you use said where this name points')
     expect(renderErrorPage('held-node', 'a.eth', 'd').html).toContain('put a node that proves its answers first in Integrations')
   })
 })

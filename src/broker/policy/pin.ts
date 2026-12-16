@@ -103,7 +103,7 @@ export interface ContentAddress {
   readonly block?: number
   /** Whether every pointer from the name to the content was verified: false through a DNSLink, through a key whose latest value only a reader said, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
-  /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Written for every name read from a node. Absent: a pin kept before the node was recorded, which reads as proven and names none (and a pin a `resolver` said). */
+  /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Present only on a pin read from disk that names its node: the host sends no chain step, so a pin written now has none. Absent: proven, naming no node (a pin a `resolver` said names that resolver instead). */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
   /**
    * The name resolver that said what the name points to: the registry id of the row (`row`, the one the Web3 Score providers rate it under), the name its row gave it, its word on whether it proved the

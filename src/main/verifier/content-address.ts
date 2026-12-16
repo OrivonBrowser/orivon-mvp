@@ -72,7 +72,7 @@ export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: s
   // Only the text records a bundle may come from are written down (those of a type whose record fixes the content id a pin keeps); the owner's contenthash is what a pin without a record means.
   const record = first.record !== undefined && first.record !== 'contenthash' && fixesContentId(first.record) ? first.record : undefined
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
-  // The node that answered is always written down, so a page kept offline is worded by it; a pin kept before that was recorded names none and reads as proven.
+  // A chain step, which the host never sends (`isProvenance`), would name its node, and a page kept offline would be worded by it; a pin with no chain step names none and reads as proven.
   const answeredBy = chain?.answeredBy
   const block = chain?.block ?? said?.block
   return {
