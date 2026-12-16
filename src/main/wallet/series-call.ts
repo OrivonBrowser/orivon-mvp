@@ -8,15 +8,28 @@ import { activeCrypto } from './active-crypto.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { memoized } from './sign-plan.js'
 import { seriesWireOver, MAX_KEPT_PER_OWNER } from './series-store.js'
-import type { SeriesProgress } from './series-store.js'
+import type { SeriesProgress, SeriesStore } from './series-store.js'
 import { signSeries } from './sign-series.js'
-import { addressInTheWay, placeTransaction, placingOf } from './site-transaction.js'
+import { addressAwaitsAnswer, addressInTheWay, placeTransaction, placingOf } from './site-transaction.js'
 import { openSession } from './wallet-session.js'
 
 const CODE = 'ETH_0_1'
 
 /** Whose a record is: the caller and the site it works for, so a series is read and stopped by the one that asked for it and by no other. */
 export const ownerOf = (parties: ServedParties): string => `${parties.caller}\n${rootOf(parties)}`
+
+/**
+ * What a plan or a series takes of its address before it asks the person anything: one at a time sends from an address, and one at a time is asked about it. An address a series
+ * is sending from answers `limit` in the words of a transaction in the way; one a call has taken and not started or let go answers `limit` in the words of a request awaiting
+ * its answer. Nothing is awaited between the check and the take, so two calls started together reach one sheet. The answer is the release: every call that takes it lets it go
+ * when its work ends, whichever way, and a call that started sending is then held by the store.
+ */
+export function takeAddress (store: Pick<SeriesStore, 'holds' | 'reserve'>, address: string): () => void {
+  if (store.holds(address)) throw addressInTheWay()
+  const release = store.reserve(address)
+  if (release === undefined) throw addressAwaitsAnswer()
+  return release
+}
 
 async function startSeries (deps: WalletProvidersDeps, context: ProviderContext, parties: ServedParties, args: readonly unknown[]): Promise<SeriesProgress> {
   const asked = args[0] as { readonly chainId?: unknown, readonly steps?: unknown } | undefined
@@ -35,30 +48,34 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   const crypto = activeCrypto(deps.cryptos, CODE, context)
   const session = await openSession(deps, crypto, CODE, context, 'key')
   // One series at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
-  if (store.holds(session.text)) throw addressInTheWay()
-  const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-  const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place, caller: parties.caller, ...(parties.names === undefined ? {} : { names: parties.names }), ...(deps.nameCalls === undefined ? {} : { nameCalls: deps.nameCalls }) })
-  const wire = deps.reads.series(parties)
-  // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the series stops at its first step rather
-  // than send for a site that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).
-  const watch = deps.seriesGrants?.(parties.caller, rootOf(parties)) ?? null
+  const release = takeAddress(store, session.text)
   try {
-    return store.start(owner, {
-      chainId: signed.chainId,
-      site: rootOf(parties),
-      signer: signed.signer,
-      nonces: signed.nonces,
-      bytes: signed.bytes,
-      checks: signed.checks,
-      wire: seriesWireOver(wire),
-      read: wire.read,
-      granted: async () => watch?.stands() === true,
-      release: () => { watch?.release() }
-    })
-  } catch (error) {
-    watch?.release()
-    for (const each of signed.placed) each.unsigned()
-    throw error
+    const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
+    const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place, caller: parties.caller, ...(parties.names === undefined ? {} : { names: parties.names }), ...(deps.nameCalls === undefined ? {} : { nameCalls: deps.nameCalls }) })
+    const wire = deps.reads.series(parties)
+    // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the series stops at its first step rather
+    // than send for a site that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).
+    const watch = deps.seriesGrants?.(parties.caller, rootOf(parties)) ?? null
+    try {
+      return store.start(owner, {
+        chainId: signed.chainId,
+        site: rootOf(parties),
+        signer: signed.signer,
+        nonces: signed.nonces,
+        bytes: signed.bytes,
+        checks: signed.checks,
+        wire: seriesWireOver(wire),
+        read: wire.read,
+        granted: async () => watch?.stands() === true,
+        release: () => { watch?.release() }
+      })
+    } catch (error) {
+      watch?.release()
+      for (const each of signed.placed) each.unsigned()
+      throw error
+    }
+  } finally {
+    release()
   }
 }
 

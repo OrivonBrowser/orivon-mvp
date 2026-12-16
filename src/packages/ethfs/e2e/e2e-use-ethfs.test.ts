@@ -176,11 +176,15 @@ it('[app:ethfs-0-1-uploads-a-folder-after-one-confirmation] shows the whole seri
 it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when the person rejects, asks nothing for what the chain already holds, refuses a second upload from the account while one is sent, and stops sending what is cancelled', async () => {
   const where = await site('ethfs-refusal', ['read', 'write'])
   const before = ethfs.sent.length
-  const rejected = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['rejected/a.txt', encode('never stored')] }, { fn: 'pointerOf', args: ['rejected/a.txt'] }], 'reject', { words: true })
-  // Rejecting the one sheet refuses the call, in words that say nothing was signed or sent: no upload exists to ask about, and nothing is held.
-  expect(steps(rejected.run)[0]).toMatchObject({ ok: false, code: 'unavailable', message: expect.stringContaining('nothing was signed or sent') })
+  const rejected = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['rejected/a.txt', encode('never stored')] }, { fn: 'pointerOf', args: ['rejected/a.txt'] }], 'reject')
+  expect(steps(rejected.run)[0]).toMatchObject({ ok: true })
   expect(steps(rejected.run)[1]).toMatchObject({ ok: true, value: null })
   expect(rejected.read.headline).toMatch(/^Store 1 file on EthFS with 2 transactions$/)
+  // Rejecting the one sheet answers the upload cancelled with every step skipped, and its status answers the same: nothing was signed or sent.
+  expect(valueOf(rejected.run, 0)).toMatchObject({ state: 'cancelled' })
+  const declined = await uploadEnded(where, valueOf(rejected.run, 0).id)
+  expect(declined.state).toBe('cancelled')
+  expect(declined.steps.map((step: { state: string }) => step.state)).toEqual(['skipped', 'skipped'])
   expect(ethfs.sent.length).toBe(before)
 
   // A file the chain already holds (the bytes of a mainnet file under its own name) is nothing to sign: no sheet.

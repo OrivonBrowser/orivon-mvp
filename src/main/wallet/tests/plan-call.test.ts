@@ -11,12 +11,13 @@ import type { CryptoProvider, FinishResult, PrepareResult } from '../../../walle
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createConnections } from '../connections.js'
+import { ADDRESS_AWAITS_WORDS } from '../../standards/page-words.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { PHRASE_A } from './phrases.js'
-import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf } from './series-support.js'
-import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf, sendSeries, seriesOf, transfer } from './series-support.js'
+import { codeOf, INTEGRATION, MINED, nextSheet, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
@@ -399,6 +400,91 @@ describe('how a plan is sent', () => {
     expect(fixture.sheets).toHaveLength(1)
     gate.open = true
     await untilEnds(fixture, first.id)
+  })
+})
+
+describe('one plan or series at a time is asked about from an address', () => {
+  /** What a call ended with, or undefined when it answered. */
+  const refusal = async (work: Promise<unknown>): Promise<{ readonly code?: string, readonly message?: string } | undefined> => await work.then(() => undefined, (error: unknown) => error as { code?: string, message?: string })
+
+  it('gives two plans asked for together one sheet: the second is refused `limit` before any sheet or claim, and after a Reject a third gets its sheet', async () => {
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
+    fixture.auto.answer = 'reject'
+    fixture.newTab(4)
+    const steps = [await storage(1), await storage(1, 21), await storage(1, 22)]
+    const first = refusal(askFor(fixture, planOf(steps[0] as Step[])))
+    const second = refusal(askFor(fixture, planOf(steps[1] as Step[])))
+    const refused = await second
+    expect(refused?.code).toBe('limit')
+    expect(isAddressHeld(refused)).toBe(true)
+    expect(refused?.message).toBe(ADDRESS_AWAITS_WORDS)
+    expect((await first)?.code).toBe('denied')
+    expect(fixture.sheets).toHaveLength(1)
+    expect(door.claims).toHaveLength((steps[0] as Step[]).length)
+    expect((await refusal(askFor(fixture, planOf(steps[2] as Step[]))))?.code).toBe('denied')
+    expect(fixture.sheets).toHaveLength(2)
+    expect(door.claims).toHaveLength((steps[0] as Step[]).length + (steps[2] as Step[]).length)
+  })
+
+  it('refuses a plan asked for while another awaits the person\'s answer, before any sheet or claim, and lets the person answer the first', async () => {
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
+    fixture.newTab(4)
+    const first = refusal(askFor(fixture, planOf(await storage(1))))
+    const open = await nextSheet(fixture)
+    // Whatever opens from here is answered at once, so that a second sheet would show as a denial and not as a call that never ends.
+    fixture.auto.answer = 'reject'
+    const refused = await refusal(askFor(fixture, planOf(await storage(1, 21))))
+    expect(refused?.code).toBe('limit')
+    expect(refused?.message).toBe(ADDRESS_AWAITS_WORDS)
+    expect(isAddressHeld(refused)).toBe(true)
+    expect(fixture.sheets).toHaveLength(1)
+    expect(door.claims).toHaveLength(2)
+    fixture.auto.answer = undefined
+    open.answer('reject')
+    expect((await first)?.code).toBe('denied')
+    fixture.auto.answer = 'reject'
+    expect((await refusal(askFor(fixture, planOf(await storage(1, 22)))))?.code).toBe('denied')
+    expect(fixture.sheets).toHaveLength(2)
+  })
+
+  it('lets the address go when a call ends before it starts sending, whatever ended it', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    watched(fixture)
+    expect((await refusal(askFor(fixture, planOf([call()]))))?.code).toBe('invalid')
+    const ended = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(1)))).id)
+    expect(ended.state).toBe('done')
+    expect(fixture.sheets).toHaveLength(1)
+  })
+
+  it('covers a plan and a series together: whichever awaits the person\'s answer, the other is refused before any sheet', async () => {
+    for (const planFirst of [true, false]) {
+      const door = recordingDoor()
+      const fixture = await walletFixture({ nonces: door })
+      const plan = async (): Promise<SeriesProgress> => await askFor(fixture, planOf(await storage(1)))
+      const series = async (): Promise<SeriesProgress> => await sendSeries(fixture, seriesOf([transfer()]), fixture.newTab(1))
+      fixture.newTab(4)
+      const [firstAsk, secondAsk] = planFirst ? [plan, series] : [series, plan]
+      const first = refusal(firstAsk())
+      const open = await nextSheet(fixture)
+      const claimed = door.claims.length
+      fixture.auto.answer = 'reject'
+      const refused = await refusal(secondAsk())
+      expect(refused?.code, planFirst ? 'a series beside a plan' : 'a plan beside a series').toBe('limit')
+      expect(refused?.message).toBe(ADDRESS_AWAITS_WORDS)
+      expect(isAddressHeld(refused)).toBe(true)
+      expect(fixture.sheets).toHaveLength(1)
+      expect(door.claims).toHaveLength(claimed)
+      fixture.auto.answer = undefined
+      open.answer('reject')
+      expect((await first)?.code).toBe('denied')
+      fixture.auto.answer = 'reject'
+      expect((await refusal(secondAsk()))?.code, 'once the first was rejected').toBe('denied')
+      expect(fixture.sheets).toHaveLength(2)
+    }
   })
 })
 

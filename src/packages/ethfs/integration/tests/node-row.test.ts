@@ -583,14 +583,40 @@ describe('a plan the wallet does not take', () => {
     expect(logs.some((line) => line.includes('plan was not taken (limit)') && line.includes('an earlier transaction of this address has not ended'))).toBe(true)
   })
 
-  it.each(['denied', 'closed'])('answers a person who did not confirm (%s) as unsent, and keeps nothing', async (code) => {
+  it('answers a sheet that was closed as unsent, and keeps nothing', async () => {
     const { call, wallet, storage, logs } = rig()
-    wallet.failure = coded(code, 'no')
+    wallet.failure = coded('closed', 'no')
     const error = await thrown(call('uploadFile', 'no.txt', bytes('no')))
     expect(error.kind).toBe('unsent')
     expect(error.words).toBe('you did not confirm it, so nothing was signed or sent')
     expect(storage.length).toBe(0)
-    expect(logs.some((line) => line.includes(`plan was not taken (${code})`))).toBe(true)
+    expect(logs.some((line) => line.includes('plan was not taken (closed)'))).toBe(true)
+  })
+
+  it('answers a person who did not confirm with the upload cancelled and every step skipped, which its status answers too, and signs and sends nothing', async () => {
+    const { call, wallet, storage, logs, restart, as, opened } = rig()
+    wallet.failure = coded('denied', 'no')
+    const progress = await call('uploadFolder', 'site', [{ path: 'index.html', bytes: bytes('<h1>hi</h1>'), type: 'text/html' }])
+    expect(registry.checkResult('ETHFS_0_1', 'uploadFolder', progress).ok).toBe(true)
+    expect(progress).toMatchObject({ state: 'cancelled', chainId: 1 })
+    expect(progress.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(progress.files.map((file: { filename: string }) => file.filename)).toEqual(['site/index.html', 'site/.ethfs-folder.json'])
+    expect(progress.steps.length).toBeGreaterThan(1)
+    expect(progress.steps.every((step: { state: string, hash: unknown, error: unknown }) => step.state === 'skipped' && step.hash === null && step.error === null)).toBe(true)
+    expect(wallet.requested).toHaveLength(1)
+    expect(storage.length).toBe(1)
+    expect(logs.some((line) => line.includes('plan was not taken (denied)'))).toBe(true)
+    // The record is the whole answer, after the page slept as well: the wallet holds no plan of it.
+    const before = opened.length
+    const status = await call('uploadStatus', progress.id)
+    expect(registry.checkResult('ETHFS_0_1', 'uploadStatus', status).ok).toBe(true)
+    expect(status).toEqual(progress)
+    restart()
+    expect(await call('uploadStatus', progress.id)).toEqual(progress)
+    expect(await call('uploadCancel', progress.id)).toBe(false)
+    expect(opened).toHaveLength(before)
+    // Another space is told what it is told of an id it never started.
+    expect(await kindOf(as({ partition: 'space-of-another-site' })('uploadStatus', progress.id))).toBe('refusal')
   })
 
   it('answers a wallet that did not answer in time as unavailable, since the upload may have started', async () => {
@@ -682,7 +708,7 @@ describe('the status and the cancel of an upload', () => {
   })
 
   it('answers an id no one holds, and an id another space started, as a refusal', async () => {
-    const { call, as, logs } = rig()
+    const { call, as, logs, storage } = rig()
     const started = await call('uploadFile', 'a.txt', bytes('a'))
     const other = as({ partition: 'space-of-another-site' })
     const status = await thrown(other('uploadStatus', started.id))
@@ -693,6 +719,28 @@ describe('the status and the cancel of an upload', () => {
     expect(await kindOf(call('uploadCancel', 'no-such-id'))).toBe('refusal')
     expect(logs.some((line) => line.includes('uploadStatus refused as invalid (not-found)'))).toBe(true)
     expect(logs.some((line) => line.includes('uploadCancel refused as invalid (not-found)'))).toBe(true)
+    // Only the owner's own record goes when the wallet does not know the id: the other space's two calls forgot nothing of the owner's.
+    expect(storage.length).toBe(1)
+    expect((await call('uploadStatus', started.id)).files).toEqual(started.files)
+    expect(await call('uploadCancel', started.id)).toBe(true)
+  })
+
+  it('refuses an integration inside a site\'s chain the status and the cancel of the site\'s upload, before the wallet is asked', async () => {
+    const { call, as, opened, wallet, logs } = rig()
+    const started = await call('uploadFile', 'a.txt', bytes('a'))
+    const planOpens = (): number => opened.filter((each) => each.code === PLAN_CODE).length
+    const before = planOpens()
+    const nested = as({ depth: 2, partition: SITE })
+    for (const fn of ['uploadStatus', 'uploadCancel']) {
+      const error = await thrown(nested(fn, started.id))
+      expect(error.kind, fn).toBe('refusal')
+      expect(error.reason, fn).toBe('an integration cannot read or stop a site\'s uploads')
+    }
+    expect(planOpens()).toBe(before)
+    expect(logs.filter((line) => line.includes('asked to read or stop a site\'s uploads; refused'))).toHaveLength(2)
+    // The site's own upload is as it was: still sending, and the site stops it itself.
+    expect((await call('uploadStatus', started.id)).state).toBe('sending')
+    expect(wallet.requested).toHaveLength(1)
     expect(await call('uploadCancel', started.id)).toBe(true)
   })
 

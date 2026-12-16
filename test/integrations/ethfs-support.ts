@@ -38,10 +38,10 @@ export function rowsOf (read: ConfirmText): Record<string, string> {
 
 /**
  * Starts the call that plans the series; the wallet draws the one sheet while the call waits. Reads the sheet, answers it, and returns what the page came to with the sheet as read:
- * on Confirm the call answers with the upload's progress, already sending; on Reject it is refused, and nothing was signed. `words` asks the run to keep the words of each refusal.
+ * on Confirm the call answers with the upload's progress, already sending; on Reject it answers the upload cancelled, with every step skipped, and nothing was signed.
  */
-export async function uploadWithSheet (app: ElectronApplication, where: Where, calls: readonly CodeStep[], answer: 'confirm' | 'reject', options: { readonly words?: boolean } = {}): Promise<{ run: CodeRun, read: ConfirmText }> {
-  const pending = runCode(where.server, where.view, ETHFS, calls, { groups: where.groups, ...(options.words === true ? { words: true } : {}) })
+export async function uploadWithSheet (app: ElectronApplication, where: Where, calls: readonly CodeStep[], answer: 'confirm' | 'reject'): Promise<{ run: CodeRun, read: ConfirmText }> {
+  const pending = runCode(where.server, where.view, ETHFS, calls, { groups: where.groups })
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   if (answer === 'confirm') await pressConfirm(sheet)
