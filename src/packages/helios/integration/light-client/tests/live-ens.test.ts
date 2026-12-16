@@ -5,7 +5,6 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createEnsResolver } from '../../../../ens/integration/resolver.js'
 import type { CcipRequest } from '../../../../../protocols/resolution/eth-call.js'
-import { HELIOS } from '../../../../../protocols/resolution/records.js'
 import type { Eip1193Provider, EthNetSelection } from '../../../../../protocols/resolution/eth-net-selection.js'
 import { followingLookups } from '../../lookup-following.js'
 import { ETHEREUM_ENDPOINTS } from '../../endpoints.js'
@@ -16,7 +15,7 @@ import type { LightClient } from '../protocol.js'
 
 /** The selection whose only node is the light client, which proves every answer and follows the offchain lookups of the names it reads. */
 function lightClientOnly (provider: Eip1193Provider, ccipRequest: CcipRequest): EthNetSelection {
-  const entry = { id: HELIOS.id, name: HELIOS.provider, proven: HELIOS.proven, provider: followingLookups(provider, ccipRequest), followsOffchain: 'whole-call' as const }
+  const entry = { id: 'helios', name: 'Helios', proven: true, provider: followingLookups(provider, ccipRequest), followsOffchain: 'whole-call' as const }
   return () => [entry]
 }
 

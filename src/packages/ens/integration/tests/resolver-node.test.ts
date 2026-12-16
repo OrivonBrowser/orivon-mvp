@@ -3,10 +3,10 @@ import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, parseAbi, 
 import type { Hex } from 'viem'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { HELIOS, ResolutionError } from '../../../../protocols/resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createEnsResolver, UNIVERSAL_RESOLVER } from '../resolver.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
-import { heliosEntry } from './node-entries.test-helpers.js'
+import { HELIOS, heliosEntry } from './node-entries.test-helpers.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 

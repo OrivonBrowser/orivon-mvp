@@ -31,7 +31,7 @@ export interface FixtureNode {
 /** The nodes a suite stands in, by the module code each answers: the only codes the fixture is asked for. */
 export type FixtureNodes = Readonly<Record<string, FixtureNode>>
 
-/** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
+/** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the text keys of a name's records. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
 
 export interface EthTestSeam {

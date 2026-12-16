@@ -90,6 +90,12 @@ describe('isAnsweredBy', () => {
     expect(isAnsweredBy({ id: 'a1b2c3', provider: 'dRPC', proven: false })).toBe(true)
     expect(isAnsweredBy({ id: 'a1b2c3', provider: 'Helios', proven: false })).toBe(false)
   })
+
+  it('takes no node under the name of one of Orivon\'s own sources whatever id it goes by, the id the light client went by included', () => {
+    expect(isAnsweredBy({ id: 'helios', provider: 'Helios', proven: false })).toBe(false)
+    expect(isAnsweredBy({ id: 'helios', provider: 'Orivon', proven: false })).toBe(false)
+    expect(isAnsweredBy({ id: 'helios', provider: 'dRPC', proven: false })).toBe(true)
+  })
 })
 
 describe('isFromHost source-held for an unproven node', () => {

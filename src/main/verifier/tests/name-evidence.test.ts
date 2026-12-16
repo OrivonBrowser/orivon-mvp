@@ -366,14 +366,16 @@ describe('the node that answered', () => {
     expect(drpc.level.level).toBe(helios.level.level)
   })
 
-  it('words a pin that records its node, and reads a pin that records none as proven by Helios', () => {
+  it('words a pin that records its node, and reads a pin that records none as proven, naming no node', () => {
     const unproven = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)
     expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As dRPC said at block 7, not proven when it was kept offline' })
     expect(unproven.nameProven).toBe(false)
     expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'dRPC' })
     const old = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true }, false)
-    expect(old.rows[1]?.value).toBe('Proven by Helios at block 7 when it was kept offline')
+    expect(old.rows[1]?.value).toBe('Proven at block 7 when it was kept offline')
     expect(old.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
+    const proving = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }, false)
+    expect(proving.rows[1]?.value).toBe('Proven by Helios at block 7 when it was kept offline')
   })
 })
 
@@ -397,8 +399,8 @@ describe('pinnedNameEvidence', () => {
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: true }, false)).toEqual({
       content: { source: 'pinned', cid: CID, pointersVerified: true },
       nameProven: true,
-      line: 'Kept offline from the content its name pointed to. Proven by Helios at block 7 when it was kept offline',
-      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven by Helios at block 7 when it was kept offline' }]
+      line: 'Kept offline from the content its name pointed to. Proven at block 7 when it was kept offline',
+      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven at block 7 when it was kept offline' }]
     })
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)

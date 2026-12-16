@@ -1,7 +1,7 @@
 // The rows a page is held to, and how the one that said its name is worded: the row of a name resolver or of a provider its reads went through as the person's registry holds it, the words for a row
 // the browser no longer holds, and the words of a resolver a pin or an offered update records. The evidence of a name (`name-evidence.ts`) is made from them.
 import type { ContentAddress } from '../../broker/policy/pin.js'
-import { HELIOS, carriedResolverName } from '../../protocols/resolution/records.js'
+import { carriedResolverName } from '../../protocols/resolution/records.js'
 import { rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
@@ -30,11 +30,10 @@ export const FORGOTTEN_NODE = 'a provider this browser no longer holds'
 /** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by; undefined for a handle no provider main holds now stands for. */
 export type NodeRowOf = (handle: string) => ResolverRow | undefined
 
-/** The rows of the providers the handles name, once each; the light client that ran inside the verifier host (`HELIOS`) has no row, and a handle main does not hold is a row nobody has rated (`DESIGN.md`). */
+/** The rows of the providers the handles name, once each; a handle main does not hold is a row nobody has rated (`DESIGN.md`). */
 export function nodeRowsOf (handles: readonly string[], nodeRowOf: NodeRowOf): readonly ResolverRow[] | undefined {
   const rows = new Map<string, ResolverRow>()
   for (const handle of handles) {
-    if (handle === HELIOS.id) continue
     const found = nodeRowOf(handle)
     const unheld = `node:${handle}`
     rows.set(found?.row ?? unheld, found ?? { row: unheld, name: FORGOTTEN_NODE })

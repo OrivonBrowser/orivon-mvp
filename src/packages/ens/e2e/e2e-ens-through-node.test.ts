@@ -110,7 +110,7 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       // What the browser says of the name.
       const lines = await readNameLines(running, chrome)
       check(`the name line says the node said so, not proven (${lines.text.slice(0, 400)})`, lines.text.includes(`As ${NODE_NAME} said`) && lines.text.includes('not proven'))
-      check('and never that Helios proved it', !lines.text.includes('Proven by Helios'))
+      check('and never that any node proved it', !/\bProven\b/.test(lines.text))
       check(`the delivery level is the lowest (${lines.deliveryHeading})`, lines.deliveryHeading === 'Delivery level D1')
 
       // What the node was asked.
