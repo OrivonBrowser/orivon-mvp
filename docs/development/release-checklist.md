@@ -278,9 +278,12 @@ forgotten.
          secret `WINGET_TOKEN`. Until then the `winget` job of every release writes a warning and submits nothing.
       2. Submit the first version of each identifier by hand, since the job only adds versions to a package that
          exists: `Orivon.Browser.Preview` with the first pre-release, `Orivon.Browser` with the first full release.
-         Generate the manifests with `komac new` (the same Komac version as `release.yml`) and submit them (`komac new --submit`,
-         or `komac submit <folder>` for manifests already written), and on that
-         first pull request accept Microsoft's contributor agreement with one comment when its bot asks.
+         Generate the manifests with `komac new` (the same Komac version as `release.yml`; it asks in a terminal for
+         every field its flags lack) and submit them (`komac new --submit`, or `komac submit <folder>` for manifests
+         already written). Set `PrivacyUrl` to the privacy notice,
+         `https://github.com/OrivonBrowser/orivon-mvp/blob/main/docs/privacy/notice.md`: winget's policy 1.5.1 requires
+         it of a package that can send telemetry, and the job's later versions copy it from the first. On that first
+         pull request accept Microsoft's contributor agreement with one comment when its bot asks.
       3. Once a pull request is merged, `winget install Orivon.Browser.Preview` (or `Orivon.Browser`) installs
          without SmartScreen; set `winget` to `true` in `packaging/release-routes.json`. Every release after it is
          submitted by the job, and a release published before the token existed by Actions > Release > Run workflow
