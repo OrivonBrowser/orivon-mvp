@@ -31,7 +31,7 @@ const namesDnsNames = (type: string | undefined): boolean => type !== undefined 
 /**
  * Whether `value`, of the namespace of `type`, is one this build can follow. A type whose records name a DNS name reads its value as it reads
  * a text record of the form (one slash after it is not part of the name): content, a key or a DNS name, never a path inside any of them.
- * A namespace of any other type is checked by `dnslinkTypeOf` itself.
+ * A namespace of any other type is checked by `dnslinkTypeOf` when its data marks it `checked`, and taken as written otherwise.
  */
 const followable = (type: string, value: string): boolean => !namesDnsNames(type) || readText(type, value.replace(/\/$/, '')) !== undefined
 
