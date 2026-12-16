@@ -12,9 +12,9 @@ import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 import { declaredListens } from '../../main/verifier/page-node.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 
-// A port an installed integration's declaration lists for its page is held for that integration against `listen`, `listenSecure` and `udpBind` as it is against `connect`
-// (net-own-loopback-ports.test.ts): no other principal binds a port a page is to take, so what core sends to that port is sent to that page. The refusal is the answer of a port
-// something else on the machine has taken (`limit`, `EADDRINUSE`; `heldPortRefusal`), never a `denied`: a caller whose grant covers the port cannot tell a held port from a busy one.
+// A port an installed integration's declaration lists for its page is held against `connect` (net-own-loopback-ports.test.ts) and holds nothing against `listen`, `listenSecure` and
+// `udpBind`: until something listens on it, it is free to every caller. A port a listener really runs on is taken for every other principal, whoever declared it. The refusal is the answer of a
+// port something else on the machine has taken (`limit`, `EADDRINUSE`; `heldPortRefusal`), never a `denied`: a caller whose grant covers the port cannot tell a taken port from a busy one.
 
 const NODE = 'integration:https://nodes.example#node'
 const PEER = 'integration:https://other.example#thing'
@@ -32,49 +32,82 @@ async function holders (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
   return broker
 }
 
-describe('listen keeps off a port another principal declares', () => {
-  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it, and opens nothing', async (_who, holder) => {
-    const listen = vi.fn(async () => okListenedServer({ localPort: DECLARED }))
+describe('listen reads a declared port as free until a listener is on it', () => {
+  it.each([['a site', APP], ['another integration', PEER]])('opens a listener for %s on the declared port while nothing listens on it', async (_who, holder) => {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const broker = await holders({ listen: skippingTaken.listen(listen) })
+
+    const server = await broker.net.listen(holder, { port: DECLARED })
+
+    expect(server.localPort).toBe(DECLARED)
+    expect(listen).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it once the declaring integration listens on it, and opens nothing', async (_who, holder) => {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
+    const broker = await holders({ listen: skippingTaken.listen(listen) })
+    await broker.net.listen(NODE, { port: DECLARED })
 
     const error = await rejection(broker.net.listen(holder, { port: DECLARED }))
 
-    expect(error.code).toBe('limit')
-    expect(error.platformCode).toBe('EADDRINUSE')
-    expect(listen).not.toHaveBeenCalled()
+    const busy = noFreePort('EADDRINUSE')
+    expect([error.code, error.platformCode, error.message], 'the answer of a port another program holds').toEqual([busy.code, busy.platformCode, busy.message])
+    expect(listen, 'only the declaring integration\'s listener was opened').toHaveBeenCalledTimes(1)
   })
 
   it('serves the declaring integration its own port, and every caller the ports next to it', async () => {
-    const ports = [DECLARED, DECLARED + 1, DECLARED + 1]
+    const ports = [DECLARED, DECLARED + 1, DECLARED + 2]
     const listen = vi.fn(async (_ranges: unknown, _signal: unknown, _scope: unknown) => okListenedServer({ localPort: ports.shift() ?? 0 }))
     const broker = await holders({ listen })
 
     expect((await broker.net.listen(NODE, { port: DECLARED })).localPort).toBe(DECLARED)
-    for (const holder of [APP, PEER]) expect((await broker.net.listen(holder, { port: DECLARED + 1 })).id).toEqual(expect.any(String))
+    for (const [index, holder] of [APP, PEER].entries()) expect((await broker.net.listen(holder, { port: DECLARED + 1 + index })).id).toEqual(expect.any(String))
     expect(listen).toHaveBeenCalledTimes(3)
   })
 
-  it('closes a listener the system put on the declared port when it was asked for any port, and says the port is in use', async () => {
+  it('closes a listener the system put on a port the declaring integration listens on when it was asked for any port, and says the port is in use', async () => {
     const destroy = vi.fn()
     const broker = await holders({ listen: async () => okListenedServer({ localPort: DECLARED, destroy }) })
+    await broker.net.listen(NODE, { port: DECLARED })
+    destroy.mockClear()
 
     const error = await rejection(broker.net.listen(APP, { port: 0 }))
     expect(error.code).toBe('limit')
     expect(error.platformCode).toBe('EADDRINUSE')
     expect(destroy).toHaveBeenCalledWith('failed')
-    expect(broker.app.integrationListenPortsSync().size).toBe(0)
+    expect(broker.app.listenPortsSync(APP).size).toBe(0)
   })
 })
 
-describe('udpBind keeps off a port another principal declares', () => {
-  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it, and binds nothing', async (_who, holder) => {
-    const bind = vi.fn(async () => okUdpSocket({ localPort: DECLARED }))
+describe('udpBind reads a declared port as free until a listener is on it', () => {
+  it.each([['a site', APP], ['another integration', PEER]])('binds %s on the declared port while nothing listens on it', async (_who, holder) => {
+    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
     const broker = await holders({ bind: skippingTaken.bind(bind) })
+
+    expect((await broker.net.udpBind(holder, { port: DECLARED })).localPort).toBe(DECLARED)
+    expect(bind).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a grant over it once the declaring integration listens on it, and binds nothing', async (_who, holder) => {
+    const bind = vi.fn(async () => okUdpSocket({ localPort: DECLARED }))
+    const broker = await holders({ listen: async (ranges) => okListenedServer({ localPort: ranges[0]!.lo }), bind: skippingTaken.bind(bind) })
+    await broker.net.listen(NODE, { port: DECLARED })
 
     const error = await rejection(broker.net.udpBind(holder, { port: DECLARED }))
     expect(error.code).toBe('limit')
     expect(error.platformCode).toBe('EADDRINUSE')
     expect(bind).not.toHaveBeenCalled()
+  })
+
+  it('serves the principal that listens on a port the same number on another protocol, and refuses another principal', async () => {
+    const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
+    const broker = await holders({ listen: async (ranges) => okListenedServer({ localPort: ranges[0]!.lo }), bind: skippingTaken.bind(bind) })
+    await broker.net.listen(NODE, { port: DECLARED })
+
+    expect((await broker.net.udpBind(NODE, { port: DECLARED })).localPort, 'the listener\'s own principal').toBe(DECLARED)
+    expect(bind).toHaveBeenCalledTimes(1)
+    await rejection(broker.net.udpBind(PEER, { port: DECLARED }))
+    expect(bind).toHaveBeenCalledTimes(1)
   })
 
   it('serves the declaring integration its own port, and every caller the ports next to it', async () => {
@@ -87,9 +120,10 @@ describe('udpBind keeps off a port another principal declares', () => {
     expect(bind).toHaveBeenCalledTimes(3)
   })
 
-  it('closes a socket the system put on the declared port when it was asked for any port, and says the port is in use', async () => {
+  it('closes a socket the system put on a port the declaring integration listens on when it was asked for any port, and says the port is in use', async () => {
     const destroy = vi.fn()
-    const broker = await holders({ bind: async () => okUdpSocket({ localPort: DECLARED, destroy }) })
+    const broker = await holders({ listen: async () => okListenedServer({ localPort: DECLARED }), bind: async () => okUdpSocket({ localPort: DECLARED, destroy }) })
+    await broker.net.listen(NODE, { port: DECLARED })
 
     const error = await rejection(broker.net.udpBind(APP, { port: 0 }))
     expect(error.code).toBe('limit')
@@ -98,7 +132,7 @@ describe('udpBind keeps off a port another principal declares', () => {
   })
 })
 
-describe('what a declaration holds follows what the integration listens on', () => {
+describe('what a declaration holds against a dial follows what the integration listens on', () => {
   const WIDE = 'integration:https://wide.example#wide'
   const entryOf = (principal: string, local: string[]): IntegrationEntry => ({ principal, declaration: { type: 'network-node', id: 'x', name: 'x', hosting: 'page', entry: 'n.html', codes: ['X_0_1'], capabilities: { net: { tcp: { listen: { local } } } } } }) as unknown as IntegrationEntry
 
@@ -155,14 +189,14 @@ describe('two integrations that declare overlapping ranges', () => {
     return { live, own, listen }
   }
 
-  it('hold the overlap open to both while neither listens on it, and keep it from every other caller', async () => {
+  it('hold the overlap open to a dial from both while neither listens on it, and keep it from every other caller', async () => {
     const { own } = await overlapping({ port: OVERLAP })
     expect([own(OVERLAP, ONE), own(OVERLAP, TWO)]).toEqual([false, false])
     expect([own(OVERLAP, APP), own(OVERLAP, 'integration:https://third.example#node')]).toEqual([true, true])
     expect([own(24_400, TWO), own(24_415, ONE)]).toEqual([true, true])
   })
 
-  it('give the overlap to the first that listens on it, and refuse the other in the words of a port something else holds, naming nobody', async () => {
+  it('give the overlap to the first that listens on it, and refuse the other listener in the words of a port something else holds, naming nobody', async () => {
     const landed = { port: OVERLAP }
     const { live, own, listen } = await overlapping(landed)
     const first = await live.net.listen(ONE, { port: OVERLAP })
@@ -205,6 +239,9 @@ describe('two integrations that declare overlapping ranges', () => {
 // A held port is taken to the adapter's bind loop, so each check of a bind runs for it in the order it runs for any port: the proxy, the socket allowance, the credentials. A caller
 // that is refused by one of them gets the answer every port gets, never the one of a port in use, so it cannot read from the order which ports are held.
 describe('a held port goes through every check of a bind as any port does', () => {
+  // The held port is one Orivon's own listener holds (the verifier's), and an installed integration declares it too: the declaration changes nothing for a bind.
+  const HELD = DECLARED
+  const heldHere = ownLoopbackPortCheck({ verifier: () => new Set([HELD]), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: DECLARED, hi: DECLARED }], routeFront: () => false })
   const FREE = DECLARED + 1
   const TLS = { cert: 'CERT-PEM', key: 'KEY-PEM' }
   const seenBy = (error: { code: string, message: string, platformCode?: string }): unknown[] => [error.code, error.message, error.platformCode]
@@ -227,12 +264,12 @@ describe('a held port goes through every check of a bind as any port does', () =
     }
     for (const [kind, ask] of Object.entries(askers)) {
       held.clear()
-      await ask(PEER)
+      await (await ask(PEER)).close()
       const taken = handed[kind]!
       expect(taken(DECLARED), `${kind}: nothing is held yet`).toBe(false)
       held.add(DECLARED)
       expect([taken(DECLARED), taken(FREE)], `${kind}: read when asked, not when handed over`).toEqual([true, false])
-      await ask(NODE)
+      await (await ask(NODE)).close()
       expect(handed[kind]!(DECLARED), `${kind}: not taken for the integration it is held for`).toBe(false)
     }
   })
@@ -241,10 +278,11 @@ describe('a held port goes through every check of a bind as any port does', () =
     const held = new Set([DECLARED])
     const snapshot = vi.fn((caller: string) => { const read = new Set(held); return (port: number): boolean => read.has(port) && caller !== NODE })
     const live = vi.fn((port: number, caller: string) => held.has(port) && caller !== NODE)
+    const dial = vi.fn((_port: number, _caller: string) => false)
     const around = Array.from({ length: 17 }, (_, index) => DECLARED - 8 + index)
     const asked: Record<string, boolean[]> = {}
     const broker = await holders({
-      ownLoopbackPort: Object.assign(live, { snapshot }),
+      ownLoopbackPort: Object.assign(dial, { forBind: Object.assign(live, { snapshot }) }),
       listen: async (_ranges, _signal, _scope, taken) => {
         asked.listen = around.map((port) => taken?.(port) === true)
         held.add(DECLARED + 3)
@@ -259,6 +297,7 @@ describe('a held port goes through every check of a bind as any port does', () =
     expect(asked.listen!.filter(Boolean)).toHaveLength(1)
     expect(asked.listenAfter, 'a port held while the adapter picked is the landing check\'s').toEqual([false])
     expect(live.mock.calls.map(([port]) => port), 'the live read is the landing check\'s alone').toEqual([6881])
+    expect(dial, 'a bind never asks the check of a dial').not.toHaveBeenCalled()
 
     await broker.net.udpBind(PEER, { port: 0 })
     expect(snapshot, 'the next bind reads again').toHaveBeenCalledTimes(2)
@@ -268,7 +307,7 @@ describe('a held port goes through every check of a bind as any port does', () =
   it('answers a held port and a free one alike when a system proxy is configured, as denied, and opens nothing', async () => {
     const listen = vi.fn(async () => okListenedServer())
     const bind = vi.fn(async () => okUdpSocket())
-    const broker = await holders({ proxyConfigured: async () => true, listen: skippingTaken.listen(listen), bind: skippingTaken.bind(bind) })
+    const broker = await holders({ ownLoopbackPort: heldHere, proxyConfigured: async () => true, listen: skippingTaken.listen(listen), bind: skippingTaken.bind(bind) })
     for (const holder of [APP, PEER]) {
       const answers = [
         await rejection(broker.net.listen(holder, { port: DECLARED })),
@@ -287,7 +326,7 @@ describe('a held port goes through every check of a bind as any port does', () =
 
   it('answers a held port and a free one alike from an origin at its socket allowance, and opens nothing more', async () => {
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
-    const broker = createBroker(baseDeps({ ownLoopbackPort, listen: skippingTaken.listen(listen) }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort: heldHere, listen: skippingTaken.listen(listen) }))
     broker.registerApp(PEER, manifestWith({ net: { tcp: { listen: { local: RANGE } }, concurrentSockets: 1 } }))
     await broker.grant(PEER, 'tcp.listen.local', RANGE)
     await broker.net.listen(PEER, { port: FREE + 1 })
@@ -303,7 +342,7 @@ describe('a held port goes through every check of a bind as any port does', () =
 
   it('answers a held port and a free one alike from an origin at its socket allowance for udpBind, and binds nothing more', async () => {
     const bind = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okUdpSocket({ localPort: ranges[0]!.lo }))
-    const broker = createBroker(baseDeps({ ownLoopbackPort, bind: skippingTaken.bind(bind) }))
+    const broker = createBroker(baseDeps({ ownLoopbackPort: heldHere, bind: skippingTaken.bind(bind) }))
     broker.registerApp(PEER, manifestWith({ net: { udp: { bind: { local: RANGE } }, concurrentSockets: 1 } }))
     await broker.grant(PEER, 'udp.bind.local', RANGE)
     await broker.net.udpBind(PEER, { port: FREE + 1 })
@@ -318,7 +357,7 @@ describe('a held port goes through every check of a bind as any port does', () =
   })
 
   it('answers credentials the runtime cannot load as invalid on a held port as on a free one', async () => {
-    const broker = await holders({ listenSecure: listenSecureTcp })
+    const broker = await holders({ ownLoopbackPort: heldHere, listenSecure: listenSecureTcp })
 
     const held = await rejection(broker.net.listenSecure(PEER, { port: DECLARED, ...TLS }))
     const free = await rejection(broker.net.listenSecure(PEER, { port: FREE, ...TLS }))
@@ -328,7 +367,7 @@ describe('a held port goes through every check of a bind as any port does', () =
   })
 
   it('answers valid credentials on a held port as a port in use, and opens no listener there', async () => {
-    const broker = await holders({ listenSecure: listenSecureTcp })
+    const broker = await holders({ ownLoopbackPort: heldHere, listenSecure: listenSecureTcp })
     const error = await rejection(broker.net.listenSecure(PEER, { port: DECLARED, cert: tlsFixture.leafCert, key: tlsFixture.leafKey }))
     expect(error).toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
     expect(broker.app.integrationListenPortsSync().size).toBe(0)

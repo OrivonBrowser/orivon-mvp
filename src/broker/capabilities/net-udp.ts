@@ -16,10 +16,11 @@ import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
+import type { ListenerRegistry } from './listener-registry.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 export interface UdpBindOptions {
@@ -28,9 +29,11 @@ export interface UdpBindOptions {
   readonly ledger: GrantLedger
   readonly canonical: (origin: string) => string
   readonly socketAllowance: (origin: string) => number
+  /** The broker's record of the TCP listeners each principal holds: a port another principal listens on is taken for a bind of either kind. */
+  readonly listeners: ListenerRegistry
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, listeners }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -139,9 +142,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
-    // A port held for another principal is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there, so a socket cannot take the place of the
-    // listener the port was declared for. Every check below runs for a held port as for any other.
-    const taken = takenPorts(deps, key)
+    // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there.
+    // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
+    const taken = takenPorts(deps, listeners, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -168,12 +171,12 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
-      // The adapter skips a held port, but the held ports can change while it picks, and an adapter that did not skip one would leave a socket there: a socket that landed on a held port
+      // The adapter skips a taken port, but the taken ports can change while it picks, and an adapter that did not skip one would leave a socket there: a socket that landed on a taken port
       // is closed at once and refused as a taken port is, never registered or handed back.
       // A check that throws closes the socket too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = deps.ownLoopbackPort?.(bound.localPort, key) === true
+        landedHeld = landedOnTaken(deps, listeners, bound.localPort, key)
       } catch (error) {
         await bound.destroy('failed')
         throw error

@@ -8,7 +8,10 @@ import { fail, noFreePort } from '../errors.js'
 import { bindCapabilitiesFor, chooseBindGrant, isBindScope } from '../policy/bind-scope.js'
 import type { BindFamily, ChosenBind } from '../policy/bind-scope.js'
 import type { TakenPort } from '../policy/bind.js'
+import { ofSamePackage } from '../policy/own-loopback.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
+import type { BindHeldPort } from '../broker-options.js'
+import type { ListenerRegistry } from './listener-registry.js'
 
 /**
  * The scope an app asked for: omitted is `'local'`, the narrower one, and
@@ -25,24 +28,48 @@ export function requestedScope (scope: unknown, method: string): BindScope {
 export const bindRefusal = (): ReturnType<typeof fail> => fail('denied', 'the bind was not authorised')
 
 /**
- * The refusal of a bind that landed on a port held for another principal, which the adapter's bind loop skips as a taken one: the answer of a port a program on this machine listens
- * on (`noFreePort`, the adapters' own), never `bindRefusal`'s. A denied bind inside a range the caller holds could then only mean the port is held, so a caller with a wide range
- * could read which integrations are installed from it; this one is the same for a port held and for a port something else has taken.
+ * The refusal of a bind that landed on a port taken for another principal, which the adapter's bind loop skips as a taken one: the answer of a port a program on this machine listens
+ * on (`noFreePort`, the adapters' own), never `bindRefusal`'s. A denied bind inside a range the caller holds could then only mean the port is taken, so a caller with a wide range
+ * could read which listeners run from it; this one is the same for a port taken and for a port something else has taken.
  */
 export const heldPortRefusal = (): ReturnType<typeof fail> => noFreePort('EADDRINUSE')
 
-/**
- * The ports an adapter treats as taken for a bind by `key`: those held for another principal (`ownLoopbackPort`). The held set is read once, when the adapter asks first, and each
- * port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by the landing check, which reads live. A check with none is read
- * for each port. Nothing when no port is held for anyone, so a bind of one is as before.
- */
-export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, key: string): TakenPort | undefined {
+/** What a bind reads of `ownLoopbackPort`: its `forBind`, or the check itself when it has none (a check that tells a bind from a dial by nothing). Nothing when no port is held for anyone. */
+export function bindCheckOf (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>): BindHeldPort | undefined {
   const held = deps.ownLoopbackPort
-  if (held === undefined) return undefined
-  const snapshotOf = held.snapshot
-  if (snapshotOf === undefined) return (port) => held(port, key) === true
-  let snapshot: ((port: number) => boolean) | undefined
-  return (port) => (snapshot ??= snapshotOf(key))(port) === true
+  return held === undefined ? undefined : held.forBind ?? held
+}
+
+/**
+ * The ports the listeners of other principals hold now, at either scope and plain or secure: those of every holder but `key` and the integrations of its package (same origin), which
+ * the broker's own record of listeners knows. The system refuses a port a listener holds on the same address, but a listener on the other address family, or on another interface
+ * of the same port, can sit beside it, so a port another principal listens on is taken here whatever the system says.
+ */
+function listenedByOthers (listeners: ListenerRegistry, key: string): ReadonlySet<number> {
+  return listeners.portsOf((origin) => origin !== key && !ofSamePackage(origin, key))
+}
+
+/**
+ * The ports an adapter treats as taken for a bind by `key`: the loopback listeners Orivon runs and the port kept closed (`ownLoopbackPort`), and the ports a listener of another principal
+ * really holds at this moment (the broker's record of listeners). A port an integration's declaration lists, and nothing has opened, is taken by none of these: a declaration holds nothing for a bind.
+ * The sets are read once, when the adapter asks first, and each port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by `landedOnTaken`,
+ * which reads live. A check with no `snapshot` is read for each port.
+ */
+export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string): TakenPort {
+  const held = bindCheckOf(deps)
+  let others: ReadonlySet<number> | undefined
+  let own: ((port: number) => boolean) | undefined
+  return (port) => {
+    if ((others ??= listenedByOthers(listeners, key)).has(port)) return true
+    if (held === undefined) return false
+    if (held.snapshot === undefined) return held(port, key) === true
+    return (own ??= held.snapshot(key))(port) === true
+  }
+}
+
+/** Whether a bind by `key` landed on a port taken for it, read live: a port Orivon's own listeners or the closed port hold, or another principal's listener holds. The landing check of `takenPorts`. */
+export function landedOnTaken (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, port: number, key: string): boolean {
+  return bindCheckOf(deps)?.(port, key) === true || listenedByOthers(listeners, key).has(port)
 }
 
 /**

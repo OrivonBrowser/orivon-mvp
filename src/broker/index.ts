@@ -36,6 +36,7 @@ import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
+import { bindCheckOf } from './capabilities/net-bind-grant.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
@@ -115,8 +116,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  // A port is held for another principal from the moment its integration declares it, which can be after a listener was opened there: that listener is ended, as one opened later is refused.
-  deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => deps.ownLoopbackPort?.(port, origin) === true) })
+  // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended, as one opened there later is refused. A declaration holds
+  // no port for a bind, so an integration installed or updated to declare one ends no listener.
+  deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
   const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
   /**
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave

@@ -9,10 +9,10 @@ import { bindTcpServer } from '../adapters/node-adapters.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
 import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 
-// A port an installed integration's declaration lists for its page's listeners is held for that integration, a listener as much as a connection or a
-// socket: any other principal that holds `tcp.listen` on a range with that port is refused it, so it cannot take the place of the listener main and the
-// integration's own page reach on that port. The ports around it, and the integration's own bind, are not affected. The refusal is the answer of a port
-// something else holds (`limit`, `EADDRINUSE`), never one that says a port is held for an integration.
+// A port an installed integration's declaration lists for its page's listeners is held against a connection (net-own-loopback-ports.test.ts) and against nothing a bind reads: until
+// something listens on it, any principal that holds `tcp.listen` on a range with that port may listen on it. Once a listener of another principal really runs on a port, every other
+// principal is refused it, as it is a port the loopback listeners Orivon runs hold. The refusal is the answer of a port something else holds (`limit`, `EADDRINUSE`), never one that says
+// a port is held for an integration.
 
 const NODE = 'integration:https://nodes.example#node'
 const SIBLING = 'integration:https://nodes.example#reader'
@@ -32,41 +32,70 @@ async function holders (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
   return broker
 }
 
-describe('a port an integration declares is listened on by that integration alone', () => {
-  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port, local or network, plain or secure, and opens no listener', async (_who, holder) => {
-    const listen = vi.fn(async () => okListenedServer())
+describe('a port an integration declares is free to listen on until something listens there', () => {
+  /** A listener lands on the first port of its ranges that the broker does not name taken, as the real adapters' bind loops do. */
+  const firstFree = (ranges: ReadonlyArray<{ lo: number, hi: number }>, taken?: (port: number) => boolean): number => {
+    for (const { lo, hi } of ranges) for (let port = lo; port <= hi; port += 1) if (taken?.(port) !== true) return port
+    throw new Error('no free port')
+  }
+
+  it.each([['a site', APP], ['another integration', PEER]])('opens a listener for %s on the declared port while nothing listens on it, local or network, plain or secure', async (_who, holder) => {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>, _signal: unknown, _scope: unknown, taken?: (port: number) => boolean) => okListenedServer({ localPort: firstFree(ranges, taken) }))
+    const listenSecure = vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>, _signal: unknown, _scope: unknown, _tls: unknown, taken?: (port: number) => boolean) => okListenedSecureServer({ localPort: firstFree(ranges, taken) }))
+    const broker = await holders({ listen, listenSecure })
+
+    for (const scope of ['local', 'network'] as const) {
+      const plain = await broker.net.listen(holder, { port: DECLARED, scope })
+      expect(plain.localPort).toBe(DECLARED)
+      await plain.close()
+      const secure = await broker.net.listenSecure(holder, { port: DECLARED, scope, ...TLS })
+      expect(secure.localPort).toBe(DECLARED)
+      await secure.close()
+    }
+    expect(listen).toHaveBeenCalledTimes(2)
+    expect(listenSecure).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port once the declaring integration listens on it, local or network, plain or secure, and opens no listener', async (_who, holder) => {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const listenSecure = vi.fn(async () => okListenedSecureServer())
     const broker = await holders({ listen: skippingTaken.listen(listen), listenSecure: skippingTaken.listenSecure(listenSecure) })
+    await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
+    expect(listen).toHaveBeenCalledTimes(1)
 
     for (const scope of ['local', 'network'] as const) {
       expect((await rejection(broker.net.listen(holder, { port: DECLARED, scope }))).code).toBe('limit')
       expect((await rejection(broker.net.listenSecure(holder, { port: DECLARED, scope, ...TLS }))).code).toBe('limit')
     }
-    expect(listen).not.toHaveBeenCalled()
+    expect(listen, 'the adapter was asked once, for the declaring integration').toHaveBeenCalledTimes(1)
     expect(listenSecure).not.toHaveBeenCalled()
   })
 
   it('serves the declaring integration its own port, and every caller the ports next to it and any free port', async () => {
     // A listener lands where its ranges start: on the declared port when that is the port named, on a free one when the call names none.
-    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>, _signal: unknown, _scope: unknown, taken?: (port: number) => boolean) => okListenedServer({ localPort: firstFree(ranges, taken) }))
     const broker = await holders({ listen })
 
     await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
-    for (const holder of [APP, NODE, PEER]) {
-      await broker.net.listen(holder, { port: DECLARED + 1, scope: 'local' })
+    for (const [index, holder] of [APP, NODE, PEER].entries()) {
+      await broker.net.listen(holder, { port: DECLARED + 1 + index, scope: 'local' })
       await broker.net.listen(holder, { port: 0, scope: 'local' })
     }
     expect(listen).toHaveBeenCalledTimes(7)
   })
 
-  it('serves the port to the other integrations of the declaring package (the same origin) as to the declaring one, and still refuses an integration of another origin', async () => {
+  it('refuses an integration of another origin the port while another integration of the declaring package listens on it, and gives it once that listener is closed', async () => {
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const broker = await holders({ listen: skippingTaken.listen(listen) })
 
-    await broker.net.listen(SIBLING, { port: DECLARED, scope: 'local' })
+    const sibling = await broker.net.listen(SIBLING, { port: DECLARED, scope: 'local' })
     expect(listen).toHaveBeenCalledTimes(1)
     expect((await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' }))).code).toBe('limit')
     expect(listen).toHaveBeenCalledTimes(1)
+
+    await sibling.close()
+    await broker.net.listen(PEER, { port: DECLARED, scope: 'local' })
+    expect(listen).toHaveBeenCalledTimes(2)
   })
 
   it('reads the held ports live: a port held after the call is refused from then on', async () => {
@@ -86,16 +115,18 @@ function landing (destroy = vi.fn()) {
   return vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>) => okListenedServer({ localPort: ranges.some((range) => range.lo <= DECLARED && DECLARED <= range.hi) ? DECLARED : ranges[0]!.lo, destroy }))
 }
 
-// Port 0 is any port in the granted ranges, picked at random, so a call that names no port can still land on the one an integration declares: the
-// listener is then closed and refused as a named held port is, and the declaring integration is given it.
-describe('a listener that asks for any port is not left on a port an integration declares', () => {
-  it.each([['a site', APP], ['another integration', PEER]])('closes %s\'s listener and refuses it, local or network, plain or secure', async (_who, holder) => {
+// Port 0 is any port in the granted ranges, picked at random, so a call that names no port can still land on a port another principal's listener holds, or one the loopback listeners
+// Orivon runs hold: the listener is then closed and refused as a named taken port is. A port an integration only declares holds nothing, so a listener that lands there is kept.
+describe('a listener that asks for any port is not left on a port that is taken', () => {
+  it.each([['a site', APP], ['another integration', PEER]])('closes %s\'s listener that landed on a port the declaring integration listens on and refuses it, local or network, plain or secure', async (_who, holder) => {
     for (const scope of ['local', 'network'] as const) {
       const destroy = vi.fn()
       const secureDestroy = vi.fn()
       const listen = landing(destroy)
       const listenSecure = vi.fn(async () => okListenedSecureServer({ localPort: DECLARED, destroy: secureDestroy }))
       const broker = await holders({ listen, listenSecure })
+      await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
+      destroy.mockClear()
 
       expect((await rejection(broker.net.listen(holder, { port: 0, scope }))).code).toBe('limit')
       expect((await rejection(broker.net.listenSecure(holder, { port: 0, scope, ...TLS }))).code).toBe('limit')
@@ -104,16 +135,31 @@ describe('a listener that asks for any port is not left on a port an integration
     }
   })
 
-  it('gives the declaring integration the port it declared, and opens nothing it must close', async () => {
-    const destroy = vi.fn()
-    const broker = await holders({ listen: landing(destroy) })
-    expect((await broker.net.listen(NODE, { port: 0, scope: 'local' })).localPort).toBe(DECLARED)
-    expect(destroy).not.toHaveBeenCalled()
+  it('keeps a listener that landed on a declared port nothing else listens on, for every caller', async () => {
+    for (const holder of [APP, PEER, NODE]) {
+      const destroy = vi.fn()
+      const broker = await holders({ listen: landing(destroy) })
+      expect((await broker.net.listen(holder, { port: 0, scope: 'local' })).localPort, holder).toBe(DECLARED)
+      expect(destroy).not.toHaveBeenCalled()
+    }
+  })
+
+  it('closes a listener that landed on a port Orivon listens on and refuses it, for every caller', async () => {
+    const OWN = 23_001
+    const own = ownLoopbackPortCheck({ verifier: () => new Set([OWN]), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: OWN, hi: OWN }], routeFront: () => false })
+    for (const holder of [APP, PEER, NODE]) {
+      const destroy = vi.fn()
+      const broker = await holders({ ownLoopbackPort: own, listen: vi.fn(async () => okListenedServer({ localPort: OWN, destroy })) })
+      expect((await rejection(broker.net.listen(holder, { port: 0, scope: 'local' }))).code, holder).toBe('limit')
+      expect(destroy).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('refuses a listener a host opens through its own route as it refuses one the broker opens', async () => {
     const destroy = vi.fn()
     const broker = await holders({ listen: landing(destroy) })
+    await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
+    destroy.mockClear()
     const host = broker.netOn({})
     expect((await rejection(host.listen(PEER, { port: 0, scope: 'local' }))).code).toBe('limit')
     expect(destroy).toHaveBeenCalledTimes(1)
@@ -137,10 +183,10 @@ describe('a listener that asks for any port is closed when the check of the port
   })
 })
 
-// A caller that holds a range can learn from a denied bind inside it only that the port is held, so a held port is answered as an operating system answers a port
+// A caller that holds a range can learn from a denied bind inside it only that the port is taken, so a port another principal's listener holds is answered as an operating system answers a port
 // something else listens on: the code, the words and the platform code of the real answer, which no refusal of a grant shares. A caller then cannot tell the
-// ports installed integrations declare from ports another program holds.
-describe('a refusal of a held port reads as a port in use', () => {
+// port an integration's page listens on from a port another program holds.
+describe('a refusal of a taken port reads as a port in use', () => {
   const OUTSIDE = 25_000
 
   /** What binding a port a real listener holds answers: the one shape a held port must have. */
@@ -160,11 +206,12 @@ describe('a refusal of a held port reads as a port in use', () => {
     }
   }
 
-  it('has the code, the words and the platform code of the answer a real program holding the port gets, named or landed on, plain or secure', async () => {
+  it('has the code, the words and the platform code of the answer a real program holding the port gets, for a port the declaring integration listens on, named or landed on, plain or secure', async () => {
     const real = await realAnswer()
     expect(real.tcp.code, 'a port a program holds is a limit').toBe('limit')
     expect(real.tcp.platformCode).toBe('EADDRINUSE')
     const broker = await holders({ listen: landing(), listenSecure: vi.fn(async () => okListenedSecureServer({ localPort: DECLARED })) })
+    await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
     const refusals = [
       await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' })),
       await rejection(broker.net.listen(PEER, { port: 0, scope: 'local' })),
@@ -250,24 +297,66 @@ describe('a port Orivon listens on itself is neither listened on nor dialled', (
   })
 })
 
-// A port becomes held when an integration is installed or updated to declare it, which can be after another principal opened a listener there: the
-// registry tells the broker, which ends every other principal's listener on a port that is now held for someone else.
-describe('a port that becomes held ends the listeners other principals already have on it', () => {
-  function declaring () {
+// A declaration an integration is installed or updated with holds no port for a bind, so it ends no listener another principal already has on a port it lists. A listener of Orivon's
+// own that comes up on a port a page listens on does: the registry tells the broker, which ends every other principal's listener on a port the loopback listeners Orivon runs hold.
+describe('what ends the listeners other principals already have on a port', () => {
+  function changing () {
     const declared: Array<{ principal: string, lo: number, hi: number }> = []
+    const fronts = new Set<number>()
     const subscribers = new Set<() => void>()
+    const tell = (): void => { for (const listener of [...subscribers]) listener() }
     return {
-      ownLoopbackPort: ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => declared, routeFront: () => false }),
+      ownLoopbackPort: ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => declared, routeFront: (port) => fronts.has(port) }),
       heldPortsChanged: (listener: () => void) => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
       declare: (principal: string, lo: number, hi = lo) => {
         declared.push({ principal, lo, hi })
-        for (const listener of [...subscribers]) listener()
+        tell()
+      },
+      openFront: (port: number) => {
+        fronts.add(port)
+        tell()
       }
     }
   }
 
-  it('ends the listeners of a site and of another integration on it, plain and secure, and keeps the declaring integration\'s own and every other port', async () => {
-    const world = declaring()
+  it('leaves the listeners of a site and of another integration open when an integration is installed with a declaration that lists their port, plain and secure', async () => {
+    const world = changing()
+    const opened: Array<{ port: number, destroy: ReturnType<typeof vi.fn> }> = []
+    const open = (port: number) => { const destroy = vi.fn(); opened.push({ port, destroy }); return destroy }
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy: open(ranges[0]!.lo) }))
+    const listenSecure = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedSecureServer({ localPort: ranges[0]!.lo, destroy: open(ranges[0]!.lo) }))
+    const broker = await holders({ listen, listenSecure, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
+
+    await broker.net.listen(APP, { port: DECLARED, scope: 'local' })
+    await broker.net.listenSecure(PEER, { port: DECLARED + 1, scope: 'local', ...TLS })
+    expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([0, 0])
+
+    world.declare(NODE, DECLARED, DECLARED + 1)
+
+    expect(opened.map((one) => one.destroy.mock.calls.length), 'nothing is ended: a declaration holds nothing for a bind').toEqual([0, 0])
+    expect(broker.app.listenedPortsSync()).toEqual(new Set([DECLARED, DECLARED + 1]))
+    // The declaring integration is then refused the port a page listens on, as a program holds it.
+    expect((await rejection(broker.net.listen(NODE, { port: DECLARED, scope: 'local' }))).code).toBe('limit')
+  })
+
+  it('leaves the listener of an integration of the declaring package and the one of an integration of another origin open', async () => {
+    const world = changing()
+    const kept = vi.fn()
+    const alsoKept = vi.fn()
+    const destroys = [kept, alsoKept]
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy: destroys.shift() ?? vi.fn() }))
+    const broker = await holders({ listen, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
+    await broker.net.listen(SIBLING, { port: DECLARED, scope: 'local' })
+    await broker.net.listen(PEER, { port: DECLARED + 1, scope: 'local' })
+
+    world.declare(NODE, DECLARED, DECLARED + 1)
+
+    expect(kept).not.toHaveBeenCalled()
+    expect(alsoKept).not.toHaveBeenCalled()
+  })
+
+  it('ends the listeners of a site and of another integration on a port a listener of Orivon\'s own comes up on, plain and secure, and keeps every other port', async () => {
+    const world = changing()
     const opened: Array<{ port: number, destroy: ReturnType<typeof vi.fn> }> = []
     const open = (port: number) => { const destroy = vi.fn(); opened.push({ port, destroy }); return destroy }
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy: open(ranges[0]!.lo) }))
@@ -275,43 +364,30 @@ describe('a port that becomes held ends the listeners other principals already h
     const broker = await holders({ listen, listenSecure, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
 
     const site = await broker.net.listen(APP, { port: DECLARED, scope: 'local' })
-    await broker.net.listenSecure(PEER, { port: DECLARED, scope: 'local', ...TLS })
-    await broker.net.listen(PEER, { port: DECLARED + 1, scope: 'local' })
-    await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
+    await broker.net.listenSecure(PEER, { port: DECLARED + 1, scope: 'local', ...TLS })
+    await broker.net.listen(PEER, { port: DECLARED + 2, scope: 'local' })
+    await broker.net.listen(NODE, { port: DECLARED + 3, scope: 'local' })
     expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([0, 0, 0, 0])
 
-    world.declare(NODE, DECLARED)
+    world.openFront(DECLARED)
+    world.openFront(DECLARED + 1)
+    world.openFront(DECLARED + 3)
 
-    expect(opened.map((one) => one.destroy.mock.calls.length), 'the site\'s and the other integration\'s listeners on the port are ended, nothing else').toEqual([1, 1, 0, 0])
+    expect(opened.map((one) => one.destroy.mock.calls.length), 'the listeners on a port Orivon listens on are ended, the integration\'s own among them, and nothing else').toEqual([1, 1, 0, 1])
     await expect(site.closed, 'the site learns its listener was refused').rejects.toMatchObject({ code: 'denied' })
-    // Ended once: another change of the declarations has nothing left to end.
-    world.declare(NODE, DECLARED + 100)
-    expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([1, 1, 0, 0])
-  })
-
-  it('keeps the listener of another integration of the declaring package, and ends the one of an integration of another origin', async () => {
-    const world = declaring()
-    const kept = vi.fn()
-    const ended = vi.fn()
-    const destroys = [kept, ended]
-    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy: destroys.shift() ?? vi.fn() }))
-    const broker = await holders({ listen, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
-    await broker.net.listen(SIBLING, { port: DECLARED, scope: 'local' })
-    await broker.net.listen(PEER, { port: DECLARED, scope: 'local' })
-
-    world.declare(NODE, DECLARED)
-
-    expect(kept).not.toHaveBeenCalled()
-    expect(ended).toHaveBeenCalledTimes(1)
+    // Ended once: another change has nothing left to end.
+    world.openFront(DECLARED + 100)
+    expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([1, 1, 0, 1])
   })
 
   it('ends nothing when a change holds no port a listener is on', async () => {
-    const world = declaring()
+    const world = changing()
     const destroy = vi.fn()
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy }))
     const broker = await holders({ listen, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
     await broker.net.listen(APP, { port: DECLARED + 1, scope: 'local' })
     world.declare(NODE, DECLARED)
+    world.openFront(DECLARED)
     expect(destroy).not.toHaveBeenCalled()
   })
 })

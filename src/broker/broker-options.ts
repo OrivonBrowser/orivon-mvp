@@ -26,11 +26,20 @@ export interface ClosedPort {
 }
 
 /**
- * Whether `caller` may not dial or bind `port` on this machine, read live at each ask. `snapshot`, when it has one, reads the held ports once and answers for each port from that
- * read: a bind that tries many ports asks it once per call, not once per port, and the broker's landing check stays the live read.
+ * What a bind reads of the own-loopback check: whether `caller` may not listen on, or bind, `port`, read live at each ask. It holds the listeners Orivon runs and the port kept closed, and a port
+ * an integration's declaration lists only while something really listens on it (`takenPorts`, which adds the broker's own record of listeners): a declaration holds nothing for a bind.
+ * `snapshot`, when it has one, reads the held ports once and answers for each port from that read: a bind that tries many ports asks it once per call, not once per port, and the broker's landing check stays the live read.
+ */
+export type BindHeldPort = ((port: number, caller: string) => boolean) & {
+  readonly snapshot?: (caller: string) => (port: number) => boolean
+}
+
+/**
+ * Whether `caller` may not dial `port` on this machine, read live at each ask: the check of a connection, a secure connection and a datagram. A bind reads `forBind` instead; with none, this
+ * check answers a bind too.
  */
 export type OwnLoopbackPort = ((port: number, caller: string) => boolean) & {
-  readonly snapshot?: (caller: string) => (port: number) => boolean
+  readonly forBind?: BindHeldPort
 }
 
 export interface CreateBrokerOptions extends RouteBrokerOptions {
@@ -44,12 +53,14 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /**
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
-   * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call.
+   * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A bind reads `forBind`: the
+   * listeners Orivon runs, and a declared port only once something listens on it.
    */
   readonly ownLoopbackPort?: OwnLoopbackPort
   /**
-   * Subscribes `listener` to the moment `ownLoopbackPort` may say yes where it said no: an integration installed or updated to declare a port. The broker then ends every listener another
-   * principal already has on a port that is held for someone else. Returns the unsubscribe. Without it a listener opened before its port was held stays open.
+   * Subscribes `listener` to the moment what a bind holds (`ownLoopbackPort`'s `forBind`) may say yes where it said no: a listener of Orivon's own, such as a route front, may now sit on a port
+   * a page already listens on. The broker then ends every listener a principal has on a port Orivon itself listens on. A declaration an integration adds ends nothing: it holds no port for a bind.
+   * Returns the unsubscribe. Without it a listener opened before its port was held stays open.
    */
   readonly heldPortsChanged?: (listener: () => void) => () => void
   /**
