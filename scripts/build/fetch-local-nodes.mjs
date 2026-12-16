@@ -14,7 +14,7 @@
  * local directory to copy from instead of the network (a build not yet published); every file is still checked.
  *
  * A gateway that no request reaches by its name (a network whose DNS sends the name elsewhere) is asked again at
- * the IPv4 address the verifier's DNS-over-HTTPS endpoints give it, with its certificate still checked for its name.
+ * the IPv4 address the shell's DNS-over-HTTPS endpoints give it, with its certificate still checked for its name.
  *
  * A request is dropped when no byte arrives for `STALL_MS`, so a dead gateway costs seconds and a slow one that keeps sending is
  * never cut off. The first file no gateway gives ends that node's fetch for this run, with one line saying how to provide the
@@ -37,6 +37,7 @@ const RESOURCES_DIR = join(here, '..', '..', 'resources')
 const PACKAGES_DIR = join(here, '..', '..', 'src', 'packages')
 export const NODE_FOLDER = /^[a-z0-9][a-z0-9-]*-(node|tunnel|client)$/
 const ENDPOINTS_FILE = join(here, '..', '..', 'src', 'main', 'verifier', 'endpoints.ts')
+const GATEWAYS_FILE = join(here, '..', '..', 'src', 'packages', 'ipfs', 'integration', 'declaration.ts')
 /** How long a request may go without a byte, before its answer and between the pieces of its body. */
 const STALL_MS = 20_000
 /** How long a node whose first fetch failed is left alone. */
@@ -60,15 +61,15 @@ export function notPublished(name) {
 
 const isNotPublished = (failure) => failure.includes('is not published yet (its manifest has no CID)')
 
-/** The IPFS gateways the verifier asks, read from the one place they are listed. */
-export function gatewaysFrom(endpointsSource) {
-  const list = /gateways:\s*\[([^\]]*)\]/.exec(endpointsSource)?.[1]
+/** The IPFS gateways the package asks for a file, read from the one place they are listed: the package's declaration. */
+export function gatewaysFrom(declarationSource) {
+  const list = /export const GATEWAYS\b[^=]*=\s*\[([^\]]*)\]/.exec(declarationSource)?.[1]
   const gateways = [...(list ?? '').matchAll(/'(https:\/\/[^']+)'/g)].map((match) => match[1])
-  if (gateways.length === 0) throw new Error('no gateways found in src/main/verifier/endpoints.ts')
+  if (gateways.length === 0) throw new Error('no gateways found in src/packages/ipfs/integration/declaration.ts')
   return gateways
 }
 
-/** The DNS-over-HTTPS endpoints the verifier asks, read from the one place they are listed. */
+/** The DNS-over-HTTPS endpoints the shell asks, read from the one place they are listed. */
 export function dohEndpointsFrom(endpointsSource) {
   const list = /dnsOverHttps:\s*\[([^\]]*)\]/.exec(endpointsSource)?.[1]
   const endpoints = [...(list ?? '').matchAll(/'(https:\/\/[^']+)'/g)].map((match) => match[1])
@@ -116,11 +117,10 @@ export async function fetchLocalNode({ directory, name = basename(directory), ma
     const held = await heldBack(directory, name, manifest.cid, now())
     if (held !== null) return [held]
   }
-  const source = gateways === undefined || dohEndpoints === undefined ? readFileSync(ENDPOINTS_FILE, 'utf8') : ''
-  const asked = [...(gateways ?? gatewaysFrom(source))]
+  const asked = [...(gateways ?? gatewaysFrom(readFileSync(GATEWAYS_FILE, 'utf8')))]
   const addresses = new Map()
   const addressOf = (host) => {
-    if (!addresses.has(host)) addresses.set(host, dohAddress(host, dohEndpoints ?? dohEndpointsFrom(source), fetchImpl))
+    if (!addresses.has(host)) addresses.set(host, dohAddress(host, dohEndpoints ?? dohEndpointsFrom(readFileSync(ENDPOINTS_FILE, 'utf8')), fetchImpl))
     return addresses.get(host)
   }
   await mkdir(directory, { recursive: true })

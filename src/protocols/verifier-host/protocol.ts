@@ -141,20 +141,11 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
-  readonly gateways: readonly string[]
   /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */
   readonly loadOrder?: readonly LoadRow[]
-  /** Which of `gateways` main found to have no proxy configured, as of this
-   * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
-   * fallback (`dns-fallback.ts`) reaches one of these directly only after
-   * Electron's own `net.fetch` fails it AND the system resolver disagrees
-   * with a DoH one; every other gateway, and every other kind of failure,
-   * still goes through `net.fetch` alone. Empty turns the fallback off
-   * entirely. */
-  readonly unproxiedGateways: readonly string[]
   /** Whether main found NO proxy configured for the default session, as of
-   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, like
-   * `unproxiedGateways` above, not re-checked until the host restarts. Only
+   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, not
+   * re-checked until the host restarts. Only
    * this makes `guardedCcipRequest` (`egress.ts`) dial the address it
    * already checked directly; a configured proxy must keep doing the
    * resolving, never be silently gone around for one kind of request (T20). */
@@ -184,11 +175,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * load names the tunnel, so the source's instance on it answers and its requests leave by that tunnel and no other. A row that reaches a node is asked apart (`tunnelSitesReadNodes`). Absent: false for every tunnel.
    */
   readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
-  /** w3name-style services asked for an IPNS record after the gateways. */
-  readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
-  /** Highest IPNS sequence seen per key, as decimal strings, from earlier runs. */
-  readonly ipnsSequences: Readonly<Record<string, string>>
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
   /**
@@ -359,7 +346,6 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
-  | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | SourceHeldNotice
   | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */

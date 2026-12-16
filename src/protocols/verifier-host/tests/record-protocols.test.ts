@@ -22,7 +22,7 @@ afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 const order = (http: 'on' | 'off') => setMode(withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways'), 'http', http)
 
 function config (fixtures: NonNullable<HostConfig['fixtures']>, overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, fixtures, loadOrder: order('on'), ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, ccipDirect: false, dnsOverHttps: [], fixtures, loadOrder: order('on'), ...overrides }
 }
 
 const html = (title: string): Response => new Response(`<h1>${title}</h1>`, { headers: { 'content-type': 'text/html', 'content-length': String(title.length + 9) } })

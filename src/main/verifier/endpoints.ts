@@ -1,10 +1,6 @@
-// The servers the verifier asks by default for what it reads itself, chosen by the ENS and IPFS spike (docs/planning/spike-results/ens-ipfs.md). Each is trusted for
-// availability only: every block and record from them is checked. The servers a light client asks are held by the light client's own package.
+// The servers the shell asks itself, for what it reads by name: DNS-over-HTTPS, for the records a DNS name publishes and for the lookups a routed node makes. Each is trusted for
+// availability only: every answer is checked by the reader that asked. What an integration asks is its own, declared in its package.
 
 export const DEFAULT_ENDPOINTS = {
-  // Asked in this order while all are healthy. trustless-gateway.link is last because it hangs rather than
-  // answers (provisional: it moves back up once it answers again).
-  gateways: ['https://ipfs.orbitor.dev', 'https://ipfs.filebase.io', 'https://trustless-gateway.link'],
-  ipnsNameServices: ['https://name.web3.storage'],
   dnsOverHttps: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve']
 } as const

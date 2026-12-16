@@ -1,19 +1,11 @@
-// What the verifier host is told about the network when it starts: which gateways and which CCIP-Read hosts have no proxy
-// in front of them (the only ones its direct routes may dial around a proxy), and, while the whole browser is on the tunnel,
-// the front it fetches through. Read once per start, so the host restarts when any of it changes.
+// What the verifier host is told about the network when it starts: whether no proxy applies to the hosts its direct routes dial (CCIP-Read hosts and a record's web server, the only ones
+// they may dial around a proxy), and, while the whole browser is on the tunnel, the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
 import type { RouteService } from '../route/route-service.js'
 import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
-
-/** Empty under the test seam: a hermetic run has no real gateways to check
- * a proxy against, and the fallback would only ever add noise there. */
-export async function unproxiedGatewaysFor (gateways: readonly string[], seamActive: boolean): Promise<string[]> {
-  if (seamActive) return []
-  return await unproxiedGateways(gateways, async (url) => await app.resolveProxy(url))
-}
 
 /**
  * Whether the default session has no proxy in front of it at all, checked
@@ -23,8 +15,8 @@ export async function unproxiedGatewaysFor (gateways: readonly string[], seamAct
  * check yet. Reuses `unproxiedGateways`'s own timeout and fail-closed
  * (proxied) direction -- a check that cannot answer must never make
  * `guardedCcipRequest` go around a proxy that is actually there. `false`
- * (treated as proxied) under the test seam, same reasoning as
- * `unproxiedGatewaysFor`.
+ * (treated as proxied) under the test seam: a hermetic run has no real
+ * host to check a proxy against.
  */
 export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
   if (seamActive) return false

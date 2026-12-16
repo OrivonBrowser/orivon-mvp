@@ -62,7 +62,7 @@ function deps (): HostDeps {
 }
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, ...overrides }
+  return { port: 0, ccipDirect: false, dnsOverHttps: ['https://dns.example/q'], ...overrides }
 }
 
 describe('the verifier host and the name paths', () => {
