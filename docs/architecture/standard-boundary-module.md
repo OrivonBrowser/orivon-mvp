@@ -562,22 +562,22 @@ that tunnel.
   same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
   never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
   not to. `feeHistory` is answered by the execution servers, unchecked, because the light client has no case for it.
-- **`ETHFS_0_1`** is answered by the EthFS node (`src/main/network-nodes/ethfs-node.ts`), which opens no connection and holds no key.
-  It reads the FileStore through `ETH_NET_0_1` and signs through `ETH_0_1`, as `internal:ethfs` for the site that asked, so the
-  person's order of Ethereum nodes and a site's tunnel apply. `readFile` checks every byte against the pointer that names it and
+- **`ETHFS_0_1`** is answered by the EthFS node of the package `orivon.ethfs` (`src/packages/ethfs/integration/node-row.ts`), a network node
+  that opens no connection and holds no key. It reads the FileStore through `ETH_NET_0_1_READONLY`, as the call it answers was handed that
+  code, and stores by handing the wallet a plan through the `plan` group of `ETH_0_1` (`ETH_0_1_PLAN`), so the person's order of Ethereum
+  nodes and a site's tunnel apply. `readFile` checks every byte against the pointer that names it and
   answers at most 4 MiB: a filename answers the file as its uploader stored it (base64 undone, gunzipped for `.gz`), a pointer or an
   `eth://` address answers the stored text, or the bytes of its base64 when asked. A name no file holds, a pointer that is not one and
   a chain without the FileStore (Hoodi) are `invalid`; a node that answers other bytes is `unavailable`. `uploadFile` and
-  `uploadFolder` plan everything first and answer the progress (`awaiting-confirmation`, with a step for each transaction, or `nothing-to-send` when
-  the chain holds it all). The record that answer describes then draws ONE sheet for the whole series, with the time a sheet has whatever the plan
-  took, and on Confirm signs exactly those transactions with `ETH_0_1.signTransactions` and sends them in the background, each after the one before
-  was mined (`sending`); a rejection leaves it `cancelled` and a wallet that cannot sign leaves it `failed`, with nothing sent. One account holds one
-  series at a time, from its sheet to its last transaction, because the series takes the account's next nonces: the node asks the wallet for the
-  address it signs from (`ETH_0_1.getAddresses`, the only other call it makes of the wallet; an Account that needs setup is told on the tab at that call)
-  and refuses another upload from it with `limit`. A cancel that finds a transaction handed to the node or sent leaves the upload `stopping`, with the
-  account still held, until that transaction is mined or its wait ends, and then `cancelled`.
-  `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
-  folder. An upload is held in memory: a quit loses the record, not what was sent.
+  `uploadFolder` plan everything first and hand the plan to the wallet, which draws ONE sheet for the whole plan on the tab that asked, naming the
+  integration beside the site, and answers once the person confirmed it. The call then answers the progress, with a step for each transaction
+  (`sending`), or `nothing-to-send` at once, with no sheet, when the chain holds it all. The wallet signs exactly the transactions the sheet showed and
+  sends them in the background, each after the one before was mined; a rejection or a closed sheet signs nothing, and the site is told that the upload
+  sent nothing (`unavailable`, with words that say so). One account holds one plan at a time, from its sheet to its last transaction, because a plan takes the
+  account's next nonces: the wallet refuses another from that address with `limit` before any sheet. A cancel that finds a transaction handed to the node or
+  sent leaves the upload `stopping`, with the account still held, until that transaction is mined or its wait ends, and then `cancelled`.
+  `uploadStatus` and `uploadCancel` answer to the caller and the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
+  folder. The state of an upload is the wallet's, in memory: a quit loses the record, not what was sent. The node keeps only the files each upload stores, in the page's own storage.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` reads the name's records as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
