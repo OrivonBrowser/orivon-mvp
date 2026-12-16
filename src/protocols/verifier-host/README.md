@@ -137,7 +137,7 @@ site that answers `MountedSite.hasNewer`, as it does one the gateway consent nam
 included, is served from the mount in hand, so the check itself never swaps a version under an open page. The entry is the one the host
 keeps for the partition and host and uses for `SITE_TTL_MS` (2 minutes), so in this build an open page's later requests can read the
 newer version once the entry is mounted again (after those 2 minutes, in the stale window or after a drop for room), and after a page
-load of the same site in another tab, which replaces the entry. The Swarm gatherer is the one that sets it ([`../../packages/swarm/library/README.md`](../../packages/swarm/library/README.md)); a protocol row's site sets it once a read of the row answers `newer` ([`serve/README.md`](serve/README.md)).
+load of the same site in another tab, which replaces the entry. The Swarm gatherer is the one that sets it ([`swarm/library/README.md`](../../packages/swarm/library/README.md)); a protocol row's site sets it once a read of the row answers `newer` ([`serve/README.md`](serve/README.md)).
 
 **A check of whether a name moved proves the name again.** What the host keeps for a page's requests (`SITE_TTL_MS`, then the stale window) cannot say whether
 the name moved, so a `mount` request that carries `latest` goes to `Sites.proveNow`, which re-proves the name under the choice the request carries (an
