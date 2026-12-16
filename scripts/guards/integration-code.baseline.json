@@ -38,7 +38,6 @@
     "src/broker/transport/control-methods.ts": 9,
     "src/broker/transport/dispatch/compat.ts": 19,
     "src/broker/transport/ipc.ts": 3,
-    "src/broker/transport/own-loopback-ports.ts": 1,
     "src/broker/transport/pay-validation.ts": 2,
     "src/broker/transport/use-validation.ts": 3,
     "src/contracts/capability-api.ts": 9,
