@@ -282,7 +282,7 @@ three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): the config names no endpoint of a node, a test
-build with no node fixture is given the gateways order (`effectiveLoadOrder`), and a build that names a fixture for the node reads the person's rows as they are. The node's reason for being off
+build where no node stands in (`localNodeStandsIn`) gets the gateways order (`effectiveLoadOrder`), and one where a node does reads the person's rows as is. The node's reason for being off
 names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. When the node cannot serve a page, the load fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node

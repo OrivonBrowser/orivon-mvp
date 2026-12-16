@@ -38,6 +38,9 @@ export const localNodeInputs: LocalNodeInputs = {
   holder: (principal, port) => inputs.holder?.(principal, port)
 }
 
+/** Whether any node known now has a stand-in: all the load order asks of one. */
+export const localNodeStandsIn = (): boolean => [...known.values()].some((entry) => entry.node.standsIn())
+
 /** Every node known now. */
 export const eachLocalNode = (): PageNode[] => [...known.values()].map((entry) => entry.node)
 

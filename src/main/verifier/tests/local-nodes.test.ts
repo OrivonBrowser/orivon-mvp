@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNodeChoicesFlipped, localNodeInputs, eachLocalNode, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
+import { addLocalNode, configureLocalNodes, followLocalNodes, lentEndpointNames, lentEndpointRows, localNodeChoicesFlipped, localNodeInputs, localNodeStandsIn, eachLocalNode, refreshLocalNodes, resetLocalNodes } from '../local-nodes.js'
 import { createPageNode, declaredNodeOf } from '../page-node.js'
 import type { EthTestSeam } from '../test-seam.js'
 
@@ -56,6 +56,19 @@ describe('the list of local nodes', () => {
     expect(lentEndpointRows(SEAM)).toEqual([{ label: 'A node, on this computer', urls: [] }])
     expect(lentEndpointNames(undefined)).toEqual({ 'http://127.0.0.1:24242': "Orivon's A node" })
     expect(lentEndpointNames(SEAM)).toEqual({})
+  })
+
+  it('says whether a test build stands a server in for any node known now, and nothing more of the stand-in', () => {
+    expect(localNodeStandsIn(), 'no node is known').toBe(false)
+    addLocalNode({ name: 'a', node: nodeOf() })
+    expect(localNodeStandsIn(), 'a node with none').toBe(false)
+    let named = false
+    addLocalNode({ name: 'b', node: createPageNode({ node: () => undefined, missing: 'not installed', standIn: () => named ? { endpoint: 'http://127.0.0.1:5555' } : undefined }) })
+    expect(localNodeStandsIn(), 'a stand-in not named yet').toBe(false)
+    named = true
+    expect(localNodeStandsIn(), 'one of the nodes has a stand-in').toBe(true)
+    resetLocalNodes()
+    expect(localNodeStandsIn(), 'forgotten with the nodes').toBe(false)
   })
 
   it('tells the followers of a node once, however often the same node is added', () => {

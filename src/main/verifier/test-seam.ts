@@ -1,4 +1,4 @@
-// Test builds only: the end-to-end suite's `.eth` fixture names
+// Test builds only: the end-to-end suite's fixture names
 // and DNS-over-HTTPS endpoints, read from the environment. Gated on the
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an
 // ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs
@@ -37,8 +37,6 @@ export type EthFixtures = Readonly<Record<string, string | Readonly<Record<strin
 export interface EthTestSeam {
   readonly fixtures: EthFixtures
   readonly dnsOverHttps: readonly string[] | undefined
-  /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one. The wait before a block it could not give is asked for again is the IPFS reader's own, lent to its page by the test launch (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, `src/packages/ipfs/integration/test-seam.ts`). */
-  readonly ipfsNode?: { readonly endpoint: string, readonly settleMs?: number }
   /** What the person's router says to every port an integration host asks it for (`orivonIntegration.router`), so a suite needs no router. Absent, `none`. */
   readonly routerMapping?: 'mapped' | 'none' | 'not-public'
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
@@ -88,22 +86,19 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   if (raw === undefined) return undefined
   const parsed: unknown = JSON.parse(raw)
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every(isFixtureEntry)) {
-    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth" or "name.og": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
+    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of a name, such as "name.eth", to an address, "<scheme>://...", or to an object of its records: { "contenthash": "<scheme>://...", "content.https": "https://..." }')
   }
-  const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const routerWord = env['ORIVON_TEST_ROUTER_MAPPING']
   const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
-  const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
-  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }) }
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
 }
 
 /**
  * The line a test build tells when it reads the rows an integration declares for public gateways as On although the person's order has them otherwise (`effectiveLoadOrder`): a build with no stand-in for
- * the IPFS node serves IPFS from the gateways it declares, so a read the person's order would stop at (a row on Ask) goes on through them. A log that holds it shows the override. No ordinary build tells it.
+ * a local node serves from the gateways those rows declare, so a read the person's order would stop at (a row on Ask) goes on through them. A log that holds it shows the override. No ordinary build tells it.
  */
-export const loadOrderOverrideLine = (rows: readonly string[]): string => `[test] the load order's gateways rows read as On (${rows.join(', ')}): this test build runs no IPFS node stand-in (ORIVON_TEST_IPFS_NODE)`
+export const loadOrderOverrideLine = (rows: readonly string[]): string => `[test] the load order's gateways rows read as On (${rows.join(', ')}): this test build names no stand-in for a local node`
 
 const toldOverrides = new Set<string>()
 /** Writes `line` to the app log the first time this run tells it: the host's order is asked for at every change of the registry, and the override is the same each time. */

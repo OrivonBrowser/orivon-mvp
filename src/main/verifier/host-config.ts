@@ -10,6 +10,7 @@ import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
+import { localNodeStandsIn } from './local-nodes.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { hostShell } from './shell-serves.js'
@@ -42,12 +43,12 @@ export interface HostConfigInputs {
 const declaredGateways = (row: LoadRow): boolean => row.id.includes('#') && row.id.endsWith('.gateways')
 
 /**
- * The order the host loads by: the person's, except that a test build with no stand-in for the node serves IPFS from its own endpoints, so a row an integration declares for public gateways is On in it,
- * whatever the person's order says: the build's fixture gateways are what it reads. A build that names a stand-in for the node (`ORIVON_TEST_IPFS_NODE`) reads IPFS from that node as the person's order
+ * The order the host loads by: the person's, except that a test build with no stand-in for a local node serves from the endpoints its fixtures give, so a row an integration declares for public gateways is On in it,
+ * whatever the person's order says: the build's fixture gateways are what it reads. A build in which a local node has a stand-in (`localNodeStandsIn`) reads from that node as the person's order
  * says, the gateways' row in the mode the order gives it (Ask in a fresh profile), so a second source, an offer or an Off row follows the rows as it does for a person. Every other row stays as it is.
  */
 export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined, tell: (line: string) => void = tellOverrideOnce): readonly LoadRow[] {
-  if (seam === undefined || seam.ipfsNode !== undefined) return rows
+  if (seam === undefined || localNodeStandsIn()) return rows
   // A test build says so in the app log when it reads a row the person's order does not have On as On, so a log shows why a read went through public gateways.
   const overridden = rows.filter((row) => declaredGateways(row) && row.mode !== 'on')
   if (overridden.length > 0) tell(loadOrderOverrideLine(overridden.map((row) => row.id)))
