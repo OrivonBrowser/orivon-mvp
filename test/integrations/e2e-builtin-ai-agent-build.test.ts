@@ -17,7 +17,8 @@ import { BUILD_PROMPT, buildScripts, failScripts, pathsOfFiles, refusedScripts, 
 import { ALL_TOOLS, cardsOf, lastCard, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import type { Card } from './builtin-agent-task-support.js'
 import { closeFiles, openFiles, pointsOf } from './builtin-agent-workspace-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { launchModelsWithNode } from './builtin-agent-codes-support.js'
+import { modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -77,7 +78,7 @@ it('[app:builtin-ai-agent-starts-a-site-from-a-template-and-builds-it-into-dist]
     let run: ModelRun | undefined
     const counter = await startCounter()
     try {
-      run = await launchModels()
+      run = await launchModelsWithNode()
       await stubNativeDialogs(run.app)
       const panel = await startAgent(run)
 

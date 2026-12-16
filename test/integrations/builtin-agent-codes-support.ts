@@ -10,6 +10,7 @@ import { scriptedModelBundle } from '../apps/integrations/scripted-model/site.mj
 import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
 import { storedSetting } from './ai-agent-support.js'
@@ -36,21 +37,40 @@ export interface CodesRun {
   readonly close: () => Promise<void>
 }
 
-/** The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. */
-export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env' | 'args'> & { readonly sites?: Record<string, Record<string, string>> } = {}): Promise<CodesRun> {
+/** The fixture node each rig's launches read from, so a launch on the same profile again (`rig`) reads from the node the first one did and the rig's end is the node's. */
+const nodesOf = new WeakMap<Rig, Node>()
+
+/**
+ * The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. The node is what answers the IPFS code in a launch: the browser's IPFS
+ * rows start off in a run unless a node stands in, so a launch without one has no integration answering `IPFS_0_2` and an agent is offered no tool of it. A launch on the same profile
+ * again takes the `rig` and `reuse` of the first, as `launchModels` does, and reads from the same node.
+ */
+export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env' | 'args' | 'reuse' | 'rig'> & { readonly sites?: Record<string, Record<string, string>> } = {}): Promise<CodesRun> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const { sites, ...launch } = options
-  const node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree, ...sites }, { features: 'add,pin' })
+  const kept = launch.rig === undefined ? undefined : nodesOf.get(launch.rig)
+  const node = kept ?? await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree, ...sites }, { features: 'add,pin' })
   let run: ModelRun | undefined
   try {
-    const rig = await startRig({ v1: tree, ...sites }, {})
-    run = await launchModels({ rig, ...launch, env: { ...launch.env, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
+    const rig = launch.rig ?? await startRig({ v1: tree, ...sites }, {})
+    if (launch.rig === undefined) {
+      nodesOf.set(rig, node)
+      const closeRig = rig.close
+      rig.close = async () => { await closeRig(); await node.close().catch(() => {}) }
+    }
+    run = await launchModels({ ...launch, rig, env: { ...launch.env, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
   } catch (error) {
-    await node.close()
+    if (kept === undefined) await node.close()
     throw error
   }
   const started = run
   return { run: started, node, docs: node.roots['docs'] ?? '', close: async () => { await started.close().catch(() => {}); await node.close().catch(() => {}) } }
+}
+
+/** `launchModels` with the fixture node in place (`launchWithNode`): what a spec that reads the tools an agent is offered launches, as the IPFS integration answers `IPFS_0_2` there. Closing the run closes the node. */
+export async function launchModelsWithNode (options: Pick<LaunchOptions, 'rig' | 'reuse' | 'scheme' | 'env' | 'args'> = {}): Promise<ModelRun> {
+  const launched = await launchWithNode(options)
+  return { ...launched.run, close: launched.close }
 }
 
 export const cidOf = async (bytes: Uint8Array): Promise<string> => CID.createV1(raw.code, await sha256.digest(bytes)).toString()
