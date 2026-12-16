@@ -18,7 +18,7 @@ import type { PinnedFile } from '../../protocols/local-node/protocol.js'
 export type { PinnedFile }
 
 export interface LocalNodeManifest {
-  /** The IPFS directory the files are fetched from. */
+  /** The content id of the directory the files are fetched from. */
   readonly cid: string
   /** The component's name: its glue is `<name>.js`. */
   readonly name: string

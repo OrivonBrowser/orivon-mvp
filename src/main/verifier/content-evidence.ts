@@ -26,7 +26,7 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
   return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
 }
 
-/** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
+/** The node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
 const unprovenNode = (provenance: SiteProvenance): string | undefined => unprovenFirstHop(provenance.pointers)
 
 /** Why the identity the source reported is not one the record allows, checked here as the host checked it (`../../standards/record-identity.ts`); undefined when it is. */
@@ -80,7 +80,7 @@ function readersCid (provenance: SiteProvenance, identity: string, check: Report
 }
 
 /**
- * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, the address of a contract an
+ * A CID, a DDOC hash tree that was checked, the identity (a form of the record's own type: `arw:`, `btmh:`, `btih:`) a source reported and the record allows, the address of a contract an
  * integration read, or only the web server the record named. A report the record does not allow is no evidence of anything.
  */
 export function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {

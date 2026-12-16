@@ -3,6 +3,9 @@
   "recordType": "magnet",
   "name": "Torrent",
   "textKey": "content.magnet",
+  "addressWords": {
+    "refusal": "a torrent record is an info-hash, bare or in a magnet link"
+  },
   "identifierForms": [
     {
       "prefix": "btmh",

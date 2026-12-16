@@ -4,6 +4,10 @@
   "name": "Swarm",
   "textKey": "content.bzz",
   "readerChecks": true,
+  "readsFromNodeOnly": true,
+  "addressWords": {
+    "refusal": "a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id"
+  },
   "identifierForms": [
     {
       "prefix": "cid",

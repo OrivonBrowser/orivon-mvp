@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import standard from '../../../standards/official/gnosis-net-0-1.json'
+import standard from '../../../../standards/official/gnosis-net-0-1.json'
 import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../chain-limits.js'
 
 interface Bound { readonly maxBytes?: number, readonly maxItems?: number }

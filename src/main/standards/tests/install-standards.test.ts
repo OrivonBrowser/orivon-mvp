@@ -11,6 +11,9 @@ import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { NETWORK_NODE_PROVIDERS } from '../../network-nodes/builtins.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import { markDashboardSession } from '../../newtab/dashboard-sessions.js'
@@ -20,7 +23,7 @@ import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import type { CodeProvider } from '../router-types.js'
 import { installStandards } from '../install-standards.js'
-import type { ConnectionRating } from '../connection-levels.js'
+import { RATER, type ConnectionRating } from '../connection-levels.js'
 import { createStandardsService } from '../standards-service.js'
 
 const SITE = 'https://bisq.eth'
@@ -120,6 +123,16 @@ describe('installing the standards', () => {
     expect(standards.connectionLevels.levelOf('builtin-ens')).toBe('not rated')
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toBe('not rated')
     expect(standards.connectionLevels.levelOf('builtin-swarm')).toBe('not rated')
+  })
+
+  it('gives no provider of this build a level of its own: what a row or a node of the build shows is rated by a score provider, never by Orivon', () => {
+    const { standards } = setup(undefined, undefined, false, false)
+    const ids = [...describeBuiltins({ modules: OFFICIAL_MODULES }).map((row) => row.provider ?? row.id), ...Object.values(NETWORK_NODE_PROVIDERS)]
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) {
+      const level = standards.connectionLevels.levelOf(id)
+      expect(level === 'not rated' ? level : level.by, id).not.toBe(RATER)
+    }
   })
 
   it('gives PAY_0_1 no provider of any kind: a payment is asked through pay.request alone, so use hands out no handle and a forged call reaches nothing', async () => {

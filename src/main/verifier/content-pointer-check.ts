@@ -1,5 +1,5 @@
 // Whether a value is a `ContentPointer` as a resolver hands it over: each kind has the fields and the spelling its loader reads. Content is held to its record type's own data: the type is one that
-// names content, and the identity is an identity in a fixed form of its type (what a form admits, a key's CID in the `ipfs` content form included, is the type's data, not this check's). A key is the
+// names content, and the identity is an identity in a fixed form of its type (what a form admits, a key written as a content id included, is the type's data, not this check's). A key is the
 // canonical key of a type that has keys, and a DNS name's type is one whose records may name a DNS name.
 
 import { MAX_POINTER_URL } from '../../protocols/verifier-host/protocol.js'

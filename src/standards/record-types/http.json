@@ -3,6 +3,9 @@
   "recordType": "http",
   "name": "HTTP",
   "textKey": "content.http",
+  "addressWords": {
+    "refusal": "a page reaches the web through its own network grants, never through a fetch by address"
+  },
   "identifierForms": [
     {
       "prefix": "sha256",

@@ -1,6 +1,6 @@
-// How long the host waits at each step, by the route its requests travel (../route-pace.ts). A mixnet opens a stream in
-// a few seconds and needs several round trips of about a second each before a first byte, so the step that waits on the
-// network (a name's proof) is stretched by how much slower the route is; on a direct connection it is what it was written as.
+// How long the host waits at each step, by the route its requests travel (../route-pace.ts). A route that opens a stream
+// in a few seconds and needs several round trips of about a second each before a first byte stretches the step that waits on the
+// network (a name's proof) by how much slower the route is; on a direct connection it is what it was written as.
 
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
