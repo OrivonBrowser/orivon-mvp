@@ -94,13 +94,6 @@ so whichever provider answers that code answers the node (the Helios package by 
 [`node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
 stops them all when the node goes. A node's thread waits on an import that has not answered (see the Swarm node's design notes), so each call is bounded.
 
-**A node's call for the chain has a size.** The Swarm node is a program that hostile peers can steer, so what it asks of the chain is bounded before a call is made of it.
-[`chain-limits.ts`](../../packages/swarm/node/chain-limits.ts), in the Swarm package, holds the figures, all *provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need
-less. The request text the node's import takes is at most 266,240 characters (the largest datum, 131,072 bytes, written in hexadecimal, and 4,096 for the rest of the request), which
-[`chain-import.ts`](../../packages/swarm/node/chain-import.ts) checks before it asks anything of the chain.
-[`chain-mapper.ts`](../../packages/swarm/node/chain-mapper.ts) refuses data over 131,072 bytes and a filter of more than 32
-addresses or 4 topics (the standard's bounds) before building the call.
-
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44 has without a flag. No other route is needed. The core modules
 compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles
