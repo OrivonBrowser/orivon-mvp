@@ -1027,11 +1027,11 @@ PT-S1-11b-1  A real IPFS_0_1.get through the live node, and the limit
 PT-S1-11b-2  The rebuilt node's add, pin and pins through the host
   Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
   Check:     against the rebuilt node, add answers a CID whose bytes read back equal, pin and pins agree, and the released node answers unavailable
-  Why here:  the fixture node answers the shapes this host expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
+  Why here:  the fixture node answers the shapes the node page expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
   Setup:     the released node, then the rebuilt node from the build that adds /orivon/add, /orivon/pin and /orivon/pins and advertises add,pin in x-orivon-node-features
   Steps:     1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
   Expected:  step 1 answers { ok: false, failure: 'unavailable' } and the node logs no /orivon request; step 2 answers the CID, then a pin with blocks and bytes, a list holding it, and an empty list after the unpin
-  Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one this host reads (fix code in ipfs-keep.ts or the node); unverifiable on the add means the node named other bytes
+  Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one the node page reads (fix code in `src/packages/ipfs/node/keep.ts` or the node); unverifiable on the add means the node named other bytes
   Evidence:  the replies and the node's log
   Status:    open
 

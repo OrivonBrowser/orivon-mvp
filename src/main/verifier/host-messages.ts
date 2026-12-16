@@ -179,7 +179,7 @@ export function creditsUnknownResolver (kind: HostRequest['kind'], value: unknow
 
 const CODE_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'not-found', 'limit'])
 
-/** Whether `value` is a reply to a read or a keep for a principal's code: a failure of a known kind, or a success `shaped` accepts. */
+/** Whether `value` is a reply to a read for a principal's code: a failure of a known kind, or a success `shaped` accepts. */
 function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) => boolean): boolean {
   if (!isRecord(value)) return false
   if (value['ok'] === false) return CODE_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE

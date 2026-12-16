@@ -35,7 +35,7 @@ function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (ori
   return { gate, request, requests }
 }
 
-/** Every read and keep made for a page at `origin`, and the partition and route each was sent with. */
+/** Every read made for a page at `origin`, and the partition and route each was sent with. */
 async function sentFor (origin: string, entries: Readonly<Record<string, Profile>>, choice: TabTunnelChoice | undefined): Promise<Array<{ kind: string, partition?: string, route?: string }>> {
   const { request, requests } = wired(entries, { choice: (shown) => shown === origin ? choice : undefined })
   await requests.verifierRecordFetch(APP, 'arw', 'A'.repeat(43), undefined, 10, 1_000, origin)
@@ -45,7 +45,7 @@ async function sentFor (origin: string, entries: Readonly<Record<string, Profile
 }
 
 describe('the reads made for a page in a tab that carries a tunnel choice', () => {
-  it('read and keep in the tunnel\'s partition and leave by its route, though the website\'s own entry is off', async () => {
+  it('read in the tunnel\'s partition and leave by its route, though the website\'s own entry is off', async () => {
     const sent = await sentFor(SITE, { [SITE]: 'direct' }, 'nym')
     expect(sent).toEqual([
       { kind: 'record-fetch', partition: `code:nym:${APP}`, route: 'nym' },
