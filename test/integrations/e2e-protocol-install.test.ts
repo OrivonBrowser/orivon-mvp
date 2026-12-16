@@ -115,7 +115,8 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       await choose.click()
       await waitQuestion(app)
       await answerQuestion(app, `Open with ${SHOWN_B}`)
-      check(`the second opens the scheme and the first is idle (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'idle'], [NAME_B, 'fixproto', 'on']]), 20_000))
+      // The one chosen takes the scheme's place in the person's order, so choosing another never moves the scheme behind a claim of its identity.
+      check(`the second opens the scheme in the first's place and the first is idle (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_B, 'fixproto', 'on'], [NAME_A, 'fixproto', 'idle']]), 20_000))
       check('the page shows the second as the default and offers Make default on the first', await waitFor(async () =>
         await page.locator('.irow', { hasText: NAME_B }).locator('.default-badge').isVisible().catch(() => false) &&
         await page.locator('.irow', { hasText: NAME_A }).getByRole('button', { name: `Make ${NAME_A} the default` }).isVisible().catch(() => false), 20_000))

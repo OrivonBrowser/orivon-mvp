@@ -65,6 +65,10 @@ export interface InstalledAccounts {
   readonly firstReadsEnd: () => Promise<void>
   /** Whether the first list of an Account that is on is being read now. */
   readonly firstReadsOnTheirWay: () => boolean
+  /** `firstReadsEnd` for the first reads of Accounts whose first read has never failed: one that failed once, in time or not, is not waited for again. Never rejects. */
+  readonly coldReadsEnd: () => Promise<void>
+  /** `firstReadsOnTheirWay` for an Account whose first read has never failed. */
+  readonly coldReadsOnTheirWay: () => boolean
 }
 
 interface Kept {
@@ -74,6 +78,10 @@ interface Kept {
   readonly firstRead: () => Promise<void>
   /** Whether the first read of the list is on its way. */
   readonly firstOnItsWay: () => boolean
+  /** `firstRead`, for a list whose first read has never failed. */
+  readonly coldRead: () => Promise<void>
+  /** `firstOnItsWay`, for a list whose first read has never failed. */
+  readonly coldOnItsWay: () => boolean
   /** The list of `provider` is read again at its next use. */
   readonly refresh: () => void
   /** A question began to follow: a first list that failed meanwhile is read again. */
@@ -85,7 +93,7 @@ interface Kept {
 }
 
 /** What `listed` gives for one Account. */
-interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead' | 'firstOnItsWay'> {
+interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead' | 'firstOnItsWay' | 'coldRead' | 'coldOnItsWay'> {
   readonly list: AccountProvider['accountList']
 }
 
@@ -112,6 +120,8 @@ const signatureOf = (list: readonly AccountSummary[]): string => list.map((summa
 function listed (provider: AccountProvider, now: () => number, changed: () => void, following: () => boolean, log: (line: string) => void): Listed {
   let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
   let failedAt: number | undefined
+  /** A first read of this list has failed: a question never waits for its first read again, since a host that hung or failed once would hold every question to its deadline. */
+  let failedBefore = false
   let pending: Promise<void> | undefined
   let rereads = 0
   /** The reads that ran to their deadline, which the router counts against the Account. */
@@ -154,6 +164,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
         failed = last === undefined
         if (last === undefined) {
           failedAt = now()
+          failedBefore = true
           if (ranOut(error)) missed += 1
           log(`its first list failed: ${reasonOf(error)}${!following() ? ', and is read when a question follows' : rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
         } else last = { at: now(), value: last.value }
@@ -183,6 +194,8 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
     list,
     firstRead: async () => { if (last === undefined) await pending },
     firstOnItsWay: () => last === undefined && pending !== undefined,
+    coldRead: async () => { if (last === undefined && !failedBefore) await pending },
+    coldOnItsWay: () => last === undefined && pending !== undefined && !failedBefore,
     refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } },
     watch: () => { if (last === undefined && failedAt !== undefined && pending === undefined) reread() },
     unwatch: rest,
@@ -278,6 +291,8 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
     settled: async () => { await Promise.allSettled(sources().map(async ({ provider }) => await provider.accountList())) },
     firstReadsEnd: async () => { sources(); await Promise.allSettled([...kept.values()].map(async (held) => await held.firstRead())) },
     firstReadsOnTheirWay: () => { sources(); return [...kept.values()].some((held) => held.firstOnItsWay()) },
+    coldReadsEnd: async () => { sources(); await Promise.allSettled([...kept.values()].map(async (held) => await held.coldRead())) },
+    coldReadsOnTheirWay: () => { sources(); return [...kept.values()].some((held) => held.coldOnItsWay()) },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)

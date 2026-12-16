@@ -14,7 +14,7 @@ import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../../../../test/support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { openWeb3site } from '../../../../test/support/web3sites-support.js'
-import { grantCode, openSite, runCode, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 import { GRANTS_NEW as GRANTS, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
@@ -77,9 +77,11 @@ async function show (site: AppServer): Promise<Page> {
   return shown.view
 }
 
-/** One call of the older code's handle from `site`. */
-async function call (site: AppServer, fn: string, args: unknown[]): Promise<StepOutcome> {
-  return (await runCode(site, await show(site), FEEDS, [{ fn, args }])).steps[0] as StepOutcome
+/** A feed made, or handed back, on the older code's handle from `site`: every creation is asked about at the gate, so its sheet is drawn each time and answered with Allow. */
+async function create (site: AppServer, label: string): Promise<StepOutcome> {
+  const made = await callGated(app, site, await show(site), FEEDS, 'feedCreate', [label], 'Allow')
+  expect(made.asked, `the creation of ${label} is asked about`).toBe(true)
+  return made.outcome
 }
 
 /** An update of a feed, the gate's sheet answered with Allow whether it is drawn or its yes is remembered. */
@@ -112,9 +114,9 @@ async function clearOnly (options: readonly string[]): Promise<void> {
 
 it('[app:swarm-code-feed-signed-by-the-browser] keeps every feed of a site through a Clear of what the browser kept about the sites: the same label answers the same feed, the next update goes to the next index, and the page\'s vault holds the same records', async () => {
   // Site A makes two feeds and writes the first, site B makes one and writes it.
-  made['a-main'] = feedOf(await call(siteA, 'feedCreate', ['main']))
-  made['a-blog'] = feedOf(await call(siteA, 'feedCreate', ['blog']))
-  made['b-main'] = feedOf(await call(siteB, 'feedCreate', ['main']))
+  made['a-main'] = feedOf(await create(siteA, 'main'))
+  made['a-blog'] = feedOf(await create(siteA, 'blog'))
+  made['b-main'] = feedOf(await create(siteB, 'main'))
   expect(await update(siteA, 'main', FIRST)).toEqual({ ok: true, value: { owner: made['a-main']?.owner, index: 0 } })
   expect(await update(siteB, 'main', FIRST)).toEqual({ ok: true, value: { owner: made['b-main']?.owner, index: 0 } })
   expect(new Set(Object.values(made).map((feed) => feed.owner)).size).toBe(3)
@@ -127,9 +129,9 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps every feed of a site throu
 
   // The page still holds what it held, and each site is handed its own feeds again: nothing is made anew, so no manifest is posted and no key changes.
   expect(await storage()).toEqual(before)
-  expect(await call(siteA, 'feedCreate', ['main'])).toEqual({ ok: true, value: made['a-main'] })
-  expect(await call(siteA, 'feedCreate', ['blog'])).toEqual({ ok: true, value: made['a-blog'] })
-  expect(await call(siteB, 'feedCreate', ['main'])).toEqual({ ok: true, value: made['b-main'] })
+  expect(await create(siteA, 'main')).toEqual({ ok: true, value: made['a-main'] })
+  expect(await create(siteA, 'blog')).toEqual({ ok: true, value: made['a-blog'] })
+  expect(await create(siteB, 'main')).toEqual({ ok: true, value: made['b-main'] })
   expect(node.posts('/feeds')).toHaveLength(manifests)
   // The next update of each goes to the index after the one written before the Clear, signed by the same key (the chunk verifies for the same owner), and nothing was asked of the network to find it.
   expect(await update(siteA, 'main', SECOND)).toEqual({ ok: true, value: { owner: made['a-main']?.owner, index: 1 } })
@@ -160,7 +162,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] drops the feeds of a site that i
   // The page was told the id the Delete ended and dropped what it kept under it: site A's two feeds and its count of writes go, site B's feed and count stay.
   expect(await waitFor(async () => (await storage()).feeds === 1, 30_000), JSON.stringify(await storage())).toBe(true)
   expect(await storage()).toMatchObject({ feeds: 1, counts: 1, unsealed: 0, sentToNode: 0 })
-  expect(await call(siteB, 'feedCreate', ['main'])).toEqual({ ok: true, value: made['b-main'] })
+  expect(await create(siteB, 'main')).toEqual({ ok: true, value: made['b-main'] })
   expect(await update(siteB, 'main', THIRD)).toEqual({ ok: true, value: { owner: made['b-main']?.owner, index: 2 } })
 
   // The same site registered and granted again is another site to the page: it holds no feed of the label it made before, and a feed it makes now has a key of its own.
@@ -170,7 +172,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] drops the feeds of a site that i
   const manifests = node.posts('/feeds').length
   const gone = await callGated(app, siteA, await show(siteA), FEEDS, 'feedUpdate', ['main', SECOND], 'Allow')
   expect(gone.outcome).toEqual({ ok: false, code: 'invalid' })
-  const renewed = feedOf(await call(siteA, 'feedCreate', ['main']))
+  const renewed = feedOf(await create(siteA, 'main'))
   expect(renewed.owner).not.toBe(made['a-main']?.owner)
   expect(renewed.topic).not.toBe(made['a-main']?.topic)
   expect(node.posts('/feeds')).toHaveLength(manifests + 1)

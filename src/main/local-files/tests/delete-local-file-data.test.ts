@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { appDataRoot, originHash } from '../../../broker/grants/origin-hash.js'
+import { appRootDirectoryName } from '../../../loader/index.js'
+import { rewritePinFormat } from '../../../loader/cache/pin-format.js'
 import { LocalFileApps, installLocalFileApps } from '../local-file-apps.js'
 import { deleteLocalFileData } from '../delete-local-file-data.js'
 
@@ -44,6 +46,21 @@ describe('deleteLocalFileData', () => {
     expect(await readdir(join(userData, 'app-data'))).toEqual([originHash(OTHER)])
     const record = new LocalFileApps(join(userData, 'local-file-apps.json'))
     expect(record.list()).toEqual([OTHER])
+  })
+
+  it('waits for the one-time rewrite of the stored pins before it removes the file\'s folder of records, so a pin it removed is not put back', async () => {
+    const folder = join(userData, 'apps', appRootDirectoryName(KEY))
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'pin.json'), JSON.stringify({ schema: 2 }))
+    let letGo: () => void = () => {}
+    const held = new Promise<void>((resolve) => { letGo = resolve })
+    const rewrite = rewritePinFormat({ apps: join(userData, 'apps'), now: () => 1, log: () => {}, afterStaging: async () => { await held } })
+    const deleted = deleteLocalFileData({ broker: brokerWith(), userDataPath: userData, clearPartition: async () => {} }, KEY)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(await readdir(folder), 'the folder is still there while the rewrite runs').toContain('pin.json')
+    letGo()
+    await Promise.all([rewrite, deleted])
+    await expect(readdir(folder)).rejects.toThrow()
   })
 
   it('goes on to the record when a folder or a session cannot be cleared, and says so', async () => {

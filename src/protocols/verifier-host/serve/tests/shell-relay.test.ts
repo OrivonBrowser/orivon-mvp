@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createServer, request } from 'node:http'
 import type { IncomingHttpHeaders, Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
+import { BACKGROUND_READ_HEADER, OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { FromHost, RelayRequest, RelayToHost } from '../../protocol.js'
 import { RELAY_IDLE_MS, ShellRelay } from '../shell-relay.js'
 
@@ -125,6 +125,14 @@ describe('which requests are handed to the shell', () => {
     void get(port, '/app.js', { headers: { [OWN_READ_HEADER]: `${TOKEN}x` } })
     await until(() => requests().length === 2, 'the near miss reached the shell')
     expect(lastRequest().headers.some(([name]) => name === OWN_READ_HEADER)).toBe(false)
+  })
+
+  it('does not pass on the mark of a read made for no tab, which only the verifier reads', async () => {
+    const { relay, lastRequest, requests } = harness()
+    const port = await start(relay)
+    void get(port, '/app.js', { headers: { [BACKGROUND_READ_HEADER]: '1' } })
+    await until(() => requests().length === 1, 'the page\'s read reached the shell')
+    expect(lastRequest().headers.some(([name]) => name === BACKGROUND_READ_HEADER)).toBe(false)
   })
 
   it('follows the set it was last given, and takes only default-port https origins from it', async () => {

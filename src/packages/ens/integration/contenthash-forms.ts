@@ -13,13 +13,11 @@ export type Setter = 'name' | 'node'
 /** The interface id of ENSv2's `IContenthashSetter`, which is the selector of its one function. */
 export const NAME_SETTER_ID = '0xc5d7badd'
 
-const ZERO_NODE = `0x${'00'.repeat(32)}` as Hex
 const abi = parseAbi([
   'function supportsInterface(bytes4 id) view returns (bool)',
   'function contenthash(bytes32 node) view returns (bytes)',
   'function setContenthash(bytes32 node, bytes hash)',
-  'function resolve(bytes name, bytes data) view returns (bytes)',
-  'function getRecordId(bytes32 node) view returns (uint256)'
+  'function resolve(bytes name, bytes data) view returns (bytes)'
 ])
 const nameSetterAbi = parseAbi(['function setContenthash(bytes name, bytes hash)'])
 
@@ -34,11 +32,11 @@ export function setContenthashCall (name: string, hash: Hex, setter: Setter = 'n
   return { node, data }
 }
 
-const call = (to: Address, functionName: 'supportsInterface' | 'getRecordId', args: readonly [Hex]): ChainCall => ({ to, data: encodeFunctionData({ abi, functionName, args } as never) })
+const call = (to: Address, args: readonly [Hex]): ChainCall => ({ to, data: encodeFunctionData({ abi, functionName: 'supportsInterface', args } as never) })
 
 /** The shape the resolver takes, and the reply that said so. A resolver that does not claim the interface, or does not answer, is the old shape. */
 export async function setterOf (read: ChainRead, resolver: Address): Promise<{ readonly setter: Setter, readonly reply: ChainReply }> {
-  const reply = await read(call(resolver, 'supportsInterface', [NAME_SETTER_ID]))
+  const reply = await read(call(resolver, [NAME_SETTER_ID]))
   try {
     return { setter: reply.kind === 'data' && decodeFunctionResult({ abi, functionName: 'supportsInterface', data: reply.data }) ? 'name' : 'node', reply }
   } catch {
@@ -62,27 +60,4 @@ export function contenthashIn (reply: ChainReply, setter: Setter): Hex | null {
   } catch {
     return null
   }
-}
-
-/**
- * What a write of `name` on a name-shaped resolver does to the records the name has. A name with no record of its own reads the resolver's
- * default record, and a write gives it a record of its own that holds the contenthash alone. `inherited`: the resolver says the name has none
- * and a default record exists; `unknown`: the resolver does not say; undefined: the name has a record of its own, or there is no default.
- */
-export async function recordsOf (read: ChainRead, resolver: Address, name: string): Promise<{ readonly records: 'inherited' | 'unknown' | undefined, readonly replies: readonly ChainReply[] }> {
-  const idOf = (reply: ChainReply): bigint | null => {
-    if (reply.kind !== 'data') return null
-    try {
-      return decodeFunctionResult({ abi, functionName: 'getRecordId', data: reply.data })
-    } catch {
-      return null
-    }
-  }
-  const own = await read(call(resolver, 'getRecordId', [namehash(name)]))
-  const ownId = idOf(own)
-  if (ownId === null) return { records: 'unknown', replies: [own] }
-  if (ownId > 0n) return { records: undefined, replies: [own] }
-  const fallback = await read(call(resolver, 'getRecordId', [ZERO_NODE]))
-  const fallbackId = idOf(fallback)
-  return { records: fallbackId === null ? 'unknown' : fallbackId > 0n ? 'inherited' : undefined, replies: [own, fallback] }
 }

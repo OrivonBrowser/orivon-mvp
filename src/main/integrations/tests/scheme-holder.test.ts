@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { Integration } from '../../../contracts/index.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
-import { AN_APP_ON_THIS_COMPUTER, heldSchemes, holderWords, readSystemApps, schemeHolder } from '../scheme-holder.js'
+import { setLinkChoice } from '../link-scheme-rows.js'
+import { AN_APP_ON_THIS_COMPUTER, heldSchemes, heldSchemesOfRow, holderWords, readSystemApps, schemeHolder } from '../scheme-holder.js'
 import type { SystemApps } from '../scheme-holder.js'
 import { OTHER_ORIGIN, installed, seeded } from './support.js'
 
@@ -49,6 +50,28 @@ describe('who opens the links of a scheme', () => {
     const apps: SystemApps = new Map([['otpauth', 'App'], ['tg', 'App']])
     expect(heldSchemes(seeded(askEachTimeRow('tg')), ['hidden', 'tg', 'otpauth'], apps)).toEqual(['tg', 'otpauth'])
     expect(heldSchemes(seeded(askEachTimeRow('zoommtg')), ['hidden', 'zoommtg', 'tg'], nobody)).toEqual(['zoommtg'])
+  })
+})
+
+describe('the schemes a protocol row waits to take, by who adds the row', () => {
+  const apps: SystemApps = new Map([['tg', 'Telegram Desktop'], ['otpauth', 'Authenticator']])
+
+  it('are every scheme someone opens the links of, for a row anyone adds', () => {
+    expect(heldSchemesOfRow([], ['hidden', 'tg', 'otpauth'], apps, false)).toEqual(['tg', 'otpauth'])
+    expect(heldSchemesOfRow(seeded(askEachTimeRow('zoommtg')), ['zoommtg', 'tg'], apps, false)).toEqual(['zoommtg', 'tg'])
+  })
+
+  it('leave out what the program of the system opens, for a row the build adds itself, so the row serves its scheme whatever the system does', () => {
+    expect(heldSchemesOfRow([], ['hidden', 'tg', 'otpauth'], apps, true)).toEqual([])
+    expect(heldSchemesOfRow([], ['tg'], new Map([['tg', AN_APP_ON_THIS_COMPUTER]]), true)).toEqual([])
+  })
+
+  it('still hold what the person chose in the browser, for a row the build adds itself: asking each time, an app, and the system\'s app', () => {
+    expect(heldSchemesOfRow(seeded(askEachTimeRow('tg')), ['tg', 'otpauth'], apps, true)).toEqual(['tg'])
+    expect(heldSchemesOfRow(withChosenApp(), ['tg', 'otpauth'], apps, true)).toEqual(['tg'])
+    const toSystem = setLinkChoice(seeded(askEachTimeRow('tg')), { scheme: 'tg', choice: 'system' })
+    expect(toSystem.ok).toBe(true)
+    expect(heldSchemesOfRow(toSystem.ok ? toSystem.entries : [], ['tg', 'otpauth'], nobody, true)).toEqual(['tg'])
   })
 })
 

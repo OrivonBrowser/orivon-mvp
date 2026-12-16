@@ -1,5 +1,4 @@
-// A change of a record made by the record page is signed on a sheet that names it: the browser reads the call as the resolver's declared call, whoever asks, and draws the page's own word on the name's
-// other records nowhere under the resolver's name.
+// A change of a record made by the record page is signed on a sheet that names it: the browser reads the call as the resolver's declared call, whoever asks.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import { describe, expect, it } from 'vitest'
@@ -30,10 +29,5 @@ describe('the sheet of a change the record page makes', () => {
   it('reads the call as the resolver\'s declared change of a record, though the resolver did not ask', () => {
     const start = calls().start({ payload, caller: PAGE, signer: SIGNER })
     expect(start).toMatchObject({ kind: 'candidate', candidate: { integrationId: ENS_DECLARATION.id, shape: 'set-record', signer: SIGNER } })
-  })
-
-  it('keeps the page\'s word on the other records from being drawn as the resolver\'s own', () => {
-    const start = calls().start({ payload, caller: PAGE, signer: SIGNER, otherRecords: 'set' })
-    expect(start?.kind === 'candidate' ? start.candidate.otherRecords : 'not a candidate').toBeUndefined()
   })
 })

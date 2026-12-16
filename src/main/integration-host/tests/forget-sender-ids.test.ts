@@ -17,6 +17,7 @@ function ended () {
   let listener: ((hosts: readonly string[]) => void) | undefined
   const ids: EndedIds = {
     owed: (host) => owed.get(host) ?? [],
+    hosts: () => [...owed].filter(([, held]) => held.length > 0).map(([host]) => host),
     settled: (host, received) => { owed.set(host, (owed.get(host) ?? []).filter((id) => !received.includes(id))) },
     onEnded: (next) => { listener = next }
   }
@@ -95,6 +96,24 @@ describe('the ids a Delete ended, with the stamps it retired', () => {
     const next = page()
     sender.attach(SWARM, next.send)
     expect(next.sent).toEqual([[[], undefined, ['id-a']]])
+  })
+
+  it('are counted as a host owed, by the count a report states, and no more once the page received them', () => {
+    const store = ended()
+    const sender = createForgetSender(undefined, undefined, undefined, store.ids)
+    // A host asleep that is owed an id and no stamp, and a second that is owed the same id and a stamp.
+    sender.handed(IPFS, 'stamp-a')
+    store.end(SWARM, ['id-a', 'id-b'])
+    expect(sender.owing()).toEqual({ hosts: 1, spaces: 0 })
+    store.end(IPFS, ['id-a'])
+    sender.retired(['stamp-a'])
+    expect(sender.owing()).toEqual({ hosts: 2, spaces: 1 })
+    const swarm = page()
+    sender.attach(SWARM, swarm.send)
+    expect(sender.owing()).toEqual({ hosts: 1, spaces: 1 })
+    expect(Object.keys(sender.owing())).toEqual(['hosts', 'spaces'])
+    sender.attach(IPFS, page().send)
+    expect(sender.owing()).toEqual({ hosts: 0, spaces: 0 })
   })
 
   it('are told only to the host that was owed them', () => {

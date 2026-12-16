@@ -65,7 +65,7 @@ function rig (options: { active?: string, kiosk?: boolean, chromeVisible?: boole
   }
   const ask = createAskQuestion({ windows: registry, kiosk: options.kiosk === true, native })
   const idShown = (): string => shown.at(-1)?.view?.['id'] as string
-  const press = (button: number, id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ id, button }) }
+  const press = (button: number, id = idShown(), extra: Record<string, unknown> = {}): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ id, button, ...extra }) }
   const drawn = (id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ type: 'drawn', id }) }
   const link = (id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ type: 'link', id }) }
   return {
@@ -421,7 +421,8 @@ describe('askQuestion', () => {
 
 describe('an asker that follows its question', () => {
   const PICK: QuestionSpec = { ...CONSENT, optionsLabel: 'Answered by', options: [{ id: 'main', message: 'Main account', selected: true }] }
-  const WITH_LATE: QuestionChange = { detail: undefined, facts: undefined, optionsLabel: 'Answered by', options: [{ id: 'main', message: 'Main account', selected: true }, { id: 'late', message: 'Savings' }] }
+  const WITH_LATE: QuestionChange = { detail: undefined, facts: undefined, optionsLabel: 'Answered by', options: [{ id: 'main', message: 'Main account', selected: true }, { id: 'late', message: 'Savings' }], checkboxLabel: undefined }
+  const SWITCH = 'Use a separate address for this site'
   type Apply = (change: QuestionChange) => boolean
 
   /** Asks `PICK` with an asker that is handed the way to change it, and hands that to the test. */
@@ -449,6 +450,26 @@ describe('an asker that follows its question', () => {
     r.press(0)
     expect(await answer).toEqual({ clicked: true, response: 0, checkboxChecked: false, option: 'main' })
     expect(taken.stopped).toBe(1)
+  })
+
+  it('draws the switch a change adds and answers with the person\'s tick on it; a later change that names none leaves it, and so does one that words it otherwise', async () => {
+    const r = rig()
+    const { taken, answer } = following(r)
+    await vi.advanceTimersByTimeAsync(0)
+    r.drawn()
+    await vi.advanceTimersByTimeAsync(GUARD_MS * 4)
+    expect(r.shown[0]?.view?.['checkboxLabel']).toBeUndefined()
+    expect(taken.apply?.({ ...WITH_LATE, checkboxLabel: SWITCH })).toBe(true)
+    const redrawn = (): { view: { checkboxLabel?: string } } => r.sent.filter((event) => (event as { type?: string }).type === 'redraw').at(-1) as { view: { checkboxLabel?: string } }
+    expect(redrawn().view.checkboxLabel).toBe(SWITCH)
+    expect(taken.apply?.(WITH_LATE)).toBe(true)
+    expect(redrawn().view.checkboxLabel, 'a switch the person may have ticked is never taken away').toBe(SWITCH)
+    expect(taken.apply?.({ ...WITH_LATE, checkboxLabel: 'Another words' })).toBe(true)
+    expect(redrawn().view.checkboxLabel).toBe(SWITCH)
+    r.drawn()
+    await vi.advanceTimersByTimeAsync(GUARD_MS)
+    r.press(0, r.idShown(), { checkbox: true })
+    expect(await answer).toEqual({ clicked: true, response: 0, checkboxChecked: true, option: 'main' })
   })
 
   it('draws a change that came in while the question waited for its tab as part of the question', async () => {

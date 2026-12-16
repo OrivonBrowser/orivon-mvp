@@ -66,7 +66,8 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
   let advertised: readonly string[]
   try {
-    await deps.link.ensure(signal)
+    // Asked afresh at each request: the request carries the principal's partition key, and a node's port that another listener took after main last said ready would hand it the key.
+    await deps.link.ensure(signal, { fresh: true })
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature: the shell reads the second as a node that announces nothing, never the first.

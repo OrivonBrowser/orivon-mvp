@@ -4,6 +4,7 @@ import type { Stamp } from '../../node-protocol/storage-plan.js'
 import type { NodeApi, PostedReference, UploadRequest } from '../node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE } from '../page-words.js'
 import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from '../own-node-page-words.js'
+import { NODE_WORDS } from '../own-node/words.js'
 import { Staging } from '../staged.js'
 import { createStagedUpload } from '../staged-upload.js'
 import type { StagedUploadDeps } from '../staged-upload.js'
@@ -172,6 +173,23 @@ describe('uploading through the node the person chose', () => {
     stage(staging, 'site', 'u2')
     await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.noStorage })
     expect(own).toHaveLength(0)
+  })
+
+  it('tells a token that could not be read as that, never as a node that did not answer, at the listing and at the upload, and sends nothing for the first', async () => {
+    const own: UploadRequest[] = []
+    const listing = ownNode(own)
+    Object.assign(listing.node, { stamps: async () => ({ ok: false as const, because: 'token-unread' as const }) })
+    const first = world({ chosen: () => ({ kind: 'own', handle: listing }) })
+    stage(first.staging)
+    await expect(first.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.tokenRead, unsent: true })
+    expect(own).toHaveLength(0)
+    const posting = ownNode(own)
+    Object.assign(posting.node, { upload: async () => ({ ok: false as const, because: 'token-unread' as const }) })
+    const second = world({ chosen: () => ({ kind: 'own', handle: posting }) })
+    stage(second.staging)
+    await expect(second.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.tokenRead })
+    expect(FAILED_WORDS['token-unread']).toBe(NODE_WORDS.tokenRead)
+    expect(NODE_WORDS.tokenRead).not.toBe(OWN_NODE_PAGE_WORDS.unreachable)
   })
 
   it('finishes an upload on the node it began on, though the person changes their choice while it runs', async () => {

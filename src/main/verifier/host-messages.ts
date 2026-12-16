@@ -150,6 +150,11 @@ function isServedVia (value: unknown): boolean {
   return isSiteSource(value) && isRecord(value) && (value['spelling'] === undefined || isShortString(value['spelling'], MAX_ADDRESS_SPELLING))
 }
 
+/** Whether a mount or provenance reply carries a `version` that is not the printable text a followed version is carried as: the field a log line names when it drops such a reply. Never the value. */
+export function refusesVersion (value: unknown): boolean {
+  return isRecord(value) && value['version'] !== undefined && !(typeof value['version'] === 'string' && VERSION_TEXT.test(value['version']))
+}
+
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
@@ -157,7 +162,7 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['nameRow'] === undefined || (typeof value['nameRow'] === 'string' && NAME_HANDLE_PATTERN.test(value['nameRow']))) &&
     (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
-    (value['version'] === undefined || (typeof value['version'] === 'string' && VERSION_TEXT.test(value['version']))) &&
+    !refusesVersion(value) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&
@@ -324,6 +329,9 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
 /** A call's lane is the one the protocol names, or none. */
 const isCallLane = (value: unknown): boolean => value === undefined || value === 'page'
 
+/** Whether a call is for a read made for no tab: the flag is a boolean when it is there. */
+const isCallBackground = (value: unknown): boolean => value === undefined || typeof value === 'boolean'
+
 /** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
@@ -338,7 +346,9 @@ function isCodeCall (message: Record<string, unknown>): boolean {
     message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]) && isCallRoute(message['route']) &&
     typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
     isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider']) &&
-    isProgressAsk(message['progress']) && isCallLane(message['lane'])
+    isProgressAsk(message['progress']) && isCallLane(message['lane']) && isCallBackground(message['background']) &&
+    // A call for a page the person asked to open is never one made for no tab: the pair would give a lookup a page's room and keep it out of the report's count.
+    !(message['lane'] === 'page' && message['background'] === true)
 }
 
 /**

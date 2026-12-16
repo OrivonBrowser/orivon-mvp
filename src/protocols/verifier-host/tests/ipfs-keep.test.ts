@@ -29,15 +29,19 @@ afterEach(async () => {
 })
 
 type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
+/** What main answers each ask for the node (`node-wanted`) with: the node's state now, which a spec changes to say another listener took its port. */
+interface NodeSays { state: 'ready' | 'failed', reason?: string }
 /** The node the spec started last, which `add` puts bytes in. */
 let currentNode: Gateway | undefined
 
 /** Answers a request to the node in place of the fixture, or lets it through by answering nothing. */
 type Intercept = (url: URL, init: RequestInit | undefined) => Promise<Response | undefined>
 
-async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept, hangOn?: string } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[], hung: AbortSignal[] }> {
+async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept, hangOn?: string } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[], hung: AbortSignal[], mainSays: NodeSays }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
+  const mainSays: NodeSays = { state: 'ready' }
+  let hosted: RunningHost | undefined
   currentNode = node
   const posted: FromHost[] = []
   /** The signals of the requests that hang: a request to a path that starts with `hangOn` never answers, and ends only when its caller gives up. */
@@ -54,7 +58,10 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const reader = ipfsWorld({ fetch: out as Fetch, node: node.url, gateways: ['https://a.gateway'], nameServices: [] }, ipfsOrder())
   const deps: HostDeps = {
     fetch: out,
-    post: reader.post((message) => { posted.push(message) }),
+    post: reader.post((message) => {
+      posted.push(message)
+      if (message.type === 'node-wanted' && options.notReady !== true) queueMicrotask(() => { hosted?.node({ type: 'node', node: 'ipfs-node', ...mainSays }) })
+    }),
     resolveHost: async () => ['93.184.216.34'],
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
@@ -68,8 +75,9 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const host = await startHost(base, deps)
   reader.attach(host)
   running.push(host)
+  hosted = host
   if (options.notReady !== true) host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-  return { host, node, posted, hung }
+  return { host, node, posted, hung, mainSays }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -125,6 +133,29 @@ describe('listing what the node keeps', () => {
     await keep(cid)
     expect(await pins(host)).toEqual({ ok: true, pins: [{ cid, blocks: 1, bytes: 7 }] })
     expect(await pins(host, OTHER)).toEqual({ ok: true, pins: [] })
+  })
+
+  it('asks main for the node again at each list and goes on only on the answer to that ask, so it sends no partition key to a node main has not just said is ready', async () => {
+    const { host, posted, mainSays } = await started({ features: 'add,pin' })
+    const asks = (): number => posted.filter((message) => message.type === 'node-wanted').length
+    expect(asks()).toBe(0)
+    expect((await pins(host)).ok).toBe(true)
+    expect(asks()).toBe(1)
+    expect((await pins(host)).ok).toBe(true)
+    expect(asks()).toBe(2)
+    mainSays.state = 'failed'
+    mainSays.reason = 'port 24451 is held by another program, so the IPFS node cannot take it'
+    const refused = failure(await pins(host))
+    expect(refused).toMatchObject({ failure: 'unavailable' })
+    expect(refused.reason).toContain('held by another program')
+  })
+
+  it('does not reach a node main says another listener holds the port of, though it was told ready before and the listener took the port since', async () => {
+    const { host, node, mainSays } = await started({ features: 'add,pin' })
+    mainSays.state = 'failed'
+    mainSays.reason = 'port 24451 is held by another program, so the IPFS node cannot take it'
+    expect(failure(await pins(host))).toMatchObject({ failure: 'unavailable' })
+    expect(node.requests, 'no request, so no partition key, reached the port').toEqual([])
   })
 
   it('refuses a partition that is a website\'s, and says a node without the pin feature cannot list', async () => {

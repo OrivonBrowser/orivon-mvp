@@ -28,6 +28,7 @@ interface HeliosSection {
   readonly logReads: { readonly ethereum: Counts, readonly gnosis: Counts }
   readonly ethereumServers: ServersStated
   readonly gnosisServers: ServersStated
+  readonly carry: string
 }
 
 let app: ElectronApplication
@@ -74,7 +75,9 @@ const heliosOf = (packages: Record<string, unknown>): HeliosSection => packages[
 it('[app:package-adds-its-own-section-to-the-bug-report] the Helios package counts the reads of logs its page answers, by chain and by how each ended, in a section of the report under its name, with nothing a page asked in it', async () => {
   const before = await reportNow('Before the reads of logs')
   expect(Object.keys(before.packages)).toEqual([...Object.keys(before.packages)].sort())
-  expect(Object.keys(heliosOf(before.packages))).toEqual(['logReads', 'ethereumServers', 'gnosisServers'])
+  expect(Object.keys(heliosOf(before.packages))).toEqual(['logReads', 'ethereumServers', 'gnosisServers', 'carry'])
+  // What became of an earlier version's switch of the light clients is one closed word: a fresh profile holds no earlier "off", so none.
+  expect(heliosOf(before.packages).carry).toBe('none')
   // The shape of each chain's servers is stated as closed words and counts: which kind of servers its client was started on (unknown until one starts), how many are the person's, the calls, the failures and the last failure's word.
   for (const chain of ['ethereumServers', 'gnosisServers'] as const) {
     const servers = heliosOf(before.packages)[chain]

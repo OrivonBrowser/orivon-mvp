@@ -7,6 +7,8 @@ import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
 export interface EndedIds {
   /** The ids `host` has still to be told, oldest first. */
   readonly owed: (host: string) => readonly string[]
+  /** The hosts that have still to be told an id: the ones `owed` answers with something, for the count the report states (never what they are owed). */
+  readonly hosts: () => readonly string[]
   /** `host`'s page received `ids`: they are owed to it no more. */
   readonly settled: (host: string, ids: readonly string[]) => void
   /** Sets who is asked, in the turn after a Delete, to tell the hosts that owe ids. */

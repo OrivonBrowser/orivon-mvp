@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { clearReportSections, packageSections } from '../../../../main/diagnostics/package-sections.js'
 import { clearHostOffers, hostOfferOf } from '../../../../main/integration-host/host-offer-hook.js'
 import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
@@ -15,6 +16,7 @@ const PRINCIPAL = integrationPrincipal(ORIGIN, HELIOS_DECLARATION_ID) as string
 
 afterEach(() => {
   clearHostOffers()
+  clearReportSections()
 })
 
 /** What core does at a start, in its order: the lend, then (the standards having installed) the switch. */
@@ -200,5 +202,52 @@ describe('the earlier switch', () => {
     const sets: string[] = []
     installHeliosPackage({ isPrivate: false, settings: { get: (key) => key === 'web3.lightClient' ? false : DEFAULTS[key], reset: () => {}, set: (key) => { sets.push(key) }, loaded: () => true, onChange: () => {} }, say: () => {}, refuse: () => {}, note: () => {}, rows: () => [ROW], switchOff: () => false })
     expect(sets).toEqual([])
+  })
+})
+
+/** The word the package's section of the bug report states for the carry of the earlier switch. */
+const carryWord = (): unknown => (packageSections()[HELIOS_PACKET.name] as { carry?: unknown } | undefined)?.carry
+
+describe('what the report says of the earlier switch', () => {
+  it('says none when no earlier "off" is known, and while the settings are not read, whatever an earlier start said', () => {
+    install({ 'web3.lightClient': false })
+    expect(carryWord()).toBe('carried')
+    install()
+    expect(carryWord()).toBe('none')
+    install({ 'web3.lightClient': false })
+    expect(carryWord()).toBe('carried')
+    install({ 'web3.lightClient': false }, false, [ROW], false)
+    expect(carryWord()).toBe('none')
+  })
+
+  it('says carried when the package\'s rows were switched off now, and when an earlier start carried the switch', () => {
+    install({ 'web3.lightClient': false })
+    expect(carryWord()).toBe('carried')
+    install({ 'web3.nodeLightClient': false, 'web3.lightClientCarried': true })
+    expect(carryWord()).toBe('carried')
+  })
+
+  it('says pending while the package has no row to switch off, so a person who switched the light client off and sees Helios run reads differently from one who never did', () => {
+    install({ 'web3.lightClient': false }, false, [{ ...ROW, origin: 'https://other.example' }, { ...ROW, builtIn: true }])
+    expect(carryWord()).toBe('pending')
+    install({ 'web3.lightClient': false }, false, [])
+    expect(carryWord()).toBe('pending')
+  })
+
+  it('says refused when the registry would not switch a row off, and the next start that carries it says carried', () => {
+    const values: Record<string, string | boolean> = { ...DEFAULTS, 'web3.lightClient': false }
+    const inputs = (switchOff: () => boolean): HeliosInputs => ({ isPrivate: false, settings: { get: (key) => values[key] as never, reset: () => {}, set: (key, value) => { values[key] = value }, loaded: () => true, onChange: () => {} }, say: () => {}, refuse: () => {}, note: () => {}, rows: () => [ROW], switchOff })
+    installHeliosPackage(inputs(() => false))
+    expect(carryWord()).toBe('refused')
+    expect(values['web3.lightClientCarried']).toBe(false)
+    installHeliosPackage(inputs(() => true))
+    expect(carryWord()).toBe('carried')
+    expect(values['web3.lightClientCarried']).toBe(true)
+  })
+
+  it('states one of four closed words and nothing a person or a row holds', () => {
+    install({ 'web3.lightClient': false })
+    expect(['none', 'pending', 'carried', 'refused']).toContain(carryWord())
+    expect(JSON.stringify(packageSections()[HELIOS_PACKET.name])).not.toMatch(/example|helios\.orivon|https/)
   })
 })

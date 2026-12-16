@@ -23,13 +23,18 @@ import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
+import { schemeAppsStated } from './scheme-apps-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
 import { confirmCallsStated } from './confirm-each-call-hook.js'
 import { forgetOwedStated } from './forget-owed-hook.js'
+import { pinCountsStated } from './pin-reading.js'
+import type { PinCounts } from './pin-reading.js'
 import type { ForgetOwedReading } from './forget-owed-hook.js'
 import type { ConfirmCallCounts } from './confirm-each-call-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
 import type { NameRouterReading } from './name-router-hook.js'
+import { pinFormatStated } from './pin-format-hook.js'
+import type { PinFormatReading } from './pin-format-hook.js'
 import type { NameLookups } from './name-lookup-hook.js'
 import { sendsStated } from './send-lookup-hook.js'
 import type { SendCounts } from './send-lookup-hook.js'
@@ -274,8 +279,14 @@ export interface DiagnosticsFacts {
     readonly nameLookups: NameLookups
     /** How the wallet's send form did in this run: lookups, typed addresses and rechecks by how each ended, counts only, never a name, an account or an answerer. */
     readonly walletSends: SendCounts
+    /** Where the one-time rewrite of the stored pins to the current form stands (`pin-format-hook.ts`): a state, tries, a closed word for why a try did not finish, and two counts of files. */
+    readonly pinFormat: PinFormatReading
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
+    /** For how many link schemes served by an installed integration the computer opens Orivon with their links, however it came to: a count, never which scheme or program. */
+    readonly systemSchemeApps: number
+    /** How many installed apps' pins follow the latest version their address's source found and how many are fixed to the content's own hash: two counts, never which app, address or content id. */
+    readonly installedPins: PinCounts
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -397,7 +408,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),

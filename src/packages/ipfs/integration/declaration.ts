@@ -1,14 +1,15 @@
 // How the package declares the IPFS reader: a `protocol` integration in the manifest of the package's bundle, declared as any site that serves an address scheme declares
-// itself. It serves `ipfs://` and `ipns://`, brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
+// itself. It serves `ipfs://` and `ipns://`, and `ipfskept://` for the copies of a kept folder a site opens (`kept-mount.ts`), brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
 // patterns. Imported by the build (which writes the manifest) and by the reader's page.
-import type { ProtocolIntegration } from '../../../contracts/index.js'
+import type { NameGateway, ProtocolIntegration } from '../../../contracts/index.js'
 import { IPFS_ICON, NODE_API_PORT, NODE_ENDPOINT } from '../node/declaration.js'
+import { KEPT_SCHEME } from './kept-address.js'
 
 export { NODE_ENDPOINT }
 
 export const IPFS_DECLARATION_ID = 'ipfs'
 export const IPFS_READER_NAME = 'IPFS'
-export const IPFS_SCHEMES = ['ipfs', 'ipns'] as const
+export const IPFS_SCHEMES = ['ipfs', 'ipns', KEPT_SCHEME] as const
 /** The record type its rows load: a record whose pointer names IPFS content, a DNSLink value or an IPNS name. */
 export const IPFS_RECORD = 'ipfs'
 
@@ -33,6 +34,9 @@ export const GATEWAY_PATTERNS: readonly string[] = GATEWAYS.map(patternOf)
 /** The lookup services the node may ask for who holds a site, by host name: `DELEGATED_ROUTERS` (`../node/config.ts`) names the addresses, and a unit holds the two lists together. */
 export const LOOKUP_SERVICE_HOSTS: readonly string[] = ['delegated-ipfs.dev', 'cid.contact']
 
+/** The web hosts any browser opens an address of each scheme at, as a subdomain per content address or key: the link a person copies is written with them (`ProtocolIntegration.gateways`). */
+export const LINK_GATEWAYS: readonly NameGateway[] = [{ host: 'ipfs.dweb.link', namespace: 'ipfs:' }, { host: 'ipns.dweb.link', namespace: 'ipns:' }]
+
 export const IPFS_DECLARATION: ProtocolIntegration = {
   type: 'protocol',
   id: IPFS_DECLARATION_ID,
@@ -47,6 +51,8 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
   // What a typed address's page reports of itself is held to the forms of the record type that names IPFS content: `cid:<the root>`.
   identity: IPFS_RECORD,
   loadingScreen: { title: 'Loading from IPFS', detail: 'Every block is checked against its content address before it is shown.' },
+  // Where a link copied from an address of each scheme points for a reader whose browser is not Orivon. Links only: Orivon opens nothing at these hosts and the reader reaches none of them.
+  gateways: LINK_GATEWAYS,
   loadRows: [
     {
       id: NODE_ROW,

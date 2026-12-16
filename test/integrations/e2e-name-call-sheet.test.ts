@@ -238,8 +238,8 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call th
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-0-1-sign-shows-an-integrations-word-on-a-names-other-records] draws the cautious words for the other records of a name when the call carries no word from the answering integration, as a row the browser wrote itself, outside the box of what the request says', async () => {
-  const sheet = await sheetAfter(rig(), 'declared-content-no-word', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
+it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the cautious words for the other records of a name that a site\'s call changes, as a row the browser wrote itself, outside the box of what the request says', async () => {
+  const sheet = await sheetAfter(rig(), 'declared-content-other-records', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
   expect(sheet.shellRows).toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
   expect(sheet.payloadRows.some((row) => row.startsWith('Other records: '))).toBe(false)
 }, QA_TEST_TIMEOUT_MS)

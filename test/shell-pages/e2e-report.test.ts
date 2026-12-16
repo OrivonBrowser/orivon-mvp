@@ -135,9 +135,16 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(startup.hooks.length).toBeGreaterThan(0)
     expect(startup.hooks.every((hook) => Number.isInteger(hook.ms) && ['beforeReady', 'afterReady', 'afterWindow'].includes(hook.phase))).toBe(true)
     // Nothing has asked the browser's side of the Swarm node: its key has not been asked for, and it has counted no call. The package says it in its own section, under the packages key.
-    expect((body['diagnostics'] as { packages: { swarm?: unknown } }).packages.swarm).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
+    // Beside them it states where the node's API port stands at the broker, in one word: nothing has asked for the node, so its page has not taken the port and no integration holds it (`not-held`).
+    const { apiPort: swarmApiPort, ...swarmSection } = (body['diagnostics'] as { packages: { swarm?: Record<string, unknown> } }).packages.swarm ?? {}
+    expect(swarmApiPort).toBe('not-held')
+    expect(swarmSection).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
+    // The one-time rewrite of the stored pins is done at the first start (nothing was stored in the earlier form), and the report states it as a state, tries, and three counts: no app, address or path.
+    expect((body['diagnostics'] as { browser: { pinFormat: unknown } }).browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 0, skipped: 0, earlierRead: 0 })
+    // Nothing has made Orivon the computer's app for the links of a scheme: the report states how many, as one number.
+    expect((body['diagnostics'] as { browser: { systemSchemeApps: unknown } }).browser.systemSchemeApps).toBe(0)
     // The choice of servers for a light client is the package's to state (`packages.helios`): the settings block holds no copy of it, and the browser states no count of servers of their own.
     const browserBlock = (body['diagnostics'] as { browser: { settings: Record<string, unknown> } }).browser
     expect(browserBlock).not.toHaveProperty('ownServers')
@@ -152,6 +159,10 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
     expect(counted.browser.confirmCalls).toEqual([])
     expect(counted.integrationHosts.owes).toEqual({ hosts: 0, spaces: 0 })
+    // The installed apps' pins are counted as followed and fixed, with how many apps a report left unread: three whole numbers, and nothing that names an app, an address or a content id.
+    const pins = (body['diagnostics'] as { browser: { installedPins: Record<string, unknown> } }).browser.installedPins
+    expect(Object.keys(pins)).toEqual(['followed', 'fixed', 'unread'])
+    expect(Object.values(pins).every((count) => Number.isSafeInteger(count) && (count as number) >= 0)).toBe(true)
     // The hosted roads are the two that carry a key or a token: the models and the plan's sign-in.
     expect(Object.keys(counted.hostedRoads as object)).toEqual(['models', 'sign-in'])
     // The packages add their own sections under one key, by package name: every value is a count, a switch or a fixed word, and nothing a site asked is in them.

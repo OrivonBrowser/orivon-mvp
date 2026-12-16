@@ -3,6 +3,7 @@
 // over the tab lookup TabManager gives them, so none of it holds tab state.
 import type { WebContents } from 'electron'
 import { typedAddress } from '../browsing/typed-address.js'
+import { pendingOf } from './signals/pending-address.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
@@ -52,19 +53,27 @@ export function navigateTab (env: NavigationEnv, id: string, rawInput: string): 
   // `view-source:` followed by anything but a web address is an ordinary search, as before.
   const source = viewSourceTarget(rawInput)
   if (source !== null && env.viewSource(source)) return
-  const target = resolveTarget(env, rawInput)
+  const { target, search } = resolveTarget(env, rawInput)
+  // A search the person typed shows its address from now on: the page of a name can wait seconds for the name's proof, and the bar
+  // keeps no earlier address meanwhile. Only text read as a search; a typed address, a link and a page's own navigation never do.
+  if (search && pendingOf(target) !== undefined) record.typedSearch = target
+  else delete record.typedSearch
+
   if (repartitionForTarget(id, record, target)) return
 
   const contents = record.view.webContents
   // A page that asks "Leave this page?" and is stayed on rejects the load as aborted: that is the answer, not a failure.
   // orivon:floating-ok -- `load` swallows every loadURL rejection
-  startNavigation(contents, () => { void load(contents, target) })
+  startNavigation(contents, () => { void load(contents, record, target) })
 }
 
-async function load (contents: WebContents, target: string): Promise<void> {
+async function load (contents: WebContents, record: TabRecord, target: string): Promise<void> {
   try {
     await contents.loadURL(target)
-  } catch { /* aborted by the page's own question, or failed: either is shown by the tab itself */ }
+  } catch {
+    // Aborted by the page's own question, or failed: either is shown by the tab itself, and a search that never began shows no address.
+    if (record.typedSearch === target) delete record.typedSearch
+  }
 }
 
 /** Back in the view's own list, or past its first page into the tab's outer history (load-in-tab.ts's `stepOutOfView`). */
@@ -112,7 +121,7 @@ export function reloadTab (env: NavigationEnv, id: string): void {
 
 /** Rejected omnibox input (a dangerous scheme, or empty) never reaches `loadURL` -- it falls back
  * to a plain blank page, never the dashboard (BLANK_URL's own doc), so a bad paste is visible and safe. */
-function resolveTarget (env: NavigationEnv, rawInput: string): string {
+function resolveTarget (env: NavigationEnv, rawInput: string): { readonly target: string, readonly search: boolean } {
   const result = typedAddress(rawInput, env.searchUrl, env.gatewayTarget)
-  return result.kind === 'reject' ? BLANK_URL : result.url
+  return result.kind === 'reject' ? { target: BLANK_URL, search: false } : { target: result.url, search: result.kind === 'search' }
 }

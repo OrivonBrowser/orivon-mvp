@@ -105,6 +105,43 @@ describe('the Accounts the person installed', () => {
     expect(failing.accounts.firstReadsOnTheirWay()).toBe(false)
   })
 
+  it('waits for the first list of an Account that never failed, and for none that failed once, a read made again included', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const reads = new Map<string, number>()
+    const { accounts, rows, advance } = setup([row('a')], async (principal) => {
+      const count = (reads.get(principal) ?? 0) + 1
+      reads.set(principal, count)
+      if (principal.endsWith('#a') && count === 1) throw new Error('the host is gone')
+      return await slow
+    })
+    await accounts.sources()[0]?.provider.accountList()
+    expect(accounts.coldReadsOnTheirWay(), 'it failed').toBe(false)
+
+    advance(LIST_TTL_MS)
+    const again = accounts.sources()[0]?.provider.accountList()
+    expect(accounts.firstReadsOnTheirWay(), 'the read made again is on its way').toBe(true)
+    expect(accounts.coldReadsOnTheirWay(), 'but the Account failed once').toBe(false)
+    await expect(accounts.coldReadsEnd()).resolves.toBeUndefined()
+    let waited = false
+    void accounts.firstReadsEnd().then(() => { waited = true })
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    expect(await again).toEqual([])
+    expect(waited, 'the router\'s wait still holds for it').toBe(false)
+
+    rows.push(row('b'))
+    void accounts.sources()[1]?.provider.accountList()
+    expect(accounts.coldReadsOnTheirWay(), 'an Account never read is waited for').toBe(true)
+    let done = false
+    void accounts.coldReadsEnd().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(done).toBe(false)
+    release(summary)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(done).toBe(true)
+    expect(accounts.coldReadsOnTheirWay()).toBe(false)
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider

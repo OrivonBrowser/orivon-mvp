@@ -395,7 +395,8 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
   })
 
   it('records a Swarm reference as the content a name led to', () => {
-    expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true })?.content).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true })
+    // A pin of schema 1 cannot say whether a Swarm address is a feed's, so it reads as the weaker claim: followed content. A pin of schema 2 says what its install found, and none is none.
+    expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true })?.content).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, ...(schema === 1 ? { followed: true } : {}) })
   })
 
   it('may omit the block, as a test fixture name does', () => {
@@ -449,6 +450,21 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
     expect(read(content)?.content).not.toHaveProperty('followed')
   })
 
+  it('keeps the version a followed pin was read at, only beside the mark, only in schema 2, and only as printable text of the length an identity has', () => {
+    const version = `bah5acgza${'b'.repeat(52)}`
+    const followed = { ...content, followed: true, version }
+    if (schema === 1) {
+      expect(read(followed)).toBeNull()
+      // A version with no mark in the file is no pin, whatever the type of the content reads as.
+      expect(read({ ...content, version })).toBeNull()
+      expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true, version })).toBeNull()
+    } else {
+      expect(read(followed)?.content).toEqual({ ...held, block: 20_000_000, pointersVerified: true, followed: true, version })
+      expect(read({ ...content, followed: true })?.content).not.toHaveProperty('version')
+      for (const bad of [{ ...content, version }, { ...followed, version: '' }, { ...followed, version: 7 }, { ...followed, version: null }, { ...followed, version: 'two words' }, { ...followed, version: 'a\u202eb' }, { ...followed, version: 'v'.repeat(129) }]) expect(read(bad), JSON.stringify(bad)).toBeNull()
+    }
+  })
+
   it('reads a pin whose resolver records no row, which no reader can tie to a row of the browser', () => {
     const rowless = { ...content, resolver: { provider: 'Names', proven: true } }
     expect(read(rowless)?.content).toMatchObject({ resolver: { provider: 'Names', proven: true } })
@@ -478,7 +494,7 @@ describe.each(SCHEMES)('the content address of a bundle fetched by the address o
 
   it('keeps the text record a name was installed from, and reads an older pin as the owner\'s contenthash', () => {
     expect(read({ ...content, ...record('ipfs') })?.content).toEqual({ ...held, block: 20_000_000, pointersVerified: true, record: 'ipfs' })
-    expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true, ...record('bzz') })?.content).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'bzz' })
+    expect(read({ ...named(SWARM_CID, 'content', 'bzz'), pointersVerified: true, ...record('bzz') })?.content).toEqual({ identity: `cid:${SWARM_CID}`, type: 'bzz', via: 'content', pointersVerified: true, record: 'bzz', ...(schema === 1 ? { followed: true } : {}) })
     expect(read(content)?.content).not.toHaveProperty('record')
   })
 
@@ -507,6 +523,14 @@ describe('a pin of schema 1: read as it always was, in the shape every pin is he
     expect(read({ ...base, via: 'ipns-key' })?.content).toMatchObject({ type: 'ipfs', via: 'key' })
     expect(read({ ...base, via: 'dnslink' })?.content).toMatchObject({ type: 'ipfs', via: 'dnslink' })
     expect(read({ cid: SWARM_CID, via: 'swarm', pointersVerified: true })?.content).toMatchObject({ type: 'bzz', via: 'content' })
+  })
+
+  it('reads the word for a Swarm address as followed content and no other word: nothing says whether it is a feed\'s, and the weaker claim is the one that never says "fixed" for content that may move', () => {
+    expect(read({ cid: SWARM_CID, via: 'swarm', pointersVerified: true })?.content).toMatchObject({ type: 'bzz', followed: true })
+    expect(read({ cid: SWARM_CID, via: 'swarm', record: 'bzz', pointersVerified: true })?.content).toMatchObject({ followed: true })
+    for (const via of ['ipfs', 'ipns-key', 'dnslink']) expect(read({ ...base, via })?.content, via).not.toHaveProperty('followed')
+    // The word a pin of schema 1 already holds is no field of its own there.
+    expect(read({ cid: SWARM_CID, via: 'swarm', pointersVerified: true, followed: true })).toBeNull()
   })
 
   it('is held as a record of schema 1, so only fromBundleTree makes one to write', () => {

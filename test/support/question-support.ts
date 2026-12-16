@@ -3,7 +3,7 @@
 // after the guard that keeps a stray click or key from landing on it.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import type { QuestionResult, QuestionSpec } from '../../src/main/shell/question/question-spec.js'
+import type { QuestionChange, QuestionResult, QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import { delay, popoverShown, waitFor } from './smoke-helpers.mjs'
 
 type App = ElectronApplication
@@ -326,13 +326,13 @@ export function answerEveryQuestion (app: App): { seen: QuestionText[], stop: ()
   return { seen, stop: () => { stopped = true } }
 }
 
-/** Puts any question to the person in the tab in front, through the e2e build's test hook (`src/main/shell/question/question-test-hook.ts`); the panel is then driven as a person drives it. */
-export async function askDevQuestion (app: App, spec: QuestionSpec): Promise<void> {
+/** Puts any question to the person in the tab in front, through the e2e build's test hook (`src/main/shell/question/question-test-hook.ts`); the panel is then driven as a person drives it. `change` is applied to the open question once the panel has drawn it. */
+export async function askDevQuestion (app: App, spec: QuestionSpec, change?: QuestionChange): Promise<void> {
   const asked = await app.evaluate((_electron, wanted) => {
-    const hook = (globalThis as unknown as { __orivonDevAskQuestion?: { ask: (spec: unknown) => void } }).__orivonDevAskQuestion
-    hook?.ask(wanted)
+    const hook = (globalThis as unknown as { __orivonDevAskQuestion?: { ask: (spec: unknown, change?: unknown) => void } }).__orivonDevAskQuestion
+    hook?.ask(wanted.spec, wanted.change)
     return hook !== undefined
-  }, spec)
+  }, { spec, change })
   expect(asked, 'the e2e build has the question test hook').toBe(true)
 }
 

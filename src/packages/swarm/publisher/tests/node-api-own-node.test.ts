@@ -104,6 +104,26 @@ describe('a feed manifest on a node the person named is read back', () => {
   })
 })
 
+describe('a node whose token could not be read', () => {
+  /** What the node's own fetch throws when the token could not be read: the request is not made. */
+  const unread = Object.assign(new Error('the token of the node could not be read just now'), { name: 'TokenUnread' })
+  const unreached = createNodeApi({ endpoint: () => 'http://192.168.1.20:1633', fetch: async () => { throw unread } })
+
+  it('is told so on every request, and is not a node that did not answer', async () => {
+    expect(await unreached.stamps(signal)).toEqual({ ok: false, because: 'token-unread' })
+    expect(await unreached.upload(bare)).toEqual({ ok: false, because: 'token-unread' })
+    expect(await unreached.feedManifest(OWNER, TOPIC, BATCH, signal)).toEqual({ ok: false, because: 'token-unread' })
+    expect(await unreached.postUpdate(signFeedUpdate(KEY, TOPIC, 0n, 1_700_000_000, REFERENCE), BATCH, signal)).toEqual({ ok: false, because: 'token-unread' })
+  })
+
+  it('leaves a request that failed for another reason as unreachable', async () => {
+    const down = createNodeApi({ endpoint: () => 'http://192.168.1.20:1633', fetch: async () => { throw new Error('connection refused') } })
+    expect(await down.stamps(signal)).toEqual({ ok: false })
+    expect(await down.upload(bare)).toEqual({ ok: false, because: 'unreachable' })
+    expect(await down.feedManifest(OWNER, TOPIC, BATCH, signal)).toEqual({ ok: false, because: 'unreachable' })
+  })
+})
+
 describe('a node that wants a token', () => {
   const plain = createNodeApi({ endpoint: () => 'http://192.168.1.20:1633', fetch: async () => new Response('{"message":"unauthorized"}', { status: 401 }) })
   const forbidden = createNodeApi({ endpoint: () => 'http://192.168.1.20:1633', fetch: async () => new Response('{}', { status: 403 }) })

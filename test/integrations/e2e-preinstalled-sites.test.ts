@@ -5,7 +5,8 @@
 // A package the build carries is listed as a packet (the variable's `packets`): it is in the registry when the first window is drawn, holds its `orivon.<name>`
 // package name for the origin its listing gives, is off in a private window as an added copy is, and stays removed across a restart until it is added again from its
 // site. One case lists the sites the build itself carries (`list`), whatever they are, and the last the packets it carries, whatever they are: each is in the registry
-// before the first window is drawn, holds its package name, and is off in a private window.
+// before the first window is drawn, holds its package name, and is off in a private window. On a computer whose system hands the links of the schemes the packages serve to another program, a fresh profile still
+// adds those packages' protocol rows in use, with no question from the launch to the end: an `ipfs://` address opens and the default Web3 search engine answers (`ORIVON_TEST_SYSTEM_LINK_APPS` stands the system's table in).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -13,9 +14,10 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { answerEveryQuestion, answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { rowFaultsOfId } from '../support/preinstalled-packets.js'
 import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
+import { openTab, typeInBar, waitForRows } from '../support/search-engine-ui-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -25,6 +27,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { NO_ENGINE_WORDS } from '../../src/main/omnibox/verbatim-row.js'
 import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
 import { listFixtureSite, packageNameOf, packetDeclarations, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
 import type { PacketDeclaration } from './preinstalled-support.js'
@@ -435,6 +438,47 @@ it('a removed packet stays removed across a restart, and \'Add from a site...\' 
       if (app !== undefined) await closeElectron(app)
       await rig.close()
       listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('the packages the build carries serve their schemes on a computer whose system hands the links to another program: their rows are in use on a fresh profile, an ipfs:// address opens, and the default Web3 search runs', async () => {
+  await runPhase('preinstalled-system-link-app', async (check) => {
+    // The protocol rows the build's packets add, each with the schemes its declaration lists, read from the manifests the build embedded for them: nothing here names a package or a scheme.
+    const declared = await declarationsOfPackets()
+    const packetRows = PREINSTALLED_PACKETS.flatMap((packet) => (declared.get(packet.name) ?? []).filter((declaration) => declaration.type === 'protocol').flatMap((declaration) => (declaration.schemes ?? []).map((scheme) => ({ id: `${originOf(packet)}#${declaration.id}`, scheme }))))
+    const schemes = [...new Set(packetRows.map((row) => row.scheme))]
+    check(`the packages declare protocols whose schemes are asked about (${schemes.join(', ')})`, schemes.length > 0)
+    const cid = await pageIdentifier()
+    const rig = await startRig({ page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    try {
+      // The test build's table of the programs the system opens each scheme's links with: one for each scheme the packages serve, as a desktop that registers them for another program has.
+      app = await launchPhase(rig, { names: {}, env: { ORIVON_TEST_SYSTEM_LINK_APPS: schemes.map((scheme) => `${scheme}=A program of this computer`).join(',') } })
+      // From the first moment the spec holds the app: a question put to the person, or a native box, at any point of the leg is recorded, not only the one on screen at the end.
+      await stubNativeDialogs(app)
+      const questions = answerEveryQuestion(app)
+      const userData = profileOf(app)
+      const rows = readInstalledEntries(userData).filter((entry) => !entry.builtIn && entry.type === 'protocol')
+      for (const { id, scheme } of packetRows) {
+        const own = rows.filter((row) => row.id === id && row.key === scheme)
+        check(`${id}, ${scheme}: a package's row serves it, in use, though the system hands its links to another program (${JSON.stringify(own.map((row) => `${row.id} ${row.state}`))})`, own.length === 1 && own.every((row) => row.state === 'on'))
+      }
+      check('no question is on screen after the launch', await questionGone(app))
+      const chrome = findChrome(app)
+      await clickAddressBarRetrying(chrome, `ipfs://${cid}`)
+      const opened = await waitForTab(chrome, { title: TITLE }, 90_000)
+      check(`an ipfs:// address opens in the browser (${JSON.stringify(opened.info)})`, opened.ok)
+      await openTab(app, chrome)
+      await typeInBar(chrome, 'free speech')
+      const searching = (await waitForRows(app, 1))[0] ?? ''
+      check(`the default Web3 search engine answers (${searching})`, searching.includes('Explore') && !searching.includes(NO_ENGINE_WORDS))
+      questions.stop()
+      check(`no question was asked from the launch to the end of the leg (${JSON.stringify(questions.seen.map((seen) => seen.title))})`, questions.seen.length === 0)
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

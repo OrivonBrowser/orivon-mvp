@@ -3,8 +3,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { readOf } from './page-vault.js'
-import type { PageVault, ReadableVault } from './page-vault.js'
+import type { PageVault } from './page-vault.js'
 
 /** The most feeds one caller may have. Provisional: a site publishes under one or two (its own, a blog); eight leaves room and bounds the manifests a caller can stamp. */
 export const MAX_FEEDS_PER_CALLER = 8
@@ -14,8 +13,8 @@ export const MAX_FEED_WRITES_PER_DAY = 48
 const MAX_COUNTED_BATCHES = 8
 export const DAY_MS = 86_400_000
 
-export type LimitVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids'> & ReadableVault
-/** `over` is the bound reached; `unreadable` a count this version cannot read; `refused` a read of it the browser refused for asking too much at once; `failed` a count that could not be kept. */
+export type LimitVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'read'>
+/** `over` is the bound reached; `unreadable` a count this version cannot read; `refused` a read of it the browser or the store did not answer; `failed` a count that could not be kept. */
 export type Stamped = 'ok' | 'over' | 'unreadable' | 'refused' | 'failed'
 
 export interface FeedLimits {
@@ -35,7 +34,7 @@ const countsId = (caller: string): string => `fb-${callerHash(caller)}`
 type Loaded = { readonly state: 'none' } | { readonly state: 'unreadable' } | { readonly state: 'refused' } | { readonly state: 'ok', readonly body: Record<string, unknown> }
 
 async function load (vault: LimitVault, id: string): Promise<Loaded> {
-  const got = await readOf(vault, id)
+  const got = await vault.read(id)
   if (got.state !== 'ok') return { state: got.state }
   try {
     const body: unknown = JSON.parse(got.secret)

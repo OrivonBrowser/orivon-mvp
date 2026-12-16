@@ -17,7 +17,16 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps', 'installedPins'])
+  })
+
+  it('states how many installed apps\' pins are followed, how many are fixed and how many were left unread, as three whole counts, and nothing a wider reading holds', () => {
+    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2, unread: 0 })
+    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5, unread: Number.NaN }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, installedPins: wider } })
+    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0, unread: 0 })
+    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed', 'unread'])
+    expect(JSON.stringify(report.browser.installedPins)).not.toMatch(/private|bafy/)
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -298,12 +307,11 @@ describe('buildDiagnostics', () => {
 
   it('states what the reading of a name call found as a count for each fixed word of each group, and nothing else', () => {
     expect(diagnostics.browser.nameJudgements).toEqual(FACTS.browser.nameJudgements)
-    expect(diagnostics.browser.nameJudgements).toMatchObject({ now: { proven: 2, unproven: 1, unread: 0, none: 0 }, records: { inherited: 1, set: 1, unknown: 1 } })
-    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', now: { ...FACTS.browser.nameJudgements.now, '0x2553c09b': 7 }, records: { inherited: 1, set: 'site.eth', unknown: 0 } }
+    expect(diagnostics.browser.nameJudgements).toMatchObject({ now: { proven: 2, unproven: 1, unread: 0, none: 0 } })
+    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', now: { ...FACTS.browser.nameJudgements.now, '0x2553c09b': 7 } }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameJudgements: wider as never } })
-    expect(Object.keys(report.browser.nameJudgements)).toEqual(['now', 'records', 'landed', 'unread'])
+    expect(Object.keys(report.browser.nameJudgements)).toEqual(['now', 'landed', 'unread'])
     expect(Object.keys(report.browser.nameJudgements.now)).toEqual(['proven', 'unproven', 'unread', 'none'])
-    expect(report.browser.nameJudgements.records).toEqual({ inherited: 1, set: 0, unknown: 0 })
     expect(report.browser.nameJudgements.landed).toEqual({ seen: 2, 'not-seen-yet': 1 })
     expect(JSON.stringify(report.browser.nameJudgements)).not.toMatch(/site\.eth|0x2553/)
   })
@@ -353,6 +361,26 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, walletSends: wider } })
     expect(Object.keys(report.browser.walletSends)).toEqual(Object.keys(FACTS.browser.walletSends))
     expect(JSON.stringify(report.browser.walletSends)).not.toMatch(/shop\.alt|0xd8dA/)
+  })
+
+  it('states where the rewrite of the stored pins stands as a state, tries, one closed word, counts and the kinds of file that fit no form, and nothing else', () => {
+    expect(diagnostics.browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 12, skipped: 1, earlierRead: 3 })
+    const wider = { state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2, bundle: 0, 'https://shop.alt': 3, '/home/someone/apps/ab/pin.json': 1 }, earlierRead: 4, origin: 'https://shop.alt', file: '/home/someone/apps/ab/pin.json' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: wider as never } })
+    expect(report.browser.pinFormat).toEqual({ state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2 }, earlierRead: 4 })
+    expect(JSON.stringify(report.browser.pinFormat)).not.toMatch(/shop\.alt|someone/)
+    // A word outside the closed lists and a count that is no whole number are not stated.
+    const odd = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: { state: 'https://shop.alt', attempts: -1, reason: 'a path /x', rewritten: 1.5, skipped: 'many', unfit: { pin: -1, pending: 0.5, kept: Number.NaN }, earlierRead: Number.NaN } as never } })
+    expect(odd.browser.pinFormat).toEqual({ state: 'idle', attempts: 0, rewritten: 0, skipped: 0, earlierRead: 0 })
+  })
+
+  it('states for how many link schemes the computer opens Orivon, as a count and nothing else', () => {
+    expect(diagnostics.browser.systemSchemeApps).toBe(2)
+    for (const wider of [['fixproto', 'fixdocs'], 'fixproto', -1, 1.5, Number.NaN]) {
+      const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, systemSchemeApps: wider as unknown as number } })
+      expect(report.browser.systemSchemeApps, JSON.stringify(wider)).toBe(0)
+      expect(JSON.stringify(report.browser)).not.toContain('fixproto')
+    }
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

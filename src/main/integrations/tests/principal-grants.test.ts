@@ -1,12 +1,12 @@
 // What an install and an update write into the broker's ledger for a principal, and the registration of the installed principals at a start:
 // every principal is registered from its installed declaration and no other, and a kind is granted only as accepted.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
-import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
+import { baseDeps, memoryLedgerStorage } from '../../../broker/tests/index.test-helpers.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { acceptedKinds, grantAtInstall, moveAtUpdate } from '../principal-grants.js'
+import { acceptedKinds, clearHeldKinds, grantAtInstall, moveAtUpdate } from '../principal-grants.js'
 import { capabilityGrantId } from '../planned-grants.js'
 import { principalManifest, registerInstalledPrincipals } from '../principal-manifest.js'
 
@@ -30,6 +30,36 @@ describe('what an install grants a principal', () => {
     await broker.grant(principal, 'tcp.connect', ['old.example:443'])
     await grantAtInstall(broker, principal, declare(tcp('a.example:443')), '1.0.0', ['tcp.connect'])
     expect(await held(broker)).toEqual({ 'tcp.connect': ['a.example:443'] })
+  })
+})
+
+describe('what an install clears first', () => {
+  const leftover = { 'tcp.connect': { patterns: ['a.example:443'], grantedAt: 1 } }
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('forgets the kinds a take-back left under the principal, so a registration after it reads none back', async () => {
+    const storage = memoryLedgerStorage()
+    storage.grants.set(principal, leftover)
+    const broker = createBroker(baseDeps({ ledgerStorage: storage }))
+    await clearHeldKinds(broker, principal)
+    expect(await broker.integrationPrincipalsWithKinds()).not.toContain(principal)
+    await broker.registerApp(principal, principalManifest(declare(tcp('a.example:443')), '1.0.0'))
+    expect(await held(broker)).toEqual({})
+  })
+
+  it('asks the ledger and forgets nothing when it holds no kind for the principal, nor for another one', async () => {
+    const forgetOrigin = vi.fn(async () => {})
+    await clearHeldKinds({ forgetOrigin, integrationPrincipalsWithKinds: async () => [integrationPrincipal(ORIGIN, 'other') ?? ''] }, principal)
+    expect(forgetOrigin).not.toHaveBeenCalled()
+  })
+
+  it('throws when the disk would not delete the file and the ledger names the principal still, which a registration would read back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const storage = memoryLedgerStorage()
+    storage.grants.set(principal, leftover)
+    const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: () => { throw new Error('the file is locked') } } }))
+    await expect(clearHeldKinds(broker, principal)).rejects.toThrow('could not be cleared')
+    expect(await broker.integrationPrincipalsWithKinds()).toContain(principal)
   })
 })
 

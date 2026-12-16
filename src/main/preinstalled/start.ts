@@ -1,22 +1,32 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with three things changed.
-// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; and the publisher
-// recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed.
+// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
+// recorded is the one the build read; and a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`).
+// Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
+import type { Integration } from '../../contracts/index.js'
+import { landOwnClaims } from '../../integrations/claim-order.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
+import { originOf } from '../integrations/install-entry-points.js'
+import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
+import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
+import { landClaimsOnce } from './claims-landed.js'
 import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
 import { overFiles } from './over-files.js'
+import { manifestOf } from '../shipped-bundle/listed-files.js'
 import { createPreinstallRecord } from './record.js'
 import { createPreinstaller, isPassingOutcome } from './run.js'
 import type { PreinstallResult, Preinstaller } from './run.js'
+import type { PreinstalledSite } from './sites.js'
 
 export interface StartPreinstallsDeps {
   /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates) are left out here; the extensions a site carries are added as a first start adds them. */
@@ -29,12 +39,44 @@ export interface StartPreinstallsDeps {
   readonly withExtensions?: boolean
   /** The packets or the sites to add, from `listedSites`, in the order they are added. */
   readonly sites: readonly ListedSite[]
+  /** The origins of the packages the build carries: the protocol rows this pre-install adds from one of them, for the schemes its checked manifest declares, serve those schemes whatever program the system hands the links to. A vendored site is none of them. Absent, no row is the build's. */
+  readonly packageOrigins?: ReadonlySet<string>
   /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
   readonly quit?: QuitNotice
   /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
   readonly holds?: Holds
+  /** Takes a site for the length of one try of it (`PreinstallDeps.trying`), which a score lookup waits for while the provider's packet is in hand. */
+  readonly trying?: Holds
+  /** The sites whose try is made once more at the end of the pass when it was refused at once for a passing reason (`PreinstallDeps.retriedInPass`). */
+  readonly retriedInPass?: () => Promise<readonly string[]>
+}
+
+/** The integrations `site` lists by id, as the manifest of its checked `files` declares them: what the browser ships of the package, never what the network holds now. */
+function declaredBy (site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array>): readonly Integration[] {
+  const read = manifestOf(files)
+  return read.ok ? (read.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) : []
+}
+
+/** The origins the build's own sites are added from: what says a row came with the build. A site whose address is not one a site can have is left out, as the pre-install leaves it out. */
+function ownOriginsOf (sites: readonly ListedSite[]): ReadonlySet<string> {
+  const origins = new Set<string>()
+  for (const listed of sites) {
+    try {
+      origins.add(originOf(listed.site))
+    } catch {
+      continue
+    }
+  }
+  return origins
+}
+
+/** Whether a row is the browser's own: a built-in, a row of a package the build's list pairs with its origin, or a row of a site the build lists (one that carries no package name has no pair to say so). */
+function ownOf (deps: StartPreinstallsDeps): IsOwn {
+  const origins = ownOriginsOf(deps.sites)
+  const listed = ownRowsOf(deps.install.packageNames)
+  return (entry) => listed(entry) || (entry.origin !== undefined && origins.has(entry.origin))
 }
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
@@ -44,6 +86,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   const carried: SiteExtensions | undefined = siteExtensions === undefined
     ? undefined
     : { ...siteExtensions, install: async (file, caller) => await siteExtensions.install({ ...file, preinstall: { holds: base.packageNames.paired } }, caller) }
+  const own = ownOf(deps)
   return createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -51,9 +94,13 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
     ...(deps.holds === undefined ? {} : { holds: deps.holds }),
+    ...(deps.trying === undefined ? {} : { trying: deps.trying }),
+    ...(deps.retriedInPass === undefined ? {} : { retriedInPass: deps.retriedInPass }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     settle: (site, origin) => {
+      // The protocol rows the build adds are the browser's own: among the schemes that share an identity they stand after every earlier own row and ahead of any a person added.
+      base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, own, origin) }))
       for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
         if (start.off !== true && start.active !== true) continue
         const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
@@ -66,6 +113,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       ...base,
       ...overFiles(base, deps.userData, origin, files),
       ...(carried === undefined ? {} : { siteExtensions: carried }),
+      ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declaredBy(site, files)) } : {}),
       ask: async (_caller, spec) => {
         if (spec.kind === 'notice') notices.push(spec.message)
         return answerAsDrawn(spec)
@@ -77,6 +125,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
 
 /** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
 export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
+  landClaimsOnce({ integrations: deps.install.integrations, own: ownOf(deps), userData: deps.userData })
   return preinstallerOf(deps).run()
 }
 

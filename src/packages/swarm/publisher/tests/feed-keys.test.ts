@@ -10,7 +10,6 @@ import { createCredentialVault } from '../../../../main/standards/model-provider
 import { MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
 import { createFeedKeys, feedIdOf } from '../feed-keys.js'
 import type { FeedVault } from '../feed-keys.js'
-import { readOf } from '../page-vault.js'
 
 const SITE = 'code:https://garden.example'
 const OTHER = 'code:https://shop.example'
@@ -213,10 +212,24 @@ describe('a record this version cannot read', () => {
   })
 
   it('is also unreadable when the secret store holds it and will not give it back', async () => {
-    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, ids: () => [feedIdOf(SITE, 'site')] }
+    const vault: FeedVault = { ...sealedVault(), has: () => true, get: async () => undefined, read: async () => ({ state: 'unreadable' }), ids: () => [feedIdOf(SITE, 'site')] }
     const keys = createFeedKeys(vault)
     expect((await keys.find(SITE, 'site')).state).toBe('unreadable')
     expect((await keys.create(SITE, 'site')).state).toBe('unreadable')
+  })
+
+  it('is unreadable over the browser\'s own vault when its keyring answers and cannot open the record, and refused when it does not answer, and makes no key either time', async () => {
+    const made = await createFeedKeys(sealedVault()).create(SITE, 'site')
+    expect(made.state).toBe('ok')
+    const sealedBytes = readFileSync(path, 'utf8')
+    // A keyring that cannot decrypt what is kept: it says it is up (the record is the trouble) or that it is not (the read is asked again).
+    const failing = (up: boolean): ReturnType<typeof createFakeKeyring> => ({ ...createFakeKeyring(), isAsyncEncryptionAvailable: async () => up, decryptStringAsync: async () => { throw new Error('could not decrypt') } })
+    for (const [up, state] of [[true, 'unreadable'], [false, 'refused']] as const) {
+      const keys = createFeedKeys(createCredentialVault({ path, storage: failing(up) }))
+      expect(await keys.find(SITE, 'site')).toMatchObject({ state })
+      expect(await keys.create(SITE, 'site')).toMatchObject({ state })
+      expect(readFileSync(path, 'utf8')).toBe(sealedBytes)
+    }
   })
 
   it('is refused, and neither unreadable nor none, when the vault says the browser refused the read, and replaces nothing', async () => {
@@ -238,7 +251,7 @@ describe('a record this version cannot read', () => {
     const vault: FeedVault = {
       ...inner,
       put: async (id, secret) => { const kept = await inner.put(id, secret); armed = kept; return kept },
-      read: async (id) => armed ? { state: 'refused' } : await readOf(inner, id)
+      read: async (id) => armed ? { state: 'refused' } : await inner.read(id)
     }
     const keys = createFeedKeys(vault)
     const made = await keys.create(SITE, 'site')

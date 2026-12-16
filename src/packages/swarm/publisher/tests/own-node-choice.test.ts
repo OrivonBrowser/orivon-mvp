@@ -104,6 +104,20 @@ describe('feeds through the node the person named', () => {
     expect((await k.publisher.feedUpdate(call(), 'site', TARGET)).index).toBe(0)
   })
 
+  it('tells the person to try again, never that their node did not answer, when its token could not be read, and keeps the feed\'s index where it was', async () => {
+    const k = kit({ vault: sealed() })
+    k.chosen = 'own'
+    await k.publisher.feedCreate(call(), 'site')
+    k.ownNode.updateAnswer = async () => ({ ok: false, because: 'token-unread' })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.tokenRead })
+    k.ownNode.stampsOk = false
+    k.ownNode.stampsBecause = 'token-unread'
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.tokenRead })
+    k.ownNode.stampsOk = true
+    k.ownNode.updateAnswer = async () => ({ ok: true })
+    expect((await k.publisher.feedUpdate(call(), 'site', TARGET)).index).toBe(0)
+  })
+
   it('keeps a key held for this run only the same for either node', async () => {
     const k = kit({ vault: createCredentialVault({ path: join(dir, 'swarm-feed-keys.json'), storage: SESSION_ONLY_STORAGE }) })
     k.chosen = 'own'

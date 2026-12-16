@@ -14,6 +14,7 @@ const memoryVault = (): FeedVault => {
   return {
     put: async (id, secret) => { kept.set(id, secret); return await Promise.resolve(true) },
     get: async (id) => await Promise.resolve(kept.get(id)),
+    read: async (id) => await Promise.resolve(kept.has(id) ? { state: 'ok', secret: kept.get(id) ?? '' } : { state: 'none' }),
     has: (id) => kept.has(id),
     remove: async (id) => { kept.delete(id); await Promise.resolve() },
     ids: () => [...kept.keys()],

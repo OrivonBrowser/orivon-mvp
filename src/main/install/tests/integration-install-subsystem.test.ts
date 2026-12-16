@@ -18,7 +18,9 @@ const built = vi.hoisted(() => ({
   // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
   listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> },
   // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
-  wallet: undefined as undefined | Record<string, unknown>
+  wallet: undefined as undefined | Record<string, unknown>,
+  // The origins of the packets the listing says carry a Web3 Score provider.
+  providers: [] as string[]
 }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
@@ -34,9 +36,8 @@ vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
-  readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: [] }),
+  readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: [], providers: built.providers }),
   rowCarriesOf: () => [],
-  shippedListensOf: () => async () => ({ origins: new Set<string>(), claims: [] }),
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`),
   addedPackagesOf: (packets: typeof built.listed.packets, added: (origin: string) => boolean) => packets.map((each) => ({ name: `orivon.${each.site.folder}`, origin: `https://${each.site.folder}.orivon.eth` })).filter(({ origin }) => added(origin))
 }))
@@ -73,7 +74,7 @@ const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
-afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
+afterEach(() => { built.deps = undefined; built.calls.length = 0; built.providers = []; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
 // The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing. The listeners the start gave the standards registry are kept.
 const watching: unknown[] = []
@@ -144,6 +145,25 @@ describe('the integration install subsystem', () => {
     expect(registerApp).toHaveBeenCalledTimes(1)
     expect(registerApp).toHaveBeenCalledWith('https://site.example#one', expect.objectContaining({ id: 'one', version: '1.2.3', capabilities: declaration.capabilities }))
     expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
+  })
+
+  it('gives a score lookup the wait for one try of a packet that carries a score provider, which the passes it starts hold and let go', async () => {
+    const { ctx } = started(false)
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }, { site: { folder: 'scores' } }], sites: [] }
+    built.providers = ['https://scores.orivon.eth']
+    let leave: (() => void) | undefined
+    vi.mocked(startPreinstalls).mockImplementationOnce((async (deps: { trying?: { enter: (origins: string[]) => () => void } }) => { leave = deps.trying?.enter(['https://scores.orivon.eth']); return [] }) as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const joined = ctx.integrationInstall?.scoreJoined
+    expect(joined, 'the install publishes the wait').toBeDefined()
+    let ended = false
+    const waiting = joined?.().then(() => { ended = true })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(ended, 'a try of the provider\'s packet is in hand').toBe(false)
+    leave?.()
+    await waiting
+    expect(ended).toBe(true)
   })
 
   it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {

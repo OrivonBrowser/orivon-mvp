@@ -8,7 +8,7 @@ import { choiceFor } from '../../../wallet/address-groups.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 
 import { createConnections } from '../connections.js'
-import { createInstalledAccounts, LIST_WAIT_MS } from '../installed-accounts.js'
+import { createInstalledAccounts, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
 import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declaration.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
@@ -36,12 +36,14 @@ async function slowAccount () {
   const row = { ...builtIn, id: ENTRY, principal: `integration:${ENTRY}`, builtIn: false, origin: ORIGIN, name: 'Savings', scope: 'browser', order: 50, state: 'on', declaration, declarationHash: 'hash-acct', installedAt: 1 } as IntegrationEntry
   let give: (() => void) | undefined
   let lists = 0
+  let broken = false
   const installed = createInstalledAccounts({
     entries: () => [row],
     revocationOf: () => undefined,
     callFor: () => async (fn) => {
       if (fn === 'accountList') {
         lists += 1
+        if (broken) throw new Error('the host is gone')
         await new Promise<void>((resolve) => { give = resolve })
         return SAVINGS
       }
@@ -58,7 +60,7 @@ async function slowAccount () {
     installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
-  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow })
+  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow, firstLists: { onTheirWay: installed.coldReadsOnTheirWay, end: installed.coldReadsEnd } })
   /** The offer an open question would be drawn from now: the clock runs on in small steps until the wallet has given it, since how soon it asks the Account for its list is not the test's to say. */
   const offerNow = async () => {
     let done = false
@@ -66,7 +68,7 @@ async function slowAccount () {
     for (let step = 0; !done && step < LIST_WAIT_MS; step += 1) await vi.advanceTimersByTimeAsync(10)
     return await asking
   }
-  return { ...fixture, connect, service, offerNow, give: async () => { give?.(); await vi.advanceTimersByTimeAsync(0) }, listsRead: () => lists }
+  return { ...fixture, connect, service, offerNow, breakList: (on: boolean) => { broken = on }, give: async () => { give?.(); await vi.advanceTimersByTimeAsync(0) }, listsRead: () => lists }
 }
 
 describe('an installed Account whose first list comes in after the question was asked', () => {
@@ -113,5 +115,41 @@ describe('an installed Account whose first list comes in after the question was 
     expect(heard).not.toHaveBeenCalled()
     expect(first?.accounts).toBeUndefined()
     expect((await offerNow())?.accounts).toBeUndefined()
+  })
+
+  it('says its first list is on its way until it is in, and the offer made then names the Account', async () => {
+    const { connect, offerNow, give, service, triage } = await slowAccount()
+    const bare = createWalletConnect({ service, triage, connections: createConnections({ triage, log: () => {} }) })
+    expect(bare.firstListsEnd, 'a wallet built without the end of the first reads says nothing of them').toBeUndefined()
+
+    await offerNow()
+    const coming = connect.firstListsEnd?.()
+    expect(coming, 'the first list was asked for and has not come').toBeDefined()
+    let ended = false
+    void coming?.then(() => { ended = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ended).toBe(false)
+
+    await give()
+    expect(ended).toBe(true)
+    expect(connect.firstListsEnd?.(), 'the list is held now: nothing to wait for').toBeUndefined()
+    expect((await connect.offer(SITE, 'shop.example', ROWS, ASKED))?.accounts?.offers.map((choice) => choice.label)).toEqual(['Main account', 'Savings'])
+  })
+
+  it('is never waited for once its first list failed, though a read made again is on its way', async () => {
+    const { connect, offerNow, give, breakList, listsRead } = await slowAccount()
+    breakList(true)
+    await offerNow()
+    expect(listsRead()).toBe(1)
+    expect(connect.firstListsEnd?.(), 'the first list failed: nothing is waited for').toBeUndefined()
+
+    breakList(false)
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS)
+    await offerNow()
+    expect(listsRead(), 'the list is read again, and that read is on its way').toBe(2)
+    expect(connect.firstListsEnd?.(), 'an Account that failed once never holds a question again, whatever it is doing now').toBeUndefined()
+
+    await give()
+    expect((await connect.offer(SITE, 'shop.example', ROWS, ASKED))?.accounts?.offers.map((choice) => choice.label)).toEqual(['Main account', 'Savings'])
   })
 })

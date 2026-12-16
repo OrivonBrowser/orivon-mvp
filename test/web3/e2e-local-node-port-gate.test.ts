@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants, readsAlike } from '../integrations/node-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, medianConnectTimes, probeFixtureGrants, readsAlike, timesAlike } from '../integrations/node-port-listing.js'
 import { nameFrontPort } from './system-proxy-support.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
@@ -131,17 +131,21 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const viaControl = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', controlPort)
       const viaNode = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', nodePort)
       const viaNodeByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', nodePort)
-      // The refusal is a closed port's: the same grant, asked a port nothing holds, by the same spelling, answers in every field a page reads of it (the code, the words and the system's word), so
-      // the refusal tells the page nothing of which ports are held. The time a refusal takes is not compared: a port held answers with no dial.
+      // The refusal is a closed port's: the same grant, asked a port nothing holds, by the same spelling, answers in every field a page reads of it (the code, the words and the system's word), and
+      // takes the time it takes, since a held port is dialled as a closed one is. So the refusal tells a page that reads the answers of `orivon.net` nothing of which ports are held.
       const idlePort = await freeLoopbackPort()
       const viaIdle = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', idlePort)
       const viaIdleByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', idlePort)
       const alike = readsAlike(viaNode, viaIdle) && readsAlike(viaNodeByName, viaIdleByName)
+      const heldTimes = await medianConnectTimes(view, scripts.set, scriptUrl, '127.0.0.1', nodePort, idlePort)
+      const heldTimesByName = await medianConnectTimes(view, scripts.set, scriptUrl, 'localhost', nodePort, idlePort)
+      const timed = timesAlike(heldTimes.first, heldTimes.second) && timesAlike(heldTimesByName.first, heldTimesByName.second)
+      check(`the node's port takes the time a closed port takes to refuse: the median of twelve interleaved connects is ${heldTimes.first.toFixed(1)} ms against ${heldTimes.second.toFixed(1)} ms by address, and ${heldTimesByName.first.toFixed(1)} ms against ${heldTimesByName.second.toFixed(1)} ms by name`, timed)
       check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and by name (${JSON.stringify(viaNodeByName)}), as a port nothing holds is (${JSON.stringify(viaIdle)} by address, ${JSON.stringify(viaIdleByName)} by name)`,
         viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike)
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
-      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && toFront.every((answer) => answer === 'failed') && frontUrls.every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike && standInConnections.count === 0).toBe(true)
+      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && toFront.every((answer) => answer === 'failed') && frontUrls.every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'unreachable' && !viaNodeByName.ok && alike && timed && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       listing?.dispose()

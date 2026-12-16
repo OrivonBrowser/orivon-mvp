@@ -18,9 +18,10 @@ export interface ResolveOptions {
   readonly ccipRead?: false
   /**
    * `'page'`: the resolution is for a page the person asked to open (a tab's document, never a frame or a file), so a resolver that is asked through
-   * main asks for room beside the lookups a page's own files cause. Only the resolver of an installed name resolver reads it, and never says it to the integration.
+   * main asks for room beside the lookups a page's own files cause. `'background'`: the resolution is for a read the shell made for no tab (a score provider's file read for an install),
+   * so main makes the call as work no tab caused. Only the resolver of an installed name resolver reads it, and never says it to the integration.
    */
-  readonly lane?: 'page'
+  readonly lane?: 'page' | 'background'
 }
 
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
@@ -146,7 +147,7 @@ export interface MountedSite {
   /**
    * Set by a row that names the state of the content its mount reads, for a root that stays the same while the content moves (a feed): it tells two mounts of one
    * root apart in the entity tag of a page, so a browser that holds the page of one never takes it for the page of the other. A row-served site that sets none is
-   * told apart by mount instead (`entityTagOf`). The version is never the score's identity: that stays the root.
+   * told apart by mount instead (`entityTagOf`). The version is the hash of the content read now, so it is what a page's score and level are filed under (`content-evidence.ts`); the root of a feed names a pointer and is never the score's identity.
    */
   readonly version?: string
   /**
