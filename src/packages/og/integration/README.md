@@ -26,8 +26,8 @@ README is about the resolver.
 **Not tied to Electron.** Durable. It runs in the hidden page of its package's integration host, but nothing here knows that.
 
 **What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
-[`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`../ipfs/names.ts`](../../../protocols/ipfs/names.ts) (the one reading of an IPFS path
-an address, a DNSLink and a name's record share), [`../swarm/reference.ts`](../../../protocols/swarm/reference.ts), `viem` (ABI coding,
+[`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`record-reading.ts`](../../../standards/record-reading.ts) (the one reading of
+an address a record holds, in the spellings the record types' data gives: `readText`, `contentOf` and `writtenOf`), `viem` (ABI coding,
 keccak-256, ENSIP-15 normalisation) and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory. It is

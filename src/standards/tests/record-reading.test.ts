@@ -225,6 +225,36 @@ describe('a text record of ipfs', () => {
   it('refuses an ipns value that is a site CID, not a key', () => {
     expect(readText('ipfs', `ipns://${v1.toString()}`)).toBeUndefined()
   })
+
+  it('reads an ipns:// key spelled as a CID in base58btc as the key its base36 spelling names', () => {
+    const z = 'zdvgq3Z4zhVPvL6KjVtDAc6D1MJJLTahqPw3UjY8PMXMXYaTN'
+    const parsed = CID.parse(z)
+    expect(parsed.code).toBe(LIBP2P_KEY)
+    expect(parsed.toString(base36)).toBe('k2k4r8k7jc367rab3yb0douij1tjztkdrs2fkej4ygdfw2osh4epzadx')
+    expect(readText('ipfs', `ipns://${z}`)).toEqual(ipnsKey(parsed.toString(base36)))
+    expect(readText('ipfs', `/ipns/${z}`)).toEqual(ipnsKey(parsed.toString(base36)))
+  })
+
+  it('refuses an ipns:// site CID spelled in base58btc, though its characters also decode as a multihash', () => {
+    // Its text, read as bare base58, is a valid multihash: only the start of a peer ID (`Qm`, `1`) may take that reading.
+    const z = 'zdj7WkMffisHJXJ9iuTTaSutehPfJW5tPoDd75GqMNa5HaELY'
+    expect(CID.parse(z).code).toBe(DAG_PB)
+    expect(() => Digest.decode(base58btc.baseDecode(z))).not.toThrow()
+    expect(readText('ipfs', `ipns://${z}`)).toBeUndefined()
+    expect(readText('ipfs', `/ipns/${z}`)).toBeUndefined()
+    expect(readText('ipfs', `ipfs://${z}`)).toEqual(ipfsContent(CID.parse(z).toString()))
+  })
+
+  it('reads the legacy peer ID forms and the k51 key as before', () => {
+    const peerId = base58btc.baseEncode(ed25519Key.bytes)
+    expect(peerId.startsWith('12D3KooW')).toBe(true)
+    expect(readText('ipfs', `ipns://${peerId}`)).toEqual(ipnsKey(keyName))
+    const legacyName = base58btc.baseEncode(digest.bytes)
+    expect(legacyName.startsWith('Qm')).toBe(true)
+    expect(readText('ipfs', `ipns://${legacyName}`)).toEqual(ipnsKey(CID.createV1(LIBP2P_KEY, digest).toString(base36)))
+    expect(readText('ipfs', `ipns://${keyName}`)).toEqual(ipnsKey(keyName))
+    expect(readText('ipfs', `ipns://${CID.createV1(LIBP2P_KEY, ed25519Key).toString()}`)).toEqual(ipnsKey(keyName))
+  })
 })
 
 describe('a text record of bzz', () => {
