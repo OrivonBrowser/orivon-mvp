@@ -16,7 +16,8 @@ import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
 /** What the packages read of the running browser: the names the sites hold, the pictures, each read when the page asks, as the install is published once the pages start. */
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
   return {
-    names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [] },
+    // `paired` is read at each ask as the rest is, and is false while the install is not published: a name under the browser's prefix is verified only where the build's list pairs it with its origin.
+    names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [], paired: (name, origin) => ctx.integrationInstall?.packageNames.paired(name, origin) === true },
     picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
     candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
     carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? [],
