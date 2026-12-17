@@ -35,6 +35,13 @@ describe('the Accounts a private window leaves out', () => {
     expect(shown?.querySelector('.unavailable-how')?.textContent).toBe(NOT_AVAILABLE_HOW)
   })
 
+  it('draws the mark an installed Account carries beside its name, and the letter tile for one with none', () => {
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    const rows = lead([account({ iconUrl: url }), account({ id: 'https://plain.example#main', name: 'Plain' })])?.querySelectorAll('.irow') ?? []
+    expect((rows[0]?.querySelector('.row-tile') as unknown as { src?: string }).src).toBe(url)
+    expect(rows[1]?.querySelector('.row-tile')?.classes.has('service-mark')).toBe(false)
+  })
+
   it('names nothing in a normal window or when the window leaves none out, and ignores a row that is not an Account', () => {
     expect(lead([account({})], false)).toBeNull()
     expect(lead(undefined)).toBeNull()

@@ -98,22 +98,35 @@ const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
 /**
  * `rows` with `row`, a built-in the person kept a place for, added where that place is among the rows of its type and key now. An installed row added to the key while the built-in was not described numbered the key's rows by
  * the rows then there, so the kept place can equal the number of a row that stood after the built-in, and a tie is read by the row's position in the list. When one does, the rows from that number on move one place down, so the
- * built-in answers first: nothing installed answers before a built-in that stood before it. The built-ins of one type and key are added in the order of their kept places (`inKeptPlaces`), so a row moved down is never one the person kept before it. A one-list type
- * is numbered along its whole list by `repaired`, so it only gains the row.
+ * built-in answers first: nothing installed answers before a built-in that stood before it. The built-ins of one group are added in the order of their kept places (`inKeptPlaces`), so a row moved down is never one the person kept before it. A one-list type
+ * is numbered along its whole list (`repaired`), so the place is read among every row of the type, whatever its key.
  */
 function withPlaced (rows: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
-  const later = ONE_LIST_TYPES.has(row.type) ? [] : entriesOf(rows, row.type, row.key).filter((member) => member.order >= row.order)
+  const later = (ONE_LIST_TYPES.has(row.type) ? entriesOfType(rows, row.type) : entriesOf(rows, row.type, row.key)).filter((member) => member.order >= row.order)
   if (!later.some((member) => member.order === row.order)) return [...rows, row]
   const moved = new Set(later.map(choiceKey))
   return [...rows.map((entry) => moved.has(choiceKey(entry)) ? { ...entry, order: entry.order + 1 } : entry), row]
 }
 
-/** `kept` with the rows of each type and key in the order of their kept places; the groups stay in the order their first row came, so the registry's order across keys is the description's. */
+/** The rows a kept place is read among: every row of a one-list type (`ONE_LIST_TYPES`), whatever its key, and for any other type the rows of one key. */
+const keptGroup = (row: IntegrationEntry): string => ONE_LIST_TYPES.has(row.type) ? row.type : `${row.type}\n${row.key}`
+
+/** `kept` with the rows of each group (`keptGroup`) in the order of their kept places; the groups stay in the order their first row came. */
 function inKeptPlaces (kept: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const first = new Map<string, number>()
+  for (const [index, row] of kept.entries()) if (!first.has(keptGroup(row))) first.set(keptGroup(row), index)
+  const start = (row: IntegrationEntry): number => first.get(keptGroup(row)) ?? 0
+  return [...kept].sort((a, b) => start(a) - start(b) || a.order - b.order)
+}
+
+/** `rows` with the placed rows of `kept` after the others, the rows of each type and key together in their places and the keys in the order the description gave them, so the registry's order across keys is the description's however the places were read. */
+function inDescriptionKeys (rows: readonly IntegrationEntry[], kept: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const placedKeys = new Set(kept.map(choiceKey))
   const first = new Map<string, number>()
   for (const [index, row] of kept.entries()) if (!first.has(`${row.type}\n${row.key}`)) first.set(`${row.type}\n${row.key}`, index)
   const start = (row: IntegrationEntry): number => first.get(`${row.type}\n${row.key}`) ?? 0
-  return [...kept].sort((a, b) => start(a) - start(b) || a.order - b.order)
+  const placed = rows.filter((row) => placedKeys.has(choiceKey(row))).sort((a, b) => start(a) - start(b) || a.order - b.order)
+  return [...rows.filter((row) => !placedKeys.has(choiceKey(row))), ...placed]
 }
 
 /**
@@ -143,6 +156,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     else fresh.push(description)
   }
   for (const row of inKeptPlaces(kept)) rows = withPlaced(rows, row)
+  rows = inDescriptionKeys(rows, kept)
   for (const description of fresh) {
     const added = add(rows, description.placeholder === true || !ordered.has(description.type) ? description : afterNearest(rows, builtIns, description))
     if (added.ok) rows = [...added.entries]

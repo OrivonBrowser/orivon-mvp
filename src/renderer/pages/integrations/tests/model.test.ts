@@ -458,6 +458,12 @@ describe('withIcons', () => {
     expect(rows.find((each) => each.id === 'b')).not.toHaveProperty('iconUrl')
   })
 
+  it('sets it on the rows a private window leaves out as well, never on a built-in among them', () => {
+    const list: Snapshot = { ...SNAPSHOT, icons, leftOut: [row('a', 'account', 0, { type: 'account' }), row('builtin:x', 'account', 1, { type: 'account' })] }
+    const left = withIcons(list).leftOut ?? []
+    expect(left.map((each) => each.iconUrl)).toEqual([icons.a, undefined])
+  })
+
   it('never sets one on a built-in, whatever the list says', () => {
     const list: Snapshot = { ...SNAPSHOT, rows: [row('builtin:x', 'IPFS_0_1', 0)], icons }
     expect(withIcons(list).rows[0]).not.toHaveProperty('iconUrl')
