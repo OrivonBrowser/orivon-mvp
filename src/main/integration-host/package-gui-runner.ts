@@ -1,5 +1,5 @@
 // The `packageGui` domain over the running browser: the registry and the names its sites hold, the catalogues, the install question and the hosts, each read when the page asks, as the install, the catalogues and the hosts
-// are published once the pages start.
+// are published once the pages start. The channels of the hosts are handed in by the composition (`channels`): this file never reaches the standards.
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { packageFacts } from '../integrations/detail-deps.js'
@@ -11,15 +11,14 @@ import { liveOriginsOf, nameOfOrigin } from '../integrations/package-names.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createPackageGui } from './package-gui.js'
-import type { PackageGuiHost } from './package-gui.js'
+import type { PackageGuiChannels, PackageGuiHost } from './package-gui.js'
 import { pinHolds } from './package-gui-page.js'
 
 /** The topic a page hears when the package page it drew ended by itself, with the id of its tab's page. */
 export const PACKAGE_GUI_STOPPED = 'packageGui.stopped'
 
-export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages'>): InternalDomain {
+export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages'>, channels: PackageGuiChannels): InternalDomain {
   const { integrations } = ctx
   if (integrations === undefined) throw new Error('packageGuiDomainFor requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   const facts = packageFacts(ctx)
@@ -40,7 +39,7 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       tunnelOf: (target) => routes.controller.tunnelOf(target),
       stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) },
       opened: packageGuiOpened,
-      channels: () => ctx.standards === undefined ? undefined : hostedChannelsOf(ctx.standards)
+      channels
     })
     return host
   }
