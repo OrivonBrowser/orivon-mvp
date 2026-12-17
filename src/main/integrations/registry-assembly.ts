@@ -111,12 +111,22 @@ function withPlaced (rows: readonly IntegrationEntry[], row: IntegrationEntry): 
 /** The rows a kept place is read among: every row of a one-list type (`ONE_LIST_TYPES`), whatever its key, and for any other type the rows of one key. */
 const keptGroup = (row: IntegrationEntry): string => ONE_LIST_TYPES.has(row.type) ? row.type : `${row.type}\n${row.key}`
 
-/** `kept` with the rows of each group (`keptGroup`) in the order of their kept places; the groups stay in the order their first row came, so the registry's order across keys is the description's. */
+/** `kept` with the rows of each group (`keptGroup`) in the order of their kept places; the groups stay in the order their first row came. */
 function inKeptPlaces (kept: readonly IntegrationEntry[]): IntegrationEntry[] {
   const first = new Map<string, number>()
   for (const [index, row] of kept.entries()) if (!first.has(keptGroup(row))) first.set(keptGroup(row), index)
   const start = (row: IntegrationEntry): number => first.get(keptGroup(row)) ?? 0
   return [...kept].sort((a, b) => start(a) - start(b) || a.order - b.order)
+}
+
+/** `rows` with the placed rows of `kept` after the others, the rows of each type and key together in their places and the keys in the order the description gave them, so the registry's order across keys is the description's however the places were read. */
+function inDescriptionKeys (rows: readonly IntegrationEntry[], kept: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const placedKeys = new Set(kept.map(choiceKey))
+  const first = new Map<string, number>()
+  for (const [index, row] of kept.entries()) if (!first.has(`${row.type}\n${row.key}`)) first.set(`${row.type}\n${row.key}`, index)
+  const start = (row: IntegrationEntry): number => first.get(`${row.type}\n${row.key}`) ?? 0
+  const placed = rows.filter((row) => placedKeys.has(choiceKey(row))).sort((a, b) => start(a) - start(b) || a.order - b.order)
+  return [...rows.filter((row) => !placedKeys.has(choiceKey(row))), ...placed]
 }
 
 /**
@@ -146,6 +156,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     else fresh.push(description)
   }
   for (const row of inKeptPlaces(kept)) rows = withPlaced(rows, row)
+  rows = inDescriptionKeys(rows, kept)
   for (const description of fresh) {
     const added = add(rows, description.placeholder === true || !ordered.has(description.type) ? description : afterNearest(rows, builtIns, description))
     if (added.ok) rows = [...added.entries]
