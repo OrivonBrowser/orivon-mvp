@@ -155,10 +155,11 @@ it('draws a provider\'s block of one line, then with its parameters and tags, wi
 }, QA_TEST_TIMEOUT_MS * 4)
 
 it('makes the band the cap and lets it scroll when a message or typed data is longer than the room', async () => {
-  scrollsAtCap(await bandOf(message(`"${'a long message that goes on and on, '.repeat(40)}"`)))
-  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, WRAPPING_VALUE), chips: [] } }))
+  // The cap is what the window's room leaves above the panel's floor, so each case is longer than the tallest room a window gives, with a margin the estimate's lean cannot make up.
+  scrollsAtCap(await bandOf(message(`"${'a long message that goes on and on, '.repeat(90)}"`)))
+  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(16, WRAPPING_VALUE), chips: [] } }))
   const long = { by: 'Fixture provider', signature: 'register(label, owner)', sentence: [{ text: 'Register the name for a year, which moves the fee in ETH from your account to the registrar' }], params: [], more: 0, movesValue: true, grantsPower: false, items: { sentences: [1, 2, 3, 4, 5].map((at) => [{ text: `Call step${String(at)}() on the controller, which takes the fee and keeps the name for the person who asked` }]), more: 4 }, note: 'The note.' }
-  scrollsAtCap(await bandOf(message('"hello"', { explained: long })))
+  scrollsAtCap(await bandOf(message('"hello"', { explained: long, facts: { headline: 'Sign a message', rows: ROWS(6, WRAPPING_VALUE), chips: [] } })))
 }, QA_TEST_TIMEOUT_MS * 3)
 
 it('makes the band of a series with its steps the cap, and lets it scroll to them', async () => {
