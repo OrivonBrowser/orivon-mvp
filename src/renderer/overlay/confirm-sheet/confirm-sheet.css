@@ -155,6 +155,7 @@ body[data-overlay='confirm-sheet'] .cs-top .cs-onbehalf, body[data-overlay='conf
 body[data-overlay='confirm-sheet'] .cs-top .cs-headline { line-height: 22px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-risk, body[data-overlay='confirm-sheet'] .cs-top .cs-chip { line-height: 16px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-rows { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-readby { line-height: 16px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-rows { line-height: 15px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-caption { line-height: 15px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-unprotected-line, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-agent-words { line-height: 18px; }

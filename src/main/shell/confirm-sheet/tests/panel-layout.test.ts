@@ -24,6 +24,14 @@ describe('the band the asker and the facts take', () => {
     expect(topBand({ ...SPEC, verb: 'send '.repeat(30) })).toBeGreaterThan(topBand(SPEC))
   })
 
+  it('counts the line that says who read the request, and two lines for one longer than the strip', () => {
+    // Rows enough that the facts are above the floor the strip is held to.
+    const rich = { ...SPEC, facts: { ...SPEC.facts, rows: Array.from({ length: 6 }, (_, index) => ({ label: `Row ${String(index)}`, value: 'v' })) } }
+    const read = (name: string): number => topBand({ ...rich, readBy: { name, level: null, quoted: true } })
+    expect(read('Orivon Ethereum')).toBe(topBand(rich) + 10 + 16)
+    expect(read('x'.repeat(130))).toBe(topBand(rich) + 10 + 2 * 16)
+  })
+
   it('counts the lines a long provider name takes beside the origin and in the operation line, and none for a name that fits', () => {
     const named = (provider: string): number => topBand({ ...SPEC, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider }, operationScore: { level: 4, provider } })
     expect(named('Attila')).toBe(topBand(SPEC))

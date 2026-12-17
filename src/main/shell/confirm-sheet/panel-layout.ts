@@ -63,6 +63,8 @@ const FACTS_MIN_PX = 120
 const FACTS_MARGIN_PX = 8
 const HEADLINE_LINE = 22
 const HEADLINE_CHARS = 50
+const READBY_LINE = 16
+const READBY_CHARS = 100
 const BLOCK_GAP = 10
 const CHIP_LINE = 22
 const CHIP_GAP = 6
@@ -126,6 +128,7 @@ export const BAND_CSS: readonly BandRule[] = [
   { selector: '.cs-top .cs-chip', property: 'line-height', px: [CHIP_LINE - 6] },
   { selector: '.cs-chips', property: 'gap', px: [CHIP_GAP] },
   { selector: '.cs-rows', property: 'gap', px: [ROW_GAP, 14] },
+  { selector: '.cs-top .cs-facts .cs-readby', property: 'line-height', px: [READBY_LINE] },
   { selector: '.cs-top .cs-facts .cs-rows', property: 'line-height', px: [ROW_LINE] },
   { selector: '.cs-top .cs-facts .cs-payload-rows', property: 'line-height', px: [PAYLOAD_LINE] },
   { selector: '.cs-top .cs-facts .cs-payload-caption', property: 'line-height', px: [CAPTION_LINE] },
@@ -286,7 +289,7 @@ function headHeight (spec: ConfirmSpec): number {
   return HEAD_PAD + Math.max(left.reduce((sum, px) => sum + px, 0) + (left.length - 1) * HEAD_GAP, lines.operation * OP_LINE)
 }
 
-/** How tall the strip of facts is: its headline, chips and rows with the box round the payload's, and never under the floor the band holds it to. */
+/** How tall the strip of facts is: its headline, the line that says who read the request, chips and rows with the box round the payload's, and never under the floor the band holds it to. */
 function factsHeight (spec: ConfirmSpec): number {
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
@@ -294,6 +297,7 @@ function factsHeight (spec: ConfirmSpec): number {
   const payload = [...rows.filter((row) => row.payload === true), ...said]
   const chipRows = Math.ceil(pills / CHIPS_PER_ROW)
   const natural = FACTS_PAD + linesOf(headline, HEADLINE_CHARS) * HEADLINE_LINE +
+    under(spec.readBy === undefined ? 0 : linesOf(`Read by ${spec.readBy.name}, Not rated`, READBY_CHARS) * READBY_LINE) +
     under(spec.unprotected === true ? UNPROTECTED_PX : 0) +
     under(pills === 0 ? 0 : chipRows * CHIP_LINE + (chipRows - 1) * CHIP_GAP) +
     under(shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS, ROW_LINE)) +
