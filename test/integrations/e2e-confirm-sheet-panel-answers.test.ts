@@ -1,6 +1,6 @@
 // What the Account's panel in the confirmation sheet is told, what it may do and what it cannot: it learns the operation and nothing of who
 // asks, it is in its host's session and no other, it reaches no network, it can reject and nothing else, a height it asks for restarts
-// the guard and moves nothing, and anything that is not a panel the sheet may draw leaves the shell's own body.
+// the guard and the height it asks for is the sheet's, one that never asks is the height of what its page draws, and anything that is not a panel the sheet may draw leaves the shell's own body.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -9,8 +9,9 @@ import { askConfirm, confirmResults, finishConfirm, pressReject, readConfirm, wa
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
+import { PANEL_ORIGIN, PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+import { BODY_CHROME_PX, FOOT_PX, LABEL_PX, MIN_SIDE_PX } from '../../src/main/shell/confirm-sheet/panel-layout.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -135,19 +136,77 @@ it('reaches no network from the panel and cannot navigate or open a window', asy
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('restarts the guard when the panel asks for a height, and moves neither Confirm nor the sheet', async () => {
+it('[app:account-panel-fits-its-content-in-the-signature-sheet] gives the panel the height it asks for, restarts the guard, and leaves the rows of the request where they were', async () => {
   const run = await launchPanelSite()
   try {
     const { sheet, panel, n } = await openPanelSheet(run.app)
+    // The fixture's page is far taller than the room, so the sheet starts at the most the window gives it; the page's own measure moves nothing.
+    expect(await waitFor(async () => (await panelFacts(panel)).heights.length === 0)).toBe(true)
+    expect(await waitFor(async () => await sheet.evaluate(() => document.querySelector('.cs')?.classList.contains('arming') === false), 20_000)).toBe(true)
     const before = await sheetLayout(sheet)
     const frame = (await windowViews(run.app)).sheet
-    expect(await sheet.evaluate(() => document.querySelector('.cs')?.classList.contains('arming') === true)).toBe(false)
     await panel.locator('#continue').click()
     expect(await waitFor(async () => (await panelFacts(panel)).heights.length === 1)).toBe(true)
     expect(await waitFor(async () => await sheet.evaluate(() => document.querySelector('.cs')?.classList.contains('arming') === true), 5_000)).toBe(true)
     expect(await waitFor(async () => await sheet.evaluate(() => document.querySelector('.cs')?.classList.contains('arming') === false), 20_000)).toBe(true)
-    expect(await sheetLayout(sheet)).toEqual(before)
-    expect((await windowViews(run.app)).sheet).toEqual(frame)
+    // The page asked for 60 pixels, which is less than a page can be: the panel is the least, the sheet is as tall as its rows, the label, that panel and the buttons, and the rows kept their place and size.
+    expect(await waitFor(async () => (await windowViews(run.app)).panel?.height === MIN_SIDE_PX, 20_000)).toBe(true)
+    const after = await sheetLayout(sheet)
+    expect(after.top).toEqual(before.top)
+    expect(after.slot.height).toBe(MIN_SIDE_PX + 2 * 3)
+    expect(after.root.height).toBe(after.top.height + LABEL_PX + MIN_SIDE_PX + BODY_CHROME_PX + FOOT_PX)
+    expect(after.root.height).toBeLessThan(before.root.height)
+    expect((await windowViews(run.app)).sheet?.height).toBeLessThan(frame?.height ?? 0)
+    expect(await confirmResults(run.app)).toEqual([])
+    await finishConfirm(run.app, n)
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** The facts of a High-risk send by name, the longest of the wallet's: five rows the shell wrote, the request's own five, a pill and a headline. */
+const SEND_FACTS: ConfirmSpec['facts'] = {
+  headline: 'Send 0.01 ETH to 0x5aAe...eAed',
+  rows: [
+    { label: 'Paid to', value: 'shop.fixturens' },
+    { label: 'Account', value: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed' },
+    { label: 'Answered by', value: 'Fixture names (a name resolver you installed)' },
+    { label: 'Proof', value: 'Not proven: the answer is the word of whoever answered' },
+    { label: 'Network', value: 'Ethereum (1)', payload: true },
+    { label: 'To', value: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', payload: true },
+    { label: 'Amount', value: '0.01 ETH', payload: true },
+    { label: 'Fee', value: 'up to 0.0000394 ETH', payload: true },
+    { label: 'Nonce', value: '5', payload: true }
+  ],
+  chips: [{ kind: 'caution', text: 'Name answer not proven' }]
+}
+
+it('[app:account-panel-fits-its-content-in-the-signature-sheet] gives a panel that never asks the height of what its page draws, so every row of the request is in view and the sheet is no taller than it needs', async () => {
+  const run = await launchPanelSite({ panel: 'short.html' })
+  try {
+    const url = `${PANEL_ORIGIN}/short.html`
+    const n = await askConfirm(run.app, { ...SPEC, facts: SEND_FACTS, body: { kind: 'integration', origin: PANEL_ORIGIN, path: '/short.html' } })
+    const sheet = await waitConfirm(run.app, true)
+    expect(await waitFor(async () => (await windowViews(run.app, url)).panel?.visible === true, 30_000)).toBe(true)
+    const panel = await waitForPageAt(run.app, url)
+    await panel.waitForLoadState('load')
+    const drawn = await panel.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height))
+    expect(drawn).toBeGreaterThan(MIN_SIDE_PX)
+    expect(drawn).toBeLessThan(200)
+    // The browser measured the page and the panel is the height of what it draws (to the pixel the zoom rounds away), not the box the sheet had for it.
+    expect(await waitFor(async () => Math.abs(((await windowViews(run.app, url)).panel?.height ?? 0) - drawn) <= 2, 30_000)).toBe(true)
+    expect(await waitFor(async () => await sheet.evaluate(() => document.querySelector('.cs')?.classList.contains('arming') === false), 20_000)).toBe(true)
+    const layout = await sheetLayout(sheet)
+    const views = await windowViews(run.app, url)
+    expect(layout.slot.height).toBeLessThan(drawn + 20)
+    expect(views.sheet?.height).toBeLessThan(views.contentSize.height - 100)
+    // Every row of the request is in view: nothing in the band scrolls, and the panel sits between the band and the buttons.
+    const scrolls = await sheet.evaluate(() => ['.cs-top', '.cs-facts-scroll'].map((selector) => { const box = document.querySelector(selector) as HTMLElement | null; return box !== null && box.scrollHeight > box.clientHeight + 1 }))
+    expect(scrolls).toEqual([false, false])
+    const rows = await readConfirm(sheet)
+    expect(rows.shellRows.length + rows.payloadRows.length).toBe(SEND_FACTS.rows.length)
+    expect(layout.slot.y).toBeGreaterThanOrEqual(layout.top.y + layout.top.height)
+    expect(layout.confirm.y).toBeGreaterThanOrEqual(layout.slot.y + layout.slot.height)
     expect(await confirmResults(run.app)).toEqual([])
     await finishConfirm(run.app, n)
   } finally {

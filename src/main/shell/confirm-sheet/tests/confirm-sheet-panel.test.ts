@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GUARD_MS } from '../../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
-import { PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX } from '../panel-layout.js'
+import { BODY_CHROME_PX, FOOT_PX, LABEL_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, bandsOf } from '../panel-layout.js'
 import { setConfirmPanelSource } from '../panel-seam.js'
 import type { OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
 import type { ConfirmSpec } from '../confirm-spec.js'
@@ -152,17 +152,74 @@ describe('the height of the sheet that carries a panel', () => {
     handler.request({ type: 'drawn', id })
     handler.request(REPORT(id))
     await settle()
-    const heights = (): Array<unknown> => sent.filter((message) => message.type === 'panel-height')
+    const told = (): Array<unknown> => sent.filter((message) => message.type === 'panel-bands')
+    const top = bandsOf(WITH_PANEL, PANEL_SHEET_MAX_HEIGHT).top
     handler.moved?.()
-    expect(heights()).toEqual([])
+    expect(told()).toEqual([])
     size.content = contentFor(PANEL_SHEET_MAX_HEIGHT)
     handler.moved?.()
-    expect(heights()).toEqual([{ type: 'panel-height', id, height: PANEL_SHEET_MAX_HEIGHT }])
+    expect(told()).toEqual([{ type: 'panel-bands', id, top, height: PANEL_SHEET_MAX_HEIGHT }])
     handler.moved?.()
-    expect(heights()).toHaveLength(1)
+    expect(told()).toHaveLength(1)
     size.content = contentFor(700)
     handler.moved?.()
-    expect(heights()).toEqual([{ type: 'panel-height', id, height: PANEL_SHEET_MAX_HEIGHT }, { type: 'panel-height', id, height: 700 }])
+    expect(told()).toEqual([{ type: 'panel-bands', id, top, height: PANEL_SHEET_MAX_HEIGHT }, { type: 'panel-bands', id, top: bandsOf(WITH_PANEL, 700).top, height: 700 }])
+  })
+
+  it('is the height of what the panel draws when it never asks and its preload reports the page\'s own height, with the rows of the request where they were', async () => {
+    const { handler, id, opened, sent, view, size } = setup()
+    size.content = contentFor(700)
+    const shown = handler.show?.({ id }) as { panel?: { top: number, height: number } } | undefined
+    expect(shown?.panel?.height).toBe(700)
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    expect(view).toBeDefined()
+    opened[0]?.opening.hooks.height(90)
+    const [told] = sent.filter((message) => message.type === 'panel-bands') as Array<{ top: number, height: number }>
+    expect(told?.top).toBe(shown?.panel?.top)
+    expect(told?.height).toBe((shown?.panel?.top ?? 0) + LABEL_PX + 90 + BODY_CHROME_PX + FOOT_PX)
+    expect(told?.height).toBeLessThan(700)
+  })
+
+  it('is the height a panel asks for, narrowed to the least a page can be and to the room the window leaves, and a request of the same height tells the page nothing again', async () => {
+    const { handler, id, opened, sent, size } = setup()
+    size.content = contentFor(700)
+    handler.show?.({ id })
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    const heights = (): number[] => (sent.filter((message) => message.type === 'panel-bands') as Array<{ height: number }>).map((message) => message.height)
+    const ask = (px: number): void => { opened[0]?.opening.hooks.height(px) }
+    ask(0)
+    ask(5)
+    ask(20_000)
+    const top = bandsOf(WITH_PANEL, 700).top
+    expect(heights()).toEqual([top + LABEL_PX + MIN_SIDE_PX + BODY_CHROME_PX + FOOT_PX, 700])
+    ask(20_000)
+    expect(heights()).toHaveLength(2)
+  })
+
+  it('is as tall as the panel wants in a window of another height, from the window alone for the room', async () => {
+    const { handler, id, opened, sent, size } = setup()
+    handler.show?.({ id })
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    opened[0]?.opening.hooks.height(100)
+    size.content = contentFor(PANEL_SHEET_MAX_HEIGHT)
+    handler.moved?.()
+    const last = (sent.filter((message) => message.type === 'panel-bands') as Array<{ height: number }>).at(-1)
+    expect(last?.height).toBe(bandsOf(WITH_PANEL, PANEL_SHEET_MAX_HEIGHT, 100).height)
+  })
+
+  it('is the panel of a setup\'s all the room, whatever it reports', async () => {
+    const { handler, id, opened, sent } = setup(true, SETUP)
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    opened[0]?.opening.hooks.height(90)
+    expect(sent.some((message) => message.type === 'panel-bands')).toBe(false)
   })
 
   it('is the shell\'s body again, with nothing told of a height, when the window shrinks under the least', async () => {
@@ -173,7 +230,7 @@ describe('the height of the sheet that carries a panel', () => {
     size.content = 500
     handler.moved?.()
     expect(sent.some((message) => message.type === 'no-panel')).toBe(true)
-    expect(sent.some((message) => message.type === 'panel-height')).toBe(false)
+    expect(sent.some((message) => message.type === 'panel-bands')).toBe(false)
   })
 
   it('is told of no sheet that is over', async () => {
@@ -183,7 +240,7 @@ describe('the height of the sheet that carries a panel', () => {
     handler.closed?.('request')
     size.content = contentFor(PANEL_SHEET_MAX_HEIGHT)
     handler.moved?.()
-    expect(sent.some((message) => message.type === 'panel-height')).toBe(false)
+    expect(sent.some((message) => message.type === 'panel-bands')).toBe(false)
   })
 })
 

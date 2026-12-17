@@ -1,16 +1,18 @@
-// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec, the window and the sheet's own bounds.
-// The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker,
-// the facts and the steps of a series at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
-// the page measured or on text a payload wrote. What the page reports of its body is only narrowed by this, never widened. Pure, no Electron.
+// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec, the window, the sheet's own bounds and the height the panel
+// asked for. The sheet that carries a panel has bands (the asker, the facts and the steps of a series at the top, the buttons at the foot) and the panel between
+// them. The request's rows keep their room first: the top band is as tall as its words need, cut back only to leave the panel its floor in the room the window gives.
+// The panel then takes the height it asked for (its page's own content, when it asks nothing), cut back to what is left, and the sheet is as tall as the three
+// together, so a panel that draws a sentence does not leave a box of empty space. Nothing the panel says can take room from the rows or grow the sheet past the room,
+// and a rectangle the page reports is only narrowed by this, never widened. Pure, no Electron.
 import type { ConfirmExplained, ConfirmFacts, ConfirmSpec } from './confirm-spec.js'
 import type { SeriesBody, SeriesStepView } from './series-body.js'
 import type { PanelBox } from './panel-seam.js'
 
 /** The sheet's width while a panel is drawn, in CSS pixels. */
 export const PANEL_SHEET_WIDTH = 800
-/** The least height of a sheet that carries a panel, and the height the band of the asker and the facts is worked out on. */
+/** The least room a window must leave a sheet that carries a panel (below it the sheet draws the shell's own body), and the room the band of the asker and the facts is first worked out on. */
 export const PANEL_SHEET_HEIGHT = 600
-/** The most height it grows to when the window has the room: everything above `PANEL_SHEET_HEIGHT` goes to the panel, so a code the person must scan from the screen fits. */
+/** The most room the window gives it: what the rows and the panel do not take is not drawn, but a code the person must scan from the screen fits. */
 export const PANEL_SHEET_MAX_HEIGHT = 820
 /** The sheet's side padding, the row of small caps over the panel, and the foot that holds the buttons. */
 export const SIDE_PX = 18
@@ -25,7 +27,7 @@ const AREA_EDGE_PX = 8
 /** The gap kept between the panel and everything the shell draws, taken after the rectangle is rounded inwards. */
 export const GAP_PX = 3
 
-/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel and the height of the sheet, which follows the window. */
+/** What the page lays out, handed to it by main: the rows of the sheet that carries a panel and the height of the sheet, which follows the window and the panel's own height. */
 export interface PanelBands {
   readonly top: number
   readonly label: number
@@ -35,8 +37,11 @@ export interface PanelBands {
 
 /** The band of a setup sheet's title, which has no asker or facts. */
 export const SETUP_TOP_PX = 56
-/** The tallest the band of the asker and the facts may be. */
+/** The tallest the band of the asker and the facts may be in a sheet of the least height. */
 export const MAX_TOP_PX = PANEL_SHEET_HEIGHT - LABEL_PX - FOOT_PX - MIN_BODY_PX
+/** What the box under the band holds besides the panel: the stylesheet's padding under it and the gap `panelRectFor` keeps on each side. */
+const BODY_PAD_PX = 8
+export const BODY_CHROME_PX = BODY_PAD_PX + 2 * GAP_PX
 
 // Heights of one line of each part of the band, and the gaps and boxes round them, in CSS pixels. The sheet's stylesheet draws the band's lines at exactly these heights and
 // spaces its boxes by exactly these gaps (the `.cs-top` rules of confirm-sheet.css, whichever font the system draws with), and a test reads that file and holds the
@@ -102,6 +107,7 @@ export interface BandRule {
 
 /** Every size the band is counted from that the stylesheet decides, by the rule that holds it. */
 export const BAND_CSS: readonly BandRule[] = [
+  { selector: '.cs-body-panel', property: 'padding-bottom', px: [BODY_PAD_PX] },
   { selector: '.cs-head', property: 'padding', px: [14, 18, 12] },
   { selector: '.cs-head-main', property: 'gap', px: [HEAD_GAP] },
   { selector: '.cs-asker', property: 'gap', px: [ASKER_ROW_GAP, 8] },
@@ -297,13 +303,18 @@ function factsHeight (spec: ConfirmSpec): number {
   return Math.max(FACTS_MIN_PX, natural)
 }
 
-/**
- * How tall the asker and the facts are, and the steps under them when the body is a series, from the spec alone: the head, the facts and the gap the band keeps under them,
- * counted in lines at the fixed line heights the stylesheet draws, and capped at what leaves the panel its room. Under its cap the band is as tall as what it draws, so nothing in it scrolls.
- */
-export function topBand (spec: ConfirmSpec): number {
+/** How tall the asker and the facts are, and the steps under them when the body is a series, from the spec alone, counted in lines at the fixed line heights the stylesheet draws. */
+function naturalTopBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
-  return Math.min(MAX_TOP_PX, headHeight(spec) + factsHeight(spec) + FACTS_MARGIN_PX + (spec.body.kind === 'series' ? seriesHeight(spec.body) : 0))
+  return headHeight(spec) + factsHeight(spec) + FACTS_MARGIN_PX + (spec.body.kind === 'series' ? seriesHeight(spec.body) : 0)
+}
+
+/**
+ * The band of the asker and the facts in a sheet that may be `room` tall, leaving the box under it `floor`: as tall as what it holds, so nothing in it scrolls, and cut back only
+ * to that floor. With no more said it is the band of a sheet of the least height, which holds the panel at `MIN_BODY_PX`.
+ */
+export function topBand (spec: ConfirmSpec, room: number = PANEL_SHEET_HEIGHT, floor: number = MIN_BODY_PX): number {
+  return Math.max(0, Math.min(naturalTopBand(spec), room - LABEL_PX - FOOT_PX - floor))
 }
 
 /** The least height the overlay host gives the sheet, whatever the room: a sliver reads as broken, so the floor wins over a tiny room. */
@@ -336,9 +347,26 @@ export function panelSheetHeight (content: number, chrome: number): number | nul
   return Math.round(Math.min(PANEL_SHEET_MAX_HEIGHT, content - chrome - 2 * AREA_EDGE_PX))
 }
 
-/** The bands of a sheet `height` tall (`PANEL_SHEET_HEIGHT` when none is given); the band at the top is the same at every height, so only the panel grows. */
-export function bandsOf (spec: ConfirmSpec, height: number = PANEL_SHEET_HEIGHT): PanelBands {
-  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height }
+/**
+ * The row under the label that a panel asking for `wanted` pixels of its own page needs, `wanted` being in the sheet's pixels: the panel at that height, never less than a
+ * page can be (`MIN_SIDE_PX`) and never more than the sheet's most, and the room the stylesheet and the gap round it keep.
+ */
+export function bodyFor (wanted: number): number {
+  return Math.ceil(Math.min(PANEL_SHEET_MAX_HEIGHT, Math.max(MIN_SIDE_PX, Number.isNaN(wanted) ? 0 : wanted))) + BODY_CHROME_PX
+}
+
+/**
+ * The bands of a sheet in a window that leaves it `room` (`PANEL_SHEET_HEIGHT` when none is given), for a panel that wants `wanted` pixels, or null while it has not said.
+ * The request's rows come first: the top band is as tall as its words need, cut back only to leave the panel `MIN_BODY_PX` (or what it wants, when that is less). The
+ * panel then takes what it wants of what is left, and the sheet is as tall as the bands and the panel together; a panel that has not said takes all that is left, and so
+ * does the panel of a setup, whose page is the person's to scroll. The result never exceeds `room`, and a panel that wants more or less moves no row of the request.
+ */
+export function bandsOf (spec: ConfirmSpec, room: number = PANEL_SHEET_HEIGHT, wanted: number | null = null): PanelBands {
+  const need = wanted === null || spec.setup === true ? null : bodyFor(wanted)
+  const top = topBand(spec, room, Math.min(need ?? MIN_BODY_PX, MIN_BODY_PX))
+  const left = Math.max(0, room - top - LABEL_PX - FOOT_PX)
+  const body = need === null ? left : Math.min(need, left)
+  return { top, label: LABEL_PX, foot: FOOT_PX, height: top + LABEL_PX + body + FOOT_PX }
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)

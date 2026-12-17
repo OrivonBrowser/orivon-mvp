@@ -299,7 +299,7 @@ describe('a window resized while the sheet is open', () => {
     const small = opened[0]?.panel.moves.at(-1) as PanelBox
     resizeTo(run, PANEL_SHEET_MAX_HEIGHT)
     placement.moved()
-    expect(resized.mock.calls).toEqual([['a', PANEL_SHEET_MAX_HEIGHT]])
+    expect(resized.mock.calls).toEqual([['a', bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_MAX_HEIGHT)]])
     placement.moved()
     expect(resized).toHaveBeenCalledTimes(1)
     // The page lays its bands out to the height it was told and reports the box it now has.
@@ -316,7 +316,7 @@ describe('a window resized while the sheet is open', () => {
     const { placement, opened, resized, gone } = run
     resizeTo(run, 700)
     placement.moved()
-    expect(resized.mock.calls).toEqual([['a', 700]])
+    expect(resized.mock.calls).toEqual([['a', bandsOf(SPEC_WITH_PANEL, 700)]])
     const rect = opened[0]?.panel.moves.at(-1) as PanelBox
     expect(rect.y + rect.height).toBeLessThanOrEqual(SHEET.y + 700 - FOOT_PX)
     expect(gone).not.toHaveBeenCalled()
@@ -464,12 +464,13 @@ describe('a series sheet that names the Account\'s panel', () => {
     expect(opened[0]?.panel.moves.at(-1)).not.toBeNull()
   })
 
-  it('leaves the panel the least a panel may have under the steps, at every height, and the rest of a taller sheet to it', () => {
+  it('leaves the panel the least a panel may have under the steps, at every height, and gives the steps the room a taller sheet has before it', () => {
     const least = bandsOf(SPEC_WITH_SERIES)
     const most = bandsOf(SPEC_WITH_SERIES, PANEL_SHEET_MAX_HEIGHT)
     expect(least.height - least.top - least.label - least.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
-    expect(most.top).toBe(least.top)
-    expect(most.height - most.top - most.label - most.foot).toBe(least.height - least.top - least.label - least.foot + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
+    expect(most.height - most.top - most.label - most.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    expect(most.top).toBeGreaterThanOrEqual(least.top)
+    expect(most.height).toBe(PANEL_SHEET_MAX_HEIGHT)
   })
 
   it('follows the sheet as the window moves and is laid out again to a new height, as any panel is', async () => {
@@ -485,7 +486,7 @@ describe('a series sheet that names the Account\'s panel', () => {
     room.height = PANEL_SHEET_MAX_HEIGHT
     sheet.bounds = { ...SHEET, height: PANEL_SHEET_MAX_HEIGHT }
     placement.moved()
-    expect(resized.mock.calls).toEqual([['a', PANEL_SHEET_MAX_HEIGHT]])
+    expect(resized.mock.calls).toEqual([['a', bandsOf(SPEC_WITH_SERIES, PANEL_SHEET_MAX_HEIGHT)]])
   })
 
   it('passes the panel\'s rejection, its key, its camera and its question about a USB device on under the id of the sheet, and to nobody once it is over', async () => {
@@ -533,5 +534,85 @@ describe('a series sheet that names the Account\'s panel', () => {
     shrunk.placement.moved()
     expect(shrunk.gone).toHaveBeenCalledWith(true)
     expect(shrunk.opened[0]?.panel.closed).toBe(1)
+  })
+})
+
+describe('the height the panel wants', () => {
+  it('is laid out as the sheet\'s bands: the page is told the new top and height once, the guard starts over, and the panel is not moved until the page reports the box it now has', async () => {
+    const { placement, opened, resized, rearm } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    const moves = opened[0]?.panel.moves.length ?? 0
+    const armed = rearm.mock.calls.length
+    opened[0]?.opening.hooks.height(90)
+    expect(resized.mock.calls).toEqual([['a', bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_HEIGHT, 90)]])
+    expect(resized.mock.calls[0]?.[1].height).toBeLessThan(PANEL_SHEET_HEIGHT)
+    expect(rearm.mock.calls.length).toBe(armed + 1)
+    expect(opened[0]?.panel.moves.length).toBe(moves)
+    // The same height again changes no band, and still restarts the guard.
+    opened[0]?.opening.hooks.height(90)
+    expect(resized).toHaveBeenCalledTimes(1)
+    expect(rearm.mock.calls.length).toBe(armed + 2)
+  })
+
+  it('restarts the guard for a height the page asked for, and for one the browser measured only when it moved the sheet', async () => {
+    const { placement, opened, rearm } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    const armed = rearm.mock.calls.length
+    // A page that fills its window measures as tall as the room: nothing moves.
+    opened[0]?.opening.hooks.height(5000, true)
+    expect(rearm.mock.calls.length).toBe(armed)
+    opened[0]?.opening.hooks.height(90, true)
+    expect(rearm.mock.calls.length).toBe(armed + 1)
+    opened[0]?.opening.hooks.height(90, true)
+    expect(rearm.mock.calls.length).toBe(armed + 1)
+    opened[0]?.opening.hooks.height(90)
+    expect(rearm.mock.calls.length).toBe(armed + 2)
+  })
+
+  it('puts the panel at the height it wants once the sheet is that height and the page reports the box it laid out', async () => {
+    const { placement, opened, sheet } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.height(90)
+    const bands = bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_HEIGHT, 90)
+    // Still the old height under the panel: hidden until the host has grown the view.
+    placement.moved()
+    expect(opened[0]?.panel.moves.at(-1)).toBeNull()
+    sheet.bounds = { ...SHEET, height: bands.height }
+    const slot = { x: SIDE_PX, y: bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: bands.height - bands.top - LABEL_PX - FOOT_PX - 8 }
+    placement.frame({ type: 'frame', id: 'a', rect: slot }, 'a')
+    const rect = opened[0]?.panel.moves.at(-1) as PanelBox
+    expect(rect.height).toBe(90)
+    expect(rect.y + rect.height).toBeLessThanOrEqual(sheet.bounds.y + bands.height - FOOT_PX)
+  })
+
+  it('is divided by the sheet\'s zoom, since the panel\'s own pixels are the window\'s and the sheet\'s are zoomed', async () => {
+    const { placement, opened, sheet, resized } = setup()
+    sheet.zoom = 1.25
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.height(100)
+    expect(resized.mock.calls[0]?.[1]).toEqual(bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_HEIGHT, 80))
+  })
+
+  it('is not heard once the sheet is over, and is kept when the window changes', async () => {
+    const { placement, opened, resized, room } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.height(90)
+    room.height = PANEL_SHEET_MAX_HEIGHT
+    placement.moved()
+    expect(resized.mock.calls.at(-1)?.[1]).toEqual(bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_MAX_HEIGHT, 90))
+    placement.end()
+    resized.mockClear()
+    opened[0]?.opening.hooks.height(300)
+    expect(resized).not.toHaveBeenCalled()
   })
 })

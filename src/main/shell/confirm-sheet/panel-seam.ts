@@ -42,7 +42,8 @@ export interface PanelHooks {
   /** The keyboard goes back to the sheet's own frame. */
   readonly leave: () => void
   readonly reject: (reason: string) => void
-  readonly height: (px: number) => void
+  /** The height the panel wants, in its own pixels: asked for by its page, or `measured` by the browser's preload from what the page draws. */
+  readonly height: (px: number, measured?: boolean) => void
 }
 
 /** A panel that is open. */

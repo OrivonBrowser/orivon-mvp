@@ -43,16 +43,21 @@ of the Account's own host, so it has that host's seal and storage and no other d
 which reads the operation (the code, the facts the decoder read, the operation id, and no who-asks line, site, score or
 on-behalf-of), rejects, says what height it would like, and hears that the confirmation is ending. Rejecting can only refuse.
 
-A sheet that carries a panel does not follow its content. Its height is the one main works out from the window alone, as tall as
-the window leaves it between 600 and 820 pixels, with a foot of 84 pixels that holds the buttons, and main works out the rest from
-the spec at fixed row heights: the asker and the facts form one band that scrolls inside itself when longer (capped as on a sheet of 600
-pixels, so the extra height is never theirs), followed by a line "Shown by <name> (<origin>)" and the box for the panel, which takes
-every pixel the sheet has beyond the bands, so a code the person must scan from the screen fits. The sheet's page reports that box;
-main multiplies it by the sheet's zoom factor, rounds it inward with a gap, cuts it back to the room between its own bands and
-hides the panel unless the sheet is the height main worked out for it. The height and the rectangle are worked out again on every move and resize. The buttons
-therefore never move while a panel is present: the panel scrolls inside its rectangle, the sheet does not follow `setHeight`, and
-each `setHeight`, each key typed in the panel and each change of the rectangle restarts the guard and disarms the first press of a
-pair, so a panel that shrinks itself on its first click cannot put Confirm under a pointer already on its way to the second.
+A sheet that carries a panel fits what is in it, within the room the window leaves. The room is worked out from the window alone, between
+600 and 820 pixels, and main works out the rest from the spec at fixed row heights and from the height the panel wants: the request's
+rows come first (the asker and the facts form one band, as tall as its words need, cut back only to leave the panel at least 140
+pixels, or what it wants when that is less; the band scrolls inside itself when it is cut), followed by a line "Shown by <name>
+(<origin>)", the box for the panel, and a foot of 84 pixels that holds the buttons. The box is as tall as the panel wants, never less
+than 64 pixels and never more than what the rows leave, so the sheet is as tall as the four together and a panel that draws a sentence
+leaves no empty box. What the panel wants is what its page asked for with `setHeight`, or, for a page that never asks, what the browser's
+preload measures of the page's own content (the box of its root element, reported once it has held for a moment); a setup's panel keeps
+every pixel of the room. A panel can only take room the rows do not need: whatever it asks, the rows' band is never smaller than it is
+for a panel that asks nothing, and the sheet is never taller than the room. The sheet's page reports the box; main multiplies it by the sheet's
+zoom factor, rounds it inward with a gap, cuts it back to the room between its own bands and hides the panel unless the sheet is the
+height main worked out for it. The height and the rectangle are worked out again on every move, resize and change of what the panel
+wants. The buttons move when the sheet's height does, as they do when the window is resized, so each `setHeight`, each key typed in the
+panel, each change of the rectangle and each measure of the page that changes the sheet's bands restarts the guard and disarms the first
+press of a pair: a panel that resizes itself on its first click cannot put Confirm under a pointer already on its way to the second.
 The keyboard stays with the sheet until the panel is clicked. A Tab typed in the panel is taken by the browser before the panel's page
 sees it and moves focus round the panel's own controls, so no Tab reaches Confirm or Reject; Escape gives the keyboard back to the sheet's
 frame, which is the way out for a person using the keyboard. When the window is too short for the sheet at its least height, or the

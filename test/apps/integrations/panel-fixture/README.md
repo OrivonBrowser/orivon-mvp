@@ -11,3 +11,6 @@ that offers the Account, with the options a spec varies (where the keys are held
 **What it depends on.** Nothing at runtime beyond the pages' own files.
 
 **What it must never import.** Anything under `src/`.
+
+`files/short.html` is a second panel page that draws one heading and one sentence, loads no script and never asks for a height, so a spec can tell
+what the browser measures of a page that says nothing (`site.mjs`'s `panel: 'short.html'`).

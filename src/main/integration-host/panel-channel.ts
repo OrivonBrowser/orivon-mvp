@@ -1,5 +1,5 @@
 // What an Account's panel may ask of the browser, answered on the panel's own web contents: the operation it is shown for (null when it
-// was opened with no request), a rejection, a height it would like, and the Account's own secrets (`orivonPanel.secrets`, through the door of
+// was opened with no request), a rejection, a height it would like (or that its preload measured of its page), and the Account's own secrets (`orivonPanel.secrets`, through the door of
 // the Account's principal, which the browser fixed and no message names). It can answer nothing else: Confirm is the sheet's alone. Only
 // the panel's main frame at the address it was opened at is answered, and what it sends is checked here and never trusted. No Electron
 // import: the web contents are given as the slice used here.
@@ -38,7 +38,9 @@ export function answerPanel (contents: PanelContents, url: string, context: Pane
       case 'height': {
         const { px } = request
         if (typeof px !== 'number' || !Number.isInteger(px) || px < 0 || px > MAX_HEIGHT) return { ok: false }
-        hooks.height(px)
+        // Only the browser's own preload can say `measured`: a page has `setHeight`, which never does.
+        if (request['measured'] === true) hooks.height(px, true)
+        else hooks.height(px)
         return { ok: true }
       }
       case 'secrets': {

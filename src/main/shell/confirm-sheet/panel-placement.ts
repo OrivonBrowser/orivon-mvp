@@ -1,7 +1,8 @@
 // An Account's panel inside the confirmation sheet, from the moment the sheet is shown until it ends. The sheet's page lays a body box out
-// between fixed bands and reports it; this validates that report against what main computed (panel-layout.ts), opens the panel through the
-// source the integration host registered (panel-seam.ts), and keeps it where the box is as the window moves. It decides nothing the person
-// answers: the panel can reject and nothing else, and a key typed in it restarts the sheet's guard.
+// between bands and reports it; this validates that report against what main computed (panel-layout.ts), opens the panel through the
+// source the integration host registered (panel-seam.ts), and keeps it where the box is as the window moves. The height the panel wants (what it asks for, or what
+// its page draws) is one input of the bands, narrowed there to what the room leaves. It decides nothing the person answers: the panel can reject and nothing else, and a
+// key typed in it, a height it asks for or a change of the sheet's bands restarts the sheet's guard.
 import type { BaseWindow } from 'electron'
 import { bandsOf, panelRectFor } from './panel-layout.js'
 import type { PanelBands } from './panel-layout.js'
@@ -15,10 +16,10 @@ export interface PanelPlacementDeps {
   readonly parent: BaseWindow
   /** The sheet's own view: where it sits in the window and its page's zoom factor. */
   readonly viewBounds: () => { readonly bounds: PanelBox, readonly zoom: number } | null
-  /** How tall the window lets the sheet be, worked out from the window alone; null when it has no room for the least height. */
+  /** How tall the window lets the sheet be, worked out from the window alone, never from the panel; null when it has no room for the least height. */
   readonly sheetHeight: () => number | null
-  /** The window changed the sheet's height under the confirmation shown under `id`: the page lays its bands out to the new height. */
-  readonly resized: (id: string, height: number) => void
+  /** The window or the panel changed the bands of the sheet under the confirmation shown under `id`: the page lays its rows out to the new top and height. */
+  readonly resized: (id: string, bands: PanelBands) => void
   /** The guard starts over: a key typed in the panel, a height asked for, a rectangle that changed. */
   readonly rearm: () => void
   /** The person left the panel by the keyboard: the sheet's own page takes the keyboard. */
@@ -52,8 +53,10 @@ interface Current {
   readonly id: string
   readonly spec: ConfirmSpec
   readonly resolved: ResolvedPanel
-  /** Worked out from the spec once; its height follows the window. */
+  /** Worked out from the spec, the window's room and the height the panel wants; it follows the window and the panel. */
   bands: PanelBands
+  /** The height the panel wants, in the panel's own pixels, or null until it has said: what its page asked for, or measured of what it draws. */
+  wanted: number | null
   reported: PanelBox | null
   panel: OpenedPanel | null
   attempted: boolean
@@ -62,6 +65,7 @@ interface Current {
 }
 
 const MAX_REPORTED = 20_000
+const finiteZoom = (zoom: number | undefined): zoom is number => typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_REPORTED
 
 /** `{ type: 'frame', id, rect }` with four finite, non-negative numbers and nothing else. */
@@ -98,6 +102,22 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
     return rect
   }
 
+  /**
+   * The bands again, from the window's room and the height the panel wants (in the sheet's pixels, which the sheet's zoom factor turns the panel's into); when they changed the
+   * page is told and the panel follows, and the guard starts over, since the sheet moved. `no-room` when the window leaves none, which `moved` answers.
+   */
+  function refit (target: Current): 'no-room' | 'same' | 'changed' {
+    const room = deps.sheetHeight()
+    if (room === null) return 'no-room'
+    const zoom = deps.viewBounds()?.zoom
+    const wanted = target.wanted === null ? null : target.wanted / (finiteZoom(zoom) ? zoom : 1)
+    const bands = bandsOf(target.spec, room, wanted)
+    if (bands.top === target.bands.top && bands.height === target.bands.height) return 'same'
+    target.bands = bands
+    deps.resized(target.id, bands)
+    return 'changed'
+  }
+
   /** The panel is not there and will not be: the page is told to draw the shell's body, and the guard starts over. */
   function lose (target: Current, noRoom = false): void {
     target.panel = null
@@ -122,7 +142,13 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
             console.info(`[orivon][confirm-sheet] the Account's panel rejected operation ${target.spec.operationId ?? target.id}: ${cleanFailure(reason)}`)
             deps.reject(target.id)
           },
-          height: () => { if (current === target) deps.rearm() }
+          // The panel follows the page's next report of its box, once the sheet has the new height (a rectangle laid on the old one would be refused).
+          // A height the page asked for always restarts the guard; one the browser measured does only when it moved the sheet.
+          height: (px, measured = false) => {
+            if (current !== target) return
+            target.wanted = px
+            if (refit(target) === 'changed' || !measured) deps.rearm()
+          }
         },
         onGone: () => { if (current === target) lose(target) }
       })
@@ -148,7 +174,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       const height = deps.sheetHeight()
       if (height === null) return { body: withoutPanel(spec.body), noRoom: true }
       const bands = bandsOf(spec, height)
-      current = { id, spec, resolved, bands, reported: null, panel: null, attempted: false, last: '' }
+      current = { id, spec, resolved, bands, wanted: null, reported: null, panel: null, attempted: false, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }
     },
     frame: (command, shownId) => {
@@ -166,13 +192,8 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
     },
     moved: () => {
       if (current === null) return
-      const height = deps.sheetHeight()
       // A window that shrank under an open panel leaves no room for the sheet at its least height, which is what keeps the buttons in view: the shell's own body takes its place.
-      if (height === null) { current.panel?.close(); lose(current, true); return }
-      if (height !== current.bands.height) {
-        current.bands = { ...current.bands, height }
-        deps.resized(current.id, height)
-      }
+      if (refit(current) === 'no-room') { current.panel?.close(); lose(current, true); return }
       current.panel?.reposition()
     },
     restacked: () => { current?.panel?.restack() },

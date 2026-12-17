@@ -1,6 +1,6 @@
 // The preload of an Account's panel in a confirmation or its setup (src/main/integration-host/confirm-panel.ts), and of nothing else.
 // It stands `window.orivonPanel` only in the main frame, and only when the document is exactly the address the browser opened the panel
-// at. The panel can read what the operation is, reject it, say how tall it would like to be, hear that the confirmation is ending, and use
+// at. The panel can read what the operation is, reject it, say how tall it would like to be (a page that never says is measured: panel-height.ts), hear that the confirmation is ending, and use
 // `secrets`, the three functions of `orivon.secrets` answered for the Account's own principal, which the browser fixed: a call names none, and a
 // failure rejects with a plain object carrying `code` and `message`, the only shape that survives the bridge.
 // It cannot confirm: nothing here answers for the person. Every reply is waited for a bounded time, so a browser that does not answer
@@ -10,6 +10,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_PANEL_CHANNEL, INTEGRATION_PANEL_URL_ARGUMENT } from '../main/channels.js'
 import { inMainFrame } from './frame.js'
 import { moveFocus } from './panel-focus.js'
+import { createHeightWatch } from './panel-height.js'
 import { toOrivonError } from './orivon-error.js'
 import type { ResponseEnvelope } from '../contracts/ipc.js'
 
@@ -46,6 +47,19 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
       ...(typeof failure.platformCode === 'string' ? { platformCode: failure.platformCode } : {})
     })
   }
+  // A page that never asks for a height has the height of what it draws: the box of its root element is its content's height while the page does not size itself to its window.
+  const heightWatch = createHeightWatch({
+    measure: () => document.documentElement.getBoundingClientRect().height,
+    send: (px) => { void ask({ type: 'height', px, measured: true }).catch(() => {}) },
+    schedule: (run, ms) => setTimeout(run, ms),
+    clear: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) }
+  })
+  const watchHeight = (): void => {
+    new ResizeObserver(() => { heightWatch.changed() }).observe(document.documentElement)
+    heightWatch.changed()
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchHeight, { once: true })
+  else watchHeight()
   const closers = new Set<() => void>()
   ipcRenderer.on(INTEGRATION_PANEL_CHANNEL, (_event, message: unknown) => {
     const { type, reverse } = (typeof message === 'object' && message !== null ? message : {}) as { type?: unknown, reverse?: unknown }
@@ -60,8 +74,11 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
     context: async (): Promise<unknown> => await ask({ type: 'context' }),
     /** Rejects the operation; the one answer a panel can give. */
     reject: async (reason?: unknown): Promise<unknown> => await ask({ type: 'reject', reason: typeof reason === 'string' ? reason : '' }),
-    /** How tall the panel would like to be, in pixels. The sheet's height never follows it. */
-    setHeight: async (px: unknown): Promise<unknown> => await ask({ type: 'height', px }),
+    /** How tall the panel would like to be, in pixels: the sheet gives it that much of the room the request's rows leave. Once a page asks, the browser stops measuring it. */
+    setHeight: async (px: unknown): Promise<unknown> => {
+      heightWatch.asked()
+      return await ask({ type: 'height', px })
+    },
     /** `orivon.secrets` for the Account: bytes sealed under a key of its own principal, which its host opens as well. Rejects with `{ code, message }`. */
     secrets: {
       available: async (): Promise<boolean> => await secretsCall('secrets.available', undefined) as boolean,

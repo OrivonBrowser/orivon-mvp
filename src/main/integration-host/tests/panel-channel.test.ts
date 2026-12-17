@@ -46,6 +46,13 @@ describe('what a panel may ask of the browser', () => {
     expect(hooks.height).toHaveBeenCalledWith(300)
     for (const px of [-1, 1.5, Number.NaN, Infinity, 20_001, '300', null, undefined]) expect(ask({ type: 'height', px })).toEqual({ ok: false })
     expect(hooks.height).toHaveBeenCalledTimes(1)
+    // The browser's preload says `measured`; anything but the plain `true` is a page's own ask.
+    expect(ask({ type: 'height', px: 90, measured: true })).toEqual({ ok: true })
+    expect(hooks.height).toHaveBeenLastCalledWith(90, true)
+    expect(ask({ type: 'height', px: 91, measured: 'true' })).toEqual({ ok: true })
+    expect(hooks.height).toHaveBeenLastCalledWith(91)
+    expect(ask({ type: 'height', px: 20_001, measured: true })).toEqual({ ok: false })
+    expect(hooks.height).toHaveBeenCalledTimes(3)
   })
 
   it('has no way to confirm: any other message is answered with nothing and changes nothing', () => {

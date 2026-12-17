@@ -15,7 +15,7 @@ import { holdFactsFloor } from './facts-floor.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, headlineQuoted, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelBands, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, headlineQuoted, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -404,11 +404,14 @@ export const confirmSheetPage: OverlayPage = {
           holdFacts()
         }
       }
-      const resized = asPanelHeight(event)
+      const resized = asPanelBands(event)
       if (resized !== undefined && resized.id === showing.id && showing.panel !== undefined) {
-        // The window gave the sheet another height: the bands keep their rows and the panel's box takes the difference. What is drawn again later keeps it.
-        showing = { ...showing, panel: { ...showing.panel, height: resized.height } }
+        // The window or the panel gave the sheet another top band and height, which are main's numbers: the rows keep their room and the panel's box takes the rest. What is drawn again later keeps them.
+        showing = { ...showing, panel: { ...showing.panel, top: resized.top, height: resized.height } }
+        root.style.setProperty('--cs-top', `${String(resized.top)}px`)
         root.style.setProperty('--cs-height', `${String(resized.height)}px`)
+        // A box that moved without changing its size does not report itself.
+        reportFrame()
       }
       const camera = asCamera(event)
       const shownPanel = panelNamed(showing.body)

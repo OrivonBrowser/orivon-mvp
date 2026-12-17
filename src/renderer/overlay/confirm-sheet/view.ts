@@ -104,7 +104,7 @@ function isBody (value: unknown): boolean {
   return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
 }
 
-/** A height main gave the sheet that carries a panel: a number of CSS pixels no taller than any window. */
+/** A height or a top band main gave the sheet that carries a panel: a number of CSS pixels no taller than any window. */
 const isPanelHeight = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 2000
 
 function isPanelFrame (value: unknown): boolean {
@@ -156,11 +156,11 @@ export function asCamera (event: unknown): { readonly id: string, readonly on: b
   return typeof id === 'string' && typeof on === 'boolean' ? { id, on } : undefined
 }
 
-/** `{ type: 'panel-height', id, height }` as main sends it when the window gives the sheet that carries a panel another height, or undefined. */
-export function asPanelHeight (event: unknown): { readonly id: string, readonly height: number } | undefined {
-  if (!isRecord(event) || event['type'] !== 'panel-height' || Object.keys(event).length !== 3) return undefined
-  const { id, height } = event
-  return typeof id === 'string' && isPanelHeight(height) ? { id, height } : undefined
+/** `{ type: 'panel-bands', id, top, height }` as main sends it when the window or the panel gives the sheet that carries a panel another top band and height, or undefined. */
+export function asPanelBands (event: unknown): { readonly id: string, readonly top: number, readonly height: number } | undefined {
+  if (!isRecord(event) || event['type'] !== 'panel-bands' || Object.keys(event).length !== 4) return undefined
+  const { id, top, height } = event
+  return typeof id === 'string' && isPanelHeight(top) && isPanelHeight(height) ? { id, top, height } : undefined
 }
 
 /** The caption of the box that holds an AI agent's reason for a call, and the line when it gave none. */

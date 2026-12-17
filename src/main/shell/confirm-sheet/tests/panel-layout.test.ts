@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_BODY_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, panelSheetHeight, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { BODY_CHROME_PX, FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_BODY_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, bodyFor, headLines, panelRectFor, panelSheetHeight, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
 import { providerNameShown } from '../../../../trust/provider-name.js'
 import { SPEC } from './confirm-support.js'
 
@@ -36,14 +36,78 @@ describe('the band the asker and the facts take', () => {
     expect(bandsOf(SPEC)).toEqual({ top: topBand(SPEC), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT })
   })
 
-  it('is the same at every height of the sheet, so what the sheet gains goes to the panel and the facts never take it', () => {
+  it('grows with the room a taller window leaves, up to what its words need, and keeps the panel its floor', () => {
     const long = { ...SPEC, facts: { ...SPEC.facts, headline: 'x'.repeat(160), rows: Array.from({ length: 8 }, (_, index) => ({ label: `Row ${String(index)}`, value: 'v'.repeat(120), payload: true })) } }
-    for (const spec of [SPEC, long]) {
-      const least = bandsOf(spec)
-      const most = bandsOf(spec, PANEL_SHEET_MAX_HEIGHT)
-      expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
-      expect(most.height - most.top - most.label - most.foot).toBe(least.height - least.top - least.label - least.foot + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
+    const fewer = bandsOf(long)
+    const more = bandsOf(long, PANEL_SHEET_MAX_HEIGHT)
+    expect(more.top).toBeGreaterThan(fewer.top)
+    expect(more.height).toBe(PANEL_SHEET_MAX_HEIGHT)
+    expect(more.height - more.top - more.label - more.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    // Words that fit are as tall as they are at every room, and what the window gains goes to the panel.
+    const least = bandsOf(SPEC)
+    const most = bandsOf(SPEC, PANEL_SHEET_MAX_HEIGHT)
+    expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
+  })
+})
+
+describe('the height of the panel and of the sheet that carries it', () => {
+  const ROOM = 708
+  const bodyOf = (bands: { top: number, label: number, foot: number, height: number }): number => bands.height - bands.top - bands.label - bands.foot
+  const LONG = { ...SPEC, facts: { ...SPEC.facts, headline: 'x'.repeat(160), rows: Array.from({ length: 8 }, (_, index) => ({ label: `Row ${String(index)}`, value: 'v'.repeat(120), payload: true })) } }
+
+  it('is all the room for a panel that has not said how tall it is', () => {
+    const bands = bandsOf(SPEC, ROOM)
+    expect(bands.height).toBe(ROOM)
+    expect(bands).toEqual({ top: topBand(SPEC, ROOM), label: LABEL_PX, foot: FOOT_PX, height: ROOM })
+  })
+
+  it('is the height of a sentence for a panel that draws one, so the sheet is as tall as the rows, the sentence and the buttons and no taller', () => {
+    const none = bandsOf(SPEC, ROOM)
+    const sentence = bandsOf(SPEC, ROOM, 90)
+    expect(bodyOf(sentence)).toBe(bodyFor(90))
+    expect(bodyOf(sentence)).toBe(90 + BODY_CHROME_PX)
+    expect(sentence.height).toBe(sentence.top + LABEL_PX + 90 + BODY_CHROME_PX + FOOT_PX)
+    expect(sentence.height).toBeLessThan(none.height)
+    expect(sentence.top).toBe(none.top)
+  })
+
+  it('is no less than a page can be, and no more than the sheet\'s most', () => {
+    expect(bodyFor(0)).toBe(MIN_SIDE_PX + BODY_CHROME_PX)
+    expect(bodyFor(Number.NaN)).toBe(MIN_SIDE_PX + BODY_CHROME_PX)
+    expect(bodyFor(20_000)).toBe(PANEL_SHEET_MAX_HEIGHT + BODY_CHROME_PX)
+    expect(bodyOf(bandsOf(SPEC, ROOM, 0))).toBe(MIN_SIDE_PX + BODY_CHROME_PX)
+  })
+
+  it('takes what it wants of what the rows leave and no more: a panel that wants more than is left fills the room', () => {
+    const none = bandsOf(LONG, ROOM)
+    for (const wanted of [MIN_BODY_PX, 400, 5000, 20_000]) expect(bandsOf(LONG, ROOM, wanted)).toEqual(none)
+    expect(none.height).toBe(ROOM)
+  })
+
+  it('never takes a row of the request\'s room, whatever it wants, and never makes the sheet taller than the room', () => {
+    for (const spec of [SPEC, LONG]) {
+      const none = bandsOf(spec, ROOM)
+      for (const wanted of [0, 1, 64, 90, 139, 140, 200, 500, 820, 5000, 20_000, Number.NaN, Infinity]) {
+        const bands = bandsOf(spec, ROOM, wanted)
+        expect(bands.top, `top at ${String(wanted)}`).toBeGreaterThanOrEqual(none.top)
+        expect(bands.top, `top at ${String(wanted)}`).toBeLessThanOrEqual(topBand(spec, ROOM, 0))
+        expect(bands.height, `height at ${String(wanted)}`).toBeLessThanOrEqual(ROOM)
+        expect(bodyOf(bands), `body at ${String(wanted)}`).toBeGreaterThanOrEqual(Math.min(bodyFor(wanted), MIN_BODY_PX))
+      }
     }
+  })
+
+  it('gives a panel that wants little less room than the floor, so the rows keep all they need', () => {
+    const little = bandsOf(LONG, ROOM, 64)
+    expect(little.top).toBeGreaterThan(bandsOf(LONG, ROOM).top)
+    expect(bodyOf(little)).toBe(bodyFor(64))
+    expect(little.height).toBeLessThanOrEqual(ROOM)
+  })
+
+  it('leaves a setup\'s panel all the room, whatever it wants: its page is the person\'s to scroll', () => {
+    const setup = { ...SPEC, setup: true as const }
+    expect(bandsOf(setup, ROOM, 90)).toEqual(bandsOf(setup, ROOM))
+    expect(bandsOf(setup, ROOM).height).toBe(ROOM)
   })
 })
 
@@ -134,15 +198,11 @@ describe('the band of a series sheet that carries a panel', () => {
     }
   })
 
-  it('gives the panel at every height of the sheet what the longest facts of a single transaction leave it, and the extra room of a taller window besides', () => {
+  it('gives the panel at every height of the sheet at least its floor, and the steps the room a taller window leaves before it', () => {
     const spec = series([step(), step({ number: 2 }), step({ number: 3 })])
-    for (const height of [PANEL_SHEET_HEIGHT, 700, PANEL_SHEET_MAX_HEIGHT]) {
-      const room = (bands: { top: number, label: number, foot: number, height: number }): number => bands.height - bands.top - bands.label - bands.foot
-      expect(room(bandsOf(spec, height))).toBeGreaterThanOrEqual(height - MAX_TOP_PX - LABEL_PX - FOOT_PX)
-    }
-    const least = bandsOf(spec)
-    const most = bandsOf(spec, PANEL_SHEET_MAX_HEIGHT)
-    expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
+    const room = (bands: { top: number, label: number, foot: number, height: number }): number => bands.height - bands.top - bands.label - bands.foot
+    for (const height of [PANEL_SHEET_HEIGHT, 700, PANEL_SHEET_MAX_HEIGHT]) expect(room(bandsOf(spec, height))).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    expect(bandsOf(spec, PANEL_SHEET_MAX_HEIGHT).top).toBeGreaterThan(bandsOf(spec).top)
   })
 
   it('is the same for a series that names no panel, which is drawn with no band at all', () => {

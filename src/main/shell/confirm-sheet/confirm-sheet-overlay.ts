@@ -188,7 +188,7 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
       parent: window.window,
       viewBounds: () => viewBounds?.() ?? null,
       sheetHeight: () => panelSheetHeight(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
-      resized: (id, height) => { if (id === shownId) send({ type: 'panel-height', id, height }) },
+      resized: (id, bands) => { if (id === shownId) send({ type: 'panel-bands', id, top: bands.top, height: bands.height }) },
       rearm,
       leave: () => { focusView?.() },
       chooseDevice: async (id, spec) => {
