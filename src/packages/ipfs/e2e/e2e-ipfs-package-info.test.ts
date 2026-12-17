@@ -31,7 +31,9 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
 
     expect(await page.locator('.pwo-htitle').textContent()).toBe('IPFS')
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
-    expect(await page.locator('.pwo-origin').textContent()).toBe('From ipfs.orivon.eth')
+    // The package the build carries is offered from the site its name is, so its origin wears the verified mark beside it.
+    expect(await page.locator('.pwo-origin').textContent()).toBe('From ipfs.orivon.eth Verified name')
+    expect(await page.locator('.pwo-origin .pwo-verified').count()).toBe(1)
     expect(await page.locator('.pwo-level').count()).toBe(0)
     // Each integration of the package wears its own Web3 mark beside its name; the hero wears one only when every integration is at Level 4.
     const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))

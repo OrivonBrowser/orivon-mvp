@@ -136,10 +136,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of the Info page of an installed package', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/packages')
-        const offered = page.locator('.pwo-cap:has(.pwo-verified)')
+        // Every package the build carries reads verified as well, so the card is the one the installed site offers, named by its host.
+        const offered = page.locator('.pwo-cap[data-package="example.site"]').filter({ has: page.locator('.pwo-verified') })
         await offered.waitFor()
         const name = await offered.getAttribute('data-package')
-        check(`the package a site offers is among the cards, named by the site (${name ?? ''})`, name !== null && name.length > 0)
+        check(`the package a site offers is among the cards, named by the site (${name ?? ''})`, name === 'example.site')
         await offered.getByRole('link', { name: /^Info about/ }).click()
         await page.locator('.pwo-pkg .pwo-hero').waitFor()
         check('the origin says where it comes from and carries the verified mark', await waitFor(async () => (await page.locator('.pwo-origin').textContent())?.startsWith('From site.example') === true && await page.locator('.pwo-origin .pwo-verified').count() === 1))

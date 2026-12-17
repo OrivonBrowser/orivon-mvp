@@ -70,8 +70,9 @@ it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and 
     expect(await play.textContent()).toBe('Open GUI')
     const info = ipfs.getByRole('link', { name: 'Info about IPFS' })
     expect(await info.getAttribute('href')).toBe('/integrations/package/orivon.ipfs')
-    // IPFS is the card of the packet the build carries, so it says where it is offered from, as every installed package does; the built-in cards of the table say "Built in".
-    expect(await ipfs.locator('.pwo-orig').textContent()).toBe('From ipfs.orivon.eth')
+    // IPFS is the card of the packet the build carries, so it says where it is offered from, as every installed package does, and its name is its site's own, so the mark is read out beside it; the built-in cards of the table say "Built in".
+    expect(await ipfs.locator('.pwo-orig').evaluate((origin) => origin.firstChild?.textContent)).toBe('From ipfs.orivon.eth')
+    expect(await ipfs.locator('.pwo-orig .pwo-verified .visually-hidden').textContent()).toBe('Verified name')
     expect(await ipfs.locator('.pwo-pair').count()).toBeGreaterThan(0)
 
     // A package whose integration is a dashboard (the ENS resolver's record page) offers its page beside Info, as IPFS does; one with no page of its own offers Info and nothing to open.
@@ -125,7 +126,8 @@ it('keeps what a card holds inside the shelf: a verified package at its end, who
   const { app, chrome } = await launchShell({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
   try {
     const page = await openIntegrations(app, chrome)
-    const verified = page.locator('.pwo-cap:has(.pwo-verified)')
+    // The packets the build carries read verified too: the card is the one the installed site offers, named by its host.
+    const verified = card(page, 'example.site').filter({ has: page.locator('.pwo-verified') })
     await verified.waitFor()
     expect(await verified.locator('.pwo-orig').textContent()).toContain('site.example')
     expect(await verified.locator('.pwo-verified .visually-hidden').textContent()).toBe('Verified name')
