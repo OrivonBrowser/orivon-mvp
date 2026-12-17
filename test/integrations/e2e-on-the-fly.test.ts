@@ -214,6 +214,10 @@ async function changeRegistry (page: Page): Promise<string | undefined> {
 
 const optionDetails = async (panel: Page): Promise<string[]> => await panel.locator('.q .q-option-detail').allTextContents()
 
+/**
+ * Clears what the options name from Settings > Privacy and returns once the page says it is done: the grants and the choices a clear forgets go one after another,
+ * and the page keeps the words of the last clear it made, so a page that has cleared before is not asked again (a page of its own for each clear).
+ */
 async function clearData (settings: Page, options: { siteData: boolean, siteSettings: boolean }): Promise<void> {
   await settings.click('a.nav-item:has-text("Privacy")')
   const data = settings.locator('.clear-option', { hasText: 'Cookies and site data' }).locator('input')
@@ -224,6 +228,7 @@ async function clearData (settings: Page, options: { siteData: boolean, siteSett
   if (options.siteSettings) await own.check(); else await own.uncheck()
   await settings.click('.clear-actions .btn.danger')
   await settings.click('.clear-actions .btn.danger.armed')
+  await settings.waitForFunction(() => Array.from(document.querySelectorAll('.clear-actions p')).some((p) => p.textContent === 'Cleared.'))
 }
 
 it('[app:integration-on-the-fly] runs a site\'s own integration for that site alone while one of its pages is open, remembers the choice, tells no other site, and forgets it with Delete and Clear data', async () => {
@@ -374,10 +379,13 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       check(`the next call starts a new host that holds nothing from the first (${JSON.stringify([restarted?.price?.value?.price, fresh])})`, restarted?.price?.value?.price === '65000.00' && fresh.remembered !== stored.remembered)
 
       // 9. Clearing site settings forgets the choice and ends the host; the site is asked again and offered its feed again.
-      await clearData(settings, { siteData: false, siteSettings: true })
+      await closeTabOnly(chrome, settingsTab)
+      const settingsAgain = await openSettings(running, chrome, '/sites')
+      const settingsAgainTab = await activeTabId(chrome)
+      await clearData(settingsAgain, { siteData: false, siteSettings: true })
       check('clearing site settings forgets the choice', await waitFor(() => chosenSites(userData).length === 0, 20_000))
       check('and ends the host', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
-      await closeTabOnly(chrome, settingsTab)
+      await closeTabOnly(chrome, settingsAgainTab)
       const forgotten = await usePrice(running, URL_OF_SITE, 'maybe')
       check(`the site is answered null again (${JSON.stringify(forgotten?.handles)})`, forgotten?.handles?.[0] === null)
       check('and nothing runs for it', (await liveOf(running)).length === 0)
