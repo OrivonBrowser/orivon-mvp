@@ -62,6 +62,7 @@ import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
+import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { modelsDomainFor } from '../standards/models-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
@@ -320,7 +321,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ...unpackedDeps(ctx, services)
     }),
     pages: pagesDomain(services.windows),
-    packageGui: packageGuiDomainFor(ctx, services),
+    // The channels of the hosts are published after the pages start, so the standards' hub is read at each opening.
+    packageGui: packageGuiDomainFor(ctx, services, () => ctx.standards === undefined ? undefined : hostedChannelsOf(ctx.standards)),
     passwords: passwordsDomainFor(services),
     wallet: walletDomainFor(ctx, services),
     extensions: extensionsDomain({
