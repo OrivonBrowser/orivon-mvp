@@ -343,7 +343,7 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 }
 .dev-note strong { font-weight: 600; }
 .assessable { margin: 0; font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
-.name-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
+.name-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
 .blocked-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
 
 /* The Web3 Score page's list of every provider: the name, a small "first" on the first, and at the right end the shield the
