@@ -35,7 +35,8 @@ export interface PackageCommandDeps {
 
 /** What the shelf and the Info page read of the browser; without it they have none. */
 export interface PackageFacts {
-  readonly names: Pick<PackageNames, 'of' | 'list'>
+  /** The names the profile holds, and `paired`, the build's list of which package name belongs to which origin: a name under the browser's prefix reads as verified only where it pairs them. Required, so a wiring that leaves it out does not compile. */
+  readonly names: Pick<PackageNames, 'of' | 'list' | 'paired'>
   /** The pictures of the installed packages, vetted from the files their sites pinned. Without it a package is drawn with its tile. */
   readonly picturesFor?: InstalledIcons['picturesFor']
   /** The catalogue entries that offer the package `name`, from the feeds already read. Without it a package nothing installed holds has no candidates. */
