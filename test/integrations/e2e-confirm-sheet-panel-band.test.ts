@@ -1,6 +1,6 @@
 // The band over an Account's panel in the confirmation sheet, in the running shell: main lays it from the spec alone (`topBand`), so the page must draw the asker and the
 // facts in exactly the height main gave them. A band under its cap shows no scrollbar although nothing is hidden, and a band whose content is longer than its cap is
-// the cap and scrolls. The specs are the ones an Account that signs through a panel is asked: a one-line message, a long one, a transaction, typed data and a series.
+// the cap and scrolls. The cap is what the window's room leaves above the label, the foot and the least the panel keeps (the fixture's page is taller than any room). The specs are the ones an Account that signs through a panel is asked: a one-line message, a long one, a transaction, typed data and a series.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-band.test.ts
 import type { Page } from 'playwright'
@@ -13,7 +13,7 @@ import { PANEL_ORIGIN, PANEL_PATH, PANEL_SPEC, launchPanelSite, windowViews } fr
 import type { PanelRun } from './panel-support.js'
 import { seriesSpec, SERIES_STEPS } from './series-sheet-support.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
-import { MAX_TOP_PX } from '../../src/main/shell/confirm-sheet/panel-layout.js'
+import { FOOT_PX, LABEL_PX, MIN_BODY_PX } from '../../src/main/shell/confirm-sheet/panel-layout.js'
 
 let run: PanelRun
 
@@ -29,13 +29,14 @@ afterAll(async () => {
  * its margin) and how far it scrolls, all in the sheet's own pixels, and how much of the facts' rows the strip holds back (the facts shrink and scroll their own rows
  * before the band scrolls, when the band is at its cap).
  */
-interface Band { readonly given: number, readonly drawn: number, readonly content: number, readonly scroll: number, readonly rowsHeldBack: number }
+interface Band { readonly given: number, readonly drawn: number, readonly content: number, readonly scroll: number, readonly rowsHeldBack: number, readonly cap: number }
 
 /** Puts `spec` to the front tab, waits for the panel to be laid over the sheet, reads the band and answers the sheet. */
 async function bandOf (spec: ConfirmSpec): Promise<Band> {
   const n = await askConfirm(run.app, spec)
   const sheet: Page = await waitConfirm(run.app, false)
   expect(await waitFor(async () => (await windowViews(run.app)).panel?.visible === true, 30_000), 'the Account\'s panel was never laid over the sheet').toBe(true)
+  const cap = ((await windowViews(run.app)).sheet?.height ?? 0) - LABEL_PX - FOOT_PX - MIN_BODY_PX
   const band = await sheet.evaluate(() => {
     const top = document.querySelector<HTMLElement>('.cs-top')
     const root = document.querySelector<HTMLElement>('.cs')
@@ -49,7 +50,7 @@ async function bandOf (spec: ConfirmSpec): Promise<Band> {
   expect(await waitFor(async () => await confirmGone(run.app), 20_000), 'the sheet is gone').toBe(true)
   expect(await waitFor(async () => (await windowViews(run.app)).panel === null, 20_000), 'the panel went with the sheet').toBe(true)
   expect(band, 'the sheet draws a band over the panel').not.toBeNull()
-  return band as Band
+  return { ...(band as Omit<Band, 'cap'>), cap }
 }
 
 /**
@@ -60,7 +61,7 @@ async function bandOf (spec: ConfirmSpec): Promise<Band> {
 const holdsAll = (band: Band, spare = SPARE_PX): void => {
   const seen = JSON.stringify(band)
   expect(band.drawn, `the band is the height main gave it: ${seen}`).toBe(band.given)
-  expect(band.given, `the estimate is under the cap, so the band is no cap: ${seen}`).toBeLessThan(MAX_TOP_PX)
+  expect(band.given, `the estimate is under the cap, so the band is no cap: ${seen}`).toBeLessThan(band.cap)
   expect(band.scroll, `a band under its cap draws what it holds with no scrollbar: ${seen}`).toBeLessThanOrEqual(band.drawn)
   expect(band.rowsHeldBack, `the facts hold back none of their rows: ${seen}`).toBeLessThanOrEqual(0)
   expect(band.drawn - band.content, `the band is not taller than what it holds: ${seen}`).toBeLessThanOrEqual(spare)
@@ -69,8 +70,8 @@ const holdsAll = (band: Band, spare = SPARE_PX): void => {
 /** The content is longer than the room: the band is the cap, and what does not fit is reached by scrolling the band or the facts' rows. */
 const scrollsAtCap = (band: Band): void => {
   const seen = JSON.stringify(band)
-  expect(band.given, seen).toBe(MAX_TOP_PX)
-  expect(band.drawn, seen).toBe(MAX_TOP_PX)
+  expect(band.given, seen).toBe(band.cap)
+  expect(band.drawn, seen).toBe(band.cap)
   expect(band.scroll > band.drawn || band.rowsHeldBack > 0, `a band at its cap scrolls to the rest: ${seen}`).toBe(true)
 }
 
