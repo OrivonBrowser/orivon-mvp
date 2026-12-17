@@ -96,8 +96,20 @@ export function carriedModes (rows: readonly IntegrationEntry[], remembered: Rea
 const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
 
 /**
+ * `rows` with `row`, a built-in the person kept a place for, added where that place is among the rows of its type and key now. An installed row added to the key while the built-in was not described numbered the key's rows by
+ * the rows then there, so the kept place can equal the number of a row that stood after the built-in, and a tie is read by the row's position in the list. When one does, the rows from that number on move one place down, so the
+ * built-in answers first: nothing installed answers before a built-in that stood before it. A one-list type is numbered along its whole list by `repaired`, so it only gains the row.
+ */
+function withPlaced (rows: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
+  const later = ONE_LIST_TYPES.has(row.type) ? [] : entriesOf(rows, row.type, row.key).filter((member) => member.order >= row.order)
+  if (!later.some((member) => member.order === row.order)) return [...rows, row]
+  const moved = new Set(later.map(choiceKey))
+  return [...rows.map((entry) => moved.has(choiceKey(entry)) ? { ...entry, order: entry.order + 1 } : entry), row]
+}
+
+/**
  * `entries` with each of `builtIns` in it. A built-in already there is refreshed from the description, keeping the
- * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key, and in a one-list type
+ * person's choices; one with a remembered choice stands where that put it (`withPlaced`); a new one lands below the last row of its key, and in a one-list type
  * that the person ordered it lands right after the nearest built-in that precedes it in the description.
  * A new placeholder takes the place its description names only on a profile with no order of its type yet; a profile that
  * has kept one gains it after the rows it has, so nothing the person ordered moves.
@@ -116,7 +128,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const existing = findEntry(rows, row)
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
-    else if (choice !== undefined) rows.push(placed(row, choice))
+    else if (choice !== undefined) rows = withPlaced(rows, placed(row, choice))
     else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }
