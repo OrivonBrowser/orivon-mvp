@@ -42,8 +42,9 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 3).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.ethfs'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    // EthFS is a package of its own that its packet makes: core's table holds no line for it, so it is no built-in card here.
+    expect(list.slice(0, 3).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.thorchain'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -121,7 +122,7 @@ describe('a package the build carries as a packet', () => {
     expect(ids).toContain(`${NODES}#feed`)
     expect(ids.filter((id) => id.startsWith('builtin:')).length).toBeGreaterThan(0)
     expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeLessThan(ids.indexOf(`${NODES}#feed`))
-    expect(list.map((each) => each.name).indexOf('orivon.thorchain')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') + 1)
+    expect(list.map((each) => each.name).indexOf('orivon.thorchain')).toBe(list.map((each) => each.name).indexOf('orivon.nym') + 1)
     expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
   })
 
