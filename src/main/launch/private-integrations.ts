@@ -18,6 +18,8 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { nodeCodeGrantStorage } from '../../broker/grants/node-code-grant-storage.js'
 import { nodeLedgerStorage } from '../../broker/grants/node-ledger-storage.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
+import { resolveAssetPath } from '../../loader/cache/node-storage.js'
+import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { holdsListGrant } from '../newtab/list-grant.js'
@@ -43,6 +45,10 @@ export interface PrivateIntegrationsOptions {
   /** Copies the ledger's capability grants of one principal; a test makes it fail or watches it. */
   readonly copyRows?: (from: string, into: string, principal: string) => void
 }
+
+/** Where a bundle's folder keeps the record of what is pinned, and the pinned files. */
+const PIN_FILE = 'pin.json'
+const CODE_FOLDER = 'code'
 
 /** What of a host's session folder an Account's keys can live in: its databases and files, never its cookies, caches or worker registrations. */
 const STORAGE_FOLDERS = ['Local Storage', 'IndexedDB', 'File System'] as const
@@ -195,21 +201,32 @@ function accountsLeftOut (source: InstalledFile): IntegrationEntry[] {
 }
 
 /**
- * The pinned files of each site whose left-out Account names an icon, copied beside the rest, so the window that lists the Account as not available there draws the icon its package carries (read through the one icon path, with the
- * letter tile when the files are not there). Nothing in the copy runs them: no grant or code of the Account is carried. Returns the folders made; a site whose files cannot be copied is drawn with the letter tile.
+ * The pin record and the icon files of each site whose left-out Account names an icon, so the window that lists the Account as not available there draws the icon its package carries, read through the one icon path
+ * (the letter tile when they are not there). Nothing else of the bundle travels, and no grant or code of the Account: the window runs nothing of it. Returns the folders made; a site whose files cannot be copied is drawn with the letter tile.
  */
-function copyLeftOutIcons (from: string, into: string, leftOut: readonly IntegrationEntry[], copyFolder: (from: string, to: string) => void, log: (message: string) => void): string[] {
+function copyLeftOutIcons (from: string, into: string, leftOut: readonly IntegrationEntry[], copy: (from: string, to: string) => void, log: (message: string) => void): string[] {
+  const icons = new Map<string, Set<string>>()
+  for (const { origin, declaration } of leftOut) {
+    if (origin !== undefined && declaration?.icon !== undefined) icons.set(origin, (icons.get(origin) ?? new Set()).add(declaration.icon))
+  }
   const made: string[] = []
-  for (const origin of new Set(leftOut.flatMap((row) => row.origin !== undefined && row.declaration?.icon !== undefined ? [row.origin] : []))) {
+  for (const [origin, declared] of icons) {
     const source = bundleFolder(from, origin)
     const target = bundleFolder(into, origin)
-    if (!isFolder(source) || isFolder(target)) continue
+    if (!isFile(join(source, PIN_FILE)) || isFolder(target)) continue
     try {
-      copyFolder(source, target)
+      copy(join(source, PIN_FILE), join(target, PIN_FILE))
+      mkdirSync(join(target, CODE_FOLDER), { recursive: true, mode: 0o700 })
+      for (const path of declared) {
+        const canonical = entryCanonicalPath(origin, path)
+        if (canonical === null) continue
+        const file = resolveAssetPath(join(source, CODE_FOLDER), canonical)
+        if (isFile(file)) copy(file, resolveAssetPath(join(target, CODE_FOLDER), canonical))
+      }
       made.push(target)
     } catch (error) {
       rmSync(target, { recursive: true, force: true })
-      log(`[private] the files of ${origin} could not be copied, so its Account is drawn without its icon in this private window: ${String(error)}`)
+      log(`[private] the icon of the Account of ${origin} could not be copied, so it is drawn without it in this private window: ${String(error)}`)
     }
   }
   return made
@@ -314,7 +331,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
     const handBack = groupsLeftOut(installed, kept)
     const leftOut = accountsLeftOut(installed)
     if (kept.size === 0 && widgets.length === 0 && handBack.length === 0 && leftOut.length === 0) return []
-    copiedBundles.push(...copyLeftOutIcons(from, into, leftOut, copyFolder, log))
+    copiedBundles.push(...copyLeftOutIcons(from, into, leftOut, copy, log))
     const principals = new Set([...kept.values()].map((held) => held.principal))
     const records = stored.filter((grant) => principals.has(grant.principal))
     const copiedKeys = [...kept.values()].some((held) => held.rows.some((row) => row.type === 'account')) ? copyAccountKeys(from, into, copy, log) : undefined

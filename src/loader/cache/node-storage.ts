@@ -179,7 +179,7 @@ export async function openFile (path: string): Promise<OpenedAsset | undefined> 
  * order lets `/%00.js` and `/..%2Fevil.js` pass a check on the encoded string
  * while decoding into something dangerous once it becomes a filename.
  */
-function resolveAssetPath (root: string, canonicalPath: string): string {
+export function resolveAssetPath (root: string, canonicalPath: string): string {
   const decoded = decodePercentEscapes(canonicalPath)
   if (decoded === null) throw new Error(`asset path has a malformed percent-escape: ${canonicalPath}`)
   const relative = decoded.startsWith('/') ? decoded.slice(1) : decoded

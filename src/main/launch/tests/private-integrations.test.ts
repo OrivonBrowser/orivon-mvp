@@ -762,19 +762,24 @@ describe('the Accounts a private session leaves out', () => {
     expect(open(into, true).entries()).toEqual([])
   })
 
-  it('carry the pinned files of one that names an icon, so its row is drawn with the icon its package carries, and none of its grants or code', () => {
+  it('carry the pin record and the icon file of one that names an icon, so its row is drawn with the icon its package carries, and none of its code, grants or other files', () => {
     const pictured = { ...ledger, icon: 'mark.png' }
     install(pictured, 'account', { allow: false })
-    holdBundle(pictured)
+    const folder = holdBundle(pictured)
+    mkdirSync(join(folder, 'code'), { recursive: true })
+    writeFileSync(join(folder, 'code', 'mark.png'), 'png')
+    writeFileSync(join(folder, 'code', 'account.js'), 'code')
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
-    expect(existsSync(join(bundleFolder(into, ORIGIN), 'pin.json'))).toBe(true)
-    expect(existsSync(join(bundleFolder(into, ORIGIN), 'staging'))).toBe(false)
+    const copied = bundleFolder(into, ORIGIN)
+    expect(readdirSync(copied).sort()).toEqual(['code', 'pin.json'])
+    expect(readdirSync(join(copied, 'code'))).toEqual(['mark.png'])
+    expect(readFileSync(join(copied, 'code', 'mark.png'), 'utf8')).toBe('png')
     expect(existsSync(codesFile(into, principalOf(pictured)))).toBe(false)
     expect(open(into, true).grants.list()).toEqual([])
     expect(leftOutOf(into)).toEqual([`${ORIGIN}#ledger`])
   })
 
-  it('carry no files of one that names no icon, and list one whose files cannot be copied as it would, with a note that its icon is not drawn', () => {
+  it('carry no files of one that names no icon, and list one whose icon cannot be copied as it would, with a note that it is not drawn', () => {
     install(ledger, 'account', { allow: false })
     holdBundle(ledger)
     copyPrivateIntegrations(from, into, { log })
@@ -784,10 +789,10 @@ describe('the Accounts a private session leaves out', () => {
     holdBundle(pictured, 'https://other.example')
     const second = join(root, 'second')
     mkdirSync(second, { recursive: true })
-    copyPrivateIntegrations(from, second, { log, copyFolder: () => { throw new Error('EBUSY') } })
+    copyPrivateIntegrations(from, second, { log, copyFile: () => { throw new Error('EBUSY') } })
     expect(existsSync(bundleFolder(second, 'https://other.example'))).toBe(false)
     expect(leftOutOf(second)).toContain('https://other.example#pictured')
-    expect(messages.some((message) => message.includes('is drawn without its icon'))).toBe(true)
+    expect(messages.some((message) => message.includes('is drawn without it'))).toBe(true)
   })
 
   it('name no Account that is carried, none that is off, and none in a normal session', () => {
