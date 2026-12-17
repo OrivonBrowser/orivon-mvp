@@ -218,7 +218,7 @@ against the namespace grammar or the reserved list: a caller that composes them 
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
 every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
-and answer to 'Allow in private windows' the person gave it, and lands at its kept place among the rows its key holds then (`withPlaced`), so an installed row added to the key before the built-in was described never answers ahead of a built-in that stood before it. A source is a pure function of `BuiltinEnv`. A browser extension is no built-in row: a copy of one in the registry is the
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. A browser extension is no built-in row: a copy of one in the registry is the
 `chrome-extension://` row of any installed extension, grouped under the package its `carrier` names (`originOfRow`). No row is ever removed: the service refuses an edit that drops a
 built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
 
