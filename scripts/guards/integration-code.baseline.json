@@ -186,7 +186,6 @@
     "src/main/permissions/site-info.ts": 12,
     "src/main/permissions/site-trust-reader.ts": 1,
     "src/main/permissions/site-uses.ts": 6,
-    "src/main/preinstalled/sites.ts": 1,
     "src/main/privacy/clear-data.ts": 2,
     "src/main/publish-scan/secrets.ts": 3,
     "src/main/registry-compat.ts": 2,
