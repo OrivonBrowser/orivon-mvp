@@ -256,7 +256,7 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => await popoverShown(app, '/networks/'))).toBe(true)
         expect(await popupSized(app, '/networks/')).toBe(true)
         await state(check, app, `networks-popup-${scheme}`, {
-          expected: 'The popup under the Available networks button, the network icon at the top right, is headed "Available networks" with one plain line under it, and lists four cards in order: Helios, IPFS node, Swarm node and Nym tunnel. Each has a status word, a switch at the right (Helios\'s off and dimmed in a test run), one sentence and, where a node runs, figures; none is cut off or overlaps, and the popup sits inside the window.',
+          expected: 'The popup under the Available networks button, the network icon at the top right, is headed "Available networks" with one plain line under it, and lists three node cards in order: Orivon\'s IPFS node (status "Off", its switch off), Swarm node (status "Needs setup", with the grey note "no Gnosis node.") and Nym tunnel (status "Asleep"). There is no Helios card: the row that is off draws none. Each card has a status word, a switch at the right, one sentence and, where a node runs, figures. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and its first cards, each with a name, a type in grey, "Needs setup: no Ethereum node" in bold amber and an "Open in Integrations" button; the popup reaches the window foot with its own scrollbar at the right edge, the last card shown is cut there, nothing overlaps and the popup sits inside the window.',
           action: 'Closed the shield popup and clicked the Available networks button on the fixture page.',
           ignore: [FIXTURE_ADDRESS]
         })
