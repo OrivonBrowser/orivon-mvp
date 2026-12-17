@@ -12,6 +12,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { problemRows } from '../../src/renderer/pages/integrations/model.js'
+import type { Snapshot } from '../../src/renderer/pages/integrations/types.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, openPlace, redraw, scrollSidebarTo, seedInstalled, turnOff, waitDisarmed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -41,6 +43,18 @@ const cardIds = async (page: Page): Promise<string[]> => await page.locator('.he
 
 const request = async (page: Page, domain: string, command: object): Promise<unknown> =>
   await page.evaluate(async ([name, body]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request(name as string, body), [domain, command] as const)
+
+/**
+ * Whether the Health view has a card for each integration main says needs one, and no integration is still starting. A host that is starting has no card yet and gets one, or none, when it has started (the
+ * Swarm node's does, a moment after the page opens), and a card that comes in above a scrolled view moves everything under it down.
+ */
+async function healthDrawn (page: Page): Promise<boolean> {
+  const snapshot = await request(page, 'integrations', { type: 'list' }) as Snapshot
+  if (snapshot.rows.some((row) => row.health.status === 'starting')) return false
+  const wanted = problemRows(snapshot).map((row) => row.id).sort()
+  const drawn = (await cardIds(page)).sort()
+  return wanted.length === drawn.length && wanted.every((id, at) => id === drawn[at])
+}
 
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations/health has a card for what is not working, with what can be done about it (${scheme})`, async () => {
@@ -359,6 +373,7 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Health view that lists a file set aside', async (check) => {
         const page = await openIntegrations(app, chrome, '/health')
         check('the file set aside is listed', await waitFor(async () => (await page.locator('.set-aside .blocked-file').count()) === 1))
+        check('every integration that needs setup has its card above it, and none is still starting', await waitFor(async () => await healthDrawn(page)))
         await page.evaluate(() => { const content = document.querySelector('.content'); content?.scrollTo(0, content.scrollHeight) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-set-aside-${scheme}`, {

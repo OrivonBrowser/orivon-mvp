@@ -12,6 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { GRANTS_NEW, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import { choose, nameNodeAsking, openOwnNodeRow, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
 import { SWARM_GUI_URL } from './swarm-node-page.test-helpers.js'
+import { NODE_WORDS, OWN_LISTED } from '../gui/words.js'
 import { runCode, openSite, useAnswersOnce, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
@@ -54,6 +55,11 @@ async function rest (settings: Page): Promise<void> {
     if (active instanceof HTMLElement) active.blur()
   })
   await settings.mouse.move(1270, 20)
+}
+
+/** Waits until the storage row is drawn for the node the person chose: the line of the browser's own node, and under it the line that names the storage of the person's own node over its batch. */
+async function storageOfOwnNodeShown (settings: Page): Promise<boolean> {
+  return await settings.waitForFunction(({ line, listed }) => document.querySelector('#storage-node')?.textContent === line && (document.querySelector('#storage-batches')?.textContent ?? '').startsWith(listed) && document.querySelector('#storage-batches .storage-batch') !== null, { line: NODE_WORDS.ready, listed: OWN_LISTED }).then(() => true, () => false)
 }
 
 const upload = async (site: AppServer, view: Page, id: string): Promise<StepOutcome> => (await runCode(site, view, 'SWARM_0_4', [{ fn: 'upload', args: [id] }], { words: true })).steps[0] as StepOutcome
@@ -99,9 +105,11 @@ for (const scheme of SCHEMES) {
         })
 
         await choose(settings, 'own')
+        // The button is pressed when the form's answer arrives; the storage row above is drawn again when the node's page sends the new view, a moment apart, and it grows by the card of the node's batch: `rest` would centre the row before that.
+        check('the storage row names the storage of the person\'s own node under the line that says the Swarm node runs', await storageOfOwnNodeShown(settings), (await settings.locator('#storage-batches').textContent()) ?? '')
         await rest(settings)
         await state(check, app, `swarm-own-node-chosen-${scheme}`, {
-          expected: 'The same row, with "Your node" now the pressed primary button under "Publish through" and "Orivon\'s own node" the plain one. The line in the muted colour under the buttons now reads "Your node publishes." The address box holds the node\'s address (left out of the comparison).',
+          expected: 'The same row, with "Your node" now the pressed primary button under "Publish through" and "Orivon\'s own node" the plain one. The line in the muted colour under the buttons now reads "Your node publishes." The address box holds the node\'s address (left out of the comparison). Above the row the "Check again" button, cut by the top of the window, is followed by the line "The storage of your own node:" over one card, "Ready to upload to." in the positive colour above "Holds about 8.3 GB. 0% of its fullest part used. 30 days left."',
           action: 'Pressed "Your node".',
           ignore: [await address()]
         })

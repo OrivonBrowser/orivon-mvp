@@ -31,6 +31,7 @@ import { BITCOIN_PAYEE, seedEarlierPayment } from '../integrations/earlier-payme
 import { ETH_TO } from '../integrations/pay-support.js'
 import { answer, begin, outcomes, payingTab, paymentsEnv, problems, view } from '../integrations/payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, settledSheet, textOf } from '../integrations/pay-sheet-support.js'
+import { waitForWalletProviders } from '../integrations/wallet-package-support.js'
 import { NAMED_HOST_RULES, registerBareSite } from '../integrations/use-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -367,8 +368,11 @@ for (const scheme of SCHEMES) {
     const { app, chrome } = await launchShell({ scheme, env: { ...paymentsEnv(rpc.url), ORIVON_TEST_PAYMENT_RULES: JSON.stringify({ ethereum: [{ kind: 'only-facilitators', ids: ['nobody'] }] }) } })
     try {
       await runPhase('visual state of the payment sheet with no route that meets the rules', async (check) => {
+        // The routes are planned from what the wallet holds when the page asks, and the wallet package adds its providers some seconds after the browser starts: a sheet asked before then has no route to rank.
+        await waitForWalletProviders(app)
         const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-none')
         const sheet = await askPay(app, site, view, true)
+        check('the sheet lists its routes and says no route meets the rules', (await rowsOf(sheet)).length > 0 && await textOf(sheet, '.cs-notice') === 'No route meets your rules.', await textOf(sheet, '.cs-notice'))
         await state(check, app, `payment-sheet-no-route-${scheme}`, {
           expected: 'The tab dimmed under the wash with one sheet centred on it, the header "asks you to pay 25.00 USD" and, at its right, "Your rule: Ethereum payments only nobody". One or more dimmed rows each carry "breaks your rule: only nobody" and none is selected. Above the rows, under the facts, the plain sentence "No route meets your rules." and an outlined button "Pay without the rule this once". At the foot "Details" at the left, "Cancel" and a greyed, disabled "Pay" at the right. Nothing overlaps or is cut off.',
           action: 'Opened a page, asked to be paid 25.00 USD and allowed the site to ask, with a rule that only a provider named "nobody" may be used.',

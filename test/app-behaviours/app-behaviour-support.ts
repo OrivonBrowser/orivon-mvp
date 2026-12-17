@@ -1,5 +1,5 @@
 // Shared plumbing for the app-behaviour specs (test/app-behaviours/catalogue.md): a loopback page on
-// port 0 that also serves the script `asPage` runs, and the developer-only grant that makes the origin
+// a free port that also serves the script `asPage` runs, and the developer-only grant that makes the origin
 // an app. A page calls `window.orivon` only from a script it loaded itself (ADR-0045), so every
 // `orivon.*` call here goes through `pageCall`.
 
@@ -17,8 +17,8 @@ export interface AppServer {
 
 export interface Route { readonly type: string, readonly body: string | Uint8Array }
 
-/** A loopback server on port 0: `routes` by path, `/` an empty titled page unless given. */
-export async function startAppServer (routes: Readonly<Record<string, Route>> = {}): Promise<AppServer> {
+/** A loopback server on a free port, or on `port` for a spec whose picture draws the address and must draw the same one on every run: `routes` by path, `/` an empty titled page unless given. */
+export async function startAppServer (routes: Readonly<Record<string, Route>> = {}, port = 0): Promise<AppServer> {
   const asPageScript = asPageScripts()
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0] ?? '/'
@@ -36,7 +36,7 @@ export async function startAppServer (routes: Readonly<Record<string, Route>> = 
     res.writeHead(200, { 'content-type': route.type })
     res.end(route.body)
   })
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve() }) })
   return {
     origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
     setAsPageScript: asPageScript.set,
