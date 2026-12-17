@@ -99,10 +99,10 @@ const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
  * `rows` with `row`, a built-in the person kept a place for, added where that place is among the rows of its type and key now. An installed row added to the key while the built-in was not described numbered the key's rows by
  * the rows then there, so the kept place can equal the number of a row that stood after the built-in, and a tie is read by the row's position in the list. When one does, the rows from that number on move one place down, so the
  * built-in answers first: nothing installed answers before a built-in that stood before it. The built-ins are added in the order of their kept places, so a row moved down is never one the person kept before it. A one-list type
- * is numbered along its whole list by `repaired`, so it only gains the row.
+ * is numbered along its whole list (`repaired`), so the place is read among every row of the type, whatever its key.
  */
 function withPlaced (rows: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
-  const later = ONE_LIST_TYPES.has(row.type) ? [] : entriesOf(rows, row.type, row.key).filter((member) => member.order >= row.order)
+  const later = (ONE_LIST_TYPES.has(row.type) ? entriesOfType(rows, row.type) : entriesOf(rows, row.type, row.key)).filter((member) => member.order >= row.order)
   if (!later.some((member) => member.order === row.order)) return [...rows, row]
   const moved = new Set(later.map(choiceKey))
   return [...rows.map((entry) => moved.has(choiceKey(entry)) ? { ...entry, order: entry.order + 1 } : entry), row]

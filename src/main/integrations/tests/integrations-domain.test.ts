@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import type { Integration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
 import type { IntegrationHealth } from '../../../integrations/health.js'
@@ -18,11 +18,12 @@ import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
-import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile, seeded } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
@@ -95,6 +96,16 @@ describe('the integrations domain: what it lists', () => {
     expect(failing).not.toHaveProperty('icons')
     expect(failing.rows.length).toBeGreaterThan(0)
     warn.mockRestore()
+  })
+
+  it('asks for the icons of the Accounts a private window leaves out, so their rows wear the marks the package carries', async () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const [left] = seeded(installed({ type: 'account', id: 'keys', name: 'Keys of mine', icon: 'mark.png', descriptors: [descriptor] }, 'account'))
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    const iconsOf = vi.fn(async (asked: readonly IntegrationEntry[]) => new Map(asked.filter((row) => row.id === left?.id).map((row) => [row.id, url] as const)))
+    const service = { ...open(profile(), true), leftOutAccounts: () => left === undefined ? [] : [left] }
+    expect((await listOf(domainOver(service, { iconsOf }))).icons).toEqual({ [left?.id ?? '']: url })
+    expect(iconsOf.mock.calls[0]?.[0].map((row) => row.id)).toContain(left?.id)
   })
 
   it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {

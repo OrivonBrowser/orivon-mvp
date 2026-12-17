@@ -166,7 +166,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return result.ok ? { ok: true } : reply(result.reason)
   }
 
-  /** The icons of the installed rows; a failure to read one is a row drawn with its tile, never a list that does not come. */
+  /** The icons of the installed rows, and of the Accounts a private window leaves out, which its list draws too; a failure to read one is a row drawn with its tile, never a list that does not come. */
   const iconsOf = async (entries: readonly IntegrationEntry[]): Promise<ReadonlyMap<string, string>> => {
     try {
       return await deps.iconsOf?.(entries) ?? new Map()
@@ -227,7 +227,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const marked = withSchemeOrder(withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages), entries, (row) => deps.revocationOf?.(row))
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
-          const icons = await iconsOf(entries)
+          const icons = await iconsOf([...entries, ...service.leftOutAccounts().filter((row) => row.type === 'account')])
           return {
             ...pending.withGroups(found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries)),
             ...listSettings(deps),

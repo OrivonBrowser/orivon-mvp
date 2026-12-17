@@ -23,7 +23,7 @@ function manageButton (row: IntegrationRow, ctx: PageContext, focusPlace: string
 function unavailableRow (row: IntegrationRow): HTMLElement {
   const origin = row.builtIn ? 'Built in' : (row.site ?? '')
   return h('li', { className: 'irow unavailable' },
-    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     h('div', { className: 'row-main' },
       h('span', { className: 'row-name', textContent: row.name }),
       h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: [rowWords(row) ?? '', origin].filter((part) => part !== '').join(' · ') })),

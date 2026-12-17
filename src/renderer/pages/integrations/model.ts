@@ -7,14 +7,15 @@ import type { FoundCarrier, IntegrationGroup, IntegrationRow, IntegrationType, R
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
 
-/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, so a view reads it beside the mark a built-in names. */
+/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, and on the rows a private window leaves out, so a view reads it beside the mark a built-in names. */
 export function withIcons (snapshot: Snapshot): Snapshot {
   const icons = snapshot.icons
   if (icons === undefined) return snapshot
-  return { ...snapshot, rows: snapshot.rows.map((row) => {
+  const worn = (row: IntegrationRow): IntegrationRow => {
     const iconUrl = row.builtIn || !Object.hasOwn(icons, row.id) ? undefined : icons[row.id]
     return iconUrl === undefined ? row : { ...row, iconUrl }
-  }) }
+  }
+  return { ...snapshot, rows: snapshot.rows.map(worn), ...(snapshot.leftOut === undefined ? {} : { leftOut: snapshot.leftOut.map(worn) }) }
 }
 
 /**

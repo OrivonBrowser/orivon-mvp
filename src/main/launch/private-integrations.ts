@@ -194,6 +194,27 @@ function accountsLeftOut (source: InstalledFile): IntegrationEntry[] {
   return [...own, ...(source.leftOut ?? [])]
 }
 
+/**
+ * The pinned files of each site whose left-out Account names an icon, copied beside the rest, so the window that lists the Account as not available there draws the icon its package carries (read through the one icon path, with the
+ * letter tile when the files are not there). Nothing in the copy runs them: no grant or code of the Account is carried. Returns the folders made; a site whose files cannot be copied is drawn with the letter tile.
+ */
+function copyLeftOutIcons (from: string, into: string, leftOut: readonly IntegrationEntry[], copyFolder: (from: string, to: string) => void, log: (message: string) => void): string[] {
+  const made: string[] = []
+  for (const origin of new Set(leftOut.flatMap((row) => row.origin !== undefined && row.declaration?.icon !== undefined ? [row.origin] : []))) {
+    const source = bundleFolder(from, origin)
+    const target = bundleFolder(into, origin)
+    if (!isFolder(source) || isFolder(target)) continue
+    try {
+      copyFolder(source, target)
+      made.push(target)
+    } catch (error) {
+      rmSync(target, { recursive: true, force: true })
+      log(`[private] the files of ${origin} could not be copied, so its Account is drawn without its icon in this private window: ${String(error)}`)
+    }
+  }
+  return made
+}
+
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
 function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { readonly rows: readonly IntegrationEntry[] }>): GroupRef[] {
   const left = source.entries.filter((entry) => entry.state === 'on' && groupOf(entry.type, entry.key) === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
@@ -293,6 +314,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
     const handBack = groupsLeftOut(installed, kept)
     const leftOut = accountsLeftOut(installed)
     if (kept.size === 0 && widgets.length === 0 && handBack.length === 0 && leftOut.length === 0) return []
+    copiedBundles.push(...copyLeftOutIcons(from, into, leftOut, copyFolder, log))
     const principals = new Set([...kept.values()].map((held) => held.principal))
     const records = stored.filter((grant) => principals.has(grant.principal))
     const copiedKeys = [...kept.values()].some((held) => held.rows.some((row) => row.type === 'account')) ? copyAccountKeys(from, into, copy, log) : undefined

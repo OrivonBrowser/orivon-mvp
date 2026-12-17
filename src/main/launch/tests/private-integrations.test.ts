@@ -762,6 +762,34 @@ describe('the Accounts a private session leaves out', () => {
     expect(open(into, true).entries()).toEqual([])
   })
 
+  it('carry the pinned files of one that names an icon, so its row is drawn with the icon its package carries, and none of its grants or code', () => {
+    const pictured = { ...ledger, icon: 'mark.png' }
+    install(pictured, 'account', { allow: false })
+    holdBundle(pictured)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'pin.json'))).toBe(true)
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'staging'))).toBe(false)
+    expect(existsSync(codesFile(into, principalOf(pictured)))).toBe(false)
+    expect(open(into, true).grants.list()).toEqual([])
+    expect(leftOutOf(into)).toEqual([`${ORIGIN}#ledger`])
+  })
+
+  it('carry no files of one that names no icon, and list one whose files cannot be copied as it would, with a note that its icon is not drawn', () => {
+    install(ledger, 'account', { allow: false })
+    holdBundle(ledger)
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(bundleFolder(into, ORIGIN))).toBe(false)
+    const pictured = { ...ledger, id: 'pictured', name: 'Pictured', icon: 'mark.png' }
+    install(pictured, 'account', { allow: false, origin: 'https://other.example' })
+    holdBundle(pictured, 'https://other.example')
+    const second = join(root, 'second')
+    mkdirSync(second, { recursive: true })
+    copyPrivateIntegrations(from, second, { log, copyFolder: () => { throw new Error('EBUSY') } })
+    expect(existsSync(bundleFolder(second, 'https://other.example'))).toBe(false)
+    expect(leftOutOf(second)).toContain('https://other.example#pictured')
+    expect(messages.some((message) => message.includes('is drawn without its icon'))).toBe(true)
+  })
+
   it('name no Account that is carried, none that is off, and none in a normal session', () => {
     install(ledger, 'account', { allow: true })
     copyPrivateIntegrations(from, into, { log })
