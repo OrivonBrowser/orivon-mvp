@@ -4,9 +4,8 @@
 page: `defineProtocol` ([`protocol.ts`](protocol.ts)), the one function every protocol registers
 through; [`address.ts`](address.ts), between the address a person reads (`ipfs://<cid>/x`) and the
 URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
-fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); each
-protocol ([`og/`](og/), [`ethfs/`](ethfs/): the EthFS library, files read and checked and uploads planned; `eth://` is the package [`../packages/ethfs/`](../packages/ethfs/)), [`web3/client/`](../packages/web3/client/), the web3:// client kept with its integration, with the gateway scheduling the
-content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
+fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); no protocol of its own: each is an integration of a package ([`../packages/`](../packages/)), added as "Adding a protocol" says; the
+gateway scheduling the content-addressed readers share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`car/`](car/), the one writer of a CAR; and [`nym-tunnel/`](nym-tunnel/), the
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types.
@@ -19,11 +18,10 @@ reserved namespace of an installed name-resolution integration. [`row-says.ts`](
 
 **Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
 
-**What it depends on.** The top-level files depend only on [`resolution/`](resolution/), on
-each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what a source reports it loaded, on
+**What it depends on.** The top-level files depend only on [`resolution/`](resolution/) and, for `registry.ts`'s check of what a source reports it loaded, on
 [`../standards/record-identity.ts`](../standards/record-identity.ts) and [`record-reading.ts`](../standards/record-reading.ts), and `reserved-names.ts` on `../standards/`. Each folder's own `README.md` says what it depends on.
 
-**What it must never import.** The top-level files and every `descriptor.ts`: `electron`,
+**What it must never import.** The top-level files: `electron`,
 `node:*`, any package, and any protocol's code. The main process, the loader and the renderer
 import [`address.ts`](address.ts), so an edge out of these would load a protocol's parser into
 them. Nothing here imports [`src/main/`](../main/) beyond type-only imports;
@@ -34,50 +32,35 @@ over its message protocol.
 
 ## Adding a protocol
 
-1. **A folder**, `src/protocols/<id>/`, with a `NameResolver` for each namespace it answers (a
-   top-level domain, `.eth`, or an address scheme, `ipfs:`), and a `DataGatherer` if its records
-   need a new way to load content (its rows, below). An address scheme's resolver defines `canonicalName` and
-   refuses in `resolve` any other spelling: two spellings would be two origins for one site.
-2. **Its descriptor**, `<id>/descriptor.ts`: `describeProtocol({ id, schemes, topLevelDomains })`,
-   data only. A name under a top-level domain has no scheme of its own: it is shown under the scheme of the
-   source its records were tried on (`bzz` for the `swarm-node` row, `web3` for the Web3 row), learned through
-   `ProtocolAddresses.learnSchemes`; as its own `https` URL when that source names none; and as the bare name
-   (`vitalik.eth/blog`) while nothing was found or is known yet, so never under a network it may not live on. Typing
-   the shown text opens the name's unchanged `https` origin. A descriptor may
-   also give `loadingScreen` (a `title` and an optional `detail`): the words the shell draws over a loading
-   tab. A top-level-domain name shows the screen of whatever serves the scheme learned for it (a protocol, or the
-   claiming integration under its name), else its own protocol's; the screen words itself again when a scheme is learned
-   while it shows. A protocol that words no screen (a namespace an installed integration brought) shows a plain
-   "Loading".
-3. **Its place in the address table.** `ADDRESSES` of [`address.ts`](address.ts), the one table the shell routes and shows
-   addresses by, is built with no descriptor: a scheme reaches it as an integration's claim (below).
-4. **Its providers in [`verifier-host/protocols.ts`](verifier-host/protocols.ts)**, through
-   `defineProtocol`, with the one way each may reach the network (`verifier-host/egress.ts`).
-5. **Its rows**, which are how a protocol loads anything at all: `defineProtocol`'s
-   `sources` pairs a row id with the gatherer that loads the records of that row's type. A row is a
-   (record type, source) pair, so a protocol that loads a type some other already loads adds a row
-   beside it, and the person drags it where they want it. A row's `scheme` (its protocol's first scheme; none for a web server's) is what a name it loaded is shown under. `ProtocolRegistry.walk` tries the rows in
-   that order, one record at a time, each with a share of the load's time, and stops at a row set to
-   ask. `mountCandidate` mounts one (row, record) pair by itself, for a caller that compares a
-   second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
-   [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
-   the walk tries only those rows.
-6. **Its progress**: a resolver gives itself a `title` (the name its step goes by, "ENS"), and a resolver or gatherer says what it
-   is doing through the `StepReport` it is handed (`resolve`'s third argument, `MountHints.report`): one short line and, when
-   it knows, how far along it is. The registry opens each step, names it and ends it, so a protocol never opens, orders or ends
-   one ([`resolution/README.md`](resolution/README.md) section Design notes).
+A protocol is added as an integration of a package, never as a folder here: no protocol has code in `src/protocols/`, and the
+scheme of each reaches `ADDRESSES` as a claim of that integration's row.
 
-A scheme can also be added while the browser runs, with no change to the build: a site offers a `protocol` integration
-for it ([`docs/architecture/integrations.md`](../../docs/architecture/integrations.md) section Protocols), the person adds it,
-and its row is the one that serves the scheme once it is active and not turned off or revoked. Nothing below applies to
-it, and nothing in the browser tells its scheme from a built-in one:
+1. **The integration.** A package declares an integration of the type `protocol` in the manifest of its packet, as a site
+   that offers one does: its `schemes`, its `loadingScreen` words, the rows it brings to "Load sites from" (`loadRows`), the
+   `identity` a page it serves is judged under, and the web hosts that write a link for its addresses (`gateways`)
+   ([`ProtocolIntegration`](../contracts/integration-protocols.ts); [`docs/architecture/integrations.md`](../../docs/architecture/integrations.md)
+   section Protocols; `src/packages/ethfs/integration/declaration.ts` is one). It runs as a page or a component and answers over
+   `PROTOCOL_0_1`; what it may reach is what its declaration asks, under the grants every integration holds. A top-level domain
+   is served the same way, by an integration of the type `name-resolution`.
+2. **The package.** The folder `src/packages/<name>/` holds the declaration and the page, and one line of
+   [`../packages/preinstalled.ts`](../packages/preinstalled.ts) lists the packet, so the build adds the integration at a
+   profile's first start through the install every added integration takes ([`../packages/README.md`](../packages/README.md)).
+   Nothing here and nothing in `src/main/` names it.
+3. **Its place in the address table.** `ADDRESSES` of [`address.ts`](address.ts), the one table the shell routes and shows
+   addresses by, is built with no descriptor: a scheme reaches it only as the integration's claim, below.
+4. **Its reads in the verifier host.** [`verifier-host/protocols.ts`](verifier-host/protocols.ts) wires the providers of every
+   row through `defineProtocol`, with the one way each may reach the network ([`verifier-host/egress.ts`](verifier-host/egress.ts));
+   a row of an integration is asked through `gatherRows` and `schemeRow`, and no scheme is named there.
+
+A person adds the same integration from a site while the browser runs, with no change to the build, and nothing in the browser
+tells a scheme a package carries from one a site offers. Once its row is active and not turned off or revoked:
 
 1. **The scheme** is claimed from the registry's rows by `claimedSchemes` ([`src/integrations/claimed-schemes.ts`](../integrations/claimed-schemes.ts)),
    one active row per scheme, and `src/main/verifier/scheme-claims.ts` hands it to `ADDRESSES.claimSchemes`
-   and to the verifier host (`protocol-schemes`). A scheme a descriptor serves, one the browser or the internet keeps
+   and to the verifier host (`protocol-schemes`). A scheme the browser or the internet keeps
    (`isFixedReservedScheme`) and one that cannot be a host label are never claimed.
-2. **Its address** is then typed, linked, shown, recorded in history and worded on the loading screen exactly as a
-   descriptor scheme's: `fixproto://<name>/<path>` loads from `https://fixproto.orivon/<name>/<path>`, the address bar
+2. **Its address** is then typed, linked, shown, recorded in history and worded on the loading screen alike for every scheme:
+   `fixproto://<name>/<path>` loads from `https://fixproto.orivon/<name>/<path>`, the address bar
    shows what was written, and the loading screen names the integration ("by <name>") over the words it gave.
 3. **A scheme claimed with no row answering** (the row is gone, or its host is not running) shows a page that says
    no integration serves the address, never a certificate error or a connection failure. The same page answers a host under
