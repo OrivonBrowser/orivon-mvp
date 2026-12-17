@@ -9,7 +9,6 @@ import { loadFactsOf } from '../../integrations/load-rows.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
-import { NODE_KINDS } from '../../standards/module-format.js'
 import type { NodeKind } from '../../standards/module-format.js'
 import { linkSchemeFile } from '../../standards/link-schemes/index.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
@@ -19,6 +18,7 @@ import { loadsFromSource } from './builtins/loading.js'
 import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
+import { groupsInOrder } from './group-order.js'
 import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
 import type { LinkChoice } from './link-scheme-rows.js'
 import { searchFactsOf, servedBy } from './builtins/search.js'
@@ -333,29 +333,6 @@ function moduleWordsOf (key: string, modules: readonly ModuleFacts[]): { readonl
   return { title: module.title, ...(module.description === undefined || module.description === '' ? {} : { serves: module.description }) }
 }
 
-/**
- * `groups` with the groups of network nodes put under their kinds, in the order of `NODE_KINDS` and, inside a kind, in
- * the order they had. Every other group keeps its place: a group of a network node takes the place of another one.
- * The rows keep the order of the groups as they were: only the list of Nodes reads the groups' order.
- */
-function underTheirKinds (groups: readonly PageGroup[]): PageGroup[] {
-  const rank = (group: PageGroup): number => NODE_KINDS.indexOf(group.nodeKind ?? 'other')
-  const sorted = groups.filter((group) => group.type === 'network-node').sort((a, b) => rank(a) - rank(b))
-  let next = 0
-  return groups.map((group) => group.type === 'network-node' ? sorted[next++] as PageGroup : group)
-}
-
-/**
- * `groups` with the group of "Every other name" after the groups of the other namespaces: it takes what none of them answers, so the page reads the namespaces in the order a name is
- * tried, whichever of the registry's rows stands first. The groups of every other type keep their places.
- */
-function otherNamesLast (groups: readonly PageGroup[]): PageGroup[] {
-  const at = groups.findIndex((group) => group.type === 'name-resolution' && group.key === OTHER_NAMES_KEY)
-  const last = groups.reduce((found, group, index) => group.type === 'name-resolution' ? index : found, -1)
-  if (at === -1 || at === last) return [...groups]
-  return [...groups.slice(0, at), ...groups.slice(at + 1, last + 1), groups[at] as PageGroup, ...groups.slice(last + 1)]
-}
-
 /** The heading over a group's rows. A type with one list has none. */
 export function headingFor (type: IntegrationType, key: string, modules: readonly ModuleFacts[]): string | null {
   switch (KEY_KIND_BY_TYPE[type]) {
@@ -498,7 +475,7 @@ export function pageList (
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
-  return { rows, groups: underTheirKinds(otherNamesLast(groups)), gaps }
+  return { rows, groups: groupsInOrder(groups), gaps }
 }
 
 /** The settings the list carries beside its rows, each only when this build has it: the Web3 Score mix, the AI agent switch and the browser's tunnel setting. */
