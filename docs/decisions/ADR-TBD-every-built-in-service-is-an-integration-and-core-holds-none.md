@@ -77,7 +77,8 @@ service that moves as a whole, and keeps them listed until the work that moves e
 | The chains' payload codecs, decoders and screens of the Wallet System | `src/wallet/btc/`, `src/wallet/eth/`, `src/wallet/nostr/` | The payments step, which decides them: the folders stay listed until it does |
 
 Outside those folders the guard counts the service names of every other core file, and a file may not name one more often than
-its baseline says. The baseline holds 420 files in all. Eleven of them keep names that only a later step removes:
+its baseline says. The baseline holds 420 files and 3,313 mentions in all. Eleven of those files (20 mentions) keep names that
+only a later step removes:
 
 | Still named in core files | Where | Held for |
 |---|---|---|
@@ -85,17 +86,30 @@ its baseline says. The baseline holds 420 files in all. Eleven of them keep name
 | The payments test network's seam (one file) | `src/main/verifier/test-seam.ts` | S11 |
 | The name of the file that stores the partition salt (one file) | `src/main/verifier/verifier-store.ts` | Nothing moves it: the salt keys every partition and the route isolation secret, so renaming the file would lose the salt on every profile that has one and key both again. The file name still carries a service's name, which is why the count stays |
 
-The other 409 files are held at their counts as well; the baseline names no step for them, and a count only goes down.
+The other 409 files (3,293 mentions) are held at their counts, and a count only goes down. The baseline lists files, not
+reasons, so the rows below sort those files by what their lines name; the files, counts and largest holders are read from the
+baseline and the tree, and the step in the last column is the step that moves the code the names belong to:
 
-The marks the build bundles for its built-in rows are tables of ids and files (`src/main/integrations/builtins/mark-digests.ts`,
-`src/renderer/pages/shared/service-icon.ts`), and the Available networks popup (`src/main/networks/`) still draws a card of its
-own for Nym: shell pages that draw some built-ins by name, until S13a and S13b draw every row the same way, built in or added. The
-health source (`src/main/integrations/builtin-health.ts`) holds no service name any more.
+| What the names belong to | Files, mentions | Largest holders, by mentions | Held for |
+|---|---|---|---|
+| The Nym tunnel in the shell: the process's wiring, the tunnel settings, site info, private windows, launch profiles, a tab's tunnel choice and the Available networks popup's card | 98 files, 977 | `src/main/route/` (31 files, 386: `nym-subsystem.ts` 73, `route-service.ts` 55, `nym-launch.ts` 33); the settings page and its words in `src/renderer/pages/` (15 files, 209: `settings/sections/tunnels.ts` 61, `settings/route-part.ts` 41, `shared/nym-words.ts` 33); `src/main/permissions/` (11 files, 120: `site-info-controller.ts` 28); `src/main/networks/` (5 files, 98: `networks-source.ts` 45); `src/renderer/site-info/` (7 files, 56: `tunnels-model.ts` 32); 29 smaller files (108) | S8a and S8b. The popup's card, like the marks below, also waits for S13a and S13b, which draw every row the same way, built in or added |
+| The payment facilitators outside their three folders: the payments subsystem and its view, the facilitators' sources and offers, the asset and fee tables, the payment rules page, the shelf's rows for the facilitators | 61 files, 793 | `src/main/payments/` (42 files, 618: `payments-subsystem.ts` 94, `payments-view.ts` 48, `boltz-source.ts` 43, `pay-offer.ts` 42); `src/payments/` (10 files, 106: `assets.ts` 31); the shelf's rows in `src/main/integrations/builtins/` (4 files, 31: `packages.ts` 16); the payment rules reply and page (3 files, 31); 2 smaller files (7) | S11a to S11f |
+| The Wallet System's chain code outside its three folders: the compat slot and the readers of each chain, the answer checks, the payload screens, the providers a page calls, the wallet's summary and send words | 81 files, 715 | `src/main/wallet/` (43 files, 391: `compat-slot.ts` 54, `code-providers.ts` 29, `wallet-summary.ts` 25); `src/wallet/` outside the three folders (14 files, 113: `answer-check.ts` 29, `compat/` 38); the page-side providers in `src/preload/` (13 files, 136: `expose-ethereum.ts` 24, `expose-nostr.ts` 22); `src/broker/transport/` (5 files, 46: `dispatch/compat.ts` 19); 6 smaller files (29) | With the three wallet folders above: the payments step decides them |
+| The AI's model services outside its folders: the Models page's tables of connection kinds, the call record's list of vendors, the known models, the connections' sheets | 12 files, 39 | `src/main/standards/models-view.ts` 12; `src/main/diagnostics/agent-model-calls.ts` 5; `src/renderer/pages/integrations/model-words.ts` 5 | M7 and M8 |
+| Tables of ids, files and codes: the reach of every standard code, the standards' file names, the marks the build bundles for its built-in rows and their digests, the coin types, the record types, the link schemes | 7 files, 280 | `src/main/integrations/reach-tables.ts` 145; `src/standards/official/index.ts` 48; `src/renderer/pages/shared/service-icon.ts` 31; `src/protocols/resolution/coin-types.ts` 19; `src/main/integrations/builtins/mark-digests.ts` 16 | The two mark tables: S13a and S13b. No step names the others: they are keyed by a standard code's name, a chain or a record type, and stay while the tables are |
+| **Service code that no step names.** The agent floor's reads of IPFS and Swarm addresses, and the decoders of IPFS and Swarm calls with their registration | 9 files, 103 | `src/main/agent-floor/` (5 files, 65: `read-calls.ts` 45); `src/standards/decoders/` and `src/main/standards/builtin-decoders.ts` (4 files, 38: `call-payloads.ts` 14, `builtin-decoders.ts` 13) | None. The agent floor belongs to the AI, but M1 to M11 do not list its files, and no step lists the decoders. They stay core's until a step is written for them |
+| Keys of the settings file: the Nym route kind's and the earlier Ethereum and Gnosis Chain server keys | 2 files, 36 | `src/main/settings/schema.ts` 24, `src/main/settings/settings-file.ts` 12 | The route kind's keys: S8b. The server keys are stored names kept so the Helios package can carry a profile's earlier values once, and stay while a profile can hold them |
+| Words and doors, not service code: a scheme's or record type's name where an address is checked or shown (`ipfs://`, `ipns:`, `bzz:`), the type words of a name's records, the shipped bookmarks and tiles, the call that starts the IPFS package, and examples in comments and in the contracts' documentation | 139 files, 350 (259 on comment lines, 91 on lines of code) | `src/protocols/resolution/records.ts` 23; `src/protocols/address.ts` 18; `src/integrations/catalogue-feed.ts` 14; `src/trust/website-level.ts` 12; `src/contracts/capability-api.ts` 9 | No step: nothing in them is a service, so the count stays or falls with the file's text |
 
-The pages of the IPFS and Swarm packages are drawn as an added package's page is, from the package's own bundle, and their services
-are the packages' own code behind two doors of core (`src/packages/ipfs/main/`, `src/packages/swarm/main/`): core holds none of them.
+The health source (`src/main/integrations/builtin-health.ts`) names no service.
 
-No other service is core's, and a new service is a package from its first commit.
+The pages of the IPFS and Swarm packages are drawn as an added package's page is, from the package's own bundle, and the nodes,
+pinning and publishing behind them are the packages' own code behind two doors of core (`src/packages/ipfs/main/`,
+`src/packages/swarm/main/`). What core still holds of the two is in the rows above: the decoders of their calls and the agent
+floor's reads of their addresses, which no step names, and their names as words.
+
+A core file the baseline does not list names none of the services the guard has terms for
+(`scripts/guards/integration-code.terms.json`), and a new service is a package from its first commit.
 
 ## Context
 
