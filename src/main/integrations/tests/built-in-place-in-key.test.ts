@@ -11,6 +11,7 @@ const CODE = 'BTC_PRICE_0_1'
 const FEEDS = ['alpha', 'beta', 'gamma'].map((name) => builtIn(name, 'network-node', CODE))
 const DESK = installed(nodeDeclaration('desk', [CODE]), CODE)
 const DESK_REF = { id: 'https://site.example#desk', key: CODE }
+const GAMMA_REF = { id: 'builtin:gamma', key: CODE }
 const PRICES = installed(nodeDeclaration('prices', [CODE]), CODE, 'https://nodes.example')
 
 const open = (userData: string): IntegrationsService => createIntegrationsService({ userData, privateSession: false, log: () => {} })
@@ -32,6 +33,15 @@ describe('the place of a built-in network node among the rows of its code', () =
     expect(service.install(PRICES).ok).toBe(true)
     service.seedBuiltIns(FEEDS)
     expect(walk(service)).toEqual(['ALPHA:0', 'BETA:1', 'GAMMA:2', 'DESK:3', 'PRICES:4'])
+  })
+
+  it('stays ahead of the installed rows for each built-in when the person reordered the built-ins, whatever order the browser describes them in', () => {
+    const { dir, before } = earlierProfile()
+    expect(before.change((rows) => move(rows, GAMMA_REF, 0)).ok).toBe(true)
+    const service = open(dir)
+    expect(service.install(PRICES).ok).toBe(true)
+    service.seedBuiltIns(FEEDS)
+    expect(walk(service)).toEqual(['GAMMA:0', 'ALPHA:1', 'BETA:2', 'DESK:3', 'PRICES:4'])
   })
 
   it('keeps the numbers of a code in which nothing was added since the start', () => {
