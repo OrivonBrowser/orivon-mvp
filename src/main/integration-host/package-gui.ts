@@ -33,6 +33,9 @@ import type { PanelView } from './panel-view.js'
 /** A page that moves, resizes or changes tab settles within this long; the check below catches what no event announced. */
 const BACKSTOP_MS = 500
 
+/** Read at each opening of a package's page: what opens the channel of the host that draws it, or nothing while the channels are not published. */
+export type PackageGuiChannels = () => Pick<ChannelHub, 'openGui'> | undefined
+
 export interface PackageGuiDeps {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'holdsUnreadable' | 'onChange' | 'privateSession'>
   /** Read at each call: the names are published after the pages start. */
@@ -50,7 +53,7 @@ export interface PackageGuiDeps {
   /** Told the name of the package whose page just opened. */
   readonly opened?: (name: string) => void
   /** Read at each opening: the channels of the hosts are published after the pages start. A package that names its drawing declaration is shown only where this answers. */
-  readonly channels?: () => Pick<ChannelHub, 'openGui'> | undefined
+  readonly channels?: PackageGuiChannels
 }
 
 export type PackageGuiReply =
