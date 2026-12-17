@@ -39,10 +39,10 @@ async function drawnLines (page: Page): Promise<string[]> {
   return await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))
 }
 
-/** What a reader of the picture sees of one line of the list: the tile this spec's integrations draw, the question mark of a scheme nothing opens, or the tile of its own that a row the build adds draws. */
+/** What a reader of the picture sees of one line of the list: the tile this spec's integrations draw, the question mark of a scheme nothing opens, or the Orivon mark that the wallet package's row of `bitcoin:` links wears. */
 function lineWords (line: string): string {
   const [scheme = '', ...choice] = line.split(' ')
-  const tile = scheme === 'magnet:' ? '(tile S)' : scheme === 'nostr:' ? '(tile R)' : scheme === 'mailto:' ? '(a round question mark glyph)' : '(a tile of its own, not the question mark)'
+  const tile = scheme === 'magnet:' ? '(tile S)' : scheme === 'nostr:' ? '(tile R)' : scheme === 'mailto:' ? '(a round question mark glyph)' : scheme === 'bitcoin:' ? '(the round blue Orivon mark, a paper plane, not a letter)' : '(a tile of its own, not the question mark)'
   return `"${scheme}" ${tile} "${choice.join(' ')}"`
 }
 
