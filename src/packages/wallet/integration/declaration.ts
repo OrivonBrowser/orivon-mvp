@@ -4,6 +4,7 @@
 import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
 import { LIST_DECLARATIONS } from './lists.js'
+import { BITCOIN_MARK, ETHEREUM_MARK, NOSTR_MARK, ORIVON_MARK } from './marks.js'
 
 /** The folder of the package under `src/packages/`, which with `orivon.` in front is the package's name and the manifest's `id`. */
 export const WALLET_NAME = 'wallet'
@@ -34,6 +35,7 @@ export const ACCOUNT_DECLARATION: AccountIntegration = {
   type: 'account',
   id: ACCOUNT_DECLARATION_ID,
   name: ACCOUNT_NAME,
+  icon: ORIVON_MARK,
   hosting: 'page',
   entry: HOST_ENTRY,
   panel: PANEL_ENTRY,
@@ -54,6 +56,7 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: ETH_CRYPTO_DECLARATION_ID,
   name: ETH_CRYPTO_NAME,
+  icon: ETHEREUM_MARK,
   hosting: 'page',
   entry: ETH_HOST_ENTRY,
   codes: ['ETH_0_1'],
@@ -73,6 +76,7 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: BTC_CRYPTO_DECLARATION_ID,
   name: BTC_CRYPTO_NAME,
+  icon: BITCOIN_MARK,
   hosting: 'page',
   entry: BTC_HOST_ENTRY,
   codes: ['BTC_0_1'],
@@ -90,6 +94,7 @@ export const NOSTR_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: NOSTR_CRYPTO_DECLARATION_ID,
   name: NOSTR_CRYPTO_NAME,
+  icon: NOSTR_MARK,
   hosting: 'page',
   entry: NOSTR_HOST_ENTRY,
   codes: ['NOSTR_0_1']
@@ -106,6 +111,7 @@ export const LINKS_DECLARATION: LinkSchemeIntegration = {
   type: 'link-scheme',
   id: LINKS_DECLARATION_ID,
   name: LINKS_NAME,
+  icon: ORIVON_MARK,
   schemes: ['bitcoin'],
   opens: 'payment',
   hosting: 'page',

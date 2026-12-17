@@ -220,8 +220,8 @@ describe('the marks the build bundles', () => {
 })
 
 describe('takesBuiltInPlace', () => {
-  // The reading is of whatever names it is given. The marks core lists are the ones it draws itself; Bitcoin, Ledger and IPFS are marks a package carries, named here as a list that holds them would.
-  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], [...MARK_IDS, 'bitcoin', 'ledger', 'ipfs'])
+  // The reading is of whatever names it is given. The marks core lists are the ones it draws itself; Bitcoin, Ethereum, Ledger and IPFS are marks a package carries, named here as a list that holds them would.
+  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], [...MARK_IDS, 'bitcoin', 'ethereum', 'ledger', 'ipfs'])
   const own = digestOf(pngOf(16, 16))
 
   it('lets a name and an icon of its own be drawn', () => {
@@ -372,6 +372,11 @@ describe('ownMarkWords', () => {
     expect(ownMarkWords('Acm\u0435', ['icons/acme.webp'])).toEqual(['acme'])
     expect(ownMarkWords('AcmePay', ['acmepay.png'])).toEqual(['acmepay'])
     expect(ownMarkWords('Acme Pay', ['acmepay.png'])).toEqual(['acmepay'])
+  })
+
+  it('is one word for a file that several integrations of the package name, and for two files of one stem', () => {
+    expect(ownMarkWords('Acme Wallet', ['icons/acme.png', 'icons/coin.png', 'icons/acme.png'])).toEqual(['acme'])
+    expect(ownMarkWords('Acme', ['acme.png', 'icons/acme.svg'])).toEqual(['acme'])
   })
 
   it('is nothing for a file named for one integration of the package, for nothing, or for another word the name only starts with', () => {

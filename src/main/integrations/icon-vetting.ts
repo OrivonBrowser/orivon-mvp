@@ -255,7 +255,7 @@ function heldStems (names: readonly string[], stems: readonly string[]): string[
  * the package (`beta.png` of a package called "Default feeds") is no word, and neither is a file named for nothing (`icon.png`).
  */
 export function ownMarkWords (packageName: string, iconPaths: ReadonlyArray<string | undefined>): string[] {
-  const stems = iconPaths.flatMap((path) => path === undefined ? [] : [(path.split('/').pop() ?? '').replace(/\.[^.]+$/, '').toLowerCase()]).filter((stem) => stem !== '')
+  const stems = [...new Set(iconPaths.flatMap((path) => path === undefined ? [] : [(path.split('/').pop() ?? '').replace(/\.[^.]+$/, '').toLowerCase()]).filter((stem) => stem !== ''))]
   return heldStems([packageName], stems)
 }
 

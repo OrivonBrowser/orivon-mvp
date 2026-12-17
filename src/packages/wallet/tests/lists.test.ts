@@ -53,7 +53,7 @@ describe('the Address lists of the wallet package', () => {
     expect(LIST_DECLARATIONS).toHaveLength(10)
     for (const [at, declaration] of LIST_DECLARATIONS.entries()) {
       const list = WALLET_LISTS[at] as WalletList
-      expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, codes: [list.code] })
+      expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, icon: list.icon, codes: [list.code] })
     }
     const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
     const read = parseManifest(walletManifest(paths))
