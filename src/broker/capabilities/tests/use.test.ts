@@ -234,17 +234,19 @@ describe('use.grant', () => {
     expect(ledger.has(SITE, NAMES, 'resolve')).toBe(true)
   })
 
-  it('never records a grant of a browser-only group of an official code, for a site or an integration: ETH_0_1 keeps `batch` to the browser beside the `plan` a caller may hold', () => {
-    const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1') as StandardModule
-    expect(eth.groups.batch?.browserOnly).toBe(true)
-    expect(eth.groups.plan?.browserOnly).not.toBe(true)
+  it('never records a grant of a browser-only group of an official code, for a site or an integration: BTC_0_1 keeps `swap` and `swap-key` to the browser beside the `addresses` a caller may hold', () => {
+    const btc = OFFICIAL_MODULES.find((module) => module.code === 'BTC_0_1') as StandardModule
+    expect(btc.groups.swap?.browserOnly).toBe(true)
+    expect(btc.groups['swap-key']?.browserOnly).toBe(true)
+    expect(btc.groups.addresses?.browserOnly).not.toBe(true)
     for (const holder of [SITE, integrationPrincipal('https://storage.example', 'store') ?? '']) {
       const ledger = new CodeGrantLedger({ now: () => 1 })
-      const use = createUseCapability({ ledger, standards: createStandardRegistry([eth]), now: () => 1, canonical: (origin) => origin })
-      const plan = use.plan(holder, ['ETH_0_1'])
-      expect(plan.codes[0]?.groups.map((group) => group.id), holder).not.toContain('batch')
-      use.grant(holder, plan, allow('remembered', ['ETH_0_1', ['batch', 'plan']]))
-      expect(ledger.granted(holder).map((row) => `${row.code}:${row.group}`), holder).toEqual(['ETH_0_1:plan'])
+      const use = createUseCapability({ ledger, standards: createStandardRegistry([btc]), now: () => 1, canonical: (origin) => origin })
+      const plan = use.plan(holder, ['BTC_0_1'])
+      expect(plan.codes[0]?.groups.map((group) => group.id), holder).not.toContain('swap')
+      expect(plan.codes[0]?.groups.map((group) => group.id), holder).not.toContain('swap-key')
+      use.grant(holder, plan, allow('remembered', ['BTC_0_1', ['swap', 'swap-key', 'addresses']]))
+      expect(ledger.granted(holder).map((row) => `${row.code}:${row.group}`), holder).toEqual(['BTC_0_1:addresses'])
     }
   })
 
