@@ -345,6 +345,17 @@ function underTheirKinds (groups: readonly PageGroup[]): PageGroup[] {
   return groups.map((group) => group.type === 'network-node' ? sorted[next++] as PageGroup : group)
 }
 
+/**
+ * `groups` with the group of "Every other name" after the groups of the other namespaces: it takes what none of them answers, so the page reads the namespaces in the order a name is
+ * tried, whichever of the registry's rows stands first. The groups of every other type keep their places.
+ */
+function otherNamesLast (groups: readonly PageGroup[]): PageGroup[] {
+  const at = groups.findIndex((group) => group.type === 'name-resolution' && group.key === OTHER_NAMES_KEY)
+  const last = groups.reduce((found, group, index) => group.type === 'name-resolution' ? index : found, -1)
+  if (at === -1 || at === last) return [...groups]
+  return [...groups.slice(0, at), ...groups.slice(at + 1, last + 1), groups[at] as PageGroup, ...groups.slice(last + 1)]
+}
+
 /** The heading over a group's rows. A type with one list has none. */
 export function headingFor (type: IntegrationType, key: string, modules: readonly ModuleFacts[]): string | null {
   switch (KEY_KIND_BY_TYPE[type]) {
@@ -487,7 +498,7 @@ export function pageList (
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
-  return { rows, groups: underTheirKinds(groups), gaps }
+  return { rows, groups: underTheirKinds(otherNamesLast(groups)), gaps }
 }
 
 /** The settings the list carries beside its rows, each only when this build has it: the Web3 Score mix, the AI agent switch and the browser's tunnel setting. */

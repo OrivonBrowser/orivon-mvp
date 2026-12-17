@@ -95,6 +95,12 @@ describe('pageList', () => {
       expect(groups.filter((group) => group.type === 'name-resolution').map((group) => [group.key, group.engineFirst === true]).sort()).toEqual([['*', true], ['.com', true], ['.orv', false]])
     })
 
+    it('lists the group of * after the groups of the other namespaces, wherever the registry holds its engine row', () => {
+      const first = seeded(engineRowOf('*'), builtIn('ipfs-node', 'network-node', 'IPFS_0_1'), engineRowOf('.eth'), installed(resolverDeclaration('sol', ['.sol']), '.sol'))
+      const { groups } = pageList(first, MODULES)
+      expect(groups.filter((group) => group.type === 'name-resolution').map((group) => group.key)).toEqual(['.eth', '.sol', '*'])
+    })
+
     it('draws the group of * under the heading Every other name', () => {
       expect(headingFor('name-resolution', '*', MODULES)).toBe('Every other name')
       expect(headingFor('name-resolution', '.com', MODULES)).toBe('Names ending .com')
