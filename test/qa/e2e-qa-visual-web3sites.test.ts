@@ -13,7 +13,6 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
-import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase, shellWindowCount } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -35,21 +34,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The address every loopback site is shown at. */
-const FIXED_ORIGIN = 'http://127.0.0.1:47000'
-
-/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port, and a site's mark, whose colour is worked out from its address, wears the colour that address has. */
-async function fixPort (...pages: Page[]): Promise<void> {
-  for (const page of pages) {
-    await page.evaluate((fixed) => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, fixed.origin.slice('http://'.length))
-      for (const row of document.querySelectorAll<HTMLElement>('.w3s-toggle')) {
-        if (row.querySelector('.w3s-domain')?.textContent === fixed.origin) row.querySelector<HTMLElement>('.w3s-icon.mark')?.setAttribute('data-color', fixed.color)
-      }
-    }, { origin: FIXED_ORIGIN, color: markColor(FIXED_ORIGIN) })
-  }
-}
+/** The port the site of the import states listens on: its address is drawn in the row and in each question, and a site's mark takes its colour from that address, so the same port is what keeps every run's picture the same. */
+const IMPORT_SITE_PORT = 47000
 
 /** The page draws its rows again when a list changes, which replaces the element a locator names half way through a scroll; scrolling inside the page meets no replaced element. */
 async function scrollTo (settings: Page, selector: string, block: ScrollLogicalPosition = 'nearest'): Promise<void> {
@@ -230,7 +216,7 @@ for (const scheme of SCHEMES) {
     writeFileSync(join(chosen, 'config.js'), 'module.exports = {}')
     writeFileSync(join(chosen, 'users', 'alice.json'), '{"networks":[]}')
     const exportPath = join(folder, 'import-visual.orivon-site.zip')
-    const server = await startAppServer()
+    const server = await startAppServer({}, IMPORT_SITE_PORT)
     const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual states of the questions an Import asks', async (check) => {
@@ -259,7 +245,6 @@ for (const scheme of SCHEMES) {
         const choice = await waitQuestion(app)
         await choice.waitForSelector('.q:not(.arming)')
         check('the choice offers the export file, the folder and a way out', (await readQuestion(choice)).buttons.join('|') === 'Cancel|Export file...|Folder...')
-        await fixPort(settings, choice)
         await state(check, app, `web3sites-import-choice-${scheme}`, {
           expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill: the title "Import into ..." naming the site, the message "What do you want to import?", a smaller detail that says an export made by Orivon brings back its files, browser storage and permissions and that a folder replaces only its files, and three buttons, from left to right Cancel, Export file... (the filled one) and Folder.... Title, message, detail and all three buttons are whole inside the panel and nothing overlaps.',
           action: 'Granted a loopback site a files permission, wrote a file and local storage, closed its tab, exported it, opened its row in Settings and pressed Import...'
@@ -270,7 +255,6 @@ for (const scheme of SCHEMES) {
         await folderPanel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(folderPanel)
         check('the folder question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
-        await fixPort(settings, folderPanel)
         await state(check, app, `web3sites-import-folder-replace-${scheme}`, {
           expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Chose Folder... in the import question and picked a folder.'
@@ -285,7 +269,6 @@ for (const scheme of SCHEMES) {
         await archivePanel.waitForSelector('.q:not(.arming)')
         const archiveSaid = await readQuestion(archivePanel)
         check('the export question warns and lists the file, the files and the browser storage', archiveSaid.warning && archiveSaid.detail.includes('Files: 1 (5 bytes)') && archiveSaid.detail.includes('Browser storage: ') && archiveSaid.detail.includes('import-visual.orivon-site.zip'), JSON.stringify(archiveSaid))
-        await fixPort(settings, archivePanel)
         await state(check, app, `web3sites-import-replace-${scheme}`, {
           expected: 'The Settings page of Web3sites with one row open behind a question panel in the warning style: the title "Replace what ... keeps?" naming the site, the message "Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.", a smaller detail of four short lines (the file name import-visual.orivon-site.zip, "Files: 1 (5 bytes)", "Browser storage: " with its counts of cookies, databases and items, and "Exported" with a date), and two buttons, Cancel and Replace (the filled one). Every line and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Chose Export file... in the import question and picked the export saved before.'
@@ -295,7 +278,6 @@ for (const scheme of SCHEMES) {
         await permissions.waitForSelector('.q:not(.arming)')
         const permissionsSaid = await readQuestion(permissions)
         check('the permissions question asks to give back what the site had, one switch for its files permission', permissionsSaid.message.startsWith('Give ') && permissionsSaid.choices.length === 1 && permissionsSaid.buttons.join('|') === 'Not now|Give', JSON.stringify(permissionsSaid))
-        await fixPort(settings, permissions)
         await state(check, app, `web3sites-import-permissions-${scheme}`, {
           expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... what it had?", one row with a files icon, words about keeping files and a switch that is on, and two buttons, Not now and Give (the filled one). The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Answered Replace to the export question of the import.'
