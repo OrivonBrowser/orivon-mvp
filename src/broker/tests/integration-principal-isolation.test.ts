@@ -479,7 +479,8 @@ describe('the ledger keeps a principal\'s grants as a site\'s, and forgets them'
   })
 
   it('revokes a principal\'s grant by kind and ends what it authorised, without touching its site\'s', async () => {
-    const broker = brokerWith()
+    // Each listener lands on the port it asked for, as an adapter's does when one port is asked: a port another principal's listener holds is taken, so two listeners of two principals never share one.
+    const broker = brokerWith({ listen: async (ranges) => okListenedServer({ localAddress: '127.0.0.1', localPort: ranges[0]!.lo }) })
     for (const holder of [SITE, PRINCIPAL]) await broker.grant(holder, 'tcp.listen.local', ['30000-30010'])
     const server = await broker.net.listen(PRINCIPAL, { port: 30000 })
     const siteServer = await broker.net.listen(SITE, { port: 30001 })
