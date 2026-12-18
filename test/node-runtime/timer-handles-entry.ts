@@ -26,9 +26,9 @@ export interface TimerHandleResults {
   readonly refreshAfterFire?: Outcome<{ returnsHandle: boolean, fires: number }>
   /** A timeout refreshed partway through its wait: its delay, when it was refreshed and when it ran, both from when it was set. */
   readonly refreshRestartsWait?: Outcome<{ delayMs: number, refreshedAtMs: number, ranAtMs: number }>
-  /** `+handle`: a number, the same after `refresh()`, and another for another timer. */
-  readonly numbers?: Outcome<{ type: string, integer: boolean, positive: boolean, stableAcrossRefresh: boolean, distinct: boolean }>
-  /** The callbacks that ran, among timers cleared by the handle, by its number, and an interval and an immediate. */
+  /** The handle is an object; `+handle` is a positive integer, the same after `refresh()`, and another for another timer. */
+  readonly numbers?: Outcome<{ handleType: string, integer: boolean, positive: boolean, stableAcrossRefresh: boolean, distinct: boolean }>
+  /** The callbacks that ran, among timers and intervals cleared by the handle and by its number, and an immediate. */
   readonly clears?: Outcome<{ ran: string[] }>
   /** The same for a timer cleared by its number after a `refresh()`. */
   readonly clearsAfterRefresh?: Outcome<{ ran: string[] }>
@@ -129,7 +129,7 @@ async function numbers (): Promise<NonNullable<TimerHandleResults['numbers']>> {
     const before = numberOf(handle)
     handle.refresh()
     return {
-      type: typeof before,
+      handleType: typeof handle,
       integer: Number.isInteger(before),
       positive: before > 0,
       stableAcrossRefresh: numberOf(handle) === before,
@@ -142,31 +142,46 @@ async function numbers (): Promise<NonNullable<TimerHandleResults['numbers']>> {
 }
 
 /**
- * A cleared timer cannot be watched not running, so one left alone with the same delay says when the others would have run:
- * timers of one delay run in the order they were set.
+ * A cleared timer cannot be watched not running, so a timer and an immediate set after the others are left alone and say when
+ * the cleared ones' turn has come and gone: timers of one delay run in the order they were set, and immediates in the order they
+ * were queued. Each case waits for those two to run, never for a time.
  */
 async function clears (): Promise<NonNullable<TimerHandleResults['clears']>> {
   const ran: string[] = []
   const byHandle = start('timeout', () => { ran.push('by handle') }, 5)
   const byNumber = start('timeout', () => { ran.push('by number') }, 5)
-  const interval = start('interval', () => { ran.push('interval, by number') }, 5)
+  const intervalByHandle = start('interval', () => { ran.push('interval, by handle') }, 5)
+  const intervalByNumber = start('interval', () => { ran.push('interval, by number') }, 5)
   const immediate = start('immediate', () => { ran.push('immediate') })
-  start('timeout', () => { ran.push('left alone') }, 5)
-  stop('timeout', byHandle)
-  clearTimeout(numberOf(byNumber) as unknown as NodeJS.Timeout)
-  clearInterval(numberOf(interval) as unknown as NodeJS.Timeout)
-  stop('immediate', immediate)
-  await sleep(100)
+  try {
+    stop('timeout', byHandle)
+    clearTimeout(numberOf(byNumber) as unknown as NodeJS.Timeout)
+    stop('interval', intervalByHandle)
+    clearInterval(numberOf(intervalByNumber) as unknown as NodeJS.Timeout)
+    stop('immediate', immediate)
+    await leftAlone(ran, 'left alone')
+  } finally {
+    // An interval that a failed clear left running would run on past the case.
+    stop('interval', intervalByHandle)
+    stop('interval', intervalByNumber)
+  }
   return { ran }
+}
+
+/** A timeout of the delay the cases use and an immediate, set now and left alone: resolves once both have run. */
+async function leftAlone (ran: string[], label: string): Promise<void> {
+  const timeout = new Promise<void>((resolve) => { start('timeout', () => { ran.push(label); resolve() }, 5) })
+  const immediate = new Promise<void>((resolve) => { start('immediate', () => { resolve() }) })
+  await Promise.all([timeout, immediate])
 }
 
 async function clearsAfterRefresh (): Promise<NonNullable<TimerHandleResults['clearsAfterRefresh']>> {
   const ran: string[] = []
   const refreshed = start('timeout', () => { ran.push('refreshed, by number') }, 5)
-  start('timeout', () => { ran.push('left alone') }, 5)
   refreshed.refresh()
   clearTimeout(numberOf(refreshed) as unknown as NodeJS.Timeout)
-  await sleep(100)
+  // Set after the refresh, so a timer the clear missed is due before it.
+  await leftAlone(ran, 'left alone')
   return { ran }
 }
 

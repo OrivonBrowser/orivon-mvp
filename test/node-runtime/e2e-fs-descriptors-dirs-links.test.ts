@@ -50,25 +50,40 @@ afterAll(async () => {
 })
 
 const written = (bytesWritten: number): { bytesWritten: number, sameBuffers: boolean } => ({ bytesWritten, sameBuffers: true })
+/** The folder this run worked in, which the paths a call reports carry. */
+const rootOf = (): string => {
+  expect(results.root, detail).toMatch(/^run-/)
+  return results.root as string
+}
 
-it('[app:node-fs-writev] fs.writev on a descriptor from fs.open and FileHandle#writev write the views in order, at the cursor (which they move) or at a position, and report bytesWritten and the buffers', () => {
+it('[app:node-fs-writev] fs.writev on a descriptor from fs.open and FileHandle#writev write the views in order, each view as its own bytes, at the cursor (which they move) or at a position (which leaves it), and report bytesWritten and the buffers they were given', () => {
   expect(results.error, detail).toBeUndefined()
-  // 'ab' and 'cde', then 'f' at the cursor; 'XYZ' at position 1 leaves the cursor at 6, where 'g' goes.
-  expect(results.writev?.descriptor).toEqual({ cursor: written(5), continued: written(1), positional: written(3), cursorAfterPositional: written(1), file: 'aXYZefg' })
-  expect(results.writev?.handle).toEqual({ cursor: written(5), positional: written(1), file: '1X345' })
+  // 'ab' and 'cde', then 'f' at the cursor; 'XYZ' at position 1 leaves the cursor at 6, where 'g' goes. Then a Uint16Array of two
+  // elements (four bytes), a subarray of '0123456789' from 3 to 6 and a DataView of it from 8 to 10: not their buffers, not their elements.
+  expect(results.writev?.descriptor).toEqual({
+    cursor: written(5),
+    continued: written(1),
+    positional: written(3),
+    cursorAfterPositional: written(1),
+    file: 'aXYZefg',
+    views: written(9),
+    viewsFile: 'AABB34589'
+  })
+  // '12345' at the cursor; 'X' at position 1 leaves the cursor at 5, where 'Z' goes (a positional write that moved it would put 'Z' at 2).
+  expect(results.writev?.handle).toEqual({ cursor: written(5), positional: written(1), cursorAfterPositional: written(1), file: '1X345Z' })
 })
 
 it('[app:node-fs-opendir-for-await] fs.opendir and fs.promises.opendir return an fs.Dir that for await walks entry by entry and closes at the end, and a path that is not there fails ENOENT', () => {
   expect(results.error, detail).toBeUndefined()
   const entries = [{ name: 'a.txt', file: true, directory: false }, { name: 'b.txt', file: true, directory: false }, { name: 'sub', file: false, directory: true }]
-  expect(results.opendir?.promise).toEqual({ isDir: true, path: 'listed', entries, readAfterEnd: 'ERR_DIR_CLOSED', closeAfterEnd: 'ERR_DIR_CLOSED' })
+  expect(results.opendir?.promise).toEqual({ isDir: true, path: `${rootOf()}/listed`, entries, readAfterEnd: 'ERR_DIR_CLOSED', closeAfterEnd: 'ERR_DIR_CLOSED' })
   expect(results.opendir?.callback).toEqual({ isDir: true, entries })
   expect(results.opendir?.missing).toEqual({ promise: 'ENOENT', callback: 'ENOENT' })
 })
 
-it('[app:node-fs-close-sync-of-an-open-descriptor] fs.closeSync of a descriptor from fs.open returns at once, makes later calls on it EBADF and leaves what was written on disk', () => {
+it('[app:node-fs-close-sync-of-an-open-descriptor] fs.closeSync of a descriptor from fs.open returns at once, lets a write already started finish, makes later calls on it EBADF and leaves what was written on disk', () => {
   expect(results.error, detail).toBeUndefined()
-  expect(results.closeSync).toEqual({ returned: 'undefined', writeAfter: 'EBADF', closeAfter: 'EBADF', file: 'written before the close' })
+  expect(results.closeSync).toEqual({ returned: 'undefined', pendingWrite: 'no error', writeAfter: 'EBADF', closeAfter: 'EBADF', file: 'written before the close' })
 })
 
 it('[app:node-fs-symlink-readlink-lstat] fs.symlink makes a link that readlink, lstat, a read through it and a listing with file types all see, and one that leaves the app\'s files is not followed out', () => {
@@ -76,7 +91,8 @@ it('[app:node-fs-symlink-readlink-lstat] fs.symlink makes a link that readlink, 
   const links = results.links
   expect(links?.made).toEqual({
     again: 'EEXIST',
-    targets: { relative: 'target.txt', callback: 'target.txt', absolute: '/orivon/app/links/target.txt', folder: 'folder' }
+    overFile: 'EEXIST',
+    targets: { relative: 'target.txt', callback: 'target.txt', absolute: `/orivon/app/${rootOf()}/links/target.txt`, folder: 'folder' }
   })
   // The length of 'target.txt' is the link's size; the target is 'the target bytes', 16 of them.
   expect(links?.lstat).toEqual({ relative: { link: true, file: false, size: 10 }, target: { link: false, file: true, size: 16 } })
@@ -92,5 +108,12 @@ it('[app:node-fs-symlink-readlink-lstat] fs.symlink makes a link that readlink, 
     'relative.txt': link,
     'target.txt': { link: false, file: true, directory: false }
   })
-  expect(links?.outside).toEqual({ made: '/etc/hostname', read: 'EACCES' })
+  // Each is a link to the real /etc/hostname, which Node reads, or to a folder above the app's files; every one is made, and every read of one is refused.
+  expect(links?.outside).toEqual({
+    absolute: { made: '/etc/hostname', read: 'EACCES' },
+    relative: { made: '../../../../etc/hostname', read: 'EACCES' },
+    tooDeep: { made: '../../../../../../../../etc/hostname', read: 'EACCES' },
+    // `parent` names the run's own folder, so a file under it reads; a `..` after it is that folder's parent, and three of them leave the files.
+    parent: { inside: 'the target bytes', climbed: 'EACCES' }
+  })
 })

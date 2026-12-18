@@ -67,9 +67,9 @@ it('[app:node-timer-handle-unref-ref-refresh] setTimeout and setInterval return 
   expect(ranAtMs - refreshedAtMs, detail).toBeGreaterThanOrEqual(delayMs - EARLY_MS)
 })
 
-it('[app:node-timer-handle-number-and-clear] +handle is a number that refresh leaves alone, and clearTimeout, clearInterval and clearImmediate stop a timer given its handle or that number', () => {
+it('[app:node-timer-handle-number-and-clear] +handle of a timer object is a number that refresh leaves alone, and clearTimeout, clearInterval and clearImmediate stop a timer given its handle or that number', () => {
   expect(results.error, detail).toBeUndefined()
-  expect(results.numbers).toEqual({ type: 'number', integer: true, positive: true, stableAcrossRefresh: true, distinct: true })
+  expect(results.numbers).toEqual({ handleType: 'object', integer: true, positive: true, stableAcrossRefresh: true, distinct: true })
   expect(results.clears).toEqual({ ran: ['left alone'] })
   expect(results.clearsAfterRefresh).toEqual({ ran: ['left alone'] })
 })
