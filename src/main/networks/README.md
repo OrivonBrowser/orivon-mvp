@@ -2,7 +2,7 @@
 
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
-one sentence on what the node does for the person, and the figures known of it. Five files, from the facts to the window:
+one sentence on what the node does for the person, and the figures known of it. Six files, from the facts to the window:
 
 | File | What it is |
 |---|---|
@@ -10,15 +10,22 @@ one sentence on what the node does for the person, and the figures known of it. 
 | `networks-source.ts` | gathers the facts from injected sources, builds the view, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym and `app.getAppMetrics()` |
-| `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
+| `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`; it registers `networks-ipc.ts` on the popup it builds |
+| `networks-ipc.ts` | the popup's command channel: the cards, a card's switch, and the pushes while it is open |
 
-**Tied to Electron.** `networks-runner.ts` and `networks-panel.ts` import `electron`; the other three are pure and run under
-plain vitest.
+**Tied to Electron.** `networks-runner.ts` and `networks-panel.ts` import `electron`, and `networks-ipc.ts` names its types;
+the other three are pure and run under plain vitest.
+
+**The sender of a command is checked twice.** `networks-ipc.ts` registers on the `ipc` of the popup's own view, so the
+handler goes with the view and each window has its own, and it verifies `event.senderFrame` before doing anything,
+because a webContents' handlers hear every frame in it: the popup's top frame by identity, and a committed URL that is
+the one address the view was built to show, since a `WebFrameMain` reference kept past a navigation Electron re-points
+elsewhere would otherwise still pass identity alone.
 
 **What it depends on.** [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
-`../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types).
+the top-level `channels.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types).
 
 **What it must never import.** The broker, the loader, or anything that opens a connection: it reads what the nodes
 report and writes a setting, nothing else.

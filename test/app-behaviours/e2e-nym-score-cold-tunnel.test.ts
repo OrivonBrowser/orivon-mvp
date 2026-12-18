@@ -3,7 +3,7 @@
 // cannot be reached is said so in the shield's label instead of "no score yet". The Nym module is the stand-in
 // `e2e-app-routed-nym` uses (nym-stand-in.ts); the provider is a loopback server only the tunnel's name reaches.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-score-cold-tunnel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-score-cold-tunnel.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

@@ -59,7 +59,7 @@ written against. The pinned implementation is changed by a new build, after some
 Walking a name's whole history is a scan of every log of the registry and the resolver since 2015, which is far past
 what a visitor would wait for. [`census.json`](census.json) is the shortcut: for every name that has ever had a content
 record, what its logs said at a checkpoint block T (the latest text log of each key, the controller and holder changes,
-and for each registry change whether it was a direct content write), cut by the census tool, `scripts/og-census/`, by
+and for each registry change whether it was a direct content write), cut by the census tool, `scripts/data/og-census/`, by
 reading the same logs and applying the same rule. [`census.ts`](census.ts) stands those entries in for the logs before
 T, so the resolver reads only what came after.
 

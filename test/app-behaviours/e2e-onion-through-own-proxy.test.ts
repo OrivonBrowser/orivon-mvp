@@ -5,7 +5,7 @@
 // with no scheme opens over http, on port 80, even with "Always use secure connections" on: an onion service serves
 // plain http, and Tor encrypts the connection end to end.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-onion-through-own-proxy.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-onion-through-own-proxy.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

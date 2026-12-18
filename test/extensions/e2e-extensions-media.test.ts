@@ -4,8 +4,8 @@
 // block refuses without a sheet, and a page with no visible place (an offscreen document, a hidden window) is
 // never asked and gets only a stored answer. Set ORIVON_SHOTS_DIR to also write screenshots in both colour schemes.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
-import { closePopup, openExtensionPage, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { closePopup, openExtensionPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']

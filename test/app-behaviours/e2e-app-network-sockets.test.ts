@@ -5,7 +5,7 @@
 // real sockets. A bind on every interface cannot be reached from the network here, so the scope is read
 // from the address the socket reports; what it cannot show is named in the catalogue's coverage table.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-network-sockets.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-network-sockets.test.ts
 import { createSocket } from 'node:dgram'
 import type { Socket as UdpSocket } from 'node:dgram'
 import { connect } from 'node:net'

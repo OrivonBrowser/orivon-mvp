@@ -141,7 +141,7 @@ never opened Orivon (or has quit it).
 **Input.** The command in the README section Download, pasted into Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-macos.sh | bash
 ```
 
 **Assertions.** The script prints the release's tag and "Checked the SHA-256", Orivon opens with
@@ -166,7 +166,7 @@ Orivon is not running.
 **Input.** The command in the README section Download, pasted into PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-windows.ps1 | iex
 ```
 
 **Assertions.** The script prints the release's tag and "Checked the SHA-256", Orivon opens with no "Windows
@@ -185,7 +185,7 @@ never had Orivon installed by this script (or run `rm -rf ~/.local/lib/orivon ~/
 **Input.** The command in the README section Download, pasted into a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash
 ```
 
 **Assertions.** The script prints the release's tag and "Checked the SHA-256", Orivon starts, **About** shows the
@@ -229,23 +229,23 @@ forgotten.
 ## Before tagging a release
 
 - [ ] Every item above passes.
-- [ ] **`node scripts/release-preflight.mjs --tag v<x.y.z>` on `main` prints no error.** It checks the next two
+- [ ] **`node scripts/release/release-preflight.mjs --tag v<x.y.z>` on `main` prints no error.** It checks the next two
       items the way the Release workflow will, which refuses the release otherwise.
 - [ ] **The `.eth` light client's checkpoint is under 7 days old.** The scheduled workflow
       `refresh-eth-checkpoint.yml` merges a fresh one every Monday and Thursday once its CI passes; a
       pull request of it still open names why on its run's page. Merge that, or run
-      `node scripts/refresh-eth-checkpoint.mjs --write` and commit the result. The
+      `node scripts/data/refresh-eth-checkpoint.mjs --write` and commit the result. The
       Release workflow refuses a checkpoint over 7 days old, because the app refuses one over 14;
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
-- [ ] **The `.og` census is cut again, just before the tag:** `node scripts/og-census/run.mjs --validate` takes about an hour and replaces `src/protocols/og/census.json`; commit it ([`scripts/og-census/README.md`](../../scripts/og-census/README.md)).
+- [ ] **The `.og` census is cut again, just before the tag:** `node scripts/data/og-census/run.mjs --validate` takes about an hour and replaces `src/protocols/og/census.json`; commit it ([`scripts/data/og-census/README.md`](../../scripts/data/og-census/README.md)).
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the
       AppImage, the Windows installer, both dmgs and `ipfs.json` ([`packaging.md`](packaging.md)
       section Releases); its description lists the version's changes, the "Which file is mine?" table and the
       IPFS section; within about 15 minutes `ipfs://<cid>` from its notes opens in Orivon.
-- [ ] Pin the new release on the additional pinning service: `PINNING_ENDPOINT=<service url> PINNING_TOKEN=<token> node scripts/pin-extra.mjs --extra <file of name=cid lines> --prune` ([`scripts/README.md`](../../scripts/README.md)); `--dry-run` first prints what it would change. Not for Filebase: its copy of the newest release follows the `latest-release` key by itself ([`packaging.md`](packaging.md) section On IPFS).
+- [ ] Pin the new release on the additional pinning service: `PINNING_ENDPOINT=<service url> PINNING_TOKEN=<token> node scripts/hosting/pin-extra.mjs --extra <file of name=cid lines> --prune` ([`scripts/README.md`](../../scripts/README.md)); `--dry-run` first prints what it would change. Not for Filebase: its copy of the newest release follows the `latest-release` key by itself ([`packaging.md`](packaging.md) section On IPFS).
 - [ ] **The Microsoft Store package submitted** ([`packaging.md`](packaging.md) section The Microsoft Store package):
       after the release's workflow run is green, open the `store` job's page. Its summary says it submitted the package
       and shows the submission's status; Partner Center certifies it from there. A warning instead names what is
@@ -278,9 +278,12 @@ forgotten.
          secret `WINGET_TOKEN`. Until then the `winget` job of every release writes a warning and submits nothing.
       2. Submit the first version of each identifier by hand, since the job only adds versions to a package that
          exists: `Orivon.Browser.Preview` with the first pre-release, `Orivon.Browser` with the first full release.
-         Generate the manifests with `komac new` (the same Komac version as `release.yml`) and submit them (`komac new --submit`,
-         or `komac submit <folder>` for manifests already written), and on that
-         first pull request accept Microsoft's contributor agreement with one comment when its bot asks.
+         Generate the manifests with `komac new` (the same Komac version as `release.yml`; it asks in a terminal for
+         every field its flags lack) and submit them (`komac new --submit`, or `komac submit <folder>` for manifests
+         already written). Set `PrivacyUrl` to the privacy notice,
+         `https://github.com/OrivonBrowser/orivon-mvp/blob/main/docs/privacy/notice.md`: winget's policy 1.5.1 requires
+         it of a package that can send telemetry, and the job's later versions copy it from the first. On that first
+         pull request accept Microsoft's contributor agreement with one comment when its bot asks.
       3. Once a pull request is merged, `winget install Orivon.Browser.Preview` (or `Orivon.Browser`) installs
          without SmartScreen; set `winget` to `true` in `packaging/release-routes.json`. Every release after it is
          submitted by the job, and a release published before the token existed by Actions > Release > Run workflow

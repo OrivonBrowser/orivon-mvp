@@ -53,7 +53,7 @@
 // elsewhere in this suite (8872/8873/8875/8876/8877/8879/8880).
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-third-party-reach.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-third-party-reach.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:tls'
 import type { Server } from 'node:tls'

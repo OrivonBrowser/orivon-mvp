@@ -27,7 +27,7 @@
 //      makes), clears tab A's own localStorage but leaves tab B's untouched.
 //
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-session-partitions.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-session-partitions.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -58,7 +58,7 @@ const FIXTURE_MANIFEST: Manifest = {
 
 /** A trivial, single-page HTTP origin -- no fixture app, no manifest, this
  * test only needs two distinct real origins to navigate to. Mirrors
- * scripts/smoke.mjs's own inline startFixtureServer(), not reused from it
+ * scripts/qa/smoke.mjs's own inline startFixtureServer(), not reused from it
  * directly: that function is private to smoke.mjs, and duplicating five
  * lines here is cheaper than exporting it across an unrelated file for one
  * caller. */
@@ -82,7 +82,7 @@ let serverB: Server | undefined
 
 afterAll(async () => {
   await Promise.all([serverA, serverB].map(async (server) => { if (server !== undefined) await stopServer(server) }))
-  // The suite's own self-check (unattended-run-protocol.md): after the
+  // The suite's own self-check: after the
   // test's own app has torn itself down, nothing this file launched may
   // still be a live Electron process.
   expect(await assertNoElectronSurvivors()).toEqual([])

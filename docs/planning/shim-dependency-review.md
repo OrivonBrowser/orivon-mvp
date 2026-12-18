@@ -2,7 +2,7 @@
 
 **What this is.** This repository has zero runtime dependencies today (`package.json`'s
 `dependencies` is `null`). Every package below would be the first, which is stop condition 4 in
-[`unattended-build-queue.md`](../../.claude/unattended-build-queue.md): an owner gate, not something a build
+`.claude/unattended-build-queue.md`: an owner gate, not something a build
 lane can decide on its own. This document is the review that gate asks for, and the batched
 question it produces is parked in lane P3-1's log rather than asked eight separate times.
 

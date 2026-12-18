@@ -69,9 +69,7 @@ The README stays the map (what is here, what it may depend on, what it must neve
 `DESIGN.md` is read only when changing a decision there. `npm run check:size` fails a `src/**/README.md`
 a change makes larger than 12 KB, or grows while already over it.
 
-Worked example: [`connection-log.ts`](../../src/trust/connection-log.ts), header 29 lines before
-this rule and 7 after. Its rationale lives in
-[`src/trust/README.md`](../../src/trust/README.md) section Design notes.
+Worked example: how the comments of one 29-line file header sort (7 lines stayed in the file):
 
 | Comment | Verdict |
 |---|---|
@@ -115,7 +113,7 @@ Keep the durable half: write the **constraint**, not the episode.
 ### The budget
 
 **A source file may open with at most 25 lines of comment**, enforced in CI by
-`npm run check:comments` ([`scripts/check-comments.mjs`](../../scripts/check-comments.mjs)).
+`npm run check:comments` ([`scripts/guards/comments.mjs`](../../scripts/guards/comments.mjs)).
 Only the *leading* block is measured; comment density is not. CI workflows
 (`.github/workflows/*.yml`) and root `*.config.ts` files also hold **every** comment block to 10
 lines: each states the constraint its step or option enforces, and its history stays in git.
@@ -151,8 +149,8 @@ the set stays small enough to review. Long comments are allowed when they are ge
 necessary and not shortenable, but never silently.
 
 **Not checked:** `src/contracts/` (the carve-out above), test files (Rule 2 already gives them a
-higher budget for the same reason), `spike/` (documented throwaway), and `vendor/` (third-party
-source kept in its upstream shape, patched as its `UPSTREAM.md` lists).
+higher budget for the same reason), and `vendor/` (third-party source kept in its upstream shape,
+patched as its `UPSTREAM.md` lists).
 
 ---
 
@@ -163,7 +161,7 @@ source kept in its upstream shape, patched as its `UPSTREAM.md` lists).
 | | Limit |
 |---|---|
 | Source | **500** |
-| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/smoke.mjs`](../../scripts/smoke.mjs)) | **800** |
+| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/qa/smoke.mjs`](../../scripts/qa/smoke.mjs)) | **800** |
 | A `README.md` under [`src/`](../../src/), in bytes: one over it may not grow | **12 KB** |
 
 Everything else in `scripts/` is source and gets 500
@@ -192,7 +190,7 @@ legitimate: a golden vector is data, not logic, and splitting a vector table acr
 it harder to review, not easier. If a test file approaches 800, move the vector table into a
 sibling data module before splitting the tests themselves. That keeps the assertions short and
 makes the vectors reviewable on their own, which
-[`scripts/check-vectors.mjs`](../../scripts/check-vectors.mjs) already wants.
+[`scripts/guards/vectors.mjs`](../../scripts/guards/vectors.mjs) already wants.
 
 
 ### Where a test file lives
@@ -213,7 +211,7 @@ This applies to test helpers and test-only fixtures too (`*.test-helpers.ts`, a 
 imported only by a test). It does **not** apply to an artefact that a guard verifies
 independently: [`src/broker/policy/derive-vectors.json`](../../src/broker/policy/derive-vectors.json)
 stays beside the code it freezes, because
-[`check-vectors.mjs`](../../scripts/check-vectors.mjs) and `ADR-0010` treat it as a
+[`guards/vectors.mjs`](../../scripts/guards/vectors.mjs) and `ADR-0010` treat it as a
 specification rather than a fixture.
 
 **Nothing enforces this.** The line-limit and comment guards classify by filename suffix, not by
@@ -298,6 +296,10 @@ and the others go stale while still reading as true.
 - **A change is recorded once per audience**: the page it governs states the behaviour, the
   decision log says who decided it (owner decisions and reversals only), `CHANGELOG.md` gives it at most three lines, and the PR
   body carries the rest.
+- **A page states how things work now** ([`CLAUDE.md`](../../CLAUDE.md) Rule 2): no "what changed
+  since", no "the first version did", no PR numbers, no struck-through rows. The one status it
+  still carries is *provisional*, on a call nobody has confirmed: a recommendation presented as a
+  decision is how a project ends up defending a choice nobody actually made.
 
 ## Rule 5: Cost follows change and use
 
@@ -400,7 +402,7 @@ has the cases.
 ## Status
 
 **Enforcement.** Rules 1 and 2 are enforced in CI, by `npm run check:comments` and
-`npm run check:size` (`scripts/check-size.mjs`) respectively. **Rule 3 remains unenforced**:
+`npm run check:size` (`scripts/guards/size.mjs`) respectively. **Rule 3 remains unenforced**:
 nothing mechanically detects a second implementation of an idea. Comment **quality** is not
 checkable either; a comment **budget** is, and the guard never judges quality.
 
@@ -409,12 +411,11 @@ conventions have already split once (function declarations written both `functio
 and `function name (args)`). They were normalised, but nothing stops a second split. If it
 happens, that is the signal to add a formatter.
 
-**Open: two Rule-3 duplicates.** A lowercase-hex encoder
+**Open: a Rule-3 duplicate.** A lowercase-hex encoder
 ([`bundle-hash.ts`](../../src/broker/policy/bundle-hash.ts)'s `toLowercaseHex`, inlined again in
-[`handle-store.ts`](../../src/broker/handles/handle-store.ts)'s handle-id generation), and
-`MAX_HOST_LENGTH`, defined in both [`origin.ts`](../../src/broker/policy/origin.ts) and
-[`canonical-host.ts`](../../src/broker/policy/canonical-host.ts). Both are real violations and
-neither is fixed.
+[`handle-store.ts`](../../src/broker/handles/handle-store.ts)'s handle-id generation and in
+[`grant-ledger.ts`](../../src/broker/grants/grant-ledger.ts)'s grant ids). It is a real violation
+and is not fixed.
 
 **Open: whether every hookify rule fires** ([`open-questions.md`](../open-questions.md) A55). A
 rule whose `file_path` pattern is anchored at the repository root never matches the absolute

@@ -6,7 +6,7 @@
 // flag as the developer grant (./dev/dev-grant.ts -- imported here as
 // ../dev/dev-grant.ts), so an ordinary build carries none of it: an env var
 // alone does nothing there, since the code that reads it does not exist in
-// the bundle. scripts/check-dev-grant-absent.mjs proves that by looking for
+// the bundle. scripts/guards/dev-grant-absent.mjs proves that by looking for
 // __orivonDevSignInTestSeam in the output.
 
 import { SIGN_IN_HOSTS } from './sign-in-identity.js'
@@ -32,8 +32,8 @@ export function parseSignInTestHosts (raw: string | undefined): readonly string[
 
 /** `[]` outside a test build (SEAM_ENABLED is a literal `false` there, so
  * this whole branch is dead code a production minifier removes -- the
- * absence, not just the inertness, is what scripts/check-dev-grant-
- * absent.mjs proves). Reads the real environment inside one. */
+ * absence, not just the inertness, is what scripts/guards/dev-grant-absent.mjs
+ * proves). Reads the real environment inside one. */
 export function signInTestHosts (env: NodeJS.ProcessEnv = process.env): readonly string[] {
   if (!SEAM_ENABLED) return []
   const hosts = parseSignInTestHosts(env['ORIVON_TEST_SIGN_IN_HOSTS'])

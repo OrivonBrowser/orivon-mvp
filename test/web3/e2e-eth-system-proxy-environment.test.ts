@@ -11,7 +11,7 @@
 // every plain-HTTP request. Linux only: the other systems have no such variable to read, so there is nothing to run on a Windows or macOS
 // runner.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-environment.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-environment.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'

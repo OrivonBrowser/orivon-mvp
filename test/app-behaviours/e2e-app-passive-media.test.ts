@@ -4,7 +4,7 @@
 // and never reaches the server. The element is muted and never played, so nothing is heard, and the test reads the
 // element's own events. The https servers present a certificate the main process trusts through NODE_EXTRA_CA_CERTS.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-passive-media.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-passive-media.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http'

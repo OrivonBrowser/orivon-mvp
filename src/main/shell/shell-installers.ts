@@ -7,20 +7,19 @@ import type { Runtime } from '../launch/start-launch.js'
 import type { SubsystemContext } from '../registry.js'
 import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
-import { installAutofill } from '../autofill/install-autofill.js'
 import { installChoosers } from '../devices/install-choosers.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
 import { installDisplayCapture } from '../display-capture/install-display-capture.js'
 import { installDisplayUi } from '../display-capture/install-display-ui.js'
 import { installFocus } from '../focus/install-focus.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
-import { installMediaGrants } from '../media-grants/install-media-grants.js'
+import { installMediaGrants } from '../display-capture/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
-import { installEthGatewayRedirect } from './eth-gateway-redirect.js'
+import { installEthGatewayRedirect } from '../eth-gateway/eth-gateway-redirect.js'
 import { installPrivacyNet } from '../privacy/install-privacy-net.js'
 import { installReader } from '../reader/install-reader.js'
 import { installNavigationNotes } from './initiator-referrer.js'
@@ -49,7 +48,6 @@ export interface ShellInstaller {
 export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAppSetup,
   installAuth,
-  installAutofill,
   installChoosers,
   installContentSettings,
   installDefaultBrowserAsk,

@@ -54,7 +54,7 @@ it('builds no menu view at launch, builds one on the button\'s own hover, and re
     const chrome = await readyChrome(app)
 
     // Absence cannot be polled for the instant chrome exists -- settle first
-    // (scripts/smoke.mjs's own rule 3), then confirm it never showed up.
+    // (scripts/qa/smoke.mjs's own rule 3), then confirm it never showed up.
     await new Promise((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })
     expect(await menuWebContentsId(app)).toBeUndefined()
 

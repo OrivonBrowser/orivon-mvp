@@ -9,9 +9,9 @@
 the 2026-09-10 unattended run, and what remains is the wiring that makes it reachable. Starting
 from `build-plan.md`'s step-4 paragraph alone would rebuild things that already work.
 
-**Read first.** [`unattended-build-queue.md`](../../.claude/unattended-build-queue.md). This plan finishes
+**Read first.** `.claude/unattended-build-queue.md` (in git history). This plan finishes
 its Phase 4 and adds the three items that Phase 4 assumed someone else had done.
-[`unattended-run-protocol.md`](../../.claude/unattended-run-protocol.md) covers
+`.claude/unattended-run-protocol.md` covers
 how the run behaves, which is separate from what it builds.
 
 ---

@@ -5,7 +5,7 @@
 // This directory references only its own siblings -- no electron, no node:*,
 // no package -- and emits almost no runtime code; ./limits.js and
 // ./ipc.js hold the only two runtime values. See
-// scripts/check-contracts-pure.mjs and
+// scripts/guards/contracts-pure.mjs and
 // docs/planning/repo-and-parallel-work-design.md Part B.
 //
 // The two specifications this transcribes are the highest-care artefacts in

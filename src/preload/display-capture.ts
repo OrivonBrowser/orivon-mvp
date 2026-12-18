@@ -196,7 +196,7 @@ function onStop (_event: unknown, payload: unknown): void {
  * Runs in the page's main world through `contextBridge.executeInMainWorld`, so it closes over nothing from this
  * module. `shareInOtherWorld` is the function above; `cloneEvent` is a name made fresh for each document. The real
  * `getDisplayMedia` call is made here, by `callNow`, from natives captured before any page script ran, so that the
- * page's `CaptureController` binds to it (see src/main/display-capture/README.md, Design notes).
+ * page's `CaptureController` binds to it (see src/main/display-capture/DESIGN.md).
  */
 function wrapInMainWorld (shareInOtherWorld: (options: ShareOptions, callNow: CallNow) => Promise<ShareResult>, cloneEvent: string): void {
   // `MediaDevices` is exposed to secure contexts only: an error page and a blank page have none, and nothing to wrap.

@@ -11,7 +11,7 @@
 // automatic proxy configuration; the macOS cases change the runner's own network settings, so they run only on GitHub's runner
 // (`node scripts/ci/cross-os.mjs --systems windows,macos --specs test/web3/e2e-eth-system-proxy-script-never-asked.test.ts`).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-script-never-asked.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-script-never-asked.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

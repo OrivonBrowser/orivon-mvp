@@ -5,7 +5,7 @@
 // through NODE_EXTRA_CA_CERTS, the way an operator would), as in e2e-app-self-signed-tls.
 // Every check carries the id of the behaviour it protects (test/app-behaviours/catalogue.md).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-websocket.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-websocket.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import type { IncomingMessage, Server as HttpServer } from 'node:http'

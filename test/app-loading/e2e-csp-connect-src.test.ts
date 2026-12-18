@@ -32,7 +32,7 @@
 // See the granted-host check below for the full account.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-csp-connect-src.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-csp-connect-src.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
@@ -45,7 +45,7 @@ import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 
 // `.test` -- IANA-reserved, never resolvable -- same convention as
-// e2e-serve-from-cache.test.ts and spike/adr7-probe/'s own PROBE_ORIGIN.
+// e2e-serve-from-cache.test.ts.
 const ORIGIN = 'https://csp-connect-src-e2e.orivon.test'
 /** Named in this origin's own `tcp.connect` grant -- CSP must widen to admit it. */
 const GRANTED_HOST = 'granted.csp-connect-src-e2e.orivon.test'

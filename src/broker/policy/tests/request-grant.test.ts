@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decideGrantRequest, isCapabilityKind } from '../request-grant.js'
 import type { Manifest } from '../../../contracts/index.js'
 
-// app.requestGrant's own security shape (queue item 4.1): "resolves false if
+// app.requestGrant's own security shape: "resolves false if
 // declined OR NOT DECLARED" -- this suite is the "not declared" half, and
 // the half that proves a grant can never exceed the manifest, which never
 // gets to a person at all if it fails here. Security-critical the same way

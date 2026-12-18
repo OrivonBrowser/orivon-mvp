@@ -75,6 +75,6 @@ export async function locateArtifact (where: WhereDeps, manifest: LocalNodeManif
   const directory = artifactDirectory(where, identity)
   const found = await verifyArtifact(directory, manifest, identity)
   if (found.ok || where.env[envName(identity.name, 'DIR')] !== undefined) return found
-  const how = where.packaged ? `this build of Orivon was made without the ${identity.noun}` : 'run node scripts/fetch-local-nodes.mjs to fetch it'
+  const how = where.packaged ? `this build of Orivon was made without the ${identity.noun}` : 'run node scripts/build/fetch-local-nodes.mjs to fetch it'
   return { ok: false, reason: `${found.reason}; ${how}` }
 }

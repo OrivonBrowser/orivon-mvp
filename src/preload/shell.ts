@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { COMMAND_CHANNEL, NATIVE_TAB_DRAG_ARGUMENT, SHELL_EVENT_CHANNEL, STATE_CHANNEL, TAB_DRAG_TYPE } from '../main/channels.js'
-import type { ShellCommand } from '../main/ipc/ipc.js'
+import type { ShellCommand } from '../main/shell/chrome-ipc.js'
 import type { ShellEvent } from '../main/shell/shell-events.js'
 import type { ShellState } from '../main/shell/tabs.js'
 import type { SiteSummary } from '../main/permissions/site-info-controller.js'

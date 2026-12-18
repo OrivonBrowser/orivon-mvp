@@ -25,7 +25,7 @@ A comment is the second-best fix. In order, cheapest first:
 
 **Skip all four in a file with zero unit-test coverage.** A rename or extraction is a behavior-
 preserving refactor only if something actually re-runs the behavior afterward; in an untested
-file it is an unverified guess. `src/main/{index,ipc,newtab-ipc,subsystems,tabs,
+file it is an unverified guess. `src/main/{index,subsystems,tabs,
 update-check-runner,window}.ts`, `src/preload/{app,newtab,shell}.ts` and
 `src/renderer/{bookmarks-view,icons,main,newtab/main}.ts` are the current zero-coverage set —
 comment-only edits there, verified by `npm run smoke` / `npm run test:e2e`, not a refactor.
@@ -89,7 +89,7 @@ note, a tcp.connect/tcp.listen scope paragraph, and an `import type` rationale.
 
 ## How the comment-budget guard actually measures a file
 
-`npm run check:comments` ([`scripts/check-comments.mjs`](../../../scripts/check-comments.mjs))
+`npm run check:comments` ([`scripts/guards/comments.mjs`](../../../scripts/guards/comments.mjs))
 finds the single largest contiguous run of comment lines before the first substantive line, and
 fails a source file whose run exceeds 25 lines. What to know before you fight the number instead
 of the shape:
@@ -101,7 +101,7 @@ of the shape:
 - **An import statement does not end the run, and does not extend it either.** A header split by
   moving half of it below the imports is measured as one continuous block, not two short ones —
   there is no way to dodge the limit by relocating comments around an `import`.
-- **`src/contracts/` and `spike/` are exempt**, and test files are never checked at all (Rule 2
+- **`src/contracts/` and `vendor/` are exempt**, and test files are never checked at all (Rule 2
   already gives them a separate 800-line budget for the same underlying reason). Nowhere else is
   exempt by directory.
 - **CI workflows and root `*.config.ts` files carry a second budget**: no comment block anywhere

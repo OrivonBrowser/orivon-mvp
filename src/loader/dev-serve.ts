@@ -20,7 +20,7 @@
 // GATED BEHIND THE SAME __ORIVON_DEV_GRANT_ENABLED__ FLAG dev-grant.ts
 // declares, not a second one -- both are e2e-build-only conveniences
 // enabled by the identical `ORIVON_ENABLE_DEV_GRANT=1` build
-// (scripts/build-e2e.mjs), and a second flag would need a second `define`
+// (scripts/build/build-e2e.mjs), and a second flag would need a second `define`
 // wired through electron.vite.config.ts, a file outside src/loader/
 // (parallel-work.md's ownership map).
 

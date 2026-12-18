@@ -5,7 +5,7 @@
  * is up, writes the time to `<out>/alive` every 30 seconds, and writes `<out>/stopped` when the session ends: on `/stop`, after
  * `--minutes`, after 20 idle minutes, or when it fails to start.
  *
- *   node scripts/run-headless.mjs node scripts/ci/live-host.mjs serve --hash <sha256> --cloudflared <path> --out <dir>
+ *   node scripts/run/run-headless.mjs node scripts/ci/live-host.mjs serve --hash <sha256> --cloudflared <path> --out <dir>
  *   node scripts/ci/live-host.mjs fetch-cloudflared <dir>     prints the path of the pinned binary it saved there
  *   node scripts/ci/live-host.mjs new-token <file>            saves a fresh token there and prints its SHA-256
  */
@@ -15,7 +15,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFi
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 /** cloudflared, pinned: the file each system downloads and GitHub's SHA-256 of it. */
 export const CLOUDFLARED_VERSION = '2026.10.0'

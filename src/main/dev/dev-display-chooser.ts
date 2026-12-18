@@ -1,6 +1,6 @@
 // A stand-in for the screen-share picker, so an e2e spec can drive a share without a person to pick. Reachable only
 // from Node code already in the process (Playwright's `evaluate()`), and compiled out of an ordinary build: the same
-// flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for `__orivonDevDisplayChooser`.
+// flag and reasoning as ./dev-grant.ts. scripts/guards/dev-grant-absent.mjs looks for `__orivonDevDisplayChooser`.
 import type { WebContents } from 'electron'
 import { bindDisplayChooser, shareRegistry } from '../display-capture/bindings.js'
 import type { ChooseDisplaySource, DisplayChoice, DisplayHints } from '../display-capture/types.js'

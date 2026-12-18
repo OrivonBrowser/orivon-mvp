@@ -17,8 +17,8 @@ from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Ch
 Showing what sites keep: `cookie-list.ts` is the pure side (which cookies belong to a site, a cookie's view without
 its value, the key a page names it by), `cookie-runner.ts` reads and removes them through a session's cookie jar,
 `site-data-inventory.ts` finds which sites keep data in a session, and `site-data-domain.ts` is what the Settings
-page may ask about it. The site-info popover uses the first two through
-[`../ipc/site-info-ipc.ts`](../ipc/site-info-ipc.ts).
+page may ask about it. The site-info popover uses the first two via
+[`site-info-ipc.ts`](../permissions/site-info-ipc.ts).
 
 **What it depends on.** `electron` (types: the sessions cleared; the installer and the runner use it directly);
 [`../sessions/`](../sessions/) (the web-request owner and the site-asker registry, and `network-service-runner.ts`, to which `install-privacy-net.ts` registers secure DNS so a restarted network service is given it again), [`../overlays/`](../overlays/)

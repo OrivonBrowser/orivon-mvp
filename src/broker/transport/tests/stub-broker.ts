@@ -35,8 +35,8 @@ export interface BrokerCall { readonly method: string, readonly origin: string, 
  * app loader's own seam into the broker -- stubbable here rather than a
  * second full fake Broker (code-guidelines.md Rule 3). `grant`/`revoke`
  * default to throwing (unchanged), but are now ALSO overridable: request-
- * grant.test.ts's `requestGrant` (../../../main/request-grant.ts) is the
- * app loader's own seam's sibling -- item 4.1's "the app loader and the
+ * grant.test.ts's `requestGrant` (../../../main/consent/request-grant.ts) is the
+ * app loader's own seam's sibling -- one of "the app loader and the
  * permission-prompt UI" this file's own doc on `Broker.grant` names as its
  * only legitimate callers.
  */

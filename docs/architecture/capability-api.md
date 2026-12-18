@@ -568,11 +568,10 @@ confirmed rather than assumed:
   That rewriting has to happen somewhere trusted; it does not need a new grantable capability
   to do it, because the trust boundary it needs already exists at `net.connectSecure`, where an
   HTTP/1.1 client built over that byte-oriented socket can set any header on the request it
-  constructs, the same way `orivon-node-shim`'s `http`/`https` modules will (Phase 3.3,
-  `.claude/unattended-build-queue.md`).
+  constructs, the same way the shim's `http`/`https` modules do.
 - Routing the page's global `fetch` to that HTTP client for granted hosts, and reconstructing
-  a `Response` from what comes back, is `orivon-node-shim`/the compatibility layer's job
-  (Phase 3.4), the same "bytes and streams underneath, familiar shapes one layer up" split
+  a `Response` from what comes back, is the compatibility layer's job (the routed `fetch`),
+  the same "bytes and streams underneath, familiar shapes one layer up" split
   ADR-0008 already draws for `net` and `fs`. Nothing about *routing* `fetch` or *choosing a
   header* needs the broker to know what HTTP is; it only needs to hand back a plaintext
   duplex for a hostname it has already verified, which `connectSecure` already does.
@@ -687,8 +686,9 @@ capability set (`ADR-0012`).
 **A `.eth` name delivers an app the same way.** `https://<name>.eth` is an origin like any other
 (`ADR-0030`): a light client proves what the name's contenthash points to, the verifier fetches
 that content from IPFS and hashes every block against its CID, and only then is anything served.
-The hint, the manifest, the one dialog and the pin are unchanged; the pin also records the CID,
-which anchors the site's DDOC off its host (`ADR-0029`).
+The manifest, the one question and the pin are unchanged, except that the manifest is read on the
+first request, through the verifier, with no hint (`ADR-0074`); the pin also records the CID, which
+anchors the site's DDOC off its host (`ADR-0029`).
 
 > **Never probe automatically.** Three independent audits flagged this: an unsolicited request
 > to every origin the user visits is an active, attributable *"this visitor runs Orivon"*
@@ -699,13 +699,17 @@ which anchors the site's DDOC off its host (`ADR-0029`).
 > **Discovery is therefore:** a `<link rel="orivon-manifest">` hint in HTML already
 > delivered, with zero extra requests. The well-known path is fetched *only after* seeing that hint
 > in a page the browser is already loading, never speculatively.
+>
+> **An address the verifier serves is read without a hint** (`ADR-0074`): its manifest is a file
+> of the content its name proves, read through the verifier on the first visit, not a request to a
+> site's server.
 
-> **There is no "open as app" action.** The hint above is the only discovery trigger. A Web3site
-> is not a separate category of thing a user "converts" a normal website into; it is the same
-> URL, the whole time. Once a manifest is found this way, the browser fetches and caches its
-> declared files automatically and silently, with no popup and nothing visible to the user, the
-> same way an ordinary browser already caches an ordinary page's own assets with no permission
-> dialog, because caching inert files is not itself a capability. `ADR-0012` carries the
+> **There is no "open as app" action.** The two discovery paths above are the only triggers. A
+> Web3site is not a separate category of thing a user "converts" a normal website into; it is the
+> same URL, the whole time. Once a manifest is found, the browser downloads its declared files
+> beside the one question it asks, with no dialog of their own, the same way an ordinary browser
+> caches an ordinary page's own assets, because caching inert files is not itself a capability;
+> nothing is pinned until the person grants (`ADR-0076`). `ADR-0012` carries the
 > reasoning, including a known, currently-unmitigated gap (no cross-app disk quota, no cleanup
 > of superseded versions, `docs/open-questions.md` A57/A58).
 >

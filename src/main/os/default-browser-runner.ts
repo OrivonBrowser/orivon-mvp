@@ -19,7 +19,7 @@ const WINDOWS_DEFAULT_APPS_STORE = 'ms-settings:defaultapps'
 
 /** The installed package's desktop entry (`electron-builder.yml`): the name a default choice keys on. */
 const DESKTOP_FILE = 'orivon.desktop'
-/** A run from source's own entry, which `scripts/launch-from-source.mjs install` writes. */
+/** A run from source's own entry, which `scripts/run/launch-from-source.mjs install` writes. */
 const SOURCE_DESKTOP_FILE = 'orivon-source.desktop'
 const XDG_TIMEOUT_MS = 5000
 const execFileAsync = promisify(execFile)
@@ -36,7 +36,7 @@ function sourceEntry (): string | undefined {
   if (isTestBuild()) return undefined
   try {
     const text = readFileSync(join(xdgDataHome(process.env, homedir()), 'applications', SOURCE_DESKTOP_FILE), 'utf8')
-    return text.includes(join(app.getAppPath(), 'scripts', 'launch-from-source.mjs')) ? SOURCE_DESKTOP_FILE : undefined
+    return text.includes(join(app.getAppPath(), 'scripts', 'run', 'launch-from-source.mjs')) ? SOURCE_DESKTOP_FILE : undefined
   } catch {
     return undefined
   }

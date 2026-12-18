@@ -5,7 +5,7 @@
 //
 // The page is served from the loader's cache at a name nothing resolves, so the only copy of it is the pin, and the
 // worker's cache is the only copy of the page a later start without the pin could use. The e2e build is required:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-service-worker-cache.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-service-worker-cache.test.ts
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

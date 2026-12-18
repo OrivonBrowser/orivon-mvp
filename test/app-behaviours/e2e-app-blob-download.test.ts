@@ -2,7 +2,7 @@
 // button does. The click starts a browser download that finishes into the person's downloads folder with the name the
 // app gave and the bytes it made, shows in the Downloads list, and asks nothing: no native save dialog opens.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-blob-download.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-blob-download.test.ts
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

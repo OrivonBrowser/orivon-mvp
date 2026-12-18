@@ -5,7 +5,7 @@
 // chromewebstore.google.com page to drive the real install flow from, so it
 // drives ctx.extensions' store methods directly instead. Gated on the same
 // compiled-in flag as the developer grant, so an ordinary build carries
-// none of it; scripts/check-dev-grant-absent.mjs proves that by looking for
+// none of it; scripts/guards/dev-grant-absent.mjs proves that by looking for
 // __orivonDevExtensionsStore in the output.
 import type { StoreApi } from './store-runner.js'
 

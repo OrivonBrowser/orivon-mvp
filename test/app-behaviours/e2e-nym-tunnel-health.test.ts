@@ -1,7 +1,7 @@
 // What the person sees and what the browser keeps while Nym is the tunnel and a tunnel is slow, fails, or carries nothing.
 // The Nym module is the stand-in that e2e-app-routed-nym uses (nym-stand-in.ts), told by a file what to get wrong.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-tunnel-health.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-tunnel-health.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createTcpServer } from 'node:net'

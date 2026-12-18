@@ -4,7 +4,7 @@
 // that serves the same site, so a fetch that skipped the tunnel would land on the decoy and be counted. With the tunnel
 // stopped the site's files do not load, and nothing is asked of the decoy. The key and the popover show it fully tunnelled.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-website-tunnel-web3.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-website-tunnel-web3.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

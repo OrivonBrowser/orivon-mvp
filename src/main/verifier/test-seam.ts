@@ -1,7 +1,7 @@
 // Test builds only: the end-to-end suite's `.eth` fixture names, gateways
 // and DNS-over-HTTPS endpoints, read from the environment. Gated on the
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an
-// ordinary build carries none of it; scripts/check-dev-grant-absent.mjs
+// ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined

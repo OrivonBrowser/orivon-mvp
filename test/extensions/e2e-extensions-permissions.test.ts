@@ -5,8 +5,8 @@
 // refused with no sheet at all. Set ORIVON_SHOTS_DIR to also write screenshots
 // of each surface in both colour schemes.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -15,7 +15,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']

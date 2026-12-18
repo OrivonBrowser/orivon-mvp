@@ -4,7 +4,7 @@
 // none; the page's `window.close()` closes the panel; disabling the extension takes it away.
 //
 // Fixture: test/apps/extensions/side-panel/. Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-side-panel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-side-panel.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync } from 'node:fs'
@@ -14,8 +14,8 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { activeTabInfo, delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, pressKey, runPhase } from '../support/e2e-helpers.js'
 import { answeringWith, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 300_000
 const NAME = 'Orivon E2E Side Panel'

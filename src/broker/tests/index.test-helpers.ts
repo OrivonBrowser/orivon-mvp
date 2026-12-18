@@ -13,8 +13,8 @@ export const APP = 'https://app.example'
 /**
  * Spread into a hand-built `CreateBrokerOptions['fs']` literal that only
  * means to exercise readFile/writeFile -- BrokerFs.mkdir/readdir/stat/rm/
- * rename/open must still exist to satisfy the type, but a test built before
- * queue item 2.1 (or before orivon.fs.open) never calls them, so each one
+ * rename/open must still exist to satisfy the type, but a test of
+ * readFile/writeFile alone never calls them, so each one
  * fails loudly rather than silently succeeding if that ever stops being true.
  */
 export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 'readdir' | 'stat' | 'rm' | 'rename' | 'open'> {

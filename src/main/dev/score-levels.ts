@@ -3,7 +3,7 @@
 // site has earned (or with no provider reachable), exactly the way
 // `./eth-resolver.ts` lets a fake `.eth` name stand in for a real one: only
 // in developer mode
-// (`devModeEnabled()`, `ORIVON_DEV_ORIGINS=1`, set only by `scripts/dev.mjs`),
+// (`devModeEnabled()`, `ORIVON_DEV_ORIGINS=1`, set only by `scripts/run/dev.mjs`),
 // from one named env var, read once, logged loudly. An override is never
 // wired to window.orivon, IPC or any renderer-reachable surface for its OWN
 // effect -- it only changes what `../browsing/site-trust.ts` reports back

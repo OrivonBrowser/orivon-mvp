@@ -4,7 +4,7 @@ import type { ReleaseNotes } from './release-notes.js'
 
 declare const __ORIVON_RELEASE_NOTES__: ReleaseNotes | null | undefined
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
-// A test build only (the compiled-in flag the developer grant uses): scripts/check-dev-grant-absent.mjs looks for the variable's name in an ordinary build.
+// A test build only (the compiled-in flag the developer grant uses): scripts/guards/dev-grant-absent.mjs looks for the variable's name in an ordinary build.
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 export interface RunningRelease {

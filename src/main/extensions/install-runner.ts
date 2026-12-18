@@ -404,7 +404,7 @@ export async function installBundled (ctx: InstallContext, bundled: { readonly f
     inPlace: bundled.path,
     write: (targetDir) => {
       if (expected === undefined || readFileSync(join(targetDir, 'manifest.json'), 'utf8') !== expected) {
-        throw new Error(`the manifest.json in ${targetDir} is not the one its record gives (node scripts/fetch-bundled-extensions.mjs rebuilds it)`)
+        throw new Error(`the manifest.json in ${targetDir} is not the one its record gives (node scripts/build/fetch-bundled-extensions.mjs rebuilds it)`)
       }
     }
   })

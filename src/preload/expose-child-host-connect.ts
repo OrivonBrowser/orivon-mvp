@@ -20,7 +20,7 @@
 // ORIVON_OWN_GLOBALS allowlist grown for a single internal channel, exactly
 // the guard `window.orivon` itself already carries a purpose-built exemption
 // for (ADR-0021). A symbol was never a platform global to begin with, so
-// check-page-globals.mjs's own `SYMBOL_ARGUMENTS` case reads it as
+// guards/page-globals.mjs's own `SYMBOL_ARGUMENTS` case reads it as
 // categorically outside that guard's concern, locked or not.
 
 import { contextBridge, ipcRenderer } from 'electron'
@@ -37,7 +37,7 @@ const APP_TAB_FLAG = '--orivon-app-tab'
  * realm's global registry, so the two sides need no shared module binding
  * (impossible here anyway: `installChildrenBridge` is serialised and
  * re-evaluated fresh in the main world, so it cannot import one, and
- * `check-page-globals.mjs`'s own `SYMBOL_ARGUMENTS` case only reads a
+ * `guards/page-globals.mjs`'s own `SYMBOL_ARGUMENTS` case only reads a
  * literal `Symbol.for('...')` at the call site, never a constant). A test
  * importing this file checks its own literal against this one, so the two
  * can never drift silently.

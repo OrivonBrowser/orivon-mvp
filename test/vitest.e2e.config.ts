@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
-import { shimEsbuild, shimTypeScript } from '../scripts/shim-package.js'
+import { shimEsbuild, shimTypeScript } from '../scripts/build/shim-package.js'
 
 // The e2e suites launch a real Electron binary, so vitest.config.ts's
 // `include` keeps them out of the unit suite. `vitest run <path>` does not
@@ -15,7 +15,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    exclude: ['node_modules', 'out', 'dist', 'spike/**', 'test/apps/**'],
+    exclude: ['node_modules', 'out', 'dist', 'test/apps/**'],
     // The default reporter swallows a passing test's console.log, and a run
     // must report what it observed without anyone passing a flag.
     reporters: ['verbose'],

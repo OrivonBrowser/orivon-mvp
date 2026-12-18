@@ -1,10 +1,9 @@
 // HTTP Range header parsing for a single, known-length resource -- pure, no
-// I/O. Split out of serve.ts (Rule 2). ADR-0007's own probe (spike/adr7-
-// probe/) proved Electron's protocol.handle can carry a real 206 response --
-// this file is the part that decides WHICH bytes a given Range header asks
-// for, over the one form this loader needs to support (RFC 9110 SS14.1.2's
-// single byte-range-spec; a list of ranges is deliberately out of scope --
-// see RangeResult's own doc).
+// I/O. Split out of serve.ts (Rule 2). Electron's protocol.handle carries a
+// real 206 response (measured, ADR-0007) -- this file is the part that decides
+// WHICH bytes a given Range header asks for, over the one form this loader
+// needs to support (RFC 9110 SS14.1.2's single byte-range-spec; a list of
+// ranges is deliberately out of scope -- see RangeResult's own doc).
 
 /** Inclusive byte offsets, both ends within the resource's length. */
 export interface ByteRange {

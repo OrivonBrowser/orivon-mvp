@@ -4,7 +4,7 @@
 // names what an app would lose (test/app-behaviours/catalogue.md).
 //
 // The page is a bare loopback origin made an app by the developer-only grant, so the e2e build is required:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-state-restart.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-state-restart.test.ts
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import type { ElectronApplication } from 'playwright'

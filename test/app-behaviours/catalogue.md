@@ -5,18 +5,18 @@ and tied to the end-to-end spec that proves it. The suites in [`testing.md`](../
 by what Orivon built. This page is grouped by what an app needs, so a change that breaks an app turns
 a test red whose title carries the behaviour's id, whichever file the change was in.
 
-[`check:app-behaviours`](../../scripts/app-behaviours/check-app-behaviours.mjs) keeps this page and the specs in step:
+[`check:app-behaviours`](../../scripts/guards/app-behaviours.mjs) keeps this page and the specs in step:
 
 - each row names an `e2e-*.test.ts` spec that runs in CI, and that spec has a test titled
   `[app:<id>]`; a unit test may be listed beside it but never proves a row alone;
 - no spec carries an `[app:<id>]` this page lacks;
 - a row that no spec proves yet says `not covered: <reason>`, and the reason is the debt.
 
-[`testing.md`](../../docs/development/testing.md) section App behaviours says how to add a row. **A row changes only with a line
+[`README.md`](README.md) section Adding a row says how to add a row. **A row changes only with a line
 under `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md)** (`**<id>**: what changed. Apps
 that do Y must now do Z. Recheck: the ports.`): CI fails a pull request that rewrites or removes a
 behaviour's sentence without one, and the same for a change to the public surface of `src/contracts/`
-(section The contracts surface in [`testing.md`](../../docs/development/testing.md)). The matrix of what works today is
+([`README.md`](README.md) section When a row and a spec are required). The matrix of what works today is
 [`compatibility-matrix.md`](../../docs/planning/compatibility-matrix.md); this page is its test-side index.
 
 The Ports column names each orivon-ports port that relies on a row, and that port's README names

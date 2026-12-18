@@ -3,7 +3,7 @@
 // own origin, so the redirect is the first request that reaches the origin the entry names: it must be moved to the entry's
 // session before it starts, or the main-frame guard of the shared session cancels it (ERR_BLOCKED_BY_CLIENT).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-per-site-ipfs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-per-site-ipfs.test.ts
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

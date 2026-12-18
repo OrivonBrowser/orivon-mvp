@@ -5,7 +5,7 @@ types. Twelve files, and reading them in order (`errors` -> `handles` -> `manife
 `capability-api` -> `net-options` -> `secure-listen` -> `app` -> `trust` -> `devices`) is the fastest way to understand what Orivon actually is.
 
 **Changing it.** Beyond the own-PR rule: a change an app would feel needs a line under `### Changed for apps` in
-`CHANGELOG.md`, the snapshot rewritten (`node scripts/app-behaviours/check-contracts-surface.mjs --update`), and
+`CHANGELOG.md`, the snapshot rewritten (`node scripts/guards/contracts-surface.mjs --update`), and
 for a new capability kind its line and rows in [`test/app-behaviours/`](../../test/app-behaviours/README.md).
 CI fails the missing changelog line, the stale snapshot and a capability kind with no coverage line.
 

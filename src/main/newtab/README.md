@@ -1,22 +1,29 @@
-# `src/main/newtab/`: what a profile chose about the new tab: its Featured row and its background
+# `src/main/newtab/`: what a profile chose about the new tab, and the dashboard's channel to main
 
 **What lives here.** `featured-state.ts` holds the choices as a plain value and the functions that change it: the app a
 profile was given first (the newcomer pin), the entries the person unpinned and the ones they hid. `featured-store.ts`
 keeps that value in `<userData>/new-tab.json` (memory only in a private session). The dashboard reads and changes it
-through [`../ipc/newtab-ipc.ts`](../ipc/newtab-ipc.ts); the entries themselves and their order are data shipped with the
+through [`newtab-ipc.ts`](newtab-ipc.ts), its one command channel: the bookmarks that are web addresses, the Featured
+choices, the background picture, the update button, and navigating the tab that asks; the entries themselves and their order are data shipped with the
 page, in [`../../renderer/newtab/featured/featured.json`](../../renderer/newtab/featured/featured.json).
 `background-image.ts` says what file may become the background picture (five formats, told by their leading bytes by the reader's `sniffImageType`, up to 20 MB);
 `background-store.ts` copies a chosen file into `<userData>/new-tab-background` and answers what the page draws given the
 `appearance.newTabBackground` setting, and how bright it is drawn (`appearance.newTabBrightness`, a percent from 20 to 180, 100 being the
 picture as it is and 80 the setting's default); `background-domain.ts` is what Settings may ask: to choose a picture (the file picker is handed in).
 
-**What it depends on.** `node:fs`, [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and for the background [`../settings/settings-store.ts`](../settings/settings-store.ts) (types and the `appearance.newTabBackground` setting) [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's type) and [`../reader/reader-images.ts`](../reader/reader-images.ts) (`sniffImageType`, the one table of image signatures).
+**The sender of a command is checked on every call.** `newtab-ipc.ts` serves every dashboard tab in every window, so it
+registers on `ipcMain` once per process and has no single webContents to compare against. It verifies
+`event.senderFrame` before doing anything, because a webContents' handlers hear every frame in it: the sender's own top
+frame, and a committed URL that is the dashboard's, since a `WebFrameMain` reference kept past a navigation Electron
+re-points elsewhere would otherwise still pass identity alone, and a dashboard tab is an ordinary tab that can leave.
 
-**What it must never import.** `electron` (as a value; `background-domain.ts` names `WebContents` as a type), [`../../renderer/`](../../renderer/).
+**What it depends on.** `node:fs`, [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and for the background [`../settings/settings-store.ts`](../settings/settings-store.ts) (types and the `appearance.newTabBackground` setting) [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's type) and [`../reader/reader-images.ts`](../reader/reader-images.ts) (`sniffImageType`, the one table of image signatures). `newtab-ipc.ts` also takes `electron` (`ipcMain`), [`../browsing/bookmarks.ts`](../browsing/bookmarks.ts), [`../shell/window-registry.ts`](../shell/window-registry.ts) and [`../self-update/update-pill.ts`](../self-update/update-pill.ts) (types: the update button's source) and the top-level `channels.ts`.
+
+**What it must never import.** `electron` as a value anywhere but `newtab-ipc.ts` (`background-domain.ts` names `WebContents` as a type), and [`../../renderer/`](../../renderer/). `newtab-ipc.ts` imports nothing of [`../../broker/`](../../broker/): it grants nothing.
 
 **Owner stream.** `shell`.
 
-**Electron dependence.** None: plain JSON and one file under the profile folder, and it would outlive a change of the engine. The file picker is opened by `../pages/start-internal-pages.ts`.
+**Electron dependence.** `newtab-ipc.ts` is tied to Electron. The rest has none: plain JSON and one file under the profile folder, and it would outlive a change of the engine. The file picker is opened by `../pages/start-internal-pages.ts`.
 
 ## Design notes
 

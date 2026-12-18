@@ -9,14 +9,10 @@
 // that look like unrelated bugs, and the whole point of a smoke/e2e run is to
 // produce a trustworthy result.
 //
-// It cost roughly an hour during the week-0 spike (2026-08-25), and the
-// misleading symptom was a module-format error that had nothing to do with
+// The symptom misleads: a module-format error that has nothing to do with
 // module formats. So the variable is stripped here and the launch asserts it
-// really is Electron.
-//
-// Ported verbatim from spike/launch.mjs (build step 1, 2026-08-26) -- this is
-// the load-bearing bit that must survive spike/ being deleted. See
-// .claude/skills/orivon-electron/SKILL.md for the full incident writeup.
+// really is Electron. See
+// .claude/skills/orivon-electron/references/headless-launch.md.
 import { _electron as electron } from 'playwright'
 import { realpathSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -54,7 +50,7 @@ const POISON = ['ELECTRON_RUN_AS_NODE']
  * window and lands in milliseconds; nothing legitimately waits seconds. But an
  * action whose selector cannot match does not fail — it blocks. A smoke run
  * that blocks produces no JSON result and no failure list, which is precisely
- * the outcome `scripts/smoke.mjs` exists to rule out (its header, and
+ * the outcome `scripts/qa/smoke.mjs` exists to rule out (its header, and
  * `scripts/README.md`: read the result, not the exit code). Ten seconds is far
  * above any real action here and far below "a human gave up and hit Ctrl-C".
  *
@@ -275,7 +271,7 @@ export async function launchElectron ({
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory
   // (app.getPath('userData'), ~/.config/orivon on Linux) -- the SAME one a
-  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/smoke.mjs)
+  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/qa/smoke.mjs)
   // blackholes the network, but nothing blackholed disk state: a leftover
   // bookmarks.json from an earlier manual run silently added a second tile
   // to the dashboard's bookmarks grid, which `page.click('#bookmarks-grid
@@ -301,7 +297,7 @@ export async function launchElectron ({
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
     app = await electron.launch({
-      // The binary encrypts cookies (scripts/install-electron.mjs), so Chromium reads its key at every start; on
+      // The binary encrypts cookies (scripts/build/install-electron.mjs), so Chromium reads its key at every start; on
       // a desktop's session bus that key is in the person's own keyring, and a locked one asks for it on screen.
       args: [appPath, `--user-data-dir=${userDataDir}`, '--password-store=basic', ...args],
       env,
@@ -564,8 +560,7 @@ export async function waitForPidExit (pid, timeoutMs = 5_000) {
  * cannot be read at all).
  *
  * Resolving this, rather than trusting a command-line string, is the whole
- * point (.claude/unattended-run-protocol.md, the survivor-check
- * section): `pgrep -f node_modules/electron/dist/electron` also matches
+ * point: `pgrep -f node_modules/electron/dist/electron` also matches
  * whatever process is doing the matching, because that exact string sits in
  * ITS OWN argv too -- a false positive that costs a session hunting for a
  * leak that was never there.
@@ -753,8 +748,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
 }
 
 /**
- * The suite-level self-check (.claude/unattended-run-protocol.md's
- * survivor-check section): fails loudly if any pid this file has EVER
+ * The suite-level self-check: fails loudly if any pid this file has EVER
  * closeElectron()'d is still a live Electron process. Deliberately scoped
  * to the pids THIS FILE spawned, not "is Electron running anywhere on this
  * machine" -- a developer's own desktop can legitimately have unrelated

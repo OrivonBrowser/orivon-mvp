@@ -21,16 +21,14 @@
 // is the permission prompt's job -- so Phase 2's grant works without it, and
 // Phase 1's denial does not depend on what the manifest says.
 //
-// UPDATED (.claude/unattended-build-queue.md item 0.3): Phase 2 used to
-// call broker.registerApp()/broker.grant() directly, as bespoke test code. It
-// now grants through src/main/dev-grant.ts's hook instead -- the same
+// Phase 2 grants through src/main/dev/dev-grant.ts's hook, never bespoke
+// broker.registerApp()/broker.grant() calls -- the same
 // developer-only path a real launched app exposes only to a debugger attached
 // to its own process (never to IPC or window.orivon), applied here to this
 // test's own locally-constructed Broker. revoke() and app.grants() below stay
 // direct broker calls: neither has a page-facing equivalent (a page must
-// never revoke its own grant), so there is no "test-only API" question for
-// them to raise -- unlike registerApp()/grant(), they are not a stand-in for
-// a production entry point that does not exist yet.
+// never revoke its own grant), so neither stands in for a production entry
+// point the way a test-made grant would.
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
@@ -111,7 +109,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await Promise.all([killChild(udpEcho), killChild(staticServer)])
-  // The suite's own self-check (unattended-run-protocol.md): after Phase
+  // The suite's own self-check: after Phase
   // 1's own app has torn itself down, nothing this file launched may still
   // be a live Electron process.
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -188,11 +186,9 @@ it('Phase 1: window.orivon.net.udpBind exists on a real page and is correctly de
       check('the denial carries no platformCode (errors.ts uniformity rule)',
         outcome.platformCode === undefined, JSON.stringify(outcome))
     } finally {
-      // Was previously a bare app.close() race that only logged and left the
-      // process running on a hang -- exactly the orphan-leaving shape this
-      // repo's unattended-run-protocol.md was written against. Shared
-      // teardown now SIGKILLs the whole tree unconditionally and always
-      // removes the temp profile -- see closeElectronApp/closeElectron.
+      // Shared teardown SIGKILLs the whole tree unconditionally and always
+      // removes the temp profile, so a hung close never leaves an orphan
+      // Electron behind -- see closeElectronApp/closeElectron.
       await closeElectronApp(app)
     }
   })

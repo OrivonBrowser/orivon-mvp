@@ -1,7 +1,7 @@
 /**
  * Downloads the package of a published release for the system this runs on, checks its SHA-256 against the digest
  * GitHub reports for the file (as the one-line installers do) and prints where it is, so a workflow can install it and
- * time its start with `scripts/first-start-probe.mjs`.
+ * time its start with `scripts/qa/first-start-probe.mjs`.
  *
  *   node scripts/ci/fetch-release-package.mjs <tag> <linux|win|mac> <folder>
  *
@@ -14,7 +14,7 @@ import { createWriteStream, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { isInvokedDirectly } from '../cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const PLATFORMS = ['linux', 'win', 'mac']
 const DEFAULT_REPO = 'OrivonBrowser/orivon-mvp'

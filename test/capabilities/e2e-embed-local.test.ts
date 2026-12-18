@@ -10,7 +10,7 @@
 // are used by no other e2e file.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-local.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-local.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createServer as createHttpServer } from 'node:http'
 import type { Server as HttpServer } from 'node:http'

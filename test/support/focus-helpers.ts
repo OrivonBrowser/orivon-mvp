@@ -5,7 +5,7 @@
 // focus would take it from whoever is at the machine.
 import type { ElectronApplication, Page } from 'playwright'
 
-/** True inside scripts/run-headless.mjs's xvfb-run, with Wayland stripped. */
+/** True inside scripts/run/run-headless.mjs's xvfb-run, with Wayland stripped. */
 export function underVirtualDisplay (): boolean {
   return process.platform === 'linux' && process.env['WAYLAND_DISPLAY'] === undefined &&
     (process.env['XAUTHORITY'] ?? '').includes('xvfb-run')

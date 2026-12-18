@@ -4,7 +4,7 @@
 // `chromeMediaSource: 'desktop'` call. The picker is the stand-in the e2e build offers (the real one is proved in
 // test/sites/e2e-screen-share.test.ts); the gate and the grant are the real ones.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-screen-share.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-screen-share.test.ts
 import { fileURLToPath } from 'node:url'
 import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'

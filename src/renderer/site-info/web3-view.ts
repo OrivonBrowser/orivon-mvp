@@ -16,10 +16,9 @@ import { judgedElsewhereNote } from '../../trust/domain-binding.js'
 // provider's judgement or grey "Not observed yet": the broker keeps no
 // connection log (src/trust/README.md).
 //
-// "Delivery" keeps that name rather than "Connection", which
-// `../../trust/connection-ladder.ts` already owns for a different,
-// still-unwired per-app axis (the "Connections: Not observed yet" row
-// below) -- see that module's own header.
+// "Delivery" keeps that name rather than "Connection": the "Connections:
+// Not observed yet" row below is a different per-app axis, and one word for
+// both would merge them.
 
 /** The level meanings, summarised from the scale in the root README.md. */
 const LEVEL_LABELS = [

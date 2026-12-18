@@ -17,7 +17,7 @@ const UNAVAILABLE_WORDS: Readonly<Record<UnavailableWhy, string>> = {
 }
 
 /** On Linux a run from source can be the default once its own entry is installed. */
-const LINUX_SOURCE_WORDS = 'Not available until Orivon (source) is in your app list: run node scripts/launch-from-source.mjs install, or install Orivon.'
+const LINUX_SOURCE_WORDS = 'Not available until Orivon (source) is in your app list: run node scripts/run/launch-from-source.mjs install, or install Orivon.'
 
 export function unavailableWords (reason: UnavailableWhy | undefined, platform: string | undefined): string {
   if (reason === undefined) return 'Not available here.'

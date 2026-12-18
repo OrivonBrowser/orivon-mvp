@@ -1,11 +1,11 @@
 // app.requestGrant's policy (contracts/capability-api.ts's own doc: "Resolves
 // false if declined or not declared."). This file is the "not declared" half
-// AND the half that proves a grant can never exceed the manifest -- item
-// 4.1's own security shape, point 1 (.claude/unattended-build-queue.md).
+// AND the half that keeps a grant from ever exceeding the manifest, the
+// first of the three properties ../../main/consent/request-grant.ts lists.
 // Pure, no I/O -- see ../README.md's "policy/ decides" convention. The
 // consent question ("did a person actually accept?") is deliberately NOT
-// this file's job; see ../../main/request-grant.ts for where that and the
-// resulting broker.grant() call happen.
+// this file's job; see ../../main/consent/request-grant.ts for where that
+// and the resulting broker.grant() call happen.
 
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
@@ -34,12 +34,10 @@ function isConnectShaped (capability: CapabilityKind): capability is ConnectPatt
 /**
  * True for exactly the `CapabilityKind` literals that have an app door -- the guard an
  * UNTRUSTED string needs before it may be treated as one. Two independent
- * callers need it: `../../main/request-grant.ts`'s `request.capability` (an
- * app's raw IPC payload) and `../grants/grant-persistence.ts`'s hydration
- * path (a JSON property name read off disk). Moved here, out of
- * `main/request-grant.ts` where it first shipped (queue item 4.1), once the
- * second caller made it a shared idea rather than that file's own private
- * check (code-guidelines.md Rule 3).
+ * callers need it: `../../main/consent/request-grant.ts`'s `request.capability`
+ * (an app's raw IPC payload) and `../grants/grant-persistence.ts`'s hydration
+ * path (a JSON property name read off disk). It lives here, in neither
+ * caller, because both need the same check (code-guidelines.md Rule 3).
  */
 export function isCapabilityKind (value: string): value is CapabilityKind {
   return (CAPABILITY_KINDS as readonly string[]).includes(value)

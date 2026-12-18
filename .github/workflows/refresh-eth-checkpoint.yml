@@ -1,7 +1,7 @@
 name: Refresh .eth checkpoint
 
 # Keeps the light client's bundled root of trust fresh on main: twice a week it runs
-# scripts/refresh-eth-checkpoint.mjs (a finalized root two beacon APIs agree on) and, when the file changed,
+# scripts/data/refresh-eth-checkpoint.mjs (a finalized root two beacon APIs agree on) and, when the file changed,
 # pushes automation/eth-checkpoint, opens a pull request (or updates the one that is open) and merges it once its
 # CI passes. GitHub holds the pull_request runs of a pull request the workflow token opened until someone approves
 # them, and only those runs satisfy main's required `check`, so the job approves them itself. Opening a pull request
@@ -44,7 +44,7 @@ jobs:
           node-version: '24'
 
       - name: Read a finalized checkpoint two beacon APIs agree on
-        run: node scripts/refresh-eth-checkpoint.mjs --write
+        run: node scripts/data/refresh-eth-checkpoint.mjs --write
 
       - name: Push the branch and open or update the pull request
         id: push
@@ -58,7 +58,7 @@ jobs:
           git switch -c "$BRANCH"
           git add "$CHECKPOINT"
           git commit -m 'Refresh the bundled .eth light-client checkpoint' \
-            -m 'A finalized root two independent beacon APIs agree on, read by scripts/refresh-eth-checkpoint.mjs.'
+            -m 'A finalized root two independent beacon APIs agree on, read by scripts/data/refresh-eth-checkpoint.mjs.'
           git push --force origin "HEAD:refs/heads/$BRANCH"
           cp "$CHECKPOINT" "$RUNNER_TEMP/checkpoint.json"
 
@@ -75,7 +75,7 @@ jobs:
 
           - **Goal**. Keep the light client's root of trust on `main` younger than a release may ship.
           - **What it achieves**. `src/main/verifier/mainnet-checkpoint.json` holds a finalized root two independent beacon APIs agreed on.
-          - **How it works**. The scheduled workflow `refresh-eth-checkpoint.yml` ran `scripts/refresh-eth-checkpoint.mjs --write`, approved this pull request's CI runs, which GitHub holds for a pull request the workflow token opened, and merges it once `check` and `e2e` pass. If it is still open, that run's page says why.
+          - **How it works**. The scheduled workflow `refresh-eth-checkpoint.yml` ran `scripts/data/refresh-eth-checkpoint.mjs --write`, approved this pull request's CI runs, which GitHub holds for a pull request the workflow token opened, and merges it once `check` and `e2e` pass. If it is still open, that run's page says why.
 
           ## How it was verified
 
@@ -178,7 +178,7 @@ jobs:
             fi
             git add "$CHECKPOINT"
             git commit -q -m 'Refresh the bundled .eth light-client checkpoint' \
-              -m 'A finalized root two independent beacon APIs agree on, read by scripts/refresh-eth-checkpoint.mjs.'
+              -m 'A finalized root two independent beacon APIs agree on, read by scripts/data/refresh-eth-checkpoint.mjs.'
             git push --force origin "HEAD:refs/heads/$BRANCH"
           done
           echo "::error::main moved past #$NUMBER three times while its checks ran. Merge it by hand."

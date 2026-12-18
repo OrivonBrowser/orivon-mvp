@@ -94,7 +94,7 @@ it(
         // ---- The same origin, now granted, so its view carries the flag --
         const manifest = await readAppManifest()
         const granted = await grantOriginOnly(app.evaluate.bind(app), manifest, ORIGIN)
-        if (!granted.hooksPresent) throw new Error('dev grant hook missing -- build with node scripts/build-e2e.mjs')
+        if (!granted.hooksPresent) throw new Error('dev grant hook missing -- build with node scripts/build/build-e2e.mjs')
 
         // A distinct path, so this is a fresh WebContentsView built AFTER the
         // grant: the app-tab flag is fixed at construction (ADR-0017), so

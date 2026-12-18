@@ -1,6 +1,6 @@
 // Test builds only: what the network service's restart did, for an end-to-end test that cannot read Chromium's resolver
 // or the certificate check it set. Gated on the same compiled-in flag as ../dev/dev-grant.ts, so an ordinary build
-// carries none of it (scripts/check-dev-grant-absent.mjs looks for __orivonDevNetworkService in the output).
+// carries none of it (scripts/guards/dev-grant-absent.mjs looks for __orivonDevNetworkService in the output).
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

@@ -1,53 +1,11 @@
-// What every extension e2e needs to drive chrome.* from outside: seed one
-// fixture into a profile, wait out the first-start recovery reload, open one
-// of the extension's own pages hidden, and call a function in its service
-// worker over chrome.runtime. Extension e2e launch with `sandbox: true`
-// (extension-sw-preload-recovery.ts's own doc says why).
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+// What every extension e2e needs to drive chrome.* from outside: wait out the
+// first-start recovery reload, open one of the extension's own pages hidden,
+// and call a function in its service worker over chrome.runtime. Extension
+// e2e launch with `sandbox: true` (extension-sw-preload-recovery.ts's own doc
+// says why).
 import type { ElectronApplication } from 'playwright'
 import { mainOutput } from '../support/launch-electron.mjs'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { readRegistry } from '../../src/main/extensions/registry-runner.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
-
-/** Copies `test/apps/extensions/<name>/` into the profile the way
- * install-runner.ts would have left it (the stripped manifest, with the
- * slot's key) and adds it to the registry, so the boot path under test is the
- * real one. Several calls on one profile add several extensions. Returns the
- * extension's id. */
-export function seedFixture (userDataDir: string, name: string): string {
-  const sourceDir = join(FIXTURES_DIR, name)
-  const rawManifest: unknown = JSON.parse(readFileSync(join(sourceDir, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`fixture ${name}'s manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const key = resolveSlotKey(userDataDir, name)
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', name, parsed.facts.version)
-  cpSync(sourceDir, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id: generateId(key),
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'unpacked', from: sourceDir },
-    updater: { kind: 'none', reason: 'e2e fixture, seeded directly' },
-    path: targetDir,
-    stripped
-  }
-  const others = readRegistry(userDataDir).filter((existing) => existing.id !== entry.id)
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([...others, entry]))
-  return entry.id
-}
 
 const RECOVERY_LINE = 'reloaded it once to recover'
 

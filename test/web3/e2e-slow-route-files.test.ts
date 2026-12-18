@@ -7,7 +7,7 @@
 //  - Over a slow route (a website in the tunnel profile, whose requests ride a SOCKS5 fixture) a stylesheet the gateway
 //    holds back for longer than a direct connection would wait still styles the page.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-slow-route-files.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-slow-route-files.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

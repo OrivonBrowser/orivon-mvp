@@ -3,7 +3,7 @@
 // Blink feature `AudioVideoTracks` in their own window; in an ordinary site's tab Chromium's default
 // surface stays, which has neither. A media-player app reads both lists' `length` on `loadedmetadata`.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-media-tracks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-media-tracks.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { appManifest, grantApp, startAppServer, type AppServer } from './app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'

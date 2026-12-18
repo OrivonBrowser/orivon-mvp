@@ -208,7 +208,7 @@ export interface MainWorldBridge {
    * crossed intact instead.
    */
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
-  // The extended fs surface (queue item 2.1) -- no main-world stream
+  // The extended fs surface -- no main-world stream
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>

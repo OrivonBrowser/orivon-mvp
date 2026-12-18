@@ -21,8 +21,8 @@ window on the owner's screen, silent audio) is in `orivon-electron` and CLAUDE.m
 | `npm run smoke` | the real shell once, JSON failure list | when `src/main/` changed |
 | `node scripts/ci/cross-os.mjs` | smoke and `e2e-qa-visual` from source on GitHub's Windows and macOS runners, evidence brought back | after a platform change (item 5 below) |
 
-One spec: `node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/<area>/<file> -t "<name>"`
-(after `node scripts/build-e2e.mjs`). Never launch Electron any other way.
+One spec: `node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/<area>/<file> -t "<name>"`
+(after `node scripts/build/build-e2e.mjs`). Never launch Electron any other way.
 
 | Spec | Proves |
 |---|---|
@@ -84,7 +84,7 @@ Classify before touching anything:
   finding the requirement in the code, `docs/`, or surrounding behaviour; say which in the change.
 - **Flaky**: it passes and fails on the same code. Find the race (an unwaited state, an absence
   polled instead of settled, a port clash) and wait on the state. Retries are off; do not add one.
-- **Environment**: a leftover process, a held port (`ss -ltn`), a stale build (`node scripts/build-e2e.mjs`).
+- **Environment**: a leftover process, a held port (`ss -ltn`), a stale build (`node scripts/build/build-e2e.mjs`).
 - **Cannot tell**: mark it `needs-human-review`. File it in `docs/open-questions.md` if it is a
   contradiction (CLAUDE.md Rule 3). Never invent an explanation.
 
@@ -122,7 +122,7 @@ baseline only means something on the machine and fonts that made it. The first r
 - **Every real bug fixed gets a regression test.**
 - **A check must be shown to fail.** When you add one, break the thing it guards and watch it go red,
   then restore. `e2e-qa-audit` and the bookmark journey were built this way.
-- **Nothing on the owner's screen or speakers.** Launch only through `scripts/run-headless.mjs`.
+- **Nothing on the owner's screen or speakers.** Launch only through `scripts/run/run-headless.mjs`.
 - **Port clashes are real here**: other processes hold fixed ports on this machine. New specs use
   port 0 (`qa-helpers.ts` `startServer`); check `ss -ltn` before an e2e run.
 

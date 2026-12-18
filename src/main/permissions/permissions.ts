@@ -1,4 +1,4 @@
-// Queue item 4.4's main-process half: the grant list, with revocation
+// The main-process half of the grant list, with revocation
 // (d-0027, owner decision 9 -- a grant lasts until revoked, and is visible
 // in a list the user can revoke from). The apps card in Settings
 // goes through `PermissionsController` below, never the broker directly --
@@ -60,7 +60,7 @@ export interface PermissionRow {
  * path sits "beside that app's network and file access" in this list, not
  * off in a second surface.
  *
- * WORDING SETTLED (owner decision `d-0032`, 2026-09-16, queue item 4.3).
+ * WORDING SETTLED (owner decision `d-0032`, 2026-09-16).
  * `describePickedPath` below is where it is generated.
  */
 export interface PickedPathRow {
@@ -279,7 +279,7 @@ async function describeOrigin (broker: Broker, origin: string, level?: ScoreLeve
   }
 }
 
-/** What both renderer surfaces actually call, over IPC (`./ipc.ts`) --
+/** What both renderer surfaces actually call, over IPC (`../shell/chrome-ipc.ts`) --
  * broker-shaped but broker-free at the call site, so a page (or a test)
  * never has to know whether `ctx.broker` happens to be published yet. */
 export interface PermissionsController {

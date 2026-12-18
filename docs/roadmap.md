@@ -1,8 +1,9 @@
 # Roadmap
 
 Where Orivon is and where it is going. Nothing under "Expected next" or "Later" is a promise or has
-a date. A feature is built when a real app, a person or a roadmap item calls for it, and its line
-moves to [`features.md`](features.md) when it lands.
+a date. A feature is built when a real app, a person, a roadmap item or the success metric calls for
+it: the ambition is large and the team is small, so the need is named before anything is built. Its
+line moves to [`features.md`](features.md) when it lands.
 
 ## Now
 

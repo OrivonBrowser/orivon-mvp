@@ -13,15 +13,15 @@ apply to every Electron task. Read a file in `references/` only when the task ma
 1. **Never launch Electron directly.** This shell sets `ELECTRON_RUN_AS_NODE=1`, which turns the binary into plain
    Node: no windows, no `require('electron')`, no `MessagePortMain`, and failures that look like unrelated bugs (a
    module-format error). Launch through `test/support/launch-electron.mjs` or
-   `env -u ELECTRON_RUN_AS_NODE node scripts/run-headless.mjs <command>`. New launching code strips the variable and
+   `env -u ELECTRON_RUN_AS_NODE node scripts/run/run-headless.mjs <command>`. New launching code strips the variable and
    asserts `MessageChannelMain` exists, or its results are not to be trusted.
-2. **Every launch goes through `scripts/run-headless.mjs`**, never bare `xvfb-run` (on Wayland it opens a window on
+2. **Every launch goes through `scripts/run/run-headless.mjs`**, never bare `xvfb-run` (on Wayland it opens a window on
    the owner's real screen). A launch that leaves a process, a zombie or a `/tmp/orivon-test-*` profile behind is not
    finished: teardown in a `finally`, SIGKILL the tree after a bounded `app.close()`, check for survivors, delete the
    profile. `pgrep -f node_modules/electron/dist/electron` matches its own command line; resolve `/proc/<pid>/exe`
    instead. A tree with `--user-data-dir=~/.config/orivon` and an `electron-vite dev` parent is the owner's: leave it.
 3. **Match windows by URL through `app.windows()`, never `app.firstWindow()`.** The shell is one `BaseWindow` with
-   several `WebContentsView`s; view-add order is not a contract. `scripts/smoke.mjs` has the pattern.
+   several `WebContentsView`s; view-add order is not a contract. `scripts/qa/smoke.mjs` has the pattern.
 4. **`MessagePortMain` fails by silence.** An `ArrayBuffer` in the transfer list renderer to main never arrives, with
    no error. Every reply over a port needs a timeout, and transferables are not a throughput option there.
 5. **Check `node_modules/electron/electron.d.ts` before trusting a claim about `BaseWindow`**, in either direction.

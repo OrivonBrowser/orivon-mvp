@@ -10,7 +10,7 @@
 // An exact origin is not resolved by the grant, so the name may map to loopback here; the `"*"` form refuses a name
 // that resolves to loopback (e2e-embed.test.ts, A286), which is why this file names the origin and not `"*"`.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-remote.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-remote.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'

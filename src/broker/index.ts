@@ -132,7 +132,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const trust = createTrustCapability({ ledger, canonical })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
-  // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to
+  // (ADR-0016) plus mkdir/readdir/stat/rm/rename. Lifted to
   // ./capabilities/fs.ts for the same Rule 2 reason net/id were: see that
   // file's own header for the confinement guarantee every one of them shares.
   //

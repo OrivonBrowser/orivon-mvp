@@ -1,5 +1,5 @@
 // What a launch through launch-electron.mjs may do to the machine it runs on: no sound on its speakers, no focus taken
-// from whoever is at it, and no window on a Linux desktop outside scripts/run-headless.mjs.
+// from whoever is at it, and no window on a Linux desktop outside scripts/run/run-headless.mjs.
 
 /**
  * This machine's audio output is a real, audible desktop: xvfb hides a
@@ -33,7 +33,7 @@ export function noFocusDefault (platform, env) {
 
 /**
  * Why a launch must not start, or undefined when it may. On a Linux desktop a window only stays off the
- * owner's screen when the launch runs under scripts/run-headless.mjs (a virtual display, the desktop's
+ * owner's screen when the launch runs under scripts/run/run-headless.mjs (a virtual display, the desktop's
  * Wayland socket hidden), which marks its child with ORIVON_RUN_HEADLESS. A driver script that launches
  * Electron without it opens a real window on the desktop, so it is refused here instead.
  * ORIVON_ALLOW_VISIBLE_WINDOW=1 is for a run someone means to watch.
@@ -46,6 +46,6 @@ export function visibleDesktopRefusal (env, platform = process.platform) {
   if (env['ORIVON_RUN_HEADLESS'] !== undefined || env['ORIVON_ALLOW_VISIBLE_WINDOW'] === '1') return undefined
   if (env['WAYLAND_DISPLAY'] === undefined && env['DISPLAY'] === undefined) return undefined
   return 'launchElectron: refusing to open a window on the desktop. Run the command through ' +
-    '`node scripts/run-headless.mjs <command>` (or an npm script that does), or set ORIVON_ALLOW_VISIBLE_WINDOW=1 ' +
+    '`node scripts/run/run-headless.mjs <command>` (or an npm script that does), or set ORIVON_ALLOW_VISIBLE_WINDOW=1 ' +
     'for a run you mean to watch.'
 }

@@ -8,7 +8,7 @@
 // rather than this hook skipping it, so the install path under test is the
 // same one a person's own "Add extension" click runs.
 // Gated on the same compiled-in flag as the developer grant, so an ordinary
-// build carries none of it; scripts/check-dev-grant-absent.mjs proves that
+// build carries none of it; scripts/guards/dev-grant-absent.mjs proves that
 // by looking for __orivonDevExtensionsInstall in the output.
 import type { InstallOutcome } from './install-runner.js'
 

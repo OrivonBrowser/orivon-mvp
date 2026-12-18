@@ -5,13 +5,14 @@
 // left as it was last written, unclean, and the next start offers that window's tabs back. The run marker is told the
 // window system ended a window, so the next start words it as the display's doing, not as a crash.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-window-destroyed.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-window-destroyed.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { parseRecords } from '../../src/main/diagnostics/crash-records.js'
 import { parseSession } from '../../src/main/session-restore/session-types.js'
-import { seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { waitRecovered } from '../extensions/extensions-e2e-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, startServer } from '../support/qa-helpers.js'

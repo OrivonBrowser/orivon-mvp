@@ -4,7 +4,7 @@
 // question for a scheme the browser does not serve. The paste is dispatched with page-level events, never the
 // system clipboard, and the OS opener is replaced in the main process, so nothing reaches the machine.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-clipboard-shell.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-clipboard-shell.test.ts
 import { fileURLToPath } from 'node:url'
 import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'

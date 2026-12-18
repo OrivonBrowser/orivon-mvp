@@ -7,7 +7,7 @@
 // A connection whose handshake fails never reaches the page, so those cases watch an absence: they wait for the positive
 // signal (the client's own socket closing, a later good connection arriving) and read what the page saw once, after it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-tls-listener.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-tls-listener.test.ts
 import { connect as netConnect } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { connect as tlsConnect } from 'node:tls'

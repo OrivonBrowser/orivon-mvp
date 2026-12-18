@@ -68,7 +68,7 @@ export interface PopoverSpec {
    * owns for its `webContents`, wired to resize via `onContentHeight`.
    * `url` is the exact address this popup was loaded at (`lockNavigation`
    * already refuses any other), so the registered handler can check it the
-   * same way `../ipc/ipc.ts`'s own `isFromChrome` checks the chrome view's
+   * same way `../shell/chrome-ipc.ts`'s own `isFromChrome` checks the chrome view's
    * URL alongside its identity. Returns the teardown `close()` runs when the
    * popup is actually destroyed -- typically `ipcMain.removeHandler`. Called
    * once per fresh `WebContentsView` (once ever for a `warm` popup, once per

@@ -1,7 +1,7 @@
 // Test builds only: a directory holding a stand-in for the Nym module, named by ORIVON_TEST_NYM_MODULE, run in
 // place of the pinned one. Its files are hashed here so the host's check passes for them; gated on the same
 // compiled-in flag as the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it, which
-// scripts/check-dev-grant-absent.mjs proves by looking for the variable's name in the output.
+// scripts/guards/dev-grant-absent.mjs proves by looking for the variable's name in the output.
 
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'

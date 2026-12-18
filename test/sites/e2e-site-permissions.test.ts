@@ -19,7 +19,7 @@
 // never shows would still reach the desktop over D-Bus if one were shown, so
 // that phase is skipped unless the runner says the bus is private
 // (ORIVON_E2E_PRIVATE_BUS=1 with a session bus that is not this user's own),
-// which scripts/run-headless.mjs gives every run off CI, and CI with
+// which scripts/run/run-headless.mjs gives every run off CI, and CI with
 // ORIVON_PRIVATE_BUS=1.
 // It never constructs a Notification: it reads permission state only.
 //

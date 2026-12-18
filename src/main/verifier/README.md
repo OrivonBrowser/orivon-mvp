@@ -47,9 +47,9 @@ servers' answers, whether a fresh checkpoint may be used (every server answers, 
 checkpoint is the block at the first slot of the head's epoch, or of one of the seven before it, that the consensus
 server serves a bootstrap for with a header at that slot (the others are asked for the root meanwhile and must name the
 same one), the whole attempt takes at most 20 s, and the time
-is within the clock's tolerance and the age limit); `scripts/refresh-eth-checkpoint.mjs`
-applies the same rule when a release's checkpoint is chosen. A script cannot import the TypeScript, so
-`scripts/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares the verdicts and the server
+is within the clock's tolerance and the age limit); `scripts/data/refresh-eth-checkpoint.mjs`
+applies the same rule when a release's checkpoint is chosen. A script cannot import TypeScript, so
+`scripts/data/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares verdicts and server
 lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
 (`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
@@ -176,7 +176,7 @@ per gateway, since a PAC script can answer differently per URL.
 **`verifierServesName` says whether a `.eth` name would load in this run.** [`verifier-access.ts`](verifier-access.ts) answers it
 from what `verifier-subsystem.ts` provides: true for a developer-mode name, a test-build fixture, or while the light client can
 start from a usable checkpoint; false with the light client off or unable to start, and before anything has provided it. A
-feature that sends a person to a `.eth` name, such as [`../shell/eth-gateway-rule.ts`](../shell/eth-gateway-rule.ts), asks it
+feature that sends a person to a `.eth` name, such as [`eth-gateway-rule.ts`](../eth-gateway/eth-gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
 **A local node runs on demand, beside the verifier host and under the same idle rule.** There are two kinds, the

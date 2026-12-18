@@ -35,13 +35,13 @@ Type-only imports from `src/main/shell/tabs.ts`, `src/main/browsing/bookmarks.ts
 `src/main/settings/schema.ts` and `src/preload/shell.ts` are fine: `verbatimModuleSyntax` erases them.
 
 **The chrome document never changes its own URL, not even the fragment.** Main refuses every
-command from a sender whose URL is not exactly the chrome's (`src/main/ipc/ipc.ts`'s
+command from a sender whose URL is not exactly the chrome's (`src/main/shell/chrome-ipc.ts`'s
 `isFromChrome`), so a hash change or `pushState` in the chrome would silence it.
 
 ## Design notes
 
 **The chrome's height is kept in three places on purpose.** `CHROME_HEIGHT` in
-[`../main/shell/window.ts`](../main/shell/window.ts), `style.css`, and `scripts/smoke.mjs`'s own
+[`../main/shell/window.ts`](../main/shell/window.ts), `style.css`, and `scripts/qa/smoke.mjs`'s own
 copy to assert against. **Change one, change all three**, and re-run `npm run smoke`.
 
 ```

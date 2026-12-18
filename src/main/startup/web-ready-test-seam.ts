@@ -1,7 +1,7 @@
 // Test builds only: when web pages may first load, for an end-to-end test that must know the gate has opened before it
 // opens an address, and a delay that holds it shut so a test can look at the browser in the gap. Gated on the same
 // compiled-in flag as ../dev/dev-grant.ts, so an ordinary build carries none of it
-// (scripts/check-dev-grant-absent.mjs looks for __orivonDevStartup and the variable's name in the output).
+// (scripts/guards/dev-grant-absent.mjs looks for __orivonDevStartup and the variable's name in the output).
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

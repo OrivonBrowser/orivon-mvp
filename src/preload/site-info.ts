@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../main/channels.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult } from '../main/ipc/site-info-ipc.js'
+import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult } from '../main/permissions/site-info-ipc.js'
 import type { SiteInfo } from '../main/permissions/site-info.js'
 import type { SitePermissionsView } from '../main/site-settings/site-permissions-view.js'
 import type { SiteTrust } from '../main/browsing/site-trust.js'
@@ -11,7 +11,7 @@ import type { CapabilityKind, Pattern } from '../contracts/index.js'
 // (src/main/permissions/site-info-panel.ts). Same defense-in-depth as
 // src/preload/networks.ts: this page never navigates anywhere else, but the
 // check below still runs before exposing anything privileged, and
-// src/main/ipc/site-info-ipc.ts re-verifies the same thing from the
+// src/main/permissions/site-info-ipc.ts re-verifies the same thing from the
 // authoritative main-process side on every call -- neither layer trusts
 // the other.
 const URL_PREFIX = '--orivon-site-info-url='

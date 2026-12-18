@@ -12,30 +12,16 @@ node_modules
 # Build output
 dist/
 out/
-build/
-# ...except electron-builder's buildResources, which is SOURCE despite the name.
-# `build/` is its documented default location and nothing in this repo writes
-# build output there (electron-vite emits to out/, electron-builder to release/).
-# Without this negation the app icon is never committed, and a fresh clone
-# silently packages with the stock Electron icon again -- the exact gap
-# electron-builder.yml used to carry a note about.
-!build/
-!build/icon.png
 *.tsbuildinfo
 # Per-checkout caches: the type-check state (.cache/tsc/) and the build of the kind out/ does not hold
-# (.cache/build/<kind>/, scripts/build-reuse.mjs).
+# (.cache/build/<kind>/, scripts/build/build-reuse.mjs).
 .cache/
 
-# Vitest coverage output (`vitest run --coverage`, not currently a wired
-# script) -- regenerated on every run, never source. Found untracked in the
-# repo root 2026-09-02.
-coverage/
-
-# Electron / packaging
-release/
-# Fetched by scripts/fetch-bundled-extensions.mjs from pinned release assets, never committed.
+# Electron / packaging (electron-builder's output; anchored so scripts/release/ stays visible)
+/release/
+# Fetched by scripts/build/fetch-bundled-extensions.mjs from pinned release assets, never committed.
 resources/default-profile/extensions/
-# Fetched by scripts/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.
+# Fetched by scripts/build/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.
 resources/*-node/*
 !resources/*-node/*-node.json
 resources/*-tunnel/*
@@ -49,14 +35,8 @@ resources/*-tunnel/*
 # public, and the tracked docs previously published the owner's home directory
 # layout. See .claude/local-paths.md for the placeholder table.
 .claude/local-paths.md
-# Kilo Code's local agent state: per-agent worktrees and machine-local config.
-.kilo/
 .vscode/
 .idea/
-
-# codeArbiter's local tool state -- machine-local cache/config for that
-# plugin, not project source. Found untracked in the repo root 2026-09-02.
-.codearbiter/
 
 # Environment
 .env
@@ -70,14 +50,8 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Spike-only build output and the isolated app tree (webtorrent is an app
-# asset, never a shell dependency - see CLAUDE.md Rule 8)
-spike/*/dist/
-spike/app/node_modules/
-spike/results/
-
 # Credentials never enter this repository -- it is public. The loop reads them
-# from ~/.config/orivon/notify.env (mode 600). scripts/check-no-secrets.mjs
+# from ~/.config/orivon/notify.env (mode 600). scripts/guards/no-secrets.mjs
 # enforces this. Example files are allowed and are meant to be committed.
 *.env
 !*.env.example

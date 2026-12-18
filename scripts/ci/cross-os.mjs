@@ -3,7 +3,7 @@
  * starts `.github/workflows/cross-os.yml` on the current branch as it is on GitHub, then saves each system's smoke
  * result, captured screenshots and failure evidence under `qa-artifacts/cross-os/<run id>/` and prints a summary.
  * `--packaged` starts `release.yml` instead: the packages built, installed and launched on each system, and the start
- * of each timed (scripts/first-start-probe.mjs); `--baseline <tag>` times that published release's package too.
+ * of each timed (scripts/qa/first-start-probe.mjs); `--baseline <tag>` times that published release's package too.
  *
  *   node scripts/ci/cross-os.mjs [--systems windows,macos,linux] [--specs "<e2e spec files or folders>" | --specs none] [--shards <n>]
  *   node scripts/ci/cross-os.mjs --packaged [--baseline <release tag>]
@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
-import { formatReport } from '../first-start-probe.mjs'
+import { git, isInvokedDirectly } from '../lib/cli.mjs'
+import { formatReport } from '../qa/first-start-probe.mjs'
 import { listSpecs, packShards, WEIGHTS } from './select-e2e.mjs'
 
 /** The systems a run can take, and the hosted runner each one runs on. */
@@ -123,7 +123,7 @@ export function pickRun (before, after, sha, title) {
 }
 
 /**
- * The object `scripts/smoke.mjs` prints, from its stdout: it opens with a line `{` and closes with a line `}`.
+ * The object `scripts/qa/smoke.mjs` prints, from its stdout: it opens with a line `{` and closes with a line `}`.
  * @returns {{ checks: Array<{ name: string, pass: boolean, detail?: string }>, skipped: unknown[] } | undefined}
  */
 export function smokeResult (stdout) {
@@ -191,10 +191,6 @@ function gh (...args) {
   return retryingServerErrors(() => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }))
 }
 
-function git (...args) {
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function arg (name) {
@@ -211,9 +207,9 @@ export function listRuns (workflow, branch, event) {
 
 /** Starts `workflow` on the current branch and returns the new run's id; `title` is a part of the run's name. */
 export async function dispatch (workflow, inputs, title) {
-  const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
-  const sha = git('rev-parse', 'HEAD')
-  const pushed = git('ls-remote', 'origin', `refs/heads/${branch}`).split(/\s/)[0]
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim()
+  const sha = git(['rev-parse', 'HEAD']).trim()
+  const pushed = git(['ls-remote', 'origin', `refs/heads/${branch}`]).trim().split(/\s/)[0]
   if (pushed !== sha) {
     throw new Error(`origin/${branch} is ${pushed || 'missing'} and HEAD is ${sha.slice(0, 12)}: push the branch first, since the runners test it as it is on GitHub`)
   }
@@ -338,7 +334,7 @@ if (isInvokedDirectly(import.meta.url)) {
       const probes = startProbeReport(collectStartProbes(id, dir))
       console.log(`\nstart timings: ${probes === '' ? 'none came back' : `${dir}/start-probe/\n\n${probes}`}`)
       const profiles = filesUnder(join(dir, 'start-probe')).filter((file) => file.endsWith('.cpuprofile'))
-      if (profiles.length > 0) console.log(`\nCPU profiles of the start (${profiles.length}): ${profiles.join('\n  ')}\nread one with: node scripts/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>, the marks being the same launch's in <system>-profiled.json`)
+      if (profiles.length > 0) console.log(`\nCPU profiles of the start (${profiles.length}): ${profiles.join('\n  ')}\nread one with: node scripts/qa/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>, the marks being the same launch's in <system>-profiled.json`)
     }
     if (!packaged) console.log(`\nevidence: ${dir}/<system>/ (smoke.out, install.log, qa-artifacts/latest/)`)
     process.exit(run.conclusion === 'success' ? 0 : 1)

@@ -15,7 +15,7 @@ export type UnavailableReason = 'source' | 'appimage' | 'platform' | 'private'
 export interface DefaultBrowserFacts {
   readonly platform: NodeJS.Platform
   readonly launcher: Launcher
-  /** Linux: the desktop entry a choice names. A run from source has one only once `scripts/launch-from-source.mjs
+  /** Linux: the desktop entry a choice names. A run from source has one only once `scripts/run/launch-from-source.mjs
    * install` has written this checkout's, and never in a test build. */
   readonly desktopEntry?: string | undefined
 }

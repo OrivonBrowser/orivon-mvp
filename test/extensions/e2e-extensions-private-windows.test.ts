@@ -8,7 +8,7 @@
 // Fixtures: test/apps/extensions/content-marker/ (marks the page it runs on; never allowed here) and api-sweep/ (allowed;
 // publishes its sweep on the page it runs on, and its page and worker read and write chrome.storage).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-private-windows.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-private-windows.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,10 +19,10 @@ import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from 
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { privatePeer } from '../window/private-peer.js'
 import type { PrivatePeer } from '../window/private-peer.js'
-import { startFixtureServer } from '../support/extensions-fixtures.js'
+import { seedFixture, startFixtureServer } from '../support/extensions-fixtures.js'
 import { normalizePrefs, parsePrefsFile, serializePrefs } from '../../src/main/extensions/extension-prefs.js'
 import { parseRegistry } from '../../src/main/extensions/registry.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 let server: Server | undefined
 

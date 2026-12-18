@@ -50,7 +50,7 @@ const toolbarIds = async (chrome: Page): Promise<string[]> => await evaluateRetr
 const dashboardOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/newtab/'))
 
 it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extensions button and Orivon Featured', async () => {
-  expect(existsSync(join(UBLOCK_ORIGIN_FOLDER, 'manifest.json')), 'run node scripts/fetch-bundled-extensions.mjs').toBe(true)
+  expect(existsSync(join(UBLOCK_ORIGIN_FOLDER, 'manifest.json')), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
   const { app, chrome } = await launched()
   const dir = profileDirOf(app) as string
   try {
