@@ -14,8 +14,6 @@ import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-cl
 export interface MixedScoreDeps extends Omit<ScoreProviderDeps, 'providerAddress'> {
   /** The providers that are on, in the person's order, read at each lookup so a change applies at once. */
   readonly sources: () => readonly ScoreSource[]
-  /** Awaited before `sources` is read for a lookup of a website that may wait, so a provider the pre-install is adding at that moment is among those asked; never rejects, and ends at its own bound. */
-  readonly joined?: () => Promise<void>
   /** `web3.scoreMix`: off asks the first provider alone. */
   readonly mixOn: () => boolean
   /** Whether a provider's name is shown with who said it when it would pass for another's (`providerNameShown`); default true. The names an app reads are the provider's own, so a page lookup turns it off. */
@@ -90,7 +88,7 @@ function codeNote (answers: readonly OperationAnswer[], read: CopyRead | undefin
 }
 
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
-  const { sources, joined, mixOn, qualifyNames = true, ...forClient } = deps
+  const { sources, mixOn, qualifyNames = true, ...forClient } = deps
   const now = forClient.now ?? Date.now
   const clients = new Map<string, ScoreProviderClient>()
 
@@ -153,8 +151,6 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       return named === undefined || named === listed[0]?.address || !qualifyNames || isListed(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isListed).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
-      // A lookup that asks for no wait is not made to wait for a provider that is being added.
-      if (waitMs !== 0) await joined?.()
       const mixing = mixOn()
       const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))

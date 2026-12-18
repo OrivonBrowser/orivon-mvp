@@ -114,8 +114,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
   try {
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
-    // The Web3 Score provider's packet reads its provider through the IPFS reader, so it is added by the retry after the first window, and its card is drawn when that has run.
-    await card(page, 'orivon.attila').waitFor({ timeout: 120_000 })
+    await card(page, 'orivon.attila').waitFor()
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
     // The cards of the table's own lines come first (`all-packages-model.ts`); the packets the build carries follow: those a table line names (Wallet, THORChain, Boltz) at that line's place, the rest (IPFS, Swarm and EthFS among them, which the table keeps no line for) in the order the build lists them (`PREINSTALLED_PACKETS`), Default nodes among them since it holds no row of core's.
     expect(shipped).toEqual(['orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.wallet', 'orivon.thorchain', 'orivon.boltz', 'orivon.nodes', 'orivon.helios', 'orivon.ipfs', 'orivon.swarm', 'orivon.ethfs', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])

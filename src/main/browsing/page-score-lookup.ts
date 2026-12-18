@@ -115,7 +115,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   function clientFor (caller: string): MixedScoreClient {
     let client = clients.get(caller)
     if (client === undefined) {
-      client = createMixedScoreClient({ sources: deps.sources, ...(deps.joined === undefined ? {} : { joined: deps.joined }), mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now, qualifyNames: false })
+      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now, qualifyNames: false })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
       clients.delete(caller)

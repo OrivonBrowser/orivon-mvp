@@ -18,7 +18,6 @@ export function installPageReads (
   // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058).
   const websiteScore = createPageScoreLookup({
     sources: shell.scoreSources.list,
-    joined: shell.scoreSources.joined,
     mixOn: () => shell.settings.get('web3.scoreMix'),
     isDevEthName: names.isDevEthName,
     fetchJson: netFetchJson,

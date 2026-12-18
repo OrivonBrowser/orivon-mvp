@@ -1,15 +1,11 @@
-// What an install asks of a data integration before it writes anything: a Web3 Score provider that answers in the format, a
-// catalogue whose feed is at a content address and can be read, a search engine whose address can be searched with. A check reads through the
-// function it is handed, bounded by one clock, and never writes.
-import type { CatalogueIntegration, SearchIntegration, Web3ScoreIntegration } from '../../contracts/index.js'
+// What an install asks of a data integration before it writes anything: a catalogue whose feed is at a content address and can be read, a search engine whose address can be searched with.
+// A Web3 Score provider is asked nothing: it is added as it stands, and its scores are read when a lookup asks for one. A check reads through the function it is handed, bounded by one clock, and never writes.
+import type { CatalogueIntegration, SearchIntegration } from '../../contracts/index.js'
 import { contentAddress, parseCatalogueFeed } from '../../integrations/catalogue-feed.js'
 import { servedFeedUrl } from './catalogue-feed-url.js'
-import { findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
-import type { ScoreSubject } from '../../trust/score-provider.js'
 import { searchUrlRejection } from '../../loader/manifest/integration-types.js'
-import { providerBase } from '../browsing/score-provider-client.js'
 import type { FetchedJson } from '../browsing/score-provider-client.js'
-import { badSearch, feedNotContentAddressed, feedUnreadable, providerMalformed, providerSilent } from './run-refusals.js'
+import { badSearch, feedNotContentAddressed, feedUnreadable } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
 export type CheckResult = { readonly ok: true } | { readonly ok: false, readonly refusal: RunRefusal }
@@ -17,19 +13,12 @@ export type CheckResult = { readonly ok: true } | { readonly ok: false, readonly
 export interface ProviderCheckDeps {
   /** Reads an address as JSON, wherever it lives (`https`, `ipfs://`, a name). */
   readonly fetchJson: (url: string) => Promise<FetchedJson>
-  readonly isDevEthName: (host: string) => boolean
-  /** How long a provider has to answer, all its files together. */
+  /** How long a read has to answer. */
   readonly answerMs?: number
-  /** Where the line saying how a provider's check ended goes: the console unless a test says otherwise. */
-  readonly log?: (line: string) => void
 }
 
-/** A provider has this long to answer: a name still being proved and a slow route both fit, a dead server does not wait longer. */
+/** A read has this long to answer: a name still being proved and a slow route both fit, a dead server does not wait longer. */
 export const ANSWER_MS = 15_000
-
-const SUBJECTS: readonly ScoreSubject[] = ['website', 'operation', 'integration']
-/** The folder a web3-score-manager build puts its files in, under the site that publishes them. */
-const PUBLISHED_FOLDER = 'score'
 
 const ok: CheckResult = { ok: true }
 const refused = (refusal: RunRefusal): CheckResult => ({ ok: false, refusal })
@@ -45,52 +34,6 @@ async function within (ms: number, work: Promise<CheckResult>, silent: (why: str
   } finally {
     clearTimeout(timer)
   }
-}
-
-function subjectsOf (declaration: Web3ScoreIntegration): readonly ScoreSubject[] {
-  const asked = declaration.outputs
-  return asked === undefined ? SUBJECTS : SUBJECTS.filter((subject) => asked.includes(subject))
-}
-
-async function readProvider (declaration: Web3ScoreIntegration, deps: ProviderCheckDeps): Promise<CheckResult> {
-  const typed = providerBase(declaration.address, deps.isDevEthName)
-  if (typed === undefined) return refused(providerSilent(`${declaration.address} is not an address Orivon can open`))
-  let base = typed
-  let described = await deps.fetchJson(`${typed}/provider.json`)
-  if (described.kind === 'missing' && !typed.endsWith(`/${PUBLISHED_FOLDER}`)) {
-    const inFolder = await deps.fetchJson(`${typed}/${PUBLISHED_FOLDER}/provider.json`)
-    if (inFolder.kind !== 'missing') {
-      base = `${typed}/${PUBLISHED_FOLDER}`
-      described = inFolder
-    }
-  }
-  // A read that could reach no source answers at once, and the check ends with it: only a read that never answers waits for the limit.
-  if (described.kind !== 'ok') return refused(providerSilent(described.kind === 'failed' ? described.reason : `${typed}/provider.json does not exist`))
-  const descriptor = parseDescriptor(described.body)
-  if (descriptor === undefined) return refused(providerSilent(`${base}/provider.json is not a Web3 Score provider description`))
-  const bucket = '0'.repeat(descriptor.bucketHexChars)
-  for (const subject of subjectsOf(declaration)) {
-    const file = await deps.fetchJson(`${base}/${subject}/${bucket}.json`)
-    if (file.kind === 'failed') return refused(providerSilent(file.reason))
-    // A bucket the provider holds nothing in may be absent; one it serves has to be in the format.
-    if (file.kind === 'ok' && findEvaluation(file.body, subject, bucket, '').kind === 'malformed') return refused(providerMalformed(subject))
-  }
-  return ok
-}
-
-/**
- * The provider answers `provider.json` in the Web3 Score format, and one bucket of each output it declares parses. One line says how the check ended and how long it took,
- * so a first start that waited on a provider shows where the time went.
- */
-export async function checkScoreProvider (declaration: Web3ScoreIntegration, deps: ProviderCheckDeps): Promise<CheckResult> {
-  const began = Date.now()
-  const result = await within(deps.answerMs ?? ANSWER_MS, readProvider(declaration, deps), providerSilent)
-  const took = `${String(Date.now() - began)} ms`
-  const log = deps.log ?? ((line: string) => { console.warn(line) })
-  log(result.ok
-    ? `[integrations] score provider check of ${declaration.address}: answered in ${took}`
-    : `[integrations] score provider check of ${declaration.address}: refused ${result.refusal.code} in ${took}${result.refusal.detail === undefined ? '' : ` (${result.refusal.detail.slice(0, 200)})`}`)
-  return result
 }
 
 /** The feed is at the content identifier of its file and answers as a catalogue (`docs/architecture/catalogue-feed.md`): the only form a feed is ever read in. */

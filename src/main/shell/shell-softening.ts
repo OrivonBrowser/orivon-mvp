@@ -21,8 +21,6 @@ export interface ShellSofteningDeps {
   /** `wallet.connectAtLevel4`. */
   readonly connectAtLevel4?: () => boolean
   readonly waitMs?: number
-  /** `SofteningSources.joined`: the pre-install's try of a score provider in hand, waited for before the shield is read. */
-  readonly joined?: () => Promise<void>
 }
 
 /**
@@ -91,7 +89,6 @@ export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup
       const shown = shownScoreOf(web3Score(trust), trust?.mix)
       return tab?.badgeOnly === true && shown !== undefined ? { ...shown, judged: false } : shown
     },
-    ...(deps.waitMs === undefined ? {} : { waitMs: deps.waitMs }),
-    ...(deps.joined === undefined ? {} : { joined: deps.joined })
+    ...(deps.waitMs === undefined ? {} : { waitMs: deps.waitMs })
   })
 }

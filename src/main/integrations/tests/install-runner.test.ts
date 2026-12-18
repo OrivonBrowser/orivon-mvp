@@ -17,7 +17,7 @@ import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { createTurns } from '../turns.js'
 import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
-import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, pressed, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { MODULES } from './plan-support.js'
 
@@ -230,13 +230,10 @@ describe('the capability kinds an install starts from none', () => {
 })
 
 describe('what an install checks first', () => {
-  it('refuses a score provider that does not answer, before asking anything', async () => {
+  it('adds a score provider that answers nothing, reading nothing of it', async () => {
     const made = rig({ site: { integrations: [scoreDeclaration()] } })
-    delete made.providerFiles[`${SCORE_BASE}/provider.json`]
-    const result = await made.runner.install({ hintedUrl: ORIGIN })
-    expect(result).toMatchObject({ outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] })
-    expect(made.asked).toEqual([])
-    expectUntouched(made)
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(made.providerReads).toEqual([])
   })
 
   it('refuses a request one of whose integrations the plan refuses, naming every reason', async () => {

@@ -1,5 +1,5 @@
 // The checks an install makes of one declaration before it asks the person: the ones that read what the integration offers
-// (a provider's files, a feed, a search address, a standard's module and decoder) and the vectors of the codes it provides.
+// (a feed, a search address, a standard's module and decoder) and the vectors of the codes it provides.
 // Each answers a module to install or a refusal in words, and writes nothing.
 import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
@@ -9,7 +9,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNameContracts, checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { PageIntegration } from './node-hosting.js'
-import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
+import { checkCatalogueFeed, checkSearchTemplate } from './provider-checks.js'
 import { checkWalletCode } from './wallet-code-checks.js'
 import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -42,11 +42,6 @@ async function checkedInHost (declaration: PageIntegration, deps: ConformanceDep
 /** Everything an install can find out about `declaration` before it writes: its refusal, or the module and the tests it brings. */
 export async function checkItem (declaration: Integration, deps: ItemCheckDeps): Promise<ItemCheck> {
   switch (declaration.type) {
-    case 'web3-score': {
-      const failed = refused(await checkScoreProvider(declaration, deps.provider))
-      if (failed !== undefined) return failed
-      break
-    }
     case 'catalogue': {
       const failed = refused(await checkCatalogueFeed(declaration, deps.provider))
       if (failed !== undefined) return failed

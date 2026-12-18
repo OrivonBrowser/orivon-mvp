@@ -48,15 +48,8 @@ export interface PreinstallDeps {
   readonly quit?: QuitNotice
   /** Takes every site of a pass for the length of the pass, so the person's Try again waits for it (`holds.ts`). */
   readonly holds?: Holds
-  /** Takes a site for the length of one try of it, never for the pass: what waits for the try of a packet (`joining.ts`) is not held by the tries around it. */
-  readonly trying?: Holds
   /** The clock the pass times each site with, in milliseconds; absent, the real one. */
   readonly now?: () => number
-  /**
-   * The origins of the sites whose try is made once more, at the end of the same pass, when it was refused for a passing reason in less than `QUICK_REFUSAL_MS` (`ListedReading.providers`: the packets that
-   * carry a Web3 Score provider, which a lookup is judged without until it is in). Read once, after the pass's last site; a rejection leaves every try as it ended. Absent, none is made again in the pass.
-   */
-  readonly retriedInPass?: () => Promise<readonly string[]>
 }
 
 export interface Preinstaller {
@@ -73,13 +66,6 @@ export const isPassingOutcome = (outcome: string): boolean => outcome === 'cance
 type Standing = { readonly tries: number, readonly retried: boolean } | 'passing'
 
 const standingOf = (code: string, tries: number, retried: boolean): Standing => isPassingRefusal(code) ? 'passing' : { tries, retried }
-
-/**
- * A try refused for a passing reason within this long answered at once, as a source that is not up yet does and a silent or slow one does not. Such a try is made once more at the end of the pass for the
- * sites `PreinstallDeps.retriedInPass` names, once every site before it is in; a source that took longer is left to the background rounds, so a start never waits twice for one that hangs. Provisional:
- * the refusals of first starts measured 0.2 to 0.35 s.
- */
-export const QUICK_REFUSAL_MS = 2_000
 
 /** The longest reason a report's log line carries: the start of a host's own words. */
 const REASON_CHARS = 300
@@ -214,65 +200,7 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
   return { run: async () => await pass(false), again: async () => await pass(true) }
 }
 
-/** How one try of a site ended and how long it took; `quit`: the browser began to quit during it and the site was put back as it stood. */
-interface Tried { readonly outcome: PreinstallOutcome, readonly tookMs: number, readonly quit: boolean }
-
-/** One try of `listed`: written down as started, made, and written down with how it ended, with the site held from the first to the last of them. None when the record cannot be written. */
-async function tryOnce (deps: PreinstallDeps, listed: ListedSite, origin: string, timings: string[], ahead?: Loaded): Promise<Tried | undefined> {
-  if (!deps.record.start(origin)) {
-    noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
-    return undefined
-  }
-  const done = deps.trying?.enter([origin])
-  try {
-    const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
-    const tried = (deps.now ?? Date.now)()
-    const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
-    const tookMs = (deps.now ?? Date.now)() - tried
-    timings.push(`${new URL(origin).host} ${String(tookMs)} ms (${outcome})`)
-    leave?.()
-    // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
-    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
-      deps.record.release(origin)
-      return { outcome, tookMs, quit: true }
-    }
-    if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
-    return { outcome, tookMs, quit: false }
-  } finally {
-    done?.()
-  }
-}
-
-/** Whether a try that ended in `tried` was refused for a passing reason at once: such a try is made once more at the end of the pass, for the sites that ask for it. */
-const refusedAtOnce = (tried: Tried): boolean => tried.outcome.startsWith('refused-') && isPassingOutcome(tried.outcome) && tried.tookMs < QUICK_REFUSAL_MS
-
-/**
- * Makes once more, in the order they were first tried, each try of the first pass that was refused at once for a passing reason and whose site `deps.retriedInPass` names, after the last site of
- * the pass: the rows the other sites add are in the registry by then. A site that is still not added is left to the background rounds.
- */
-async function retryAtOnce (deps: PreinstallDeps, refused: readonly { readonly listed: ListedSite, readonly origin: string }[], results: PreinstallResult[], timings: string[]): Promise<void> {
-  if (refused.length === 0 || deps.retriedInPass === undefined || deps.quit?.quitting() === true) return
-  let named: ReadonlySet<string>
-  try {
-    named = new Set(await deps.retriedInPass())
-  } catch (error) {
-    deps.log?.(`[preinstalled] the sites to try once more in the pass were not read: ${String(error)}`)
-    return
-  }
-  for (const { listed, origin } of refused) {
-    if (!named.has(origin)) continue
-    if (deps.quit?.quitting() === true) break
-    if (!deps.record.mayTry(origin)) continue
-    const second = await tryOnce(deps, listed, origin, timings)
-    if (second === undefined) continue
-    const at = results.findIndex((result) => result.origin === origin)
-    if (at >= 0) results[at] = { origin, outcome: second.outcome }
-    if (second.quit) break
-  }
-}
-
 async function tryEach (deps: PreinstallDeps, again: boolean, results: PreinstallResult[], timings: string[]): Promise<readonly PreinstallResult[]> {
-  const refused: { listed: ListedSite, origin: string }[] = []
   for (const listed of deps.sites) {
     let origin: string
     try {
@@ -294,13 +222,23 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
       results.push({ origin, outcome: 'skipped' })
       continue
     }
-    const tried = await tryOnce(deps, listed, origin, timings, ahead)
-    if (tried === undefined) continue
-    results.push({ origin, outcome: tried.outcome })
-    if (tried.quit) return results
-    // The rounds are the second try of what a pass left; only the pass itself makes a try again at once.
-    if (!again && refusedAtOnce(tried)) refused.push({ listed, origin })
+    if (!deps.record.start(origin)) {
+      noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
+      continue
+    }
+    const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
+    const tried = (deps.now ?? Date.now)()
+    const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+    timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome})`)
+    leave?.()
+    // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
+    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+      deps.record.release(origin)
+      results.push({ origin, outcome })
+      break
+    }
+    if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
+    results.push({ origin, outcome })
   }
-  await retryAtOnce(deps, refused, results, timings)
   return results
 }

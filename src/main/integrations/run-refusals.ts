@@ -7,8 +7,6 @@ import type { KeptBundleKind } from './kept-words.js'
 export type RunRefusalCode =
   | 'not-runnable'
   | 'list-unusable'
-  | 'provider-silent'
-  | 'provider-malformed'
   | 'feed-unreadable'
   | 'feed-not-content-addressed'
   | 'bad-search'
@@ -52,7 +50,6 @@ export type RunRefusalCode =
 const PASSING: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>([
   'node-not-started',
   'node-not-stopped',
-  'provider-silent',
   'feed-unreadable',
   'bundle-unavailable',
   'not-saved'
@@ -71,15 +68,6 @@ export interface RunRefusal {
 }
 
 const refusal = (code: RunRefusalCode, words: string): RunRefusal => ({ code, words })
-
-/** `detail` says what the check met (the read that failed, the time that ran out), for the report and the log; it is never shown in the question. */
-export const providerSilent = (detail?: string): RunRefusal => ({
-  ...refusal('provider-silent', 'This score provider did not answer.'),
-  ...(detail === undefined ? {} : { detail })
-})
-
-export const providerMalformed = (subject: string): RunRefusal =>
-  refusal('provider-malformed', `This score provider's ${subject} files are not in the Web3 Score format.`)
 
 export const feedUnreadable = (): RunRefusal =>
   refusal('feed-unreadable', 'This catalogue did not answer with a feed Orivon can read.')

@@ -21,7 +21,6 @@ import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stu
 import type { RouteSpec } from '../../../loader/tests/test-helpers.js'
 import { DDOC_PATH } from '../../../loader/ddoc-declaration.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
-import type { FetchedJson } from '../../browsing/score-provider-client.js'
 import type { SofteningAnswer } from '../../consent/score-softening.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
@@ -43,17 +42,6 @@ export { ORIGIN }
 export const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(typeof bytes === 'string' ? utf8(bytes) : bytes).digest('hex')
 
 export const SCORE_BASE = 'https://score.example'
-const descriptor = { standard: 'orivon-web3-score/1', name: 'Score', bucketHexChars: 1 }
-const bucket = (subject: string): unknown => ({ standard: 'orivon-web3-score/1', subject, bucket: '0', entries: [] })
-const served = (body: unknown): FetchedJson => ({ kind: 'ok', body })
-
-/** What a provider at `SCORE_BASE` answers when it is in the Web3 Score format. */
-export const SCORE_FILES: Record<string, FetchedJson> = {
-  [`${SCORE_BASE}/provider.json`]: served(descriptor),
-  [`${SCORE_BASE}/website/0.json`]: served(bucket('website')),
-  [`${SCORE_BASE}/operation/0.json`]: served(bucket('operation')),
-  [`${SCORE_BASE}/connection/0.json`]: served(bucket('connection'))
-}
 
 export const scoreDeclaration = (over: Record<string, unknown> = {}): Integration =>
   ({ type: 'web3-score', id: 'score', name: 'Site score', address: SCORE_BASE, ...over }) as Integration
@@ -105,8 +93,8 @@ export interface Rig {
   readonly script: Script
   /** Replaces what the site serves from now on. */
   serve: (site: Partial<Site>) => void
-  /** What the provider fixtures answer; edit it before an install. */
-  readonly providerFiles: Record<string, FetchedJson>
+  /** The addresses an install's checks read through the provider reader, in order; every one answers missing. */
+  readonly providerReads: string[]
   /** Removes the profile folder. */
   dispose: () => void
 }
@@ -150,7 +138,7 @@ export function createRig (over: { site?: Partial<Site>, /** The content address
   const broker = createBroker(baseDeps())
   const asked: QuestionSpec[] = []
   const script: Script = { press: ADD_TO_BROWSER }
-  const providerFiles: Record<string, FetchedJson> = { ...SCORE_FILES }
+  const providerReads: string[] = []
   const deps: InstallRunDeps = {
     loader: reader,
     integrations,
@@ -162,7 +150,7 @@ export function createRig (over: { site?: Partial<Site>, /** The content address
     registry,
     use,
     broker,
-    provider: { isDevEthName: () => false, fetchJson: async (url) => providerFiles[url] ?? { kind: 'missing' } },
+    provider: { fetchJson: async (url) => { providerReads.push(url); return { kind: 'missing' } } },
     ...(over.decoders === undefined ? {} : { decoders: over.decoders }),
     ...(over.libraries === undefined ? {} : { libraries: over.libraries }),
     ...(over.chain === undefined ? {} : { chain: over.chain }),
@@ -188,7 +176,7 @@ export function createRig (over: { site?: Partial<Site>, /** The content address
     asked,
     script,
     serve,
-    providerFiles,
+    providerReads,
     dispose: () => { rmSync(userData, { recursive: true, force: true }) }
   }
 }

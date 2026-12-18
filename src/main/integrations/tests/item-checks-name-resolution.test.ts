@@ -32,7 +32,7 @@ function hostOf (page: Page, started: string[], ended: string[]): (declaration: 
 
 /** An ordinary build: nothing answers the vectors of a code except the host an install starts (`invokeFor` is unset). */
 const ordinaryBuild = (over: Partial<ConformanceDeps>): Parameters<typeof checkItem>[1] => ({
-  provider: { fetchJson: async () => ({ kind: 'missing' }) as never, isDevEthName: () => false },
+  provider: { fetchJson: async () => ({ kind: 'missing' }) as never },
   conformance: { files: { origin: 'https://names.example', read: async () => undefined }, registry, ...over }
 })
 

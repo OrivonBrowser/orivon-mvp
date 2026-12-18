@@ -56,30 +56,8 @@ async function declarationsOfPackets (): Promise<ReadonlyMap<string, readonly Pa
  */
 const listsOnlyExtensions = (declared: readonly PacketDeclaration[]): boolean => declared.length > 0 && declared.every((declaration) => declaration.type === 'extension')
 
-/**
- * The packets that declare a Web3 Score provider: its check reads the network through another packet (a provider is read over `ipfs://`, through the reader a packet adds), and the first pass checks the
- * packets before the verifier is configured and the standards are installed, so such a packet is refused for a passing reason and is added by the retry after the first window (`RETRY_WAITS_MS`). A spec waits
- * for its outcome before it reads its rows.
- */
+/** The packets that declare a Web3 Score provider: nothing of the provider is read when one is added, so such a packet is added by the first pass as any other. */
 const declaresProvider = (declared: readonly PacketDeclaration[]): boolean => declared.some((declaration) => declaration.type === 'web3-score')
-const RETRY_ADDS_WITHIN_MS = 120_000
-
-/**
- * The Web3 Score providers the listed packets declare, served as published sites: an install reads a provider's files before it adds the row, as a person's install does, and a test build
- * reaches no network, so the files are answered here by the name each declaration gives. The packet's own check is the one that runs.
- */
-function providerSites (declared: ReadonlyMap<string, readonly PacketDeclaration[]>): { readonly sites: Record<string, Record<string, string>>, readonly names: Record<string, string> } {
-  const sites: Record<string, Record<string, string>> = {}
-  const names: Record<string, string> = {}
-  for (const declaration of [...declared.values()].flat().filter((each) => each.type === 'web3-score' && each.address !== undefined)) {
-    const address = new URL(declaration.address!)
-    const folder = address.pathname.replace(/^\/+|\/+$/g, '')
-    const site = `listed-provider-${address.hostname}`
-    sites[site] = { ...sites[site], [`${folder}/provider.json`]: JSON.stringify({ standard: 'orivon-web3-score/1', name: declaration.name, bucketHexChars: 2 }) }
-    names[address.hostname] = site
-  }
-  return { sites, names }
-}
 
 /** The check of a packet the switch skips: nothing is tried, and no row or record is written. */
 const skippedWhileOff = (packet: PacketListing, userData: string): { readonly held: boolean, readonly detail: string } => {
@@ -258,13 +236,12 @@ it('the packets and sites the build lists are added at a first start, the rows f
     // A packet whose integrations score the others is listed after every packet that does not, so no install waits on asking one.
     const scoring = PREINSTALLED_PACKETS.map((packet, index) => declaresProvider(declared.get(packet.name) ?? []) ? index : -1).filter((index) => index >= 0)
     check('the packets that declare a Web3 Score provider are the last the build lists', scoring.length > 0 && scoring.every((index, position) => index === PREINSTALLED_PACKETS.length - scoring.length + position), JSON.stringify(scoring))
-    const provider = providerSites(declared)
-    const rig = await startRig(provider.sites, {})
+    const rig = await startRig({}, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: provider.names, env })
+      app = await launchPhase(rig, { names: {}, env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       // A packet is added before the first window is drawn, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
@@ -275,8 +252,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        if (declaresProvider(declared.get(packet.name) ?? [])) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
-        check(`${packet.name}: the packet is added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
         // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
         for (const id of packet.ids) check(`${packet.name}: one row for each key ${id} lists, its own, not a built-in's`, rowFaultsOfId(rows, `${origin}#${id}`).length === 0 && rows.every((row) => row.builtIn !== true), JSON.stringify([rowFaultsOfId(rows, `${origin}#${id}`), rows.map((row) => `${row.id} ${row.key}`)]))
@@ -299,7 +275,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      app = await launchPhase(rig, { names: provider.names, reuse: userData, env })
+      app = await launchPhase(rig, { names: {}, reuse: userData, env })
       await stubNativeDialogs(app)
       await delay(ABSENCE_SETTLE_MS * 4)
       check('the second start added nothing: the same rows, records and one try for each site', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
@@ -315,13 +291,12 @@ it('the packets the build carries are added before the first window is drawn, ea
   await runPhase('preinstalled-built-packets', async (check) => {
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
     const declared = await declarationsOfPackets()
-    const provider = providerSites(declared)
-    const rig = await startRig(provider.sites, {})
+    const rig = await startRig({}, {})
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_PACKETS.map((packet) => [packet.name, { rows: siteRows(userData, originOf(packet)), records: siteRecords(userData, originOf(packet)), tries: recordedTries(userData, originOf(packet)) }]))
     let app: ElectronApplication | undefined
     let privateApp: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: provider.names })
+      app = await launchPhase(rig, { names: {} })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       // No wait here: a first window that opened before the packets were added would find neither the records nor the rows.
@@ -332,17 +307,15 @@ it('the packets the build carries are added before the first window is drawn, ea
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        if (declaresProvider(declared.get(packet.name) ?? [])) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
-        check(`${packet.name}: added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        check(`${packet.name}: added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const ids = new Set(siteRows(userData, origin).map((row) => row.id))
         for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
         check(`${packet.name}: it holds the package name the listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
       }
-      // A packet that is not one the retry adds is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
+      // A packet is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
       for (const packet of PREINSTALLED_PACKETS) {
-        const own = declared.get(packet.name) ?? []
-        if (listsOnlyExtensions(own) || declaresProvider(own)) continue
+        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) continue
         check(`${packet.name}: it is added by the first start, with one counted try and no refusal of its hosts`, recordedOutcome(userData, originOf(packet)) === 'installed' && recordedTries(userData, originOf(packet)) === 1, `${String(recordedOutcome(userData, originOf(packet)))} ${String(recordedTries(userData, originOf(packet)))}`)
       }
       check('no question was asked', await questionGone(app))
@@ -351,14 +324,14 @@ it('the packets the build carries are added before the first window is drawn, ea
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      app = await launchPhase(rig, { names: provider.names, reuse: userData })
+      app = await launchPhase(rig, { names: {}, reuse: userData })
       await stubNativeDialogs(app)
       await delay(ABSENCE_SETTLE_MS * 4)
       check('the second start added nothing: the same rows, records and one try for each packet', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      privateApp = await launchPhase(rig, { names: provider.names, reuse: userData, args: ['--orivon-private'] })
+      privateApp = await launchPhase(rig, { names: {}, reuse: userData, args: ['--orivon-private'] })
       const session = await privateApp.evaluate(({ app: electron }) => electron.getPath('userData'))
       check('the private window runs in a folder of its own', session !== userData, session)
       check('no packet\'s row is in the private window: an added copy is off there until the person allows it', PREINSTALLED_PACKETS.every((packet) => siteRows(session, originOf(packet)).length === 0), JSON.stringify(readInstalledEntries(session).map((entry) => entry.id)))

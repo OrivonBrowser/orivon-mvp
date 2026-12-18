@@ -1,7 +1,7 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed, and a fifth for a score provider's packet.
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed.
 // The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
 // recorded is the one the build read; and a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`).
-// A packet that carries a Web3 Score provider asks no score for its own plan; every other site is scored as an install scores it, and a carried extension keeps the judgement that score gives it.
+// Every site the build adds is scored as an install scores it, and a carried extension keeps the judgement that score gives it.
 // Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
@@ -12,7 +12,6 @@ import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.
 import { originOf } from '../integrations/install-entry-points.js'
 import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
-import { SCORE_KEY } from '../integrations/builtins/scores.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
@@ -49,10 +48,6 @@ export interface StartPreinstallsDeps {
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
   readonly holds?: Holds
-  /** Takes a site for the length of one try of it (`PreinstallDeps.trying`), which a score lookup waits for while the provider's packet is in hand. */
-  readonly trying?: Holds
-  /** The sites whose try is made once more at the end of the pass when it was refused at once for a passing reason (`PreinstallDeps.retriedInPass`). */
-  readonly retriedInPass?: () => Promise<readonly string[]>
 }
 
 /** The integrations `site` lists by id, as the manifest of its checked `files` declares them: what the browser ships of the package, never what the network holds now. */
@@ -96,8 +91,6 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
     ...(deps.holds === undefined ? {} : { holds: deps.holds }),
-    ...(deps.trying === undefined ? {} : { trying: deps.trying }),
-    ...(deps.retriedInPass === undefined ? {} : { retriedInPass: deps.retriedInPass }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     settle: (site, origin) => {
@@ -118,9 +111,6 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
         ...overFiles(base, deps.userData, origin, files),
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
-        // A try of a provider's packet holds every score lookup until it ends (`joining.ts`), so the plan of that try asks none: a lookup there would wait out `JOIN_WAIT_MS` for the very try that
-        // makes it. Any other site the build adds is scored as an install scores it, which is also how a carried extension gets its judgement.
-        ...(declared.some((declaration) => declaration.type === SCORE_KEY) ? { softeningFor: async () => ({ level: undefined, badge: undefined }) } : {}),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

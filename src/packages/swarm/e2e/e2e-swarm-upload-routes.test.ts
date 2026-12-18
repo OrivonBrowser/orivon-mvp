@@ -45,8 +45,8 @@ async function freePort (): Promise<number> {
 it('[app:swarm-node-upload-routes-are-closed-to-pages] gives a page no way to the node\'s upload routes: its request to the port the Swarm node holds is cancelled before it connects', async () => {
   const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>publish fixture</title><body>page</body>') })
   const control = createServer((_request, response) => { response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok') })
-  // The port the real Swarm node holds: a launch that names provider fixtures is a test build whose Swarm endpoints are the stand-ins it names, and lists none.
-  const shell = await launchShell({ env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
+  // The port the real Swarm node holds: a launch that names fixtures is a test build whose Swarm endpoints are the stand-ins it names, and lists none.
+  const shell = await launchShell()
   try {
     const pagePort = await listen(pageServer)
     const controlPort = await listen(control)

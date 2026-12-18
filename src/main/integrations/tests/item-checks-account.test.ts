@@ -24,7 +24,7 @@ const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardMod
 
 function depsOver (over: Partial<ConformanceDeps>): Parameters<typeof checkItem>[1] {
   const conformance: ConformanceDeps = { files: { origin: 'https://keys.example', read: async () => undefined }, registry, ...over }
-  return { provider: { fetchJson: async () => ({ kind: 'missing' }) as never, isDevEthName: () => false }, conformance }
+  return { provider: { fetchJson: async () => ({ kind: 'missing' }) as never }, conformance }
 }
 
 describe('checkItem for an Account', () => {

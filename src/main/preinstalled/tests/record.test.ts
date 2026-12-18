@@ -83,11 +83,11 @@ describe('the sites a profile has tried to add', () => {
       const record = open(userData)
       expect(record.start(SITE)).toBe(true)
       expect(record.triesOf(SITE)).toBe(0)
-      expect(record.finish(SITE, 'refused-provider-silent', false)).toBe(true)
+      expect(record.finish(SITE, 'refused-feed-unreadable', false)).toBe(true)
       expect(open(userData).triesOf(SITE)).toBe(0)
     }
-    expect(open(userData).outcomeOf(SITE)).toBe('refused-provider-silent')
-    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).origins).toEqual([`${SITE} refused-provider-silent 0`])
+    expect(open(userData).outcomeOf(SITE)).toBe('refused-feed-unreadable')
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).origins).toEqual([`${SITE} refused-feed-unreadable 0`])
   })
 
   it('keeps the tries that were counted before a try that got no answer, so a third counted try is still allowed and a fourth is not', () => {
@@ -96,7 +96,7 @@ describe('the sites a profile has tried to add', () => {
     tryOnce(userData, SITE, 'refused-error')
     const record = open(userData)
     record.start(SITE)
-    record.finish(SITE, 'refused-provider-silent', false)
+    record.finish(SITE, 'refused-feed-unreadable', false)
     expect(open(userData).triesOf(SITE)).toBe(2)
     expect(open(userData).mayTry(SITE)).toBe(true)
     tryOnce(userData, SITE, 'refused-error')

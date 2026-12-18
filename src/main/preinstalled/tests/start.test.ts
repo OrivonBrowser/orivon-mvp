@@ -67,16 +67,11 @@ describe('a site added from the build\'s snapshot', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#trade`])
   })
 
-  it('asks no score for the plan of a provider\'s packet, as a lookup there would wait for the try that makes it', async () => {
-    const listed = await listedFrom(rig({ site: { integrations: [scoreDeclaration()] } }), ['score'])
-    const made = rig()
-    const lookup = vi.fn(made.deps.softeningFor)
-    expect(await startPreinstalls({ install: { ...made.deps, softeningFor: lookup }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
-    expect(lookup).not.toHaveBeenCalled()
-  })
-
-  it('asks the score of any other site it adds, as an install does, since a carried extension keeps the judgement it gives', async () => {
-    const listed = await listedFrom(rig({ site: served }), ['trade'])
+  it.each([
+    ['a score provider\'s packet', { integrations: [scoreDeclaration()] }, 'score'],
+    ['any other site', served, 'trade']
+  ])('asks the score of %s as an install does, since a carried extension keeps the judgement it gives', async (_what, site, id) => {
+    const listed = await listedFrom(rig({ site }), [id])
     const made = rig()
     const lookup = vi.fn(made.deps.softeningFor)
     expect(await startPreinstalls({ install: { ...made.deps, softeningFor: lookup }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })).toEqual([{ origin: ORIGIN, outcome: 'installed' }])

@@ -6,12 +6,6 @@ import type { ScoreSource } from '../../../trust/score-mix.js'
 import { isListedOrigin } from '../listed-origins.js'
 import type { ListedNames } from '../listed-origins.js'
 
-/**
- * Resolves once the pre-install is no longer trying to add a Web3 Score provider the build carries, or after a bound, whichever comes first; never rejects. A lookup that reads the providers
- * waits on it first, so a provider that joins while the lookup begins is counted (`../../preinstalled/joining.ts`).
- */
-export type Joined = () => Promise<void>
-
 /** The key of the one list of Web3 Score providers: the type's own name. */
 export const SCORE_KEY = 'web3-score'
 
@@ -40,12 +34,10 @@ export const scoreSourcesFrom = (integrations: { readonly entries: () => readonl
 export interface ScoreSources {
   readonly list: () => ScoreSource[]
   readonly override: (sources: ScoreSource[] | undefined) => void
-  /** What a lookup waits on before it reads `list`: the pre-install's try of a provider's packet, when one is in hand. Nothing to wait for in a build whose install has not published it. */
-  readonly joined: Joined
 }
 
 /** `names` is how the build's list is read, once the install that holds it exists. */
-export function createScoreSources (integrations: () => { readonly entries: () => readonly IntegrationEntry[] } | undefined, names: () => ListedNames | undefined = () => undefined, joined: () => Joined | undefined = () => undefined): ScoreSources {
+export function createScoreSources (integrations: () => { readonly entries: () => readonly IntegrationEntry[] } | undefined, names: () => ListedNames | undefined = () => undefined): ScoreSources {
   let overridden: ScoreSource[] | undefined
-  return { list: () => overridden ?? scoreSourcesFrom(integrations(), names()), override: (sources) => { overridden = sources }, joined: async () => { await joined()?.() } }
+  return { list: () => overridden ?? scoreSourcesFrom(integrations(), names()), override: (sources) => { overridden = sources } }
 }

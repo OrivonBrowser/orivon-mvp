@@ -122,10 +122,10 @@ describe('adding the sites a build lists', () => {
   })
 
   it('tries a site again at every start while the source it reads does not answer, never counting those tries, and says so in its report', async () => {
-    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'feed-unreadable', words: 'This catalogue did not answer with a feed Orivon can read.' }] }
     const { base, requests, problems, record } = setup(silent)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
-    for (const _ of [1, 2, 3, 4]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-silent' }])
+    for (const _ of [1, 2, 3, 4]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-feed-unreadable' }])
     expect(requests).toHaveLength(4)
     expect(record.triesOf(ORIGIN)).toBe(0)
     expect(record.mayTry(ORIGIN)).toBe(true)
@@ -134,8 +134,8 @@ describe('adding the sites a build lists', () => {
   })
 
   it('still allows a third counted try after two wrong answers and one silent start, and stops after the third wrong answer', async () => {
-    const wrong: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-malformed', words: 'Not in the format.' }] }
-    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const wrong: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'feed-unreadable', words: 'This catalogue did not answer with a feed Orivon can read.' }] }
     const { base, requests, problems, record, answer } = setup(wrong)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
     await preinstaller.run()
@@ -145,7 +145,7 @@ describe('adding the sites a build lists', () => {
     expect(record.triesOf(ORIGIN)).toBe(2)
     expect(record.mayTry(ORIGIN)).toBe(true)
     answer.result = wrong
-    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-malformed' }])
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-module-hash' }])
     expect(record.triesOf(ORIGIN)).toBe(3)
     expect(await preinstaller.run()).toEqual([])
     expect(requests).toHaveLength(4)
@@ -158,7 +158,7 @@ describe('adding the sites a build lists', () => {
   })
 
   it('counts the starts a crash cut short even when the try before them got no answer', async () => {
-    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'feed-unreadable', words: 'This catalogue did not answer with a feed Orivon can read.' }] }
     const { base, record } = setup(silent)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
     await preinstaller.run()
@@ -168,7 +168,7 @@ describe('adding the sites a build lists', () => {
   })
 
   it('counts a refusal as a wrong answer when any of its reasons is one, so only a site every reason of which is silence is tried for free', async () => {
-    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }, { code: 'provider-malformed', words: 'Not in the format.' }] }
+    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'feed-unreadable', words: 'This catalogue did not answer with a feed Orivon can read.' }, { code: 'module-hash', words: 'Not this file.' }] }
     const { base, record } = setup(mixed)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
     await preinstaller.run()

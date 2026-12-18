@@ -478,7 +478,7 @@ browser runs serves.
 - **A program Orivon starts.** Anything a spawned process dials is that process's own business.
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles
   integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
-  (`entry.ts`, `loader/electron/fetch.ts`). The checks an install makes of a provider or a feed use the score provider client's fetch,
+  (`entry.ts`, `loader/electron/fetch.ts`). The check an install makes of a feed uses the score provider client's fetch,
   the lookup about no origin of its row. So do the catalogue feeds (`main/integrations/catalogue-feeds.ts`, started by
   `catalogue-subsystem.ts`): a feed is fetched only as `ipfs://<cid>`, by the verifier, a while after start and when a
   catalogue row changes, and never when a need arises.

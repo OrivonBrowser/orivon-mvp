@@ -11,7 +11,6 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { refusedProviderNames } from '../support/packet-answers.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { shellWindowCount, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
@@ -180,11 +179,7 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
     const owner = owners[name]
     return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
   }
-  const fixtures = {
-    // The name each built packet reads its Web3 Score provider at is held with no records, so the check of that provider is refused at once (`refusedProviderNames` says why); a name the spec gives is its own.
-    ...await refusedProviderNames(env, '.'),
-    ...Object.fromEntries(Object.entries(names).map(([name, to]) => [name, ownedBy(name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)])))]))
-  }
+  const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, ownedBy(name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)])))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER, ...args],

@@ -6,7 +6,6 @@
 // Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem (and librariesSubsystem, which sits above the loader).
 import type { Principal } from '../../broker/policy/principal.js'
 import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integration-install.js'
-import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { askCaller } from '../consent/ask-caller.js'
@@ -32,7 +31,6 @@ import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
-import { createJoined } from '../preinstalled/joining.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
 import type { PreinstallResult } from '../preinstalled/run.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
@@ -133,7 +131,7 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       // Where the capability kinds an integration declares are granted, under its principal, as a site's are.
       broker,
-      provider: { fetchJson: netFetchJson, isDevEthName },
+      provider: { fetchJson: netFetchJson },
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
@@ -225,10 +223,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    // A score lookup waits for one try of a packet that carries a Web3 Score provider while it is in hand, so a provider that joins as the lookup begins is counted (`../preinstalled/joining.ts`).
-    const trying = createHolds()
-    const scoreJoined = createJoined({ holds: trying, providers: async () => (await reading).providers })
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, trying, retriedInPass: async () => (await reading).providers })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()
@@ -274,7 +269,7 @@ export const integrationInstallSubsystem: Subsystem = {
     completeCarried((await reading).blocks, installDeps.packageNames, (line) => { console.log(line) })
     // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf(), scoreJoined })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf() })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

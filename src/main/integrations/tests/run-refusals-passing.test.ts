@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { inUpdate, isPassingRefusal, nodeNotStarted } from '../run-refusals.js'
 
 describe('the refusals that come and go', () => {
-  it.each(['node-not-started', 'node-not-stopped', 'provider-silent', 'feed-unreadable', 'bundle-unavailable', 'not-saved'])('%s is passing: it says nothing about what the site carries', (code) => {
+  it.each(['node-not-started', 'node-not-stopped', 'feed-unreadable', 'bundle-unavailable', 'not-saved'])('%s is passing: it says nothing about what the site carries', (code) => {
     expect(isPassingRefusal(code)).toBe(true)
   })
 

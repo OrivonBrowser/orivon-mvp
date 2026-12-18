@@ -322,7 +322,7 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
   const began = Date.now()
   try {
     const init = { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: clock.signal } as const
-    // A lookup about no website (an install's check of a score provider, a list's refresh) is made for no tab: the verifier is told so on the read, and the lookups its mount makes for it are no page's.
+    // A lookup about no website (an install's check of a catalogue's feed, a list's refresh) is made for no tab: the verifier is told so on the read, and the lookups its mount makes for it are no page's.
     // The front's question that decides a name nobody has decided yet comes before the read and carries no mark, so a first read's lookup is still counted; a retry while the decision stands is not.
     const forNoTab = origin === undefined ? { background: true as const } : {}
     // With no route and the whole browser on the tunnel, the default session is the tunnel's: a site set to off is asked about on the system's proxy.

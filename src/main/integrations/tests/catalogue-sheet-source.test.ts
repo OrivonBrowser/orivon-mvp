@@ -95,7 +95,7 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
   })
 
   it('tells the person why when the site cannot be added', async () => {
-    const install = async (): Promise<InstallRunResult> => ({ outcome: 'refused', refusals: [{ code: 'no-integrations', words: 'It offers nothing to add.' }, { code: 'provider-silent', words: 'It did not answer.' }] as never })
+    const install = async (): Promise<InstallRunResult> => ({ outcome: 'refused', refusals: [{ code: 'no-integrations', words: 'It offers nothing to add.' }, { code: 'feed-unreadable', words: 'It did not answer.' }] as never })
     const { source, refused } = build([candidate('btc-node.eth', 'Bitcoin node')], () => install)
     const [entry] = await source(request)
     await entry?.choose({ caller })

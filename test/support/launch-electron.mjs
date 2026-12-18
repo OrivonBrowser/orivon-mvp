@@ -23,7 +23,6 @@ import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitFo
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
 import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withIpfsNodeStandIn, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
-import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
@@ -313,11 +312,9 @@ export async function launchElectron ({
   // the machine's own, so what it shows does not depend on who runs it.
   if (env['ORIVON_TEST_IMPORT_HOME'] === undefined) env['ORIVON_TEST_IMPORT_HOME'] = join(userDataDir, 'no-browsers-home')
   let app
-  let stopAnswers
   try {
     // Inside the same try as the launch, so a throwing seed is cleaned up by the same catch rather than leaking the directory.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
-    stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
@@ -339,7 +336,6 @@ export async function launchElectron ({
     // teardown yet, so this is the only place responsible for the directory created above (C-12: found via one leftover
     // /tmp/orivon-test-* whose timestamp matched a launch that had failed).
     if (reuseProfile === undefined) await rmUserDataDir(userDataDir, 'launchElectron')
-    await stopAnswers?.()
     if (sandbox) {
       throw new Error(
         'Sandboxed launch (chromiumSandbox: true) failed before a CDP connection was established -- ' +
@@ -359,7 +355,6 @@ export async function launchElectron ({
   // same path, instead of the bare `app.close()` this file used to call
   // there (which never removed userDataDir on that path either).
   registerLaunchForTeardown(app, { userDataDir })
-  app.once('close', () => { void stopAnswers?.() })
   onLaunch?.(app)
 
   // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it

@@ -42,7 +42,7 @@ async function swarmNodeInReport (app: ElectronApplication, chrome: Page, descri
 }
 
 it('[app:swarm-node-sends-nothing] reports the Swarm node in the Swarm package\'s own section as counts and fixed words: no call counted and no transaction decided for a node nothing asked, and no address, key or amount in it', async () => {
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
+  const { app, chrome } = await launchShell()
   try {
     await runPhase('the report of a node nothing has asked', async (check) => {
       const { section, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
@@ -91,7 +91,7 @@ it('[app:swarm-node-port-is-closed-to-pages] gives a page no way to the node\'s 
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
       const idlePort = await freePort()
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)

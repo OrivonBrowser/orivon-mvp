@@ -490,7 +490,7 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   other outcome, a refusal, a cancel or a try the browser stopped in the middle of (left as `started`), is tried again at the next start. Only
   a try that ended in an answer about the site counts, up to three in all, after which the site is left: it was added, it was held, or it was
   refused for a lasting reason (its files, its declarations, a vector that failed). A refusal that comes and goes (a host that did not start, a
-  provider or a feed that did not answer, a download or a write that failed: the list is `PASSING` in `src/main/integrations/run-refusals.ts`,
+  feed that did not answer, a download or a write that failed: the list is `PASSING` in `src/main/integrations/run-refusals.ts`,
   by refusal code and never by site) and a cancel count for nothing, so a start offline never uses the tries up; a run of five starts the
   browser stopped in the middle of, with no answer between them, gives the site up as well. A record that cannot be read tries no site, and the
   file is kept as it is.
@@ -553,7 +553,6 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 
 | Type | What is checked before the question |
 |---|---|
-| Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, or the scheme of an address Orivon opens, with `%s` once and not in the host (the manifest's own rule) |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
