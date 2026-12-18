@@ -32,7 +32,7 @@ export async function openSwarmPage (app: ElectronApplication, chrome: Page): Pr
 const NODE_PAGE_URL = `https://${SWARM_PACKET.address}/${SWARM_NODE_ENTRY}`
 
 /**
- * The shell on the real network: no host-resolver rule blackholes names, which is what the node's lookups (the browser's resolver) need, and no fixture names are given,
+ * The shell on the real network: no host-resolver rule blackholes names, which is what the node's lookups (the browser's resolver) need, and nothing answers for the packages' providers,
  * so the build is an ordinary one. `ORIVON_SWARM_NODE_DIR` is handed on when the run names a build of the node that is not yet pinned.
  */
 export async function launchOnNetwork (options: Parameters<typeof launchElectron>[0] = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
@@ -40,7 +40,7 @@ export async function launchOnNetwork (options: Parameters<typeof launchElectron
   const app = await launchElectron({
     appPath: '.',
     ...options,
-    env: { ...(nodeDir === undefined ? {} : { ORIVON_SWARM_NODE_DIR: nodeDir }), ...options.env }
+    env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off', ...(nodeDir === undefined ? {} : { ORIVON_SWARM_NODE_DIR: nodeDir }), ...options.env }
   })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   const chrome = findChrome(app)

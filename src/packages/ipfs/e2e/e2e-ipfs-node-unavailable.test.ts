@@ -24,7 +24,7 @@ it('answers at once with an offer of the gateways, never blocking on the node', 
     const listing = withOnlyPackets({ [IPFS_PACKET.name]: [IPFS_DECLARATION_ID] })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ...REAL_IPFS_NODE, ...listing.env } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ...listing.env } })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
