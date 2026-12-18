@@ -260,6 +260,9 @@ it('refuses window.orivon to a MAIN-world content script, an injected web-access
 
       // ---- a //# sourceURL= comment on a STRING timer scheduled by extension code, naming the page or forging its eval origin, must refuse ----
       const sourceUrlView = await navigateToFixture(app, `${origin}/orivon-fixture/sourceurl`, 'orivon-fixture')
+      // The page's own setTimeout is the Node shim's, which compiles no string; the spoofed strings run on a same-origin frame's.
+      const shimTimer = await evaluateRetrying(sourceUrlView, () => document.documentElement.dataset.orivonSourceurlShimTimer)
+      check('the page\'s setTimeout refuses a string with ERR_INVALID_ARG_TYPE, compiling nothing', shimTimer === 'ERR_INVALID_ARG_TYPE', String(shimTimer))
       const sourceUrlSettled = await waitFor(async () => await evaluateRetrying(sourceUrlView, () => document.documentElement.dataset.orivonSourceurl) !== undefined)
       check('the sourceURL-spoofed string timer settles', sourceUrlSettled)
       const sourceUrlOutcome = await evaluateRetrying(sourceUrlView, () => document.documentElement.dataset.orivonSourceurl)
