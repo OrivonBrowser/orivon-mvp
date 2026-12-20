@@ -56,7 +56,7 @@ export interface StreamResults {
   /** The default high water marks, as they are, as set (and what a new stream takes) and as a bad value is refused. */
   readonly highWaterMark?: Outcome<{ bytes: number, objects: number, setBytes: number, newReadable: number, newObjectWritable: number, notANumber: Failure }>
   /** What `instanceof` says of the streams `zlib`, `Readable.from` and the functions above hand back, and that they work together. */
-  readonly instances?: Outcome<{ zlibStream: Record<string, boolean>, zstdStream: Record<string, boolean>, readableFrom: Record<string, boolean>, composed: Record<string, boolean>, pipedThroughZlib: string }>
+  readonly instances?: Outcome<{ zlibStream: Record<string, boolean>, brotliStream: Record<string, boolean>, zstdStream: Record<string, boolean>, readableFrom: Record<string, boolean>, composed: Record<string, boolean>, pipedThroughZlib: string }>
   readonly error?: string
 }
 
@@ -272,15 +272,18 @@ async function instances (): Promise<NonNullable<StreamResults['instances']>> {
     new stream.Writable({ write (chunk: Buffer, _encoding, callback) { piped.push(String(chunk)); callback() } })
   )
   const gzip = zlib.createGzip()
+  const brotli = zlib.createBrotliCompress()
   const zstd = zlib.createZstdCompress()
   const answers = {
     zlibStream: instanceOfEach(gzip),
+    brotliStream: instanceOfEach(brotli),
     zstdStream: instanceOfEach(zstd),
     readableFrom: instanceOfEach(stream.Readable.from(['a'])),
     composed: instanceOfEach(composeStreams(new stream.PassThrough(), new stream.PassThrough())),
     pipedThroughZlib: piped.join('')
   }
   gzip.destroy()
+  brotli.destroy()
   zstd.destroy()
   return answers
 }

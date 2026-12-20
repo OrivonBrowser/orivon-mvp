@@ -13,6 +13,9 @@ type Outcome<T> = T | { error: string }
 
 interface Shape { readonly name: string, readonly isDirent?: boolean, readonly file: boolean, readonly directory: boolean, readonly parentPath?: string }
 
+/** What a call that should have thrown threw, in the fields an app branches on; `threw: false` when it returned. */
+export type Raised = { threw: false } | { threw: true, name: string, code: string | undefined, message: string }
+
 export interface FsSurfaceResults {
   /** The folder of the app's files this run worked in. */
   readonly root?: string
@@ -53,10 +56,10 @@ export interface FsSurfaceResults {
   /** What `exists` calls back with for a file and for a path that is not there, and how many arguments it passes. */
   readonly exists?: Outcome<{ file: boolean, missing: boolean, argumentCount: number }>
   /** Orivon's: `link` checks its arguments and the files, then fails `EPERM` and makes no second name. */
-  readonly link?: Outcome<{ code: string, syscall: string, names: boolean, madeNothing: boolean, missingSource: string, taken: string }>
+  readonly link?: Outcome<{ code: string, syscall: string, names: boolean, madeNothing: boolean, missingSource: string, taken: string, badExistingPath: Raised, badNewPath: Raised }>
   /** `openAsBlob` of a file, with and without a `type`, and of a path that is not there. */
   readonly blob?: Outcome<{ isBlob: boolean, size: number, text: string, type: string, typed: string, missing: string }>
-  /** The keys of `fs.constants`, sorted, and some values. */
+  /** The keys of `fs.constants`, sorted, and the value of every key. */
   readonly constants?: Outcome<{ keys: string[], values: Record<string, number> }>
   readonly error?: string
 }
@@ -74,6 +77,17 @@ const byName = (a: { name: string }, b: { name: string }): number => (a.name < b
 
 async function attempt<T> (step: () => T | Promise<T>): Promise<Outcome<T>> {
   try { return await step() } catch (error) { return { error: String(error) } }
+}
+
+/** What `step` throws synchronously, as `threw: true` with its class, `code` and message; `threw: false` when it returns. */
+function raises (step: () => unknown): Raised {
+  try {
+    step()
+    return { threw: false }
+  } catch (error) {
+    const { name, code, message } = error as { name: string, code?: string, message: string }
+    return { threw: true, name, code, message }
+  }
 }
 
 /** The code `step` fails with, or `'no error'`. */
@@ -206,6 +220,8 @@ async function readvCase (): Promise<NonNullable<FsSurfaceResults['readv']>> {
 
 async function cpCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
   const asked: string[] = []
+  // The time the copy must keep is set here, so the case holds on its own.
+  await call((done) => { fs.utimes(at('tree/a.txt'), 1_500_000_000, new Date(1_600_000_000_000), done) })
   await call((done) => {
     fs.cp(at('tree'), at('copied'), {
       recursive: true,
@@ -263,7 +279,10 @@ async function linkCase (): Promise<NonNullable<FsSurfaceResults['link']>> {
     names: failed !== null && failed.message.includes(at('links/source.txt')) && failed.message.includes(at('links/second-name.txt')),
     madeNothing: !(await exists('links/second-name.txt')),
     missingSource: await failure(async () => { await call((done) => { fs.link(at('links/not-there.txt'), at('links/other.txt'), done) }) }),
-    taken: await failure(async () => { await call((done) => { fs.link(at('links/source.txt'), at('links/taken.txt'), done) }) })
+    taken: await failure(async () => { await call((done) => { fs.link(at('links/source.txt'), at('links/taken.txt'), done) }) }),
+    // A path that is not a string, a Buffer or a URL is refused at once, before any file is looked at.
+    badExistingPath: raises(() => { fs.link(5 as unknown as string, at('links/other.txt'), () => {}) }),
+    badNewPath: raises(() => { fs.link(at('links/source.txt'), 5 as unknown as string, () => {}) })
   }
 }
 
@@ -282,8 +301,8 @@ async function blobCase (): Promise<NonNullable<FsSurfaceResults['blob']>> {
 
 async function constantsCase (): Promise<NonNullable<FsSurfaceResults['constants']>> {
   const constants = fs.constants as unknown as Record<string, number>
-  const wanted = ['F_OK', 'R_OK', 'W_OK', 'X_OK', 'O_RDONLY', 'O_WRONLY', 'O_RDWR', 'O_CREAT', 'O_EXCL', 'O_TRUNC', 'O_APPEND', 'S_IFMT', 'S_IFREG', 'S_IFDIR', 'S_IFLNK', 'COPYFILE_EXCL']
-  return { keys: Object.keys(constants).sort(), values: Object.fromEntries(wanted.map((name) => [name, constants[name] as number])) }
+  const keys = Object.keys(constants).sort()
+  return { keys, values: Object.fromEntries(keys.map((name) => [name, constants[name] as number])) }
 }
 
 async function run (): Promise<FsSurfaceResults> {

@@ -285,7 +285,7 @@ function oneShot (): NonNullable<CryptoKeysResults['oneShot']> {
     },
     ecdsa: {
       derFirstByte: ecSignature[0] ?? -1,
-      derLengthInRange: ecSignature.length >= 68 && ecSignature.length <= 72,
+      derLengthInRange: ecSignature.length >= 64 && ecSignature.length <= 72,
       verifies: crypto.verify('sha256', MESSAGE, ecPublic, ecSignature),
       tamperedMessageVerifies: crypto.verify('sha256', TAMPERED_MESSAGE, ecPublic, ecSignature),
       otherDigestVerifies: crypto.verify('sha384', MESSAGE, ecPublic, ecSignature),

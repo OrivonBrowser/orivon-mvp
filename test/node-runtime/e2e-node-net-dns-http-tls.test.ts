@@ -145,6 +145,7 @@ it('[app:node-net-ip-blocklist-socketaddress] isIP, isIPv4 and isIPv6 refuse wha
     rules: [
       'Subnet: IPv6 2001:db8::/32',
       'Subnet: IPv4 172.16.0.0/12',
+      'Range: IPv6 fd00::10-fd00::20',
       'Range: IPv4 192.168.1.10-192.168.1.20',
       'Address: IPv6 ::1',
       'Address: IPv4 10.0.0.1'
@@ -159,6 +160,11 @@ it('[app:node-net-ip-blocklist-socketaddress] isIP, isIPv4 and isIPv6 refuse wha
       '192.168.1.21 (ipv4)': false,
       '172.16.5.5 (ipv4)': true,
       '172.32.0.1 (ipv4)': false,
+      'fd00::f (ipv6)': false,
+      'fd00::10 (ipv6)': true,
+      'fd00::18 (ipv6)': true,
+      'fd00::20 (ipv6)': true,
+      'fd00::21 (ipv6)': false,
       '::1 (ipv6)': true,
       '::2 (ipv6)': false,
       '2001:db8::5 (ipv6)': true,
@@ -217,7 +223,7 @@ it('[app:node-net-ip-blocklist-socketaddress] isIP, isIPv4 and isIPv6 refuse wha
   })
 })
 
-it('[app:node-dns-resolve4-browser-resolution] with no server set, dns.resolve4 and dns.promises.resolve4 answer a name through the browser\'s own name resolution, a name that does not exist fails ENOTFOUND worded queryA ENOTFOUND <host>, a Resolver starts with no server and checks setServers as Node\'s does, and the resolver\'s constants and result order are Node\'s', () => {
+it('[app:node-dns-resolve4-browser-resolution] with no server set, dns.resolve4, dns.resolve and dns.promises.resolve4 answer a name through the browser\'s own name resolution, a name that does not exist fails ENOTFOUND worded queryA ENOTFOUND <host>, a Resolver starts with no server and checks setServers as Node\'s does, and the resolver\'s constants and result order are Node\'s', () => {
   const page = results.dns as DnsResolveResults
   const detail = JSON.stringify(page)
   expect(page.error, detail).toBeUndefined()
@@ -227,7 +233,9 @@ it('[app:node-dns-resolve4-browser-resolution] with no server set, dns.resolve4 
     // The browser's answer has no time to live, so none is claimed.
     withTtl: [{ address: PUBLIC_ADDRESS, ttl: 0 }],
     resolveNoType: [PUBLIC_ADDRESS],
-    resolveA: [PUBLIC_ADDRESS]
+    resolveA: [PUBLIC_ADDRESS],
+    resolveCallback: [PUBLIC_ADDRESS],
+    resolveCallbackA: [PUBLIC_ADDRESS]
   })
   const missing = { name: 'Error', code: 'ENOTFOUND', syscall: 'queryA', hostname: MISSING, message: `queryA ENOTFOUND ${MISSING}` }
   expect(page.failures, detail).toEqual({
@@ -329,6 +337,8 @@ it('[app:node-tls-context-roots-and-ciphers] tls.createSecureContext returns a S
     bundled: { length: 146, frozen: true, sameAsRootCertificates: true },
     defaultLength: 146,
     extraLength: 0,
+    // Orivon's: a page cannot read the system's store, so the list is empty where Node's holds the system's roots.
+    systemLength: 0,
     errors: {
       unknownType: raised('TypeError', 'ERR_INVALID_ARG_VALUE', 'The argument \'type\' is invalid. Received \'nope\''),
       typeNotAString: raised('TypeError', 'ERR_INVALID_ARG_TYPE', 'The "type" argument must be of type string. Received type number (5)')

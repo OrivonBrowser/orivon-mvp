@@ -32,6 +32,11 @@ const MANIFEST: Manifest = {
 }
 /** The sentence the zlib entry compresses. */
 const TEXT = 'The quick brown fox jumps over the lazy dog, again and again and again: na\u00efve caf\u00e9, 5 \u20ac.'
+/** What Node 24.11.1's own zlib writes for TEXT, in base64. Node's callback form of Zstandard pledges no size, so its frame has no content size and is not the synchronous form's. */
+const NODE_BROTLI = 'G1sAUJwJdqyVgYuz8LB2obITV4KsELYj/fPpZKbbraBLkgotSmAZVvbmARcfIoUXKVKvARtwnvA6L7DIOu3vEGp0voloYY3hHuImbMPGMab6hct6IpQF'
+const NODE_ZSTD_CALLBACK = 'KLUv/QBYpQIAxARUaGUgcXVpY2sgYnJvd24gZm94IGp1bXBzIG92ZXIgdGhlIGxhenkgZG9nLCBhZ2FpbiBhbmQ6IG5hw692ZSBjYWbDqSwgNSDigqwuAQBWpEAB'
+const NODE_ZSTD = 'KLUv/SBcpQIAxARUaGUgcXVpY2sgYnJvd24gZm94IGp1bXBzIG92ZXIgdGhlIGxhenkgZG9nLCBhZ2FpbiBhbmQ6IG5hw692ZSBjYWbDqSwgNSDigqwuAQBWpEAB'
+const NODE_ZSTD_LEVEL_19 = 'KLUv/SRcpQIAxARUaGUgcXVpY2sgYnJvd24gZm94IGp1bXBzIG92ZXIgdGhlIGxhenkgZG9nLCBhZ2FpbiBhbmQ6IG5hw692ZSBjYWbDqSwgNSDigqwuAQBWpEABgbRUVQ=='
 
 let app: ElectronApplication | undefined
 let zlib: ZlibResults
@@ -74,11 +79,12 @@ const kindOf = (failure: { name: string, code?: string | undefined } | undefined
 
 it('[app:node-zlib-brotli-zstd-and-crc32] zlib compresses and decompresses with Brotli and Zstandard in the callback, synchronous and stream forms, writes Node\'s bytes and reads Node\'s, fails with Node\'s codes on bad input, and crc32 and zlib.constants answer as Node\'s', () => {
   expect(zlib.error, zlibDetail).toBeUndefined()
-  // A round trip that wrote the bytes Node's own zlib wrote for the same call, and read them back to the text.
-  const asNodeWrote = (made: unknown): object => ({ compressed: (made as { nodeMade?: string }).nodeMade, nodeMade: expect.any(String), restored: TEXT })
+  // A round trip that wrote the bytes Node's own zlib wrote for the same call, and read them back to the text. The page holds
+  // the Node-made bytes too, and the literal here is what it must hold, so editing the page's constant cannot make a pass.
+  const asNodeWrote = (payload: string): object => ({ compressed: payload, nodeMade: payload, restored: TEXT })
   // Brotli: the callback and the synchronous form write the bytes Node writes and read them back, and a payload Node wrote reads here.
-  expect(zlib.brotliCallback, zlibDetail).toEqual(asNodeWrote(zlib.brotliCallback))
-  expect(zlib.brotliSync, zlibDetail).toEqual(asNodeWrote(zlib.brotliSync))
+  expect(zlib.brotliCallback, zlibDetail).toEqual(asNodeWrote(NODE_BROTLI))
+  expect(zlib.brotliSync, zlibDetail).toEqual(asNodeWrote(NODE_BROTLI))
   expect(zlib.brotliNodeMade).toEqual({ sync: TEXT, callback: TEXT })
   expect(zlib.brotliStream).toEqual({ restored: TEXT, compressedBytes: 87 })
   expect(zlib.brotliErrors).toEqual({
@@ -89,9 +95,8 @@ it('[app:node-zlib-brotli-zstd-and-crc32] zlib compresses and decompresses with 
     badParameter: { name: 'Error', code: 'ERR_ZLIB_INITIALIZATION_FAILED', message: 'Initialization failed' }
   })
   // Zstandard: the callback form writes a frame with no content size, the synchronous form one with it, and both are Node's.
-  expect(zlib.zstdCallback, zlibDetail).toEqual(asNodeWrote(zlib.zstdCallback))
-  const zstd = zlib.zstdSync as { default?: unknown, level19?: unknown }
-  expect(zlib.zstdSync, zlibDetail).toEqual({ default: asNodeWrote(zstd.default), level19: asNodeWrote(zstd.level19) })
+  expect(zlib.zstdCallback, zlibDetail).toEqual(asNodeWrote(NODE_ZSTD_CALLBACK))
+  expect(zlib.zstdSync, zlibDetail).toEqual({ default: asNodeWrote(NODE_ZSTD), level19: asNodeWrote(NODE_ZSTD_LEVEL_19) })
   expect(zlib.zstdStream).toEqual({ restored: TEXT })
   expect(zlib.zstdErrors).toEqual({
     notZstd: { name: 'Error', code: 'ZSTD_error_prefix_unknown', errno: 10, message: 'Unknown frame descriptor' },
@@ -225,6 +230,7 @@ it('[app:node-stream-compose-checks-and-abort] stream.compose, duplexPair, the i
   const duplex = { Stream: true, Readable: true, Writable: true, Duplex: true, Transform: true }
   expect(stream.instances, streamDetail).toEqual({
     zlibStream: duplex,
+    brotliStream: duplex,
     zstdStream: duplex,
     readableFrom: { Stream: true, Readable: true, Writable: false, Duplex: false, Transform: false },
     composed: { ...duplex, Transform: false },

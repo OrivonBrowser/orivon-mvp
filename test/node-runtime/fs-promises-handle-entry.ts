@@ -52,8 +52,13 @@ async function put (name: string, content: string): Promise<void> {
   await fsp.writeFile(at(name), content)
 }
 
-async function descriptorCase (): Promise<NonNullable<FsPromisesHandleResults['descriptor']>> {
+/** The ten-byte file most cases read. Each case makes it for itself, so none depends on one that ran before it. */
+async function putTen (): Promise<void> {
   await put('data/ten.txt', 'abcdefghij')
+}
+
+async function descriptorCase (): Promise<NonNullable<FsPromisesHandleResults['descriptor']>> {
+  await putTen()
   const handle = await fsp.open(at('data/ten.txt'), 'r')
   const open = handle.fd
   await handle.close()
@@ -66,6 +71,7 @@ async function descriptorCase (): Promise<NonNullable<FsPromisesHandleResults['d
 }
 
 async function readvCase (): Promise<NonNullable<FsPromisesHandleResults['readv']>> {
+  await putTen()
   const handle = await fsp.open(at('data/ten.txt'), 'r')
   const read = async (lengths: number[], position?: number): Promise<ReadvResult> => {
     const buffers = lengths.map((length) => new Uint8Array(length))
@@ -104,6 +110,7 @@ async function streamCase (): Promise<NonNullable<FsPromisesHandleResults['strea
     for await (const chunk of stream) text += typeof chunk === 'string' ? chunk : decode(chunk as Uint8Array)
     return text
   }
+  await putTen()
   const handle = await fsp.open(at('data/ten.txt'), 'r')
   const stream = handle.createReadStream({ encoding: 'utf8' })
   const text = await collect(stream)
@@ -114,6 +121,7 @@ async function streamCase (): Promise<NonNullable<FsPromisesHandleResults['strea
 }
 
 async function webStreamCase (): Promise<NonNullable<FsPromisesHandleResults['webStream']>> {
+  await putTen()
   const handle = await fsp.open(at('data/ten.txt'), 'r')
   try {
     const stream = handle.readableWebStream()
@@ -133,6 +141,7 @@ async function webStreamCase (): Promise<NonNullable<FsPromisesHandleResults['we
 }
 
 async function timesCase (): Promise<NonNullable<FsPromisesHandleResults['times']>> {
+  await putTen()
   const handle = await fsp.open(at('data/ten.txt'), 'r+')
   try {
     await handle.utimes(1_500_000_000, new Date(1_600_000_000_000))

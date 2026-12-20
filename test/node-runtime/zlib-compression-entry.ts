@@ -188,7 +188,9 @@ function constants (): NonNullable<ZlibResults['constants']> {
 }
 
 async function run (): Promise<ZlibResults> {
-  // The synchronous forms of each family run before any callback form or stream has used its engine: the page compiles it at once.
+  // The synchronous forms of each family run first, on purpose: before any callback form or stream has loaded an engine, so
+  // that they pass only if the page compiles the engine at once. A host that does not refuses a synchronous call by name until
+  // an asynchronous one has loaded it, and running them later would hide that. Keep this order.
   return {
     brotliSync: await attempt(brotliSync),
     zstdSync: await attempt(zstdSync),

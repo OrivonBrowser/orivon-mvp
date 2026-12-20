@@ -1,6 +1,6 @@
 // Bundled against the shim by ./e2e-node-net-dns-http-tls.test.ts into the fixture app's page script: the parts of `tls` that
 // are values and need no connection. A `SecureContext` and the checks `createSecureContext` makes of its options, the root
-// certificates Node bundles and the four ways `getCACertificates` is asked, the cipher list, the default protocol versions,
+// certificates Node bundles and the four types `getCACertificates` is asked for, the cipher list, the default protocol versions,
 // `convertALPNProtocols` and the checks `setDefaultCACertificates` makes of what it is given. Node 24 gives the same answers
 // to every case.
 import * as tls from 'tls'
@@ -31,6 +31,7 @@ export interface TlsContextResults {
     bundled: { length: number, frozen: boolean, sameAsRootCertificates: boolean }
     defaultLength: number
     extraLength: number
+    systemLength: number
     errors: Record<string, Raised>
   }>
   /** `getCiphers()`: how many, the ends of the list, that it is in lower case and in order, and that each call gives a new array. */
@@ -115,6 +116,7 @@ function caCertificates (): NonNullable<TlsContextResults['caCertificates']> {
     bundled: { length: bundled.length, frozen: Object.isFrozen(bundled), sameAsRootCertificates: bundled.every((pem, index) => pem === tls.rootCertificates[index]) },
     defaultLength: tls.getCACertificates('default').length,
     extraLength: tls.getCACertificates('extra').length,
+    systemLength: tls.getCACertificates('system').length,
     errors: {
       unknownType: raises(() => caOf('nope')),
       typeNotAString: raises(() => caOf(5))

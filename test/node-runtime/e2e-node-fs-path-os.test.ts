@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { bundleForApp, serveApp } from './pinned-app.js'
-import type { FsSurfaceResults } from './fs-surface-entry.js'
+import type { FsSurfaceResults, Raised } from './fs-surface-entry.js'
 import type { FsPromisesHandleResults } from './fs-promises-handle-entry.js'
 import type { PathSurfaceResults } from './path-surface-entry.js'
 import type { OsSurfaceResults } from './os-surface-entry.js'
@@ -67,7 +67,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The names Node 24's `fs` exports on Linux: `lchmod` and `lchmodSync` are among them, with no function behind them there. */
+/** The names Node 24's `fs` exports on Linux: `lchmod` and `lchmodSync` are among them as keys, though Node on Linux leaves them undefined. */
 const NODE_FS_NAMES = `Dir Dirent FileReadStream FileWriteStream ReadStream Stats Utf8Stream WriteStream _toUnixTimestamp access
   accessSync appendFile appendFileSync chmod chmodSync chown chownSync close closeSync constants copyFile copyFileSync cp cpSync
   createReadStream createWriteStream exists existsSync fchmod fchmodSync fchown fchownSync fdatasync fdatasyncSync fstat fstatSync
@@ -78,13 +78,17 @@ const NODE_FS_NAMES = `Dir Dirent FileReadStream FileWriteStream ReadStream Stat
   truncateSync unlink unlinkSync unwatchFile utimes utimesSync watch watchFile write writeFile writeFileSync writeSync writev
   writevSync`.split(/\s+/)
 
-/** The keys of Node 24's `fs.constants` on Linux, sorted. */
-const NODE_FS_CONSTANT_KEYS = `COPYFILE_EXCL COPYFILE_FICLONE COPYFILE_FICLONE_FORCE F_OK O_APPEND O_CREAT O_DIRECT O_DIRECTORY
-  O_DSYNC O_EXCL O_NOATIME O_NOCTTY O_NOFOLLOW O_NONBLOCK O_RDONLY O_RDWR O_SYNC O_TRUNC O_WRONLY R_OK S_IFBLK S_IFCHR S_IFDIR
-  S_IFIFO S_IFLNK S_IFMT S_IFREG S_IFSOCK S_IRGRP S_IROTH S_IRUSR S_IRWXG S_IRWXO S_IRWXU S_IWGRP S_IWOTH S_IWUSR S_IXGRP S_IXOTH
-  S_IXUSR UV_DIRENT_BLOCK UV_DIRENT_CHAR UV_DIRENT_DIR UV_DIRENT_FIFO UV_DIRENT_FILE UV_DIRENT_LINK UV_DIRENT_SOCKET
-  UV_DIRENT_UNKNOWN UV_FS_COPYFILE_EXCL UV_FS_COPYFILE_FICLONE UV_FS_COPYFILE_FICLONE_FORCE UV_FS_O_FILEMAP UV_FS_SYMLINK_DIR
-  UV_FS_SYMLINK_JUNCTION W_OK X_OK`.split(/\s+/)
+/** Every key of Node 24's `fs.constants` on Linux, with its value. */
+const NODE_FS_CONSTANTS: Record<string, number> = {
+  COPYFILE_EXCL: 1, COPYFILE_FICLONE: 2, COPYFILE_FICLONE_FORCE: 4, F_OK: 0, O_APPEND: 1024, O_CREAT: 64, O_DIRECT: 16384,
+  O_DIRECTORY: 65536, O_DSYNC: 4096, O_EXCL: 128, O_NOATIME: 262144, O_NOCTTY: 256, O_NOFOLLOW: 131072, O_NONBLOCK: 2048,
+  O_RDONLY: 0, O_RDWR: 2, O_SYNC: 1052672, O_TRUNC: 512, O_WRONLY: 1, R_OK: 4, S_IFBLK: 24576, S_IFCHR: 8192, S_IFDIR: 16384,
+  S_IFIFO: 4096, S_IFLNK: 40960, S_IFMT: 61440, S_IFREG: 32768, S_IFSOCK: 49152, S_IRGRP: 32, S_IROTH: 4, S_IRUSR: 256,
+  S_IRWXG: 56, S_IRWXO: 7, S_IRWXU: 448, S_IWGRP: 16, S_IWOTH: 2, S_IWUSR: 128, S_IXGRP: 8, S_IXOTH: 1, S_IXUSR: 64,
+  UV_DIRENT_BLOCK: 7, UV_DIRENT_CHAR: 6, UV_DIRENT_DIR: 2, UV_DIRENT_FIFO: 4, UV_DIRENT_FILE: 1, UV_DIRENT_LINK: 3,
+  UV_DIRENT_SOCKET: 5, UV_DIRENT_UNKNOWN: 0, UV_FS_COPYFILE_EXCL: 1, UV_FS_COPYFILE_FICLONE: 2, UV_FS_COPYFILE_FICLONE_FORCE: 4,
+  UV_FS_O_FILEMAP: 0, UV_FS_SYMLINK_DIR: 1, UV_FS_SYMLINK_JUNCTION: 2, W_OK: 2, X_OK: 1
+}
 
 const rootOf = (results: { root?: string }): string => {
   expect(results.root, detail).toMatch(/^run-/)
@@ -134,16 +138,20 @@ it('[app:node-fs-stats-glob-readv-and-cp-answer-as-node-does] fs has every name 
   })
   expect(fsResults.truncate).toEqual({ shorter: 'abcd', longer: [97, 98, 99, 100, 0, 0], none: 0, missing: 'ENOENT' })
   expect(fsResults.exists).toEqual({ file: true, missing: false, argumentCount: 1 })
-  // Orivon's: Node makes the second name, and the volume here has no hard links.
-  expect(fsResults.link).toEqual({ code: 'EPERM', syscall: 'link', names: true, madeNothing: true, missingSource: 'ENOENT', taken: 'EEXIST' })
-  expect(fsResults.blob).toEqual({ isBlob: true, size: 5, text: 'gamma', type: '', typed: 'text/plain', missing: 'ERR_INVALID_ARG_VALUE' })
-  expect(fsResults.constants).toEqual({
-    keys: NODE_FS_CONSTANT_KEYS,
-    values: {
-      F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1, O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024,
-      S_IFMT: 61440, S_IFREG: 32768, S_IFDIR: 16384, S_IFLNK: 40960, COPYFILE_EXCL: 1
-    }
+  // Orivon's: Node makes the second name, and the volume here has no hard links. Node refuses an argument that is no path before it looks at a file.
+  const notAPath = (name: string): Raised => ({ threw: true, name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: `The "${name}" argument must be of type string or an instance of Buffer or URL. Received type number (5)` })
+  expect(fsResults.link).toEqual({
+    code: 'EPERM',
+    syscall: 'link',
+    names: true,
+    madeNothing: true,
+    missingSource: 'ENOENT',
+    taken: 'EEXIST',
+    badExistingPath: notAPath('existingPath'),
+    badNewPath: notAPath('newPath')
   })
+  expect(fsResults.blob).toEqual({ isBlob: true, size: 5, text: 'gamma', type: '', typed: 'text/plain', missing: 'ERR_INVALID_ARG_VALUE' })
+  expect(fsResults.constants).toEqual({ keys: Object.keys(NODE_FS_CONSTANTS).sort(), values: NODE_FS_CONSTANTS })
 })
 
 it('[app:node-fs-promises-filehandle-readv-readlines-and-streams] a FileHandle from fs.promises.open has readv, readLines, createReadStream, readableWebStream, utimes and stat, its fd is -1 once closed, and fs.promises.opendir with recursive yields fs.Dirents of a nested tree', () => {

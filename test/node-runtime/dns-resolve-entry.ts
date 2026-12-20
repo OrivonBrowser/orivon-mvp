@@ -15,13 +15,15 @@ export type Raised = { threw: false } | { threw: true, name: string, code: strin
 export interface Failure { name: string, code: string | undefined, syscall: string | undefined, hostname: string | undefined, message: string }
 
 export interface DnsResolveResults {
-  /** `resolve4` of the host the browser resolves, in each form that reaches it. */
+  /** `resolve4` and `resolve` of the host the browser resolves, in each form that reaches it. */
   readonly resolved?: Outcome<{
     callback: string[]
     promise: string[]
     withTtl: Array<{ address: string, ttl: number }>
     resolveNoType: string[]
     resolveA: string[]
+    resolveCallback: string[]
+    resolveCallbackA: string[]
   }>
   /** What fails: a host that does not exist (both forms), and a host with no IPv6 address asked for one. */
   readonly failures?: Outcome<{ missingCallback: Failure | null, missingPromise: Failure | null, noAddressOfFamily: Failure | null }>
@@ -82,6 +84,14 @@ async function viaCallback (name: string): Promise<string[]> {
   })
 }
 
+/** `dns.resolve` with a callback: with no record type, and with `'A'`. */
+async function resolveViaCallback (name: string, rrtype?: 'A'): Promise<string[]> {
+  return await new Promise((resolve, reject) => {
+    const done = (error: Error | null, addresses: string[]): void => { if (error !== null) reject(error); else resolve(addresses) }
+    if (rrtype === undefined) dns.resolve(name, done); else dns.resolve(name, rrtype, done)
+  })
+}
+
 async function viaCallbackFailure (name: string): Promise<Failure | null> {
   return await new Promise((resolve) => {
     dns.resolve4(name, (error) => { resolve(error === null ? null : failureOf(error)) })
@@ -95,7 +105,9 @@ async function resolved (): Promise<NonNullable<DnsResolveResults['resolved']>> 
     promise: await dns.promises.resolve4(name),
     withTtl: await dns.promises.resolve4(name, { ttl: true }),
     resolveNoType: await dns.promises.resolve(name),
-    resolveA: await dns.promises.resolve(name, 'A')
+    resolveA: await dns.promises.resolve(name, 'A'),
+    resolveCallback: await resolveViaCallback(name),
+    resolveCallbackA: await resolveViaCallback(name, 'A')
   }
 }
 

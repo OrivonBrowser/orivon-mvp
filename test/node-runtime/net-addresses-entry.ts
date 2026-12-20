@@ -75,6 +75,7 @@ const PROBES: ReadonlyArray<readonly [string, 'ipv4' | 'ipv6']> = [
   ['10.0.0.1', 'ipv4'], ['10.0.0.2', 'ipv4'],
   ['192.168.1.9', 'ipv4'], ['192.168.1.10', 'ipv4'], ['192.168.1.15', 'ipv4'], ['192.168.1.20', 'ipv4'], ['192.168.1.21', 'ipv4'],
   ['172.16.5.5', 'ipv4'], ['172.32.0.1', 'ipv4'],
+  ['fd00::f', 'ipv6'], ['fd00::10', 'ipv6'], ['fd00::18', 'ipv6'], ['fd00::20', 'ipv6'], ['fd00::21', 'ipv6'],
   ['::1', 'ipv6'], ['::2', 'ipv6'], ['2001:db8::5', 'ipv6'], ['2001:db9::5', 'ipv6'],
   ['::ffff:10.0.0.1', 'ipv4'], ['::ffff:10.0.0.1', 'ipv6'], ['10.0.0.1', 'ipv6']
 ]
@@ -84,6 +85,7 @@ function blockList (): NonNullable<NetAddressResults['blockList']> {
   list.addAddress('10.0.0.1')
   list.addAddress('::1', 'ipv6')
   list.addRange('192.168.1.10', '192.168.1.20')
+  list.addRange('fd00::10', 'fd00::20', 'ipv6')
   list.addSubnet('172.16.0.0', 12)
   list.addSubnet('2001:db8::', 32, 'ipv6')
   return {
