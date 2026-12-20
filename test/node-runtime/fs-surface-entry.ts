@@ -1,0 +1,310 @@
+// Bundled against the shim by ./e2e-node-fs-path-os.test.ts into the fixture app's page script: the parts of `fs` a Node
+// program reaches for beyond reading and writing a file. The `Stats` and `Dirent` classes (and the bigint form of `stat`),
+// `utimes`, `glob` in its three forms, `readv`, `cp` and `cpSync` of a folder tree, `truncate`, `exists`, `link`,
+// `openAsBlob` and `fs.constants`, and the names `fs` exports. Node 24 gives the same answers to every case, except the
+// one marked as Orivon's: `link`, which Node would make. A run works in a folder of its own, so one repeated after a reload
+// does not meet the files of the one before.
+
+import * as fs from 'fs'
+import * as path from 'path'
+
+/** What a step answered, or why it threw: `String(error)` carries the error's name and message. */
+type Outcome<T> = T | { error: string }
+
+interface Shape { readonly name: string, readonly isDirent?: boolean, readonly file: boolean, readonly directory: boolean, readonly parentPath?: string }
+
+export interface FsSurfaceResults {
+  /** The folder of the app's files this run worked in. */
+  readonly root?: string
+  /** The names `fs` has, sorted, and which of them are not functions. */
+  readonly names?: Outcome<{ names: string[], notFunctions: string[] }>
+  /** `stat` and `readdir` with file types: the classes of what they answer, and the bigint form of `stat`. */
+  readonly classes?: Outcome<{
+    classTypes: string[]
+    stats: { isStats: boolean, className: string, size: number, file: boolean, directory: boolean, link: boolean, mtimeIsDate: boolean }
+    bigint: { isStats: boolean, className: string, sizeType: string, size: string, mtimeMsType: string, mtimeNsType: string, msIsNanosecondsOverAMillion: boolean, file: boolean }
+    dirents: Shape[]
+  }>
+  /** `utimes` with a number of seconds and a `Date`, what `stat` answers after it, and a path that is not there. */
+  readonly utimes?: Outcome<{ atimeMs: number, mtimeMs: number, mtime: string, missing: string }>
+  /** `glob` with a pattern, a list of patterns, `exclude` and `withFileTypes`, in the callback, synchronous and promise forms. */
+  readonly glob?: Outcome<{
+    pattern: string[]
+    patterns: string[]
+    excluded: string[]
+    entries: Shape[]
+    callback: string[]
+    promise: string[]
+  }>
+  /** `readv` at the cursor, again at the cursor, at a position, and past the end. */
+  readonly readv?: Outcome<{
+    atCursor: ReadvResult
+    continued: ReadvResult
+    positional: ReadvResult
+    afterPositional: ReadvResult
+  }>
+  /** `cp` with `filter` and `preserveTimestamps` and `cpSync`: what each made, and what `filter` was asked about. */
+  readonly cp?: Outcome<{
+    filtered: { tree: string[], asked: string[], preservedMtimeMs: number }
+    synchronous: { tree: string[], text: string, freshTime: boolean }
+  }>
+  /** `truncate` shorter, longer and with no length, and a file that is not there. */
+  readonly truncate?: Outcome<{ shorter: string, longer: number[], none: number, missing: string }>
+  /** What `exists` calls back with for a file and for a path that is not there, and how many arguments it passes. */
+  readonly exists?: Outcome<{ file: boolean, missing: boolean, argumentCount: number }>
+  /** Orivon's: `link` checks its arguments and the files, then fails `EPERM` and makes no second name. */
+  readonly link?: Outcome<{ code: string, syscall: string, names: boolean, madeNothing: boolean, missingSource: string, taken: string }>
+  /** `openAsBlob` of a file, with and without a `type`, and of a path that is not there. */
+  readonly blob?: Outcome<{ isBlob: boolean, size: number, text: string, type: string, typed: string, missing: string }>
+  /** The keys of `fs.constants`, sorted, and some values. */
+  readonly constants?: Outcome<{ keys: string[], values: Record<string, number> }>
+  readonly error?: string
+}
+
+interface ReadvResult { readonly bytesRead: number, readonly texts: string[], readonly sameBuffers: boolean }
+
+/** The folder of this run, and a path in it. */
+let root = ''
+const at = (name: string): string => `${root}/${name}`
+
+type Done<T> = (error: NodeJS.ErrnoException | null, value?: T) => void
+const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+const codeOf = (error: unknown): string => (error as { code?: string }).code ?? String(error)
+const byName = (a: { name: string }, b: { name: string }): number => (a.name < b.name ? -1 : 1)
+
+async function attempt<T> (step: () => T | Promise<T>): Promise<Outcome<T>> {
+  try { return await step() } catch (error) { return { error: String(error) } }
+}
+
+/** The code `step` fails with, or `'no error'`. */
+async function failure (step: () => unknown): Promise<string> {
+  try { await step(); return 'no error' } catch (error) { return codeOf(error) }
+}
+
+/** A callback-style call as a promise: `start` is given the callback to pass. */
+async function call<T = void> (start: (done: Done<T>) => void): Promise<T> {
+  return await new Promise<T>((resolve, reject) => { start((error, value) => { if (error === null) resolve(value as T); else reject(error) }) })
+}
+
+async function put (name: string, content: string): Promise<void> {
+  await fs.promises.mkdir(path.dirname(at(name)), { recursive: true })
+  await fs.promises.writeFile(at(name), content)
+}
+
+/** The tree most cases read: two files, a folder with a file, a folder inside it with one, a second file there, and an empty folder. */
+async function makeTree (): Promise<void> {
+  await put('tree/a.txt', 'alpha')
+  await put('tree/b.md', 'beta')
+  await put('tree/sub/c.txt', 'gamma')
+  await put('tree/sub/deeper/d.txt', 'delta')
+  await put('tree/sub/e.md', 'epsilon')
+  await fs.promises.mkdir(at('tree/empty'), { recursive: true })
+}
+
+const shapeOf = (entry: fs.Dirent): Shape => ({ name: entry.name, file: entry.isFile(), directory: entry.isDirectory() })
+
+/** Every path under `folder`, relative to it, folders with a trailing slash, sorted. */
+async function walk (folder: string, prefix = ''): Promise<string[]> {
+  const found: string[] = []
+  for (const entry of await fs.promises.readdir(folder, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      found.push(`${prefix}${entry.name}/`)
+      found.push(...await walk(`${folder}/${entry.name}`, `${prefix}${entry.name}/`))
+    } else found.push(`${prefix}${entry.name}`)
+  }
+  return found.sort()
+}
+
+async function namesCase (): Promise<NonNullable<FsSurfaceResults['names']>> {
+  const module = fs as unknown as Record<string, unknown>
+  const names = Object.keys(module).filter((name) => name !== 'default').sort()
+  return { names, notFunctions: names.filter((name) => typeof module[name] !== 'function') }
+}
+
+async function classesCase (): Promise<NonNullable<FsSurfaceResults['classes']>> {
+  const file = at('tree/a.txt')
+  const stats = await call<fs.Stats>((done) => { fs.stat(file, done) })
+  const big = await call<fs.BigIntStats>((done) => { fs.stat(file, { bigint: true }, done) })
+  const dirents = await call<fs.Dirent[]>((done) => { fs.readdir(at('tree'), { withFileTypes: true }, done) })
+  return {
+    classTypes: [typeof fs.Stats, typeof fs.Dirent],
+    stats: {
+      isStats: stats instanceof fs.Stats,
+      className: stats.constructor.name,
+      size: stats.size,
+      file: stats.isFile(),
+      directory: stats.isDirectory(),
+      link: stats.isSymbolicLink(),
+      mtimeIsDate: stats.mtime instanceof Date
+    },
+    bigint: {
+      isStats: (big as unknown) instanceof fs.Stats,
+      className: big.constructor.name,
+      sizeType: typeof big.size,
+      size: String(big.size),
+      mtimeMsType: typeof big.mtimeMs,
+      mtimeNsType: typeof big.mtimeNs,
+      msIsNanosecondsOverAMillion: big.mtimeNs / 1_000_000n === big.mtimeMs,
+      file: big.isFile()
+    },
+    dirents: dirents.map((entry) => ({ ...shapeOf(entry), isDirent: entry instanceof fs.Dirent, parentPath: entry.parentPath })).sort(byName)
+  }
+}
+
+async function utimesCase (): Promise<NonNullable<FsSurfaceResults['utimes']>> {
+  const file = at('tree/a.txt')
+  // Seconds for the access time, a Date for the modification time.
+  await call((done) => { fs.utimes(file, 1_500_000_000, new Date(1_600_000_000_000), done) })
+  const stats = await call<fs.Stats>((done) => { fs.stat(file, done) })
+  return {
+    atimeMs: stats.atimeMs,
+    mtimeMs: stats.mtimeMs,
+    mtime: stats.mtime.toISOString(),
+    missing: await failure(async () => { await call((done) => { fs.utimes(at('tree/not-there.txt'), 1, 1, done) }) })
+  }
+}
+
+async function globCase (): Promise<NonNullable<FsSurfaceResults['glob']>> {
+  const cwd = at('tree')
+  const pathsOf = (matches: readonly string[]): string[] => [...matches].sort()
+  const collected: string[] = []
+  for await (const match of fs.promises.glob('**/*.txt', { cwd })) collected.push(match)
+  return {
+    pattern: pathsOf(fs.globSync('**/*.txt', { cwd })),
+    patterns: pathsOf(fs.globSync(['*.md', 'sub/*.md'], { cwd })),
+    // The function is told each entry's path, and a folder it leaves out is not walked.
+    excluded: pathsOf(fs.globSync('**/*.txt', { cwd, exclude: (name) => String(name).startsWith('sub') })),
+    entries: fs.globSync('sub/*', { cwd, withFileTypes: true }).map(shapeOf).sort(byName),
+    callback: pathsOf(await call<string[]>((done) => { fs.glob('**/*.txt', { cwd }, done) })),
+    promise: pathsOf(collected)
+  }
+}
+
+async function readvCase (): Promise<NonNullable<FsSurfaceResults['readv']>> {
+  await put('data/ten.txt', 'abcdefghij')
+  const fd = await call<number>((done) => { fs.open(at('data/ten.txt'), 'r', done) })
+  const read = async (lengths: number[], position?: number): Promise<ReadvResult> => {
+    const buffers = lengths.map((length) => new Uint8Array(length))
+    return await new Promise((resolve, reject) => {
+      const done = (error: Error | null, bytesRead: number, returned: readonly NodeJS.ArrayBufferView[]): void => {
+        if (error !== null) reject(error)
+        else resolve({ bytesRead, texts: buffers.map((view) => decode(view).replaceAll('\0', '.')), sameBuffers: returned === buffers })
+      }
+      if (position === undefined) fs.readv(fd, buffers, done); else fs.readv(fd, buffers, position, done)
+    })
+  }
+  try {
+    const atCursor = await read([3, 4])
+    // The cursor moved to 7: 'hij' is what is left, and the views take it in order. A read at a position leaves the cursor there.
+    const continued = await read([2, 5])
+    const positional = await read([2, 2], 1)
+    return { atCursor, continued, positional, afterPositional: await read([1]) }
+  } finally {
+    await call((done) => { fs.close(fd, done) })
+  }
+}
+
+async function cpCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
+  const asked: string[] = []
+  await call((done) => {
+    fs.cp(at('tree'), at('copied'), {
+      recursive: true,
+      preserveTimestamps: true,
+      // The folders are asked about too, and a file the filter refuses is not copied.
+      filter: (source) => { asked.push(path.relative(at('tree'), source)); return !source.endsWith('.md') }
+    }, done)
+  })
+  const preserved = await call<fs.Stats>((done) => { fs.stat(at('copied/a.txt'), done) })
+  fs.cpSync(at('tree'), at('copied-sync'), { recursive: true })
+  const fresh = await call<fs.Stats>((done) => { fs.stat(at('copied-sync/a.txt'), done) })
+  return {
+    filtered: { tree: await walk(at('copied')), asked: asked.sort(), preservedMtimeMs: preserved.mtimeMs },
+    synchronous: {
+      tree: await walk(at('copied-sync')),
+      text: await fs.promises.readFile(at('copied-sync/sub/deeper/d.txt'), 'utf8'),
+      freshTime: fresh.mtimeMs !== 1_600_000_000_000
+    }
+  }
+}
+
+async function truncateCase (): Promise<NonNullable<FsSurfaceResults['truncate']>> {
+  const file = at('data/cut.bin')
+  await put('data/cut.bin', 'abcdefghij')
+  await call((done) => { fs.truncate(file, 4, done) })
+  const shorter = await fs.promises.readFile(file, 'utf8')
+  await call((done) => { fs.truncate(file, 6, done) })
+  const longer = [...await fs.promises.readFile(file)]
+  await call((done) => { fs.truncate(file, done) })
+  return {
+    shorter,
+    longer,
+    none: (await fs.promises.stat(file)).size,
+    missing: await failure(async () => { await call((done) => { fs.truncate(at('data/not-there.bin'), 1, done) }) })
+  }
+}
+
+async function existsCase (): Promise<NonNullable<FsSurfaceResults['exists']>> {
+  const answer = async (name: string): Promise<{ exists: boolean, argumentCount: number }> => await new Promise((resolve) => {
+    fs.exists(at(name), (...answered: [boolean]) => { resolve({ exists: answered[0], argumentCount: answered.length }) })
+  })
+  const file = await answer('tree/a.txt')
+  const missing = await answer('tree/not-there.txt')
+  return { file: file.exists, missing: missing.exists, argumentCount: file.argumentCount }
+}
+
+async function linkCase (): Promise<NonNullable<FsSurfaceResults['link']>> {
+  await put('links/source.txt', 'linked')
+  await put('links/taken.txt', 'in the way')
+  const failed = await call((done) => { fs.link(at('links/source.txt'), at('links/second-name.txt'), done) }).then(() => null, (error: NodeJS.ErrnoException) => error)
+  const exists = async (name: string): Promise<boolean> => await new Promise((resolve) => { fs.exists(at(name), resolve) })
+  return {
+    code: failed === null ? 'no error' : codeOf(failed),
+    syscall: failed?.syscall ?? '',
+    names: failed !== null && failed.message.includes(at('links/source.txt')) && failed.message.includes(at('links/second-name.txt')),
+    madeNothing: !(await exists('links/second-name.txt')),
+    missingSource: await failure(async () => { await call((done) => { fs.link(at('links/not-there.txt'), at('links/other.txt'), done) }) }),
+    taken: await failure(async () => { await call((done) => { fs.link(at('links/source.txt'), at('links/taken.txt'), done) }) })
+  }
+}
+
+async function blobCase (): Promise<NonNullable<FsSurfaceResults['blob']>> {
+  const blob = await fs.openAsBlob(at('tree/sub/c.txt'))
+  const typed = await fs.openAsBlob(at('tree/sub/c.txt'), { type: 'text/plain' })
+  return {
+    isBlob: blob instanceof Blob,
+    size: blob.size,
+    text: await blob.text(),
+    type: blob.type,
+    typed: typed.type,
+    missing: await failure(async () => await fs.openAsBlob(at('tree/not-there.txt')))
+  }
+}
+
+async function constantsCase (): Promise<NonNullable<FsSurfaceResults['constants']>> {
+  const constants = fs.constants as unknown as Record<string, number>
+  const wanted = ['F_OK', 'R_OK', 'W_OK', 'X_OK', 'O_RDONLY', 'O_WRONLY', 'O_RDWR', 'O_CREAT', 'O_EXCL', 'O_TRUNC', 'O_APPEND', 'S_IFMT', 'S_IFREG', 'S_IFDIR', 'S_IFLNK', 'COPYFILE_EXCL']
+  return { keys: Object.keys(constants).sort(), values: Object.fromEntries(wanted.map((name) => [name, constants[name] as number])) }
+}
+
+async function run (): Promise<FsSurfaceResults> {
+  root = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  await makeTree()
+  return {
+    root,
+    names: await attempt(namesCase),
+    classes: await attempt(classesCase),
+    utimes: await attempt(utimesCase),
+    glob: await attempt(globCase),
+    readv: await attempt(readvCase),
+    cp: await attempt(cpCase),
+    truncate: await attempt(truncateCase),
+    exists: await attempt(existsCase),
+    link: await attempt(linkCase),
+    blob: await attempt(blobCase),
+    constants: await attempt(constantsCase)
+  }
+}
+
+;(globalThis as unknown as { fsSurfaceE2e: { run: () => Promise<FsSurfaceResults> } }).fsSurfaceE2e = {
+  run: async () => { try { return await run() } catch (error) { return { error: String((error as Error)?.stack ?? error) } } }
+}
