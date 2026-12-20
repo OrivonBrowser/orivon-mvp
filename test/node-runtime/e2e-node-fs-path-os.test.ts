@@ -3,6 +3,12 @@
 // `createReadStream` and `readableWebStream`; `path.win32`, `matchesGlob`, `format` and its argument errors; and what `os`
 // says about the system. One launch runs every case; each module has its own test, so a failure names the row.
 //
+// Each category runs at an origin of its own, and `fs` at three. The broker gives every origin a budget of control calls (a
+// bucket of 200, refilled at 100 a second) and refuses a call past it with the code `limit`, "this origin is calling too
+// frequently". The `fs` cases make about 260 calls together, and a fast machine makes them faster than the bucket refills,
+// so no origin runs more than a part of them. A refusal is not always thrown: `readdir` with `withFileTypes` answers an entry
+// that is neither file nor folder when the `stat` of it is refused, so a listing of such entries means the budget is spent.
+//
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-fs-path-os.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -12,60 +18,75 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { bundleForApp, serveApp } from './pinned-app.js'
-import type { FsSurfaceResults, Raised } from './fs-surface-entry.js'
+import type { FsSurfaceParts, FsSurfaceResults, Raised } from './fs-surface-entry.js'
 import type { FsPromisesHandleResults } from './fs-promises-handle-entry.js'
 import type { PathSurfaceResults } from './path-surface-entry.js'
 import type { OsSurfaceResults } from './os-surface-entry.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
-const ORIGIN = 'https://node-fs-path-os-e2e.orivon.test'
-const MANIFEST: Manifest = {
-  orivonApiVersion: 0,
-  id: 'app.orivon.node-fs-path-os-e2e',
-  name: 'node fs, path and os e2e fixture',
-  version: '1.0.0',
-  entry: 'index.html',
-  assets: ['fs.js', 'fs-promises.js', 'path.js', 'os.js'],
-  capabilities: { fs: { quotaBytes: 262_144 } }
-}
-
-/** Each module's page script, the global it sets and the file it is served as. */
-const PAGES = [
-  { global: 'fsSurfaceE2e', entry: './fs-surface-entry.ts', file: '/fs.js' },
-  { global: 'fsPromisesHandleE2e', entry: './fs-promises-handle-entry.ts', file: '/fs-promises.js' },
-  { global: 'pathSurfaceE2e', entry: './path-surface-entry.ts', file: '/path.js' },
-  { global: 'osSurfaceE2e', entry: './os-surface-entry.ts', file: '/os.js' }
-] as const
-
 let app: ElectronApplication | undefined
+let treeResults: FsSurfaceResults
+let copyResults: FsSurfaceResults
+let restResults: FsSurfaceResults
 let fsResults: FsSurfaceResults
 let promisesResults: FsPromisesHandleResults
 let pathResults: PathSurfaceResults
 let osResults: OsSurfaceResults
 let detail = ''
 
+/** The bundled page script of an entry file next to this spec. */
+const bundled = async (entry: string): Promise<Uint8Array> => await bundleForApp(fileURLToPath(new URL(entry, import.meta.url)))
+
+/** `bundle` served as a fixture app of its own at `name`, and the page showing it once its `global` is set. */
+async function openFixture (name: string, global: string, bundle: Uint8Array): Promise<Awaited<ReturnType<typeof navigateToFixture>>> {
+  const origin = `https://node-${name}-e2e.orivon.test`
+  const title = `node ${name} fixture`
+  const manifest: Manifest = {
+    orivonApiVersion: 0,
+    id: `app.orivon.node-${name}-e2e`,
+    name: `node ${name} e2e fixture`,
+    version: '1.0.0',
+    entry: 'index.html',
+    assets: ['page.js'],
+    capabilities: { fs: { quotaBytes: 262_144 } }
+  }
+  const html = `<!doctype html><html><head><title>${title}</title><script src="/page.js"></script></head><body><h1>${title}</h1></body></html>`
+  const files = { '/index.html': new TextEncoder().encode(html), '/page.js': bundle }
+  const served = await serveApp(app as ElectronApplication, origin, manifest, 'fs', files)
+  expect(served, `the ${name} fixture is granted fs and registered for serving`).toEqual({ granted: true, registered: true })
+  const view = await navigateToFixture(app as ElectronApplication, `${origin}/`, title)
+  await waitForPageGlobal(view, global)
+  return view
+}
+
 beforeAll(async () => {
   app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-  const scripts = PAGES.map((page) => `<script src="${page.file}"></script>`).join('')
-  const html = `<!doctype html><html><head><title>node fs path os fixture</title>${scripts}</head><body><h1>node fs path os fixture</h1></body></html>`
-  const files: Record<string, Uint8Array> = { '/index.html': new TextEncoder().encode(html) }
-  for (const page of PAGES) files[page.file] = await bundleForApp(fileURLToPath(new URL(page.entry, import.meta.url)))
-  const served = await serveApp(app, ORIGIN, MANIFEST, 'fs', files)
-  expect(served, 'the fixture is granted fs and registered for serving').toEqual({ granted: true, registered: true })
-  const view = await navigateToFixture(app, `${ORIGIN}/`, 'node fs path os fixture')
-  for (const page of PAGES) await waitForPageGlobal(view, page.global)
   type Global = Record<string, { run: () => Promise<unknown> }>
-  fsResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Global).fsSurfaceE2e?.run(), 120_000)
+  // One bundle of the `fs` page script, served at three origins: each runs one part of its cases.
+  const fsBundle = await bundled('./fs-surface-entry.ts')
+  let view = await openFixture('fs-tree', 'fsSurfaceE2e', fsBundle)
+  treeResults = await evaluateRetrying(view, async () => await (globalThis as unknown as { fsSurfaceE2e?: FsSurfaceParts }).fsSurfaceE2e?.tree(), 120_000)
+  view = await openFixture('fs-copy', 'fsSurfaceE2e', fsBundle)
+  copyResults = await evaluateRetrying(view, async () => await (globalThis as unknown as { fsSurfaceE2e?: FsSurfaceParts }).fsSurfaceE2e?.copy(), 120_000)
+  view = await openFixture('fs-rest', 'fsSurfaceE2e', fsBundle)
+  restResults = await evaluateRetrying(view, async () => await (globalThis as unknown as { fsSurfaceE2e?: FsSurfaceParts }).fsSurfaceE2e?.rest(), 120_000)
+  view = await openFixture('fs-promises', 'fsPromisesHandleE2e', await bundled('./fs-promises-handle-entry.ts'))
   promisesResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Global).fsPromisesHandleE2e?.run(), 120_000)
+  view = await openFixture('path', 'pathSurfaceE2e', await bundled('./path-surface-entry.ts'))
   pathResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Global).pathSurfaceE2e?.run(), 120_000)
+  view = await openFixture('os', 'osSurfaceE2e', await bundled('./os-surface-entry.ts'))
   osResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Global).osSurfaceE2e?.run(), 120_000)
-  detail = JSON.stringify({ fs: fsResults, fsPromises: promisesResults, path: pathResults, os: osResults })
+  // Every case ran in one part but `cp`, whose two halves ran in two; the folder the listings name is the tree part's.
+  const failed = [treeResults, copyResults, restResults].map((part) => part.error).find((error) => error !== undefined)
+  fsResults = { ...restResults, ...copyResults, ...treeResults, cp: { ...copyResults.cp, ...restResults.cp }, ...(failed === undefined ? {} : { error: failed }) }
+  detail = JSON.stringify({ fsTree: treeResults, fsCopy: copyResults, fsRest: restResults, fsPromises: promisesResults, path: pathResults, os: osResults })
 }, 300_000)
 
+// Six app pages are open when the launch closes, so closing takes longer than the default hook time on a loaded runner.
 afterAll(async () => {
   if (app !== undefined) await closeElectronApp(app)
   expect(await assertNoElectronSurvivors()).toEqual([])
-})
+}, 60_000)
 
 /** The names Node 24's `fs` exports on Linux: `lchmod` and `lchmodSync` are among them as keys, though Node on Linux leaves them undefined. */
 const NODE_FS_NAMES = `Dir Dirent FileReadStream FileWriteStream ReadStream Stats Utf8Stream WriteStream _toUnixTimestamp access

@@ -4,6 +4,10 @@
 // `openAsBlob` and `fs.constants`, and the names `fs` exports. Node 24 gives the same answers to every case, except the
 // one marked as Orivon's: `link`, which Node would make. A run works in a folder of its own, so one repeated after a reload
 // does not meet the files of the one before.
+//
+// The cases are split into three parts, each run at an origin of its own: together they make more calls than one origin's
+// budget of control calls allows in a burst (the spec says why), so no part makes more than about 120. A part builds the
+// tree it reads, and a case that depends on the tree's state sets that state itself.
 
 import * as fs from 'fs'
 import * as path from 'path'
@@ -46,10 +50,10 @@ export interface FsSurfaceResults {
     positional: ReadvResult
     afterPositional: ReadvResult
   }>
-  /** `cp` with `filter` and `preserveTimestamps` and `cpSync`: what each made, and what `filter` was asked about. */
+  /** `cp` with `filter` and `preserveTimestamps` (`filtered`) and `cpSync` (`synchronous`): what each made, and what `filter` was asked about. Each half is answered by its own part. */
   readonly cp?: Outcome<{
-    filtered: { tree: string[], asked: string[], preservedMtimeMs: number }
-    synchronous: { tree: string[], text: string, freshTime: boolean }
+    filtered?: { tree: string[], asked: string[], preservedMtimeMs: number }
+    synchronous?: { tree: string[], text: string, freshTime: boolean }
   }>
   /** `truncate` shorter, longer and with no length, and a file that is not there. */
   readonly truncate?: Outcome<{ shorter: string, longer: number[], none: number, missing: string }>
@@ -218,7 +222,7 @@ async function readvCase (): Promise<NonNullable<FsSurfaceResults['readv']>> {
   }
 }
 
-async function cpCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
+async function copyCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
   const asked: string[] = []
   // The time the copy must keep is set here, so the case holds on its own.
   await call((done) => { fs.utimes(at('tree/a.txt'), 1_500_000_000, new Date(1_600_000_000_000), done) })
@@ -231,10 +235,15 @@ async function cpCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
     }, done)
   })
   const preserved = await call<fs.Stats>((done) => { fs.stat(at('copied/a.txt'), done) })
+  return { filtered: { tree: await walk(at('copied')), asked: asked.sort(), preservedMtimeMs: preserved.mtimeMs } }
+}
+
+async function copySyncCase (): Promise<NonNullable<FsSurfaceResults['cp']>> {
+  // The source has a time of its own, so a copy that does not ask for it can be told from one that kept it.
+  await call((done) => { fs.utimes(at('tree/a.txt'), 1_500_000_000, new Date(1_600_000_000_000), done) })
   fs.cpSync(at('tree'), at('copied-sync'), { recursive: true })
   const fresh = await call<fs.Stats>((done) => { fs.stat(at('copied-sync/a.txt'), done) })
   return {
-    filtered: { tree: await walk(at('copied')), asked: asked.sort(), preservedMtimeMs: preserved.mtimeMs },
     synchronous: {
       tree: await walk(at('copied-sync')),
       text: await fs.promises.readFile(at('copied-sync/sub/deeper/d.txt'), 'utf8'),
@@ -305,25 +314,51 @@ async function constantsCase (): Promise<NonNullable<FsSurfaceResults['constants
   return { keys, values: Object.fromEntries(keys.map((name) => [name, constants[name] as number])) }
 }
 
-async function run (): Promise<FsSurfaceResults> {
+/** A fresh folder for a run, and the tree the part reads. */
+async function begin (): Promise<void> {
   root = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   await makeTree()
+}
+
+/** The cases that read the tree and leave it as it was, but for the times `utimes` sets. */
+async function runTree (): Promise<FsSurfaceResults> {
+  await begin()
   return {
     root,
     names: await attempt(namesCase),
     classes: await attempt(classesCase),
     utimes: await attempt(utimesCase),
     glob: await attempt(globCase),
-    readv: await attempt(readvCase),
-    cp: await attempt(cpCase),
-    truncate: await attempt(truncateCase),
     exists: await attempt(existsCase),
-    link: await attempt(linkCase),
     blob: await attempt(blobCase),
     constants: await attempt(constantsCase)
   }
 }
 
-;(globalThis as unknown as { fsSurfaceE2e: { run: () => Promise<FsSurfaceResults> } }).fsSurfaceE2e = {
-  run: async () => { try { return await run() } catch (error) { return { error: String((error as Error)?.stack ?? error) } } }
+/** `cp` with `filter` and `preserveTimestamps`: the asynchronous copy of the tree, which is the most calls of any case. */
+async function runCopy (): Promise<FsSurfaceResults> {
+  await begin()
+  return { root, cp: await attempt(copyCase) }
 }
+
+/** `cpSync`, and the cases that work on files of their own. */
+async function runRest (): Promise<FsSurfaceResults> {
+  await begin()
+  return {
+    root,
+    cp: await attempt(copySyncCase),
+    readv: await attempt(readvCase),
+    truncate: await attempt(truncateCase),
+    link: await attempt(linkCase)
+  }
+}
+
+/** A part as the page offers it: what it answers, or the stack of what threw outside every step. */
+const offered = (part: () => Promise<FsSurfaceResults>) => async (): Promise<FsSurfaceResults> => {
+  try { return await part() } catch (error) { return { error: String((error as Error)?.stack ?? error) } }
+}
+
+/** The page global: one function for each part, which the spec runs at an origin of its own. */
+export interface FsSurfaceParts { readonly tree: () => Promise<FsSurfaceResults>, readonly copy: () => Promise<FsSurfaceResults>, readonly rest: () => Promise<FsSurfaceResults> }
+
+;(globalThis as unknown as { fsSurfaceE2e: FsSurfaceParts }).fsSurfaceE2e = { tree: offered(runTree), copy: offered(runCopy), rest: offered(runRest) }
