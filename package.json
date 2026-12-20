@@ -115,6 +115,9 @@
     "app-builder-lib": {
       "@electron/get": "^5.1.0"
     },
+    "@orivon/shim": {
+      "minimatch": "10.2.6"
+    },
     "tar": "^8.0.4",
     "ws": "$ws"
   }
