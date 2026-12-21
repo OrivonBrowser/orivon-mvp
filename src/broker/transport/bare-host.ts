@@ -11,7 +11,7 @@ import type { BareProcess, StopReason } from '../../main/bare/worker-host.js'
 
 /** What this module needs of the worker host: its three functions, replaceable in a test. */
 export interface MainBareFunctions {
-  readonly start: typeof startBareWorker
+  readonly start: (...args: [...Parameters<typeof startBareWorker>, signal?: AbortSignal]) => ReturnType<typeof startBareWorker>
   readonly paths: typeof bareWorkerPaths
   readonly stop: (origin: string, reason: StopReason) => Promise<void>
 }
@@ -39,8 +39,8 @@ function portOf (process: BareProcess): BareProcessPort {
 
 export function createMainBareHost (functions: MainBareFunctions = { start: startBareWorker, paths: bareWorkerPaths, stop: stopBareWorkers }): BareHost {
   return {
-    start: async (origin, entry, args, caller) => {
-      const started = await functions.start(origin, entry, args, caller)
+    start: async (origin, entry, args, caller, signal) => {
+      const started = await functions.start(origin, entry, args, caller, ...(signal === undefined ? [] : [signal]))
       return 'gate' in started ? started : portOf(started)
     },
     paths: async (origin, caller) => await functions.paths(origin, caller),

@@ -48,6 +48,15 @@ describe('createMainBareHost', () => {
     expect(fns.stop).toHaveBeenCalledWith('https://a.ipns.orivon', 'revoked')
   })
 
+  it('gives the host\'s start the caller\'s abandonment signal', async () => {
+    const fns = functions({ code: 'denied', gate: 'consent', message: 'off' })
+    const signal = new AbortController().signal
+
+    await createMainBareHost(fns).start('https://a.ipns.orivon', 'main.js', [], undefined, signal)
+
+    expect(fns.start).toHaveBeenCalledWith('https://a.ipns.orivon', 'main.js', [], undefined, signal)
+  })
+
   it('hands over the worker\'s pipes marked, so a reset ends each stream', async () => {
     const { process: started, fake } = hostProcess()
     const port = await createMainBareHost(functions(started)).start('https://a.ipns.orivon', 'main.js', [], undefined)

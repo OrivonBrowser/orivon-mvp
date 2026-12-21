@@ -70,7 +70,7 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const event = { senderFrame: null, sender: { mainFrame: null, session: undefined, reload: () => {}, isDestroyed: () => false } }
     const caller = { window: () => undefined, stillOn: () => true }
 
-    await expect(dispatchBare(broker, APP, UNROUTED as unknown as BareControlMethod, {}, event, undefined, caller))
+    await expect(dispatchBare(broker, APP, UNROUTED as unknown as BareControlMethod, {}, event, undefined, caller, new AbortController().signal))
       .rejects.toMatchObject({ code: 'internal' })
   })
 })

@@ -44,7 +44,8 @@ export interface BareProcessPort {
 
 /** The three functions of the worker host the broker calls. */
 export interface BareHost {
-  start (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined): Promise<BareProcessPort | BareRefusal>
+  /** `signal` fires when the caller has stopped waiting for the answer: a start that has not happened yet need not. */
+  start (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined, signal?: AbortSignal): Promise<BareProcessPort | BareRefusal>
   paths (origin: string, caller: BareCaller | undefined): Promise<BarePaths | BareRefusal>
   stop (origin: string, reason: BareStopReason): Promise<void>
 }
@@ -71,7 +72,7 @@ export interface FailableBareWorker extends Handle {
 /** `Broker['bare']`: the grant is the host's to check (its consent gate), so nothing here reads one except to file the handle under it. */
 export interface BrokerBareMethods {
   /** Starts `entry`, refusing with the gate's code and message, and answers the worker handle. */
-  run (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined): Promise<FailableBareWorker>
+  run (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined, signal?: AbortSignal): Promise<FailableBareWorker>
   paths (origin: string, caller: BareCaller | undefined): Promise<BarePaths>
   /** What `orivon://report` says of the handles: how many worker handles are open, and how many of those belong to a process that has already exited (the page has not drained its streams, so `closed` is still pending). */
   counts (): BareHandleCounts

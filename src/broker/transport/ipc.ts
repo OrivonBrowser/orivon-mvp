@@ -165,7 +165,7 @@ async function dispatch (
     case 'bare.close':
     case 'bare.kill':
     case 'bare.awaitExit':
-      return await dispatchBare(broker, origin, method, payload, event, transport, callerOf(event, windowForSender))
+      return await dispatchBare(broker, origin, method, payload, event, transport, callerOf(event, windowForSender), abandoned)
     default: {
       // Exhaustiveness check: if ControlMethod (ipc-validation.ts) ever
       // gains a member no case above names, `method` is not assignable to
