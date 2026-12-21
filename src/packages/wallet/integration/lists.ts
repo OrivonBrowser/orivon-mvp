@@ -36,6 +36,14 @@ export const WALLET_LISTS: readonly WalletList[] = [
 
 export const LIST_IDS: readonly string[] = WALLET_LISTS.map((list) => list.id)
 
+/** What a list answers to `describe` for the coin `coin`: the one path template it derives at (and the spelling of the coin's key, when it names one) for its own coin, and that it only shows addresses for any other. */
+export type ListDescription = { readonly kind: 'derivation', readonly pathTemplate: string, readonly format?: string } | { readonly kind: 'fixed' }
+
+/** The one table both the page of a list (`../lists/answers.ts`) and the packet's listing (`../main/index.ts`) read the description from, so what the first start pins a list under is what its page answers. */
+export const describeList = (list: WalletList, coin: unknown): ListDescription => coin === list.code
+  ? { kind: 'derivation', pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }
+  : { kind: 'fixed' }
+
 /** The folder the pages of the lists are in, and the one script they all load. */
 export const LISTS_FOLDER = 'lists'
 export const LISTS_SCRIPT_PATH = '/lists.js'

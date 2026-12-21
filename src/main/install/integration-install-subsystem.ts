@@ -233,8 +233,8 @@ export const integrationInstallSubsystem: Subsystem = {
       PENDING_RESOLVERS.set(pending)
       noteClosed(pending, toldClosed)
     }
-    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the same pre-install a start does for that one packet, with
-    // every check, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
+    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the pre-install for that one packet with
+    // every check an install makes, test hosts included, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
     const resolverRows: ResolverRows = {
       packets: () => PENDING_RESOLVERS.packets(),
       place: async (namespace, first) => {
@@ -242,7 +242,7 @@ export const integrationInstallSubsystem: Subsystem = {
         if (placed) await markPending()
         return placed
       },
-      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending, holds })
+      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls({ ...preinstallOf(sites), hostChecks: 'every' }), ended: markPending, holds })
     }
     await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
     const marked = markPending()

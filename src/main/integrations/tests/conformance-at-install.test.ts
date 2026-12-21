@@ -13,7 +13,7 @@ import type { SchemeFile } from '../../../standards/schemes/scheme.js'
 import { createDecoderRunner } from '../../standards/decoder-runner.js'
 import { runDecode } from '../../standards/decoder-host/run-decode.js'
 import { goodDecoder, importingDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
-import { checkProvides, checkStandard, withSiteStandards } from '../conformance-at-install.js'
+import { checkNode, checkProvides, checkStandard, withSiteStandards } from '../conformance-at-install.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
 import { checkItem } from '../item-checks.js'
 import { FUNCTIONS, HOLDER, OTHER, REGISTRY, SIGNATURES, describing, nodeOver, plain, resolverOf } from './name-call-world.js'
@@ -423,5 +423,55 @@ describe('withSiteStandards', () => {
     expect(withSiteStandards(official, [bare], ORIGIN)).toBe(official)
     const held = createStandardRegistry([withVectors('TRADE_0_1@a.site.example', A)]).asView()
     expect(withSiteStandards(held, [withVectors('TRADE_0_1@a.site.example', B)], ORIGIN)).toBe(held)
+  })
+})
+
+describe('what the checks of a declaration the build carries start', () => {
+  const carried = { describe: () => undefined }
+  const wasmSpec = (wasm: Uint8Array, over: Partial<Wasm> = {}): Wasm => ({ kind: 'wasm', file: 'decoder.wasm', sha256: sha(wasm), export: 'decode', vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }], ...over })
+
+  it('runs no decoder vector, and still holds the decoder\'s file to its hash and its limits', async () => {
+    const wasm = goodDecoder()
+    const wrongFacts = wasmSpec(wasm, { vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 9 kB' }] })
+    const file = bytesOf(tradeModule(wrongFacts))
+    const asked: string[] = []
+    const watching = { checkVectors: async () => { asked.push('host'); return { ok: false as const, reason: 'unavailable' as const, index: 0 } } }
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carried, decoders: watching }))).toMatchObject({ ok: true, conformance: undefined })
+    expect(asked).toEqual([])
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carried, decoders: undefined }))).toMatchObject({ ok: true, conformance: undefined })
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': goodDecoder('other') }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+    const bad = importingDecoder()
+    const limited = bytesOf(tradeModule(wasmSpec(bad)))
+    expect(await checkStandard(declare(limited), depsOver({ 'trade.json': limited, 'decoder.wasm': bad }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+  })
+
+  it('still refuses a module whose file is not the declared one', async () => {
+    const file = bytesOf(tradeModule())
+    expect(await checkStandard(declare(file, { hash: 'f'.repeat(64) }), depsOver({ 'trade.json': file }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'module-hash' } })
+  })
+
+  describe('a node', () => {
+    const watching = (): StandardModule => {
+      const module = streamModuleJson()
+      module.groups.watch = { words: 'Watch new blocks', risk: 2, section: 'read', learns: 'that you watch', privacy: 'the heights you see' }
+      module.functions.watchBlocks.group = 'watch'
+      module.profiles = { READONLY: ['read'], WATCH: ['read', 'watch'] }
+      return module as StandardModule
+    }
+    const component = (codes: string[]): Extract<Integration, { type: 'network-node' }> & { hosting: 'component' } => ({ type: 'network-node', id: 'node', name: 'Node', hosting: 'component', module: 'node.wasm', hash: 'a'.repeat(64), export: 'orivon:integration/provider', codes }) as never
+    const hosts: string[] = []
+    const startNode = async (): Promise<never> => { hosts.push('started'); throw new Error('no host is started for it') }
+
+    it('starts no host, reports no test, and still refuses the function a component cannot stream', async () => {
+      const registry = createStandardRegistry([watching()])
+      hosts.length = 0
+      expect(await checkNode(component(['BTC_NET_0_1_READONLY']) as never, depsOver({}, { registry, carried, startNode }))).toEqual({ report: undefined })
+      expect(await checkNode(component(['BTC_NET_0_1']) as never, depsOver({}, { registry, carried, startNode }))).toMatchObject({ refusal: { code: 'component-stream' } })
+      expect(hosts).toEqual([])
+    })
+
+    it('is as before for an install that is not carried: with no host to start it is refused as not tested', async () => {
+      expect(await checkNode(component(['BTC_NET_0_1_READONLY']) as never, depsOver({}, { registry: createStandardRegistry([watching()]) }))).toMatchObject({ refusal: { code: 'node-unchecked' } })
+    })
   })
 })

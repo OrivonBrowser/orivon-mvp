@@ -69,9 +69,17 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     expect(setters).toEqual(['src/main/preinstalled/start.ts'])
   })
 
+  it('hands the runner the way of a package the build carries (no test host) from one file only, the pre-install\'s start, never from a request\'s path', () => {
+    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/packages'].flatMap(sourcesUnder)
+    // A value set for the runner's `carriedByBuild`, or the question built: a parameter typed `CarriedByBuild` sets nothing.
+    const setters = files.filter((path) => /\bcarriedByBuild:(?!\s*CarriedByBuild\b)|\bcameWithBuildOf\(/.test(readFileSync(join(ROOT, path), 'utf8').replace(/export function cameWithBuildOf\b/, '')))
+    expect(setters).toEqual(['src/main/preinstalled/start.ts'])
+  })
+
   it('reads its test sites only where the compiled-in developer flag is set', () => {
     const text = readFileSync(join(ROOT, 'src/main/preinstalled/listed.ts'), 'utf8')
     expect(text).toContain('if (!SEAM_ENABLED) return compiled()')
     expect(text.indexOf("env['ORIVON_TEST_PREINSTALLED_SITES']")).toBeGreaterThan(text.indexOf('if (!SEAM_ENABLED) return compiled()'))
+    expect(text.indexOf("env['ORIVON_TEST_PACKET_CHECKS']")).toBeGreaterThan(text.indexOf('if (!SEAM_ENABLED) return compiled()'))
   })
 })

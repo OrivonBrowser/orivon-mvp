@@ -87,6 +87,8 @@ export interface DetailFacts {
   readonly budgets?: BudgetSettings
   /** The groups of a code an installed integration uses as the install question would offer them, and the change of one. Without it the page lists none and changes none. */
   readonly useGroups?: UseGroupSettings
+  /** Whether the build's own list pairs `origin` with a package it carries (`isListedOrigin`): its rows came with the browser, and their tests ran in the build's own tests, so no count is recorded for them. Absent, no row is told apart as one. */
+  readonly carried?: (origin: string) => boolean
   /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
   readonly updateHeldBack?: (origin: string) => string | undefined
   /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
@@ -242,9 +244,13 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
 
 const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 
-/** The line about the tests that ran at install: 'Verified implementation' only when the record earns it (`isVerifiedImplementation`). */
-export function verificationOf (grant: IntegrationGrant | undefined): DetailVerification {
+/** What the line says of a row that came with the browser and records no count: the build's own tests ran its vectors. */
+export const CAME_WITH_BROWSER_WORDS = 'Came with this browser'
+
+/** The line about the tests that ran at install: 'Verified implementation' only when the record earns it (`isVerifiedImplementation`). A row that came with the browser and records no count says so instead of 'Not checked'. */
+export function verificationOf (grant: IntegrationGrant | undefined, cameWithBrowser = false): DetailVerification {
   const run = grant?.conformance
+  if (run === undefined && cameWithBrowser) return { verified: false, words: CAME_WITH_BROWSER_WORDS }
   if (run === undefined || run.ran === 0) return { verified: false, words: 'Not checked' }
   if (isVerifiedImplementation(run)) return { verified: true, words: `Verified implementation · ${plural(run.passed, 'test')} passed at install` }
   if (run.failed.length > 0 || run.passed < run.ran) return { verified: false, words: `${String(run.passed)} of ${plural(run.ran, 'test')} passed at install` }
@@ -415,7 +421,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     ...(resolved.score === undefined ? {} : { score: resolved.score }),
     about: first.widget === undefined ? ABOUT[first.type] : WIDGET_ABOUT,
     provides,
-    ...(first.builtIn || codes.length === 0 ? {} : { verification: verificationOf(grant) }),
+    ...(first.builtIn || codes.length === 0 ? {} : { verification: verificationOf(grant, first.origin !== undefined && facts.carried?.(first.origin) === true) }),
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),

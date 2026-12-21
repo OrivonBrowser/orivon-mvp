@@ -481,9 +481,19 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the
-  files are verified against the root the plan read, and every check of an install still runs: the integration's tests, the refusals, an id
-  or a namespace already held, the size limits. The question is answered as drawn, as pressing Add to browser answers it, and the grant records
-  the publisher the build read. It adds with no sheet and no tab.
+  files are verified against the root the plan read, and every check of an install still runs except the test hosts of a package the build
+  carries (the next point): the refusals, an id or a namespace already held, the size limits. The question is answered as drawn, as pressing Add
+  to browser answers it, and the grant records the publisher the build read. It adds with no sheet and no tab.
+- **A package the build carries starts no test host.** Its files are still refused unless they hash to what the build embedded, and every check
+  that reads only the declaration, the files or the profile still runs: the plan's refusals, a standard's file, hash, validation and code, a decoder's
+  file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list, its
+  fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
+  component provides, a decoder's vectors, and the Crypto and Address list tests. The vectors are a fact about the build's own bytes, so the
+  build's tests run them (`test/integrations/e2e-packet-checks.test.ts`), and the listing of a package declares the description each of its Address
+  lists answers, which the record pins the list under. Such a record holds no count of tests, and the integration's page says it came with the browser.
+  Only the pre-install's runner is given this way (`carriedByBuild`, `src/main/integrations/carried-checks.ts`): a person's Add of the same package,
+  an update, a Try again on a resolver and a site a test hands in by folder make every check, test hosts included. A test build can ask for every
+  check at a first start (`ORIVON_TEST_PACKET_CHECKS=full`). The pass's log line says beside a try whether it was checked by the build.
 - **The profile writes each try down first** (`integrations/preinstalled-sites.json`, an entry `<origin> <outcome> <tries>`) and writes how it
   ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start; nor is a site whose
   outcome is `present`, which the profile already held in full (the person added it before this build listed it) and so counts as added. Any
@@ -507,7 +517,7 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   versions as any added copy does, one update question for the site. Remove removes it and it stays removed; "Add from a site..." adds it back
   from the network. No serving, trust, Settings or update code names these rows.
 - **What a first start leaves out.** It makes no offer to replace a provider of a code the person already has, does not turn on the AI
-  agents switch, adds none of the extensions a site carries, and runs no update. The first copy holds no content root in its pin, since it
+  agents switch, asks no Web3 Score provider how a node is rated (only the question shows it), adds none of the extensions a site carries, and runs no update. The first copy holds no content root in its pin, since it
   came from the build and not from a name; an update compares declarations and does not read it.
 - **No request can ask for it.** The files and the answer as drawn are given to the runner when the pre-install builds it, and are never a
   field of an install request: a page, an IPC message, the dev route and the install test hook cannot take that path.
@@ -560,7 +570,8 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Name resolver | The contracts it declares are vetted first (section Name resolution). A resolver that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, with no network and no grant, and the vectors of each names code it lists go through that host's channel, so a resolver whose page answers what the standard says to refuse is refused with the count of the tests it failed, the same as a node. A build that cannot start the host refuses the resolver rather than add it unchecked |
 | Payment | Every route it declares is one the browser's executors can carry out (a swap between a coin or a pinned token and a pinned token on Ethereum), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_1` as the standard says ('This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
 
-An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
+An integration that provides a code also runs the vectors of the module that defines it, through a host of its own. A package the build carries
+runs none of them at its first start, and its record holds no count (section Pre-installed sites). The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
 least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
 

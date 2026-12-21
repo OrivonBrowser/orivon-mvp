@@ -52,6 +52,8 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       approvedDevices: (principal) => integrationHid()?.approvedNames(principal) ?? [],
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),
+      // Read at each ask, as the install is published once the pages start: a package the build carries records no test count.
+      carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin),
       keptFiles: (origin, declaration) => ctx.integrations !== undefined && needsKeptFiles(ctx.integrations.keptHoldOf(origin), declaration),
       folderName: unpackedFolderName(ctx),
       skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
