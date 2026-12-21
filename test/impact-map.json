@@ -39,6 +39,7 @@
     { "prefix": "src/main", "run": ["@full"] },
     { "prefix": "src/main/appearance", "run": ["shell-pages", "window"] },
     { "prefix": "src/main/auth", "run": ["sites"] },
+    { "prefix": "src/main/bare", "run": ["@core"] },
     { "prefix": "src/main/browsing", "run": ["toolbar", "tabs", "sites"] },
     { "prefix": "src/main/bare", "run": [] },
     { "prefix": "src/main/children", "run": ["@core"] },
