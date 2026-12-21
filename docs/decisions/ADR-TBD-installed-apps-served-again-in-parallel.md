@@ -14,9 +14,11 @@ parsed pin is handed to the registration of its origin. One origin's failure end
 list. An origin an install serves after the list was read is left as the install made it.
 
 The files earlier pins left on disk are no longer removed inside the restore. They are removed as a task for the end of the start,
-once per run, one app at a time, each under that app's origin queue, and an app is skipped when its pin is no longer the
+once per run, one app at a time, each under that app's origin queue (all the queues are entered at once, so a held one delays no
+other app, and the task waits ten seconds at most for them). The task comes before the hashing of the installed apps' files. An app is skipped when its pin is no longer the
 one the restore served or this run still answers for a file its pin dropped. The restore says what it cost in one line
-(`[loader] N installed apps served again in X ms, at most W at a time`) and the prune in another (`[loader] superseded files of N apps removed in X ms`).
+(`[loader] N installed apps served again in X ms, at most W at a time`) and the prune, when it removed a file, in another
+(`[loader] F superseded files removed, N installed apps checked, in X ms`). An origin still not served after ten seconds is named in the log.
 
 ## Context
 
@@ -50,7 +52,7 @@ is exactly what the skip keeps.
 ## Consequences
 
 - The tail's last step shortens by about the number of apps over the width, until the shared parts (the main thread's own work) dominate.
-- A start that ends within three seconds of its end removes nothing; the next one does.
+- A run that ends before the task has reached an app leaves that app's superseded files; a later run that lasts longer removes them.
 - `LoaderStorage` gains `listPinned`, and `resolveBundleAtStart` takes the pin it is to check.
 - `whenMarked(name)` in the start-up marks' runner is a signal any step may wait on; the loader receives it as a promise and knows
   nothing of the marks.

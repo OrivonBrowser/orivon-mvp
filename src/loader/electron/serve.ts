@@ -352,16 +352,18 @@ export async function forgetServingFor (origin: string): Promise<void> {
  * Serves `origin` from its pin, after verifying the whole pinned tree: the path of an install (`subsystem.ts`'s `onInstalled`
  * hook, immediately after a fresh install or an update completes within the current run) and of the dev-serve hook. A start uses
  * `restorePinnedServing`, which verifies the tree only when the origin carries a mark (`deferred-verification.ts`), and otherwise
- * before the origin answers its first request. A tree that passes clears the origin's mark. `known` is the pin the restore listed for an
- * origin marked for a full check, which it hands on instead of having it read and parsed again.
+ * before the origin answers its first request. A tree that passes clears the origin's mark. `restore` is given by the restore for an
+ * origin marked for a full check: the pin it listed, handed on instead of having it read and parsed again, and the count of install
+ * servings when it listed it.
  */
-export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource, known?: PinRecord): Promise<void> {
-  const resolved = await resolveVerifiedBundle(storage, origin, known)
+export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource, restore?: { readonly pin: PinRecord, readonly listedAt: number }): Promise<void> {
+  const resolved = await resolveVerifiedBundle(storage, origin, restore?.pin)
+  if (restore !== undefined && servedByInstallAfter(origin, restore.listedAt)) return
   forgetDeferredVerification(origin)
   if (resolved.ok) await clearFullCheckMark(storage, origin)
-  await serveResolved(storage, origin, resolved, broker, libraries)
-  // Not for the restore's own call (`known` is the pin it listed): it is the start's serving, which a later install replaces.
-  if (known === undefined) installServedAt.set(origin, ++installServes)
+  await serveResolved(storage, origin, resolved, broker, libraries, undefined, restore?.listedAt)
+  // Not for the restore's own call: it is the start's serving, which a later install replaces.
+  if (restore === undefined) installServedAt.set(origin, ++installServes)
 }
 
 /**
@@ -382,8 +384,18 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
  * already sees its real, persisted grants, and that the broker already counts the origin as registered (README.md, "A restored
  * app is a registered app from startup") when its first tab is built. The manifest hydrated from is proven a leaf of the pinned
  * bundle, so what is served and what is granted agree from the first request.
+ *
+ * `listedAt` is given by the restore: an origin an install has served since that count is left as the install made it, asked before
+ * anything is written and again just before the handler is registered.
  */
-export async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, libraries: LibrarySource | undefined, beforeFirstAnswer?: BeforeFirstAnswer): Promise<void> {
+export async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, libraries: LibrarySource | undefined, beforeFirstAnswer?: BeforeFirstAnswer, listedAt?: number): Promise<void> {
+  const leftToInstall = (): boolean => {
+    if (listedAt === undefined || !servedByInstallAfter(origin, listedAt)) return false
+    // The install verified the whole tree, so nothing the restore queued for the older pin is owed.
+    forgetDeferredVerification(origin)
+    return true
+  }
+  if (leftToInstall()) return
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
   // 304 for a manifest it no longer holds intact: the next visit checks in full.
@@ -401,7 +413,6 @@ export async function serveResolved (storage: LoaderStorage, origin: string, res
   const pin = resolved.ok ? resolved.pin : null
 
   const tracker = createPinCoverageTracker()
-  coverageTrackers.set(origin, tracker)
   const reachSlots = broker === undefined ? undefined : reachSlotsFor(broker, origin)
 
   const handler = await createAppRequestHandler(
@@ -423,6 +434,8 @@ export async function serveResolved (storage: LoaderStorage, origin: string, res
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
   await prepareAppSessionOrStop(appSession, origin, 'pin', pin === null ? undefined : pin.bundleHash)
+  if (leftToInstall()) return
+  coverageTrackers.set(origin, tracker)
   registerAppOrigin(appSession, origin, handler)
   if (pin !== null) rememberServed(origin, pin)
   notifyAppSessionServed(origin, 'pin')

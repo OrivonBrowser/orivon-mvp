@@ -88,8 +88,9 @@ export interface LoaderStorage {
    * page still running the previous bundle may need its files until then.
    *
    * A no-op for an origin with nothing on disk yet (a fresh install).
+   * Returns how many files it deleted.
    */
-  pruneAssets(origin: string, keep: readonly string[]): Promise<void>
+  pruneAssets(origin: string, keep: readonly string[]): Promise<number>
   /**
    * Reads back one previously-written asset's raw bytes, or undefined if the
    * content cannot be verified to still be what `writeAsset` wrote -- a path

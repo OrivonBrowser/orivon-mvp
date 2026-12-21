@@ -63,7 +63,8 @@ through `fetch/bounded.ts`'s pool, `width` at a time and `widerTo` from the mome
 gives two, then six from the first window being shown; the loader knows nothing of what the signal is). One origin's failure is logged
 and ends only that origin, the results are in the order of the list, and an origin an install served since the list was read is left
 as the install made it. The files a later pin superseded are not removed here: `pruneRestoredApps` does it after the start (the boot
-lists it as a task for the end of the start, `../../main/startup/DESIGN.md`), each app under its own queue, skipping one whose pin is no
+lists it as a task for the end of the start, `../../main/startup/DESIGN.md`), each app under its own queue (all entered at once, the
+deletions one app at a time), skipping one whose pin is no
 longer the one served or whose superseded files this run still answers for.
 
 **A restored app is a registered app from startup.** The app-tab flag

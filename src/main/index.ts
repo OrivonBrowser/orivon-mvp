@@ -468,10 +468,10 @@ export function boot (runtime: Runtime): void {
       { name: 'launcher entries', run: () => { runShellAfterStart(app, shell, ctx, runtime) } },
       { name: 'history retention', run: () => { shell.history.prune() } },
       { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions },
+      // The files of earlier builds the installed apps left, removed under each app's own queue so an install or update of it is never met half done (loader/electron/restore.ts). Before the hashing: it only walks file names, so a short run reaches it.
+      { name: 'superseded files of installed apps', run: async () => { await pruneRestoredApps(withOriginQueue) } },
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
-      { name: 'installed apps', run: verifyDeferredTrees },
-      // The files of earlier builds the installed apps left, removed under each app's own queue so an install or update of it is never met half done (loader/electron/restore.ts).
-      { name: 'superseded files of installed apps', run: async () => { await pruneRestoredApps(withOriginQueue) } }
+      { name: 'installed apps', run: verifyDeferredTrees }
     ])
   }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
 }

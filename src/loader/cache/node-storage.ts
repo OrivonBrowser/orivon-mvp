@@ -394,6 +394,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       // stale file behind, while erring the other way deletes a live one.
       const keepPaths = new Set(keep.map((canonicalPath) => foldForIdentity(resolveAssetPath(root, canonicalPath))))
       const emptied = new Set<string>()
+      let removed = 0
       for (const filePath of await walkFiles(root)) {
         if (keepPaths.has(foldForIdentity(filePath))) continue
         try {
@@ -402,6 +403,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
           // A62), so something else removing the file in between is a race,
           // not an error.
           await rm(filePath, { force: true })
+          removed += 1
           emptied.add(dirname(filePath))
         } catch (error) {
           // A genuine failure here (EPERM, a directory where a file was
@@ -417,6 +419,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       // so a parent skipped as non-empty is reached again from below once its
       // last subdirectory goes.
       for (const dir of emptied) await removeEmptyAncestors(root, dir)
+      return removed
     },
     readAsset: async (origin, path) => {
       let resolved: string

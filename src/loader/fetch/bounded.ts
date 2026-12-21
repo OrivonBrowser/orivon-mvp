@@ -1,5 +1,5 @@
 // The bounded pool: `mapBounded` runs one piece of work over a list, a fixed number at a time. The bundle's asset fetch
-// (`forEachBounded`, asset.ts) stops it at the first refusal; the restore of the installed apps (electron/serve.ts) never does.
+// (`forEachBounded`, asset.ts) stops it at the first refusal; the restore of the installed apps (electron/restore.ts) never does.
 
 /** Lanes that join the pool once `when` settles (`when` never rejects: a rejection ends the run). */
 export interface WiderLanes {

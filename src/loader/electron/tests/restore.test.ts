@@ -200,6 +200,30 @@ describe('restorePinnedServing: each pin is read once', () => {
   })
 })
 
+describe('restorePinnedServing: an install that lands while the restore is serving the origin', () => {
+  it('is not replaced by the older pin of the list', async () => {
+    const storage = await profileWith(1)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { serve, restore, sessions } = await start()
+    let release = (): void => {}
+    let preparations = 0
+    serve.beforeAppSessionServes(async () => {
+      preparations += 1
+      if (preparations === 1) await new Promise<void>((resolve) => { release = resolve })
+    })
+
+    const done = restore.restorePinnedServing(storage)
+    await vi.waitFor(() => { expect(preparations).toBe(1) })
+    await serve.registerServingFor(storage, originOf(0))
+    const installed = sessions.get(partitionFor(originOf(0)))?.handlers.get('https')
+    release()
+    await done
+
+    expect(installed).toBeDefined()
+    expect(sessions.get(partitionFor(originOf(0)))?.handlers.get('https')).toBe(installed)
+  })
+})
+
 describe('restorePinnedServing: an origin an install served after the pins were listed', () => {
   it('is left as the install made it, since the pin the list holds for it may be the older one; an install before the list changes nothing', async () => {
     const storage = await profileWith(3)
@@ -223,6 +247,35 @@ describe('restorePinnedServing: an origin an install served after the pins were 
     expect(sessions.get(partitionFor(originOf(0)))?.handlers.get('https')).toBe(installedMeanwhile)
     expect(sessions.get(partitionFor(originOf(1)))?.handlers.get('https')).toBeDefined()
     expect(sessions.get(partitionFor(originOf(2)))?.handlers.get('https')).not.toBe(beforeTheList)
+  })
+})
+
+describe('restorePinnedServing: an origin that does not finish', () => {
+  it('serves every other origin, and names the one still in flight', async () => {
+    const storage = await profileWith(5)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { serve, restore } = await start()
+    const [stuck, ...others] = await storage.listPinnedOrigins()
+    serve.beforeAppSessionServes(async (_session, origin) => { if (origin === stuck) await new Promise<void>(() => {}) })
+
+    void restore.restorePinnedServing(storage, undefined, undefined, { width: 2 }, 300)
+
+    await vi.waitFor(() => { for (const origin of others) expect(serve.isOriginPinnedSync(origin)).toBe(true) }, { timeout: 3000 })
+    await vi.waitFor(() => { expect(warn.mock.calls.map((call) => String(call[0]))).toContain(`[loader] still serving again after 0 s: ${String(stuck)}`) }, { timeout: 3000 })
+    expect(serve.isOriginServedFromCacheSync(String(stuck))).toBe(false)
+  })
+
+  it('counts as served again only the apps that are served: a damaged bundle is not one', async () => {
+    const storage = await profileWith(3)
+    await storage.writeAsset(originOf(1), '/.well-known/orivon.json', utf8('damaged'))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { restore } = await start()
+
+    await restore.restorePinnedServing(storage)
+
+    expect(log.mock.calls.map((call) => String(call[0]))).toEqual([expect.stringMatching(/^\[loader\] 2 installed apps served again/)])
   })
 })
 
@@ -274,7 +327,67 @@ describe('pruneRestoredApps: after the start', () => {
     expect(prunedInside).toEqual([[origin, 1]])
     expect(await storage.readAsset(origin, '/chunk-old.js')).toBeUndefined()
     expect(await storage.readAsset(origin, '/index.html')).toBeDefined()
-    expect(log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('superseded'))).toEqual([expect.stringMatching(/^\[loader\] superseded files of 1 apps removed in \d+ ms$/)])
+    expect(log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('superseded'))).toEqual([expect.stringMatching(/^\[loader\] 1 superseded files removed, 1 installed apps checked, in \d+ ms$/)])
+  })
+
+  it('says nothing when it removed no file', async () => {
+    const storage = await profileWith(2)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { restore } = await start()
+    await restore.restorePinnedServing(storage)
+
+    await restore.pruneRestoredApps(recordingQueue().inQueue)
+
+    expect(log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('superseded'))).toEqual([])
+  })
+
+  it('keeps a file a running install wrote before its pin landed: the pin is read inside the queue', async () => {
+    const origin = 'https://prune-mid-install.example'
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { storage, restore } = await restoredWithLeftovers(origin)
+    const { withOriginQueue } = await import('../../../main/install/origin-queue.js')
+    let land = (): void => {}
+    let written = (): void => {}
+    const held = new Promise<void>((resolve) => { land = resolve })
+    const wrote = new Promise<void>((resolve) => { written = resolve })
+    const install = withOriginQueue(origin, async () => {
+      await storage.writeAsset(origin, '/chunk-new.js', utf8('new chunk'))
+      written()
+      await held
+      await pinApp(storage, origin, { '/index.html': 'v3', '/chunk-new.js': 'new chunk' })
+    })
+    await wrote
+
+    const pruned = restore.pruneRestoredApps(withOriginQueue)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    land()
+    await Promise.all([install, pruned])
+
+    expect(await storage.readAsset(origin, '/chunk-new.js')).toBeDefined()
+  })
+
+  it('does not let one held queue delay the others, ends after its wait, and finishes that app when the queue is free', async () => {
+    const held = 'https://prune-held.example'
+    const free = 'https://prune-free.example'
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { storage, restore } = await restoredWithLeftovers(held)
+    await pinApp(storage, free, FILES_V2)
+    await storage.writeAsset(free, '/chunk-old.js', utf8('left by v1'))
+    await restore.restorePinnedServing(storage)
+    const { withOriginQueue } = await import('../../../main/install/origin-queue.js')
+    let release = (): void => {}
+    const question = withOriginQueue(held, async () => { await new Promise<void>((resolve) => { release = resolve }) })
+
+    await restore.pruneRestoredApps(withOriginQueue, 200)
+
+    expect(await storage.readAsset(free, '/chunk-old.js')).toBeUndefined()
+    expect(await storage.readAsset(held, '/chunk-old.js')).toBeDefined()
+    expect(warn.mock.calls.map((call) => String(call[0]))).toContain(`[loader] superseded files not yet removed after 0 s: ${held}; each is done when its queue is free`)
+    release()
+    await question
+    await vi.waitFor(() => { expect(log.mock.calls.map((call) => String(call[0])).some((line) => line.startsWith('[loader] 2 superseded files removed, 2 installed apps checked'))).toBe(true) })
+    expect(await storage.readAsset(held, '/chunk-old.js')).toBeUndefined()
   })
 
   it('clears the staging a crashed run left', async () => {
