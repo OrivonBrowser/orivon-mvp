@@ -19,7 +19,7 @@ body[data-overlay^='question'] .q-browser .q-origin { color: var(--wink); font-w
 body[data-overlay^='question'] .q-warning .q-message { color: var(--wwarn-mark, #c2410c); }
 
 /* The highest level: a red band across the top of the card, above the origin and the title, white on red in both colour schemes. */
-body[data-overlay^='question'] .q-risk-band { margin: -14px -16px 10px; padding: 6px 16px; background: #b91c1c; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+body[data-overlay^='question'] .q-risk-band { margin: -14px -16px 10px; padding: 6px 16px; border-radius: 10px 10px 0 0; background: #b91c1c; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 body[data-overlay^='question'] .q-highest .q-message { color: #b91c1c; }
 @media (prefers-color-scheme: dark) {
   body[data-overlay^='question'] .q-highest .q-message { color: #f87171; }

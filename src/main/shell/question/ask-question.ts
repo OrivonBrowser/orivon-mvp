@@ -12,6 +12,7 @@ import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion } from './question-overlay.js'
+import { exposeAskQuestion } from './question-test-seam.js'
 import { needsPanel, needsToolbar, normaliseSpec, type QuestionResult, type QuestionSpec } from './question-spec.js'
 
 /** Where a question goes. A tab's contents resolves to its tab; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
@@ -175,4 +176,5 @@ export const askQuestion: AskQuestion = async (target, spec, options) =>
 
 export function bindAskQuestion (ask: AskQuestion | undefined): void {
   bound = ask
+  exposeAskQuestion(ask === undefined ? undefined : async (spec) => await ask({}, spec))
 }
