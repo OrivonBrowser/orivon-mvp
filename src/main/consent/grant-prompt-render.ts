@@ -191,6 +191,9 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
+    case 'bare.worker':
+      // Placeholder wording until the consent rows for `bare.worker` are written.
+      return { warning: true, message: `${WARNING_MARK}Run a program on your computer with everything you can do on it` }
     case 'media.camera':
     case 'media.microphone':
     case 'media.screen':

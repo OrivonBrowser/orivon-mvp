@@ -14,9 +14,9 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest ->
-// capability-api -> app -> trust -> devices. Those seven are the product surface;
-// ./limits.ts and ./ipc.ts hold its two runtime values, and this file
-// re-exports all nine.
+// capability-api -> app -> trust -> devices -> bare. Those eight are the product
+// surface; ./limits.ts and ./ipc.ts hold its two runtime values, and this file
+// re-exports all ten.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
 
@@ -87,6 +87,8 @@ export type {
 export type { OrivonApp, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+
+export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 
