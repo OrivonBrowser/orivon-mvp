@@ -98,6 +98,43 @@ describe('checkRuntime', () => {
   })
 })
 
+describe('checkRuntime in a macOS package, whose program signing rewrote', () => {
+  const SIGNED = Buffer.from('a pretend bare program, and its signature')
+  let mac: BareRuntimeWhere
+  let folder: string
+  const pin: BareRuntimePin = { version: '1.40.2', targets: [{ platform: 'darwin', arch: 'arm64', file: 'package/prebuilds/darwin-arm64/bare', bytes: PROGRAM.length, sha256: sha(PROGRAM) }] }
+  const record = async (text: string): Promise<void> => { await writeFile(join(folder, 'signed.json'), text) }
+
+  beforeEach(async () => {
+    mac = { ...where, platform: 'darwin', arch: 'arm64', packaged: true }
+    folder = join(root, 'package-resources', 'bare-runtime', 'darwin-arm64')
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'bare'), SIGNED, { mode: 0o755 })
+  })
+
+  it('takes the size and hash the build recorded beside it', async () => {
+    await record(JSON.stringify({ bytes: SIGNED.length, sha256: sha(SIGNED) }))
+    expect((await checkRuntime(pin, mac)).result).toMatchObject({ ok: true })
+  })
+
+  it('refuses a program that differs from the record', async () => {
+    await record(JSON.stringify({ bytes: PROGRAM.length, sha256: sha(PROGRAM) }))
+    expect((await checkRuntime(pin, mac)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('this build signed') as string })
+  })
+
+  it.each([['no record', undefined], ['a record that is not JSON', '{'], ['a record with no hash', '{"bytes":3}'], ['null', 'null']])('refuses a package with %s, even for the npm file, and names signed.json', async (_name, text) => {
+    await writeFile(join(folder, 'bare'), PROGRAM, { mode: 0o755 })
+    if (text !== undefined) await record(text)
+    expect((await checkRuntime(pin, mac)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('signed.json') as string })
+  })
+
+  it('checks the npm pin in a run from source', async () => {
+    await mkdir(join(root, 'resources', 'bare-runtime', 'darwin-arm64'), { recursive: true })
+    await writeFile(sourceFile('darwin-arm64', 'bare'), PROGRAM, { mode: 0o755 })
+    expect((await checkRuntime(pin, { ...mac, packaged: false })).result).toMatchObject({ ok: true })
+  })
+})
+
 describe('statusOf', () => {
   it('shows a ready runtime with its path and no detail', async () => {
     expect(statusOf(PIN, await checkRuntime(PIN, where))).toEqual({ version: '1.40.2', target: 'linux-x64', path: sourceFile('linux-x64', 'bare'), state: 'ready', detail: null })

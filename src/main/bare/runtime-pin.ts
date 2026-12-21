@@ -2,13 +2,16 @@
 // is, and whether it is that file. The pin is resources/bare-runtime/bare-runtime.json; this module takes it, and
 // where it runs, as arguments, so a unit test touches nothing of the machine (runtime-binary.ts binds them).
 //
+// A macOS package is the one place the file is not the npm one: signing rewrites it, so the build records its size and
+// hash beside it in `signed.json` (scripts/build/mac-sign.mjs), which the app's own signature seals.
+//
 // The check and the start are two steps: an operating system's `exec` reads the file again, so a file replaced between
 // them runs. The folder is one only Orivon's installer writes, which is what keeps that window closed in practice.
 
 import { createHash } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
-import { access, lstat } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { access, lstat, readFile } from 'node:fs/promises'
+import { dirname, join, posix } from 'node:path'
 
 /** One pinned program: the system it is for, its name inside the npm tarball, and its size and SHA-256. */
 export interface BareRuntimeTarget {
@@ -73,13 +76,30 @@ async function sha256Of (path: string): Promise<string> {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+type Expected = Pick<BareRuntimeTarget, 'bytes' | 'sha256'>
+
+/** The record a macOS build leaves beside the signed program, or why there is none to use. */
+async function signedRecord (program: string): Promise<Expected | string> {
+  const path = join(dirname(program), 'signed.json')
+  try {
+    const record = JSON.parse(await readFile(path, 'utf8')) as Partial<Expected> | null
+    if (typeof record?.bytes === 'number' && typeof record.sha256 === 'string') return { bytes: record.bytes, sha256: record.sha256 }
+    return `${path} does not give the size and sha256 of the signed program`
+  } catch (error) {
+    return `${path}, which this build writes when it signs the program, cannot be read: ${messageOf(error)}`
+  }
+}
+
 /** The refusal for a file that is there and is not the pinned one, or is not one Orivon can start. */
-async function refusalFor (path: string, target: BareRuntimeTarget, platform: string): Promise<string | null> {
+async function refusalFor (path: string, target: BareRuntimeTarget, { platform, packaged }: BareRuntimeWhere): Promise<string | null> {
   const found = await lstat(path)
   if (!found.isFile()) return `${path} is not a regular file`
-  if (found.size !== target.bytes) return `${path} is ${found.size} bytes; this build pins ${target.bytes}`
+  const expected = platform === 'darwin' && packaged ? await signedRecord(path) : target
+  if (typeof expected === 'string') return expected
+  const pins = expected === target ? 'this build pins' : 'this build signed'
+  if (found.size !== expected.bytes) return `${path} is ${found.size} bytes; ${pins} ${expected.bytes}`
   const actual = await sha256Of(path)
-  if (actual !== target.sha256) return `${path} is not the file this build pins (its sha256 is ${actual}, not ${target.sha256})`
+  if (actual !== expected.sha256) return `${path} is not the file ${pins} (its sha256 is ${actual}, not ${expected.sha256})`
   if (platform !== 'win32') {
     try {
       await access(path, constants.X_OK)
@@ -100,7 +120,7 @@ export async function checkRuntime (pin: BareRuntimePin, where: BareRuntimeWhere
     return { target: name, path, result: { ok: false, reason: 'store-install', detail: 'Orivon runs as a Microsoft Store package, which starts only the programs its manifest names, and the Bare runtime is not one of them' } }
   }
   try {
-    const refused = await refusalFor(path, target, where.platform)
+    const refused = await refusalFor(path, target, where)
     if (refused !== null) return { target: name, path, result: { ok: false, reason: 'mismatch', detail: refused } }
   } catch (error) {
     const absent = (error as NodeJS.ErrnoException).code === 'ENOENT'

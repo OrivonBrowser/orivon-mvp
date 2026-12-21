@@ -279,6 +279,10 @@ appImage:
 # --- Windows and macOS: packages, and registration as a browser --------------------------
 # Only an installed package registers Orivon as a browser (src/main/os/default-browser.ts).
 win:
+  # The Bare runtime program stays exactly the file the pin names: signing would rewrite it, and the app checks it
+  # against that pin before every start (src/main/bare/runtime-pin.ts).
+  signExts:
+    - '!bare.exe'
   target:
     - target: nsis
       arch:
@@ -367,6 +371,7 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   # The Bare runtime program is signed with build/entitlements.bare.mac.plist instead: scripts/build/mac-sign.mjs
   # gives it that one file, since electron-builder has one entitlements file for everything inside the app.
+  # It also records what signing made of that program, which the packaged app checks it against.
   sign: ./scripts/build/mac-sign.mjs
   # The reason macOS shows when a page first asks for the camera or microphone; without one
   # the system ends the process at the request.
